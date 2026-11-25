@@ -3,7 +3,7 @@
 """제목 줄의 구조를 본다 — 부제는 문장이고, 맥락 표지는 별도 요소다.
 
 왜 있나: 2026-09-12 외부 검토(codex)가 **23편 전부에서 같은 문법 파손**을 지적했다.
-부제가 「…하나만 고칩니다. 출시 전 소셜 투표 플랫폼 점검」 꼴이었다. 뒤쪽은 서술어가 없어
+부제가 「…하나만 고칩니다. 출시 전 점검」 꼴이었다. 뒤쪽은 서술어가 없어
 문장이 아니고, 문장 뒤에 그냥 붙어 있어 부제로 읽히지 않는다.
 
   1) 모든 글에 머리의 `<a class="project-tag">#프로젝트</a>`
@@ -24,7 +24,7 @@ import sys
 import urllib.parse
 
 CTX_IN_SUB = {
-    "ko": re.compile(r"(사내 Cloud|개인 프로젝트|소셜 투표 플랫폼 ·|OpenStack 기반|연작 [①-⑧])"),
+    "ko": re.compile(r"(사내 Cloud|개인 프로젝트|OpenStack 기반|연작 [①-⑧])"),
     "en": re.compile(r"(A personal project|An internal cloud admin console|Slow Screens, part|Unified Monitoring, part)"),
     "ja": re.compile(r"(社内クラウド管理コンソール|個人プロジェクト|連載「)"),
 }
@@ -39,9 +39,6 @@ END = {"ko": re.compile(r"[다요]\.$"), "en": re.compile(r"[.?]$"), "ja": re.co
 #   목록 안에 부제가 없으면  : 전환을 마쳤다는 뜻이므로 목록에서 지우라고 실패
 # 뒤쪽이 없으면 목록이 조용히 낡아 「안 걸림」과 「통과」를 구분할 수 없게 된다.
 SUBTITLE_GRANDFATHERED = {
-    "a-pooler-fixes-only-one.html",
-    "a-pooler-fixes-only-one.ja.html",
-    "a-pooler-fixes-only-one.ko.html",
     "a-schedule-that-failed-in-silence.html",
     "a-schedule-that-failed-in-silence.ja.html",
     "every-guarantee-ends-at-a-writable-field.html",
@@ -97,9 +94,6 @@ SUBTITLE_GRANDFATHERED = {
     "the-40-gib-that-did-not-move.html",
     "the-40-gib-that-did-not-move.ja.html",
     "the-40-gib-that-did-not-move.ko.html",
-    "the-ceiling-was-not-in-the-code.html",
-    "the-ceiling-was-not-in-the-code.ja.html",
-    "the-ceiling-was-not-in-the-code.ko.html",
     "the-dependency-only-the-tests-installed.html",
     "the-dependency-only-the-tests-installed.ja.html",
     "the-dependency-only-the-tests-installed.ko.html",
@@ -113,18 +107,12 @@ SUBTITLE_GRANDFATHERED = {
     "the-only-control-that-caught-something.html",
     "the-only-control-that-caught-something.ja.html",
     "the-only-control-that-caught-something.ko.html",
-    "the-review-that-skipped-the-big-file.html",
-    "the-review-that-skipped-the-big-file.ja.html",
-    "the-review-that-skipped-the-big-file.ko.html",
     "three-documents-on-a-false-premise.html",
     "three-documents-on-a-false-premise.ja.html",
     "three-documents-on-a-false-premise.ko.html",
     "twenty-three-runs-one-condition.html",
     "twenty-three-runs-one-condition.ja.html",
     "twenty-three-runs-one-condition.ko.html",
-    "until-the-guarantee-was-a-sentence.html",
-    "until-the-guarantee-was-a-sentence.ja.html",
-    "until-the-guarantee-was-a-sentence.ko.html",
     "validation-failed-is-not-invalid.html",
     "validation-failed-is-not-invalid.ja.html",
     "validation-failed-is-not-invalid.ko.html",

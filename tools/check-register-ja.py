@@ -16,7 +16,6 @@ import sys
 # 글자는 하나도 안 바뀌었는데 두 편에서 「늘었다」가 떴다 — 태그가 끊어 놓던 토큰이 이어붙어
 # 세는 자리가 달라졌기 때문이다. 문체가 아니라 **세는 방식**이 바뀐 것이므로 기준선만 옮긴다.
 BASELINE = {
-    "writing/a-pooler-fixes-only-one.ja.html": 14,
     "writing/every-guarantee-ends-at-a-writable-field.ja.html": 6,
     "writing/four-fixes-that-were-not-there.ja.html": 4,
     "writing/it-deleted-the-tenant.ja.html": 5,
@@ -33,11 +32,8 @@ BASELINE = {
     "writing/slow-screens-6-polling-pileup.ja.html": 2,
     "writing/slow-screens-7-nothing-to-fix.ja.html": 1,
     "writing/slow-screens-8-load-test-harness.ja.html": 3,
-    "writing/the-ceiling-was-not-in-the-code.ja.html": 6,
     "writing/the-only-control-that-caught-something.ja.html": 6,
-    "writing/the-review-that-skipped-the-big-file.ja.html": 1,
     "writing/three-documents-on-a-false-premise.ja.html": 4,
-    "writing/until-the-guarantee-was-a-sentence.ja.html": 7,
 }
 
 MASK = [re.compile(p, re.S) for p in (

@@ -23,8 +23,6 @@ import re
 import sys
 
 BASELINE = {
-    "writing/a-pooler-fixes-only-one.html": 32,
-    "writing/a-pooler-fixes-only-one.ja.html": 16,
     "writing/every-guarantee-ends-at-a-writable-field.html": 14,
     "writing/every-guarantee-ends-at-a-writable-field.ja.html": 15,
     "writing/four-fixes-that-were-not-there.html": 13,
@@ -35,15 +33,10 @@ BASELINE = {
     "writing/slow-screens-6-polling-pileup.html": 6,
     "writing/slow-screens-7-nothing-to-fix.html": 1,
     "writing/slow-screens-8-load-test-harness.html": 5,
-    "writing/the-ceiling-was-not-in-the-code.html": 15,
-    "writing/the-ceiling-was-not-in-the-code.ja.html": 3,
     "writing/the-only-control-that-caught-something.html": 12,
     "writing/the-only-control-that-caught-something.ja.html": 8,
-    "writing/the-review-that-skipped-the-big-file.html": 3,
     "writing/three-documents-on-a-false-premise.html": 22,
     "writing/three-documents-on-a-false-premise.ja.html": 14,
-    "writing/until-the-guarantee-was-a-sentence.html": 23,
-    "writing/until-the-guarantee-was-a-sentence.ja.html": 16,
     "notes/arm.ja.html": 1,
     "notes/connection-pool.ja.html": 2,
     "notes/connection-pooler.html": 4,

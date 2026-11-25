@@ -17,8 +17,6 @@ import sys
 BANNED = [
     ("한쪽만 고치면 화면은 안 빨라집니다", "monitoring-two-gates-one-screen",
      "늦게 끝나는 쪽이 정한다면 느린 쪽을 고치면 화면은 빨라진다 — 앞 문장이 뒤 문장을 반박한다"),
-    ("코드를 읽어서는 찾을 수\n        없고 재야만 나옵니다", "the-ceiling-was-not-in-the-code",
-     "거짓 양자택일 — 의존성 트리로도 나온다"),
     ("고칠 게 없다고 쓴 모니터링 화면", "monitoring-the-screen-i-said-not-to-fix",
      "원문은 「고칠 근거를 못 찾았다」. 이 블로그가 지키자던 구별을 제목이 무너뜨린다"),
     ("나머지 안전장치는 울린 적도 연결된 적도 없었습니다", "the-only-control-that-caught-something",
@@ -34,7 +32,6 @@ BANNED = [
 # (있어야 하는 문자열, 어느 글) — 고친 결과가 실제로 들어가 있는지
 REQUIRED = [
     ("한쪽을 고쳐도 화면은 그만큼 빨라지지 않습니다", "monitoring-two-gates-one-screen.ko.html"),
-    ("의존성 트리를 펼치거나 재 봐야 나옵니다", "the-ceiling-was-not-in-the-code.ko.html"),
     ("Report가 거절 0건이라고 적은 Arm", "it-deleted-the-tenant.ko.html"),
 ]
 

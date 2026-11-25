@@ -11,7 +11,6 @@
 import io, re, glob, sys
 
 BASELINE = {
-    "writing/a-pooler-fixes-only-one.ko.html": 0,
     "writing/every-guarantee-ends-at-a-writable-field.ko.html": 0,
     "writing/four-fixes-that-were-not-there.ko.html": 0,
     "writing/it-deleted-the-tenant.ko.html": 0,
@@ -29,11 +28,8 @@ BASELINE = {
     "writing/slow-screens-6-polling-pileup.ko.html": 0,
     "writing/slow-screens-7-nothing-to-fix.ko.html": 0,
     "writing/slow-screens-8-load-test-harness.ko.html": 0,
-    "writing/the-ceiling-was-not-in-the-code.ko.html": 0,
     "writing/the-only-control-that-caught-something.ko.html": 0,
-    "writing/the-review-that-skipped-the-big-file.ko.html": 0,
     "writing/three-documents-on-a-false-premise.ko.html": 0,
-    "writing/until-the-guarantee-was-a-sentence.ko.html": 0,
     "notes/arm.ko.html": 0,
     "notes/connection-pool.ko.html": 0,
     "notes/connection-pooler.ko.html": 0,

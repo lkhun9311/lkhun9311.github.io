@@ -31,10 +31,10 @@
     return window.I18N ? window.I18N.pick(it, field, LANG) : (it[field] || "");
   }
 
-  /* 되풀이되는 짧은 라벨은 항목마다 번역하지 않는다. 세 군데에 같은 「Commercial project」가 있는데
+  /* 되풀이되는 짧은 라벨은 항목마다 번역하지 않는다.
+     여러 군데에 같은 「Personal project」가 있는데
      항목마다 `sourceLabel_ko` 를 달면 곧 그중 하나만 고쳐지는 날이 온다. */
   var LABEL_KEY = {
-    "Commercial project": "cards.commercial", "Commercial Project": "cards.commercial",
     "Company Work": "cards.company", "Company work": "cards.company",
     "Main Project": "cards.main", "Solo": "cards.solo", "Company": "cards.companyAuthor",
     "Personal project": "cards.personal"
@@ -72,7 +72,7 @@
     "fencing": {ko:{t:"Fencing",s:[["왜","개요",0],["어떻게","어떻게 끄나요?",0],["없으면","경로가 없으면 복구도 없습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Fencing",s:[["왜","Overview",0],["어떻게","How it is done",0],["없으면","No path means no recovery",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Fencing",s:[["왜","概要",0],["어떻게","どうやって切るか",0],["없으면","経路が無ければ復旧も無い",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "grace-period": {ko:{t:"Grace Period",s:[["무엇","개요",0],["누가","값을 적는 쪽은 회수당하는 쪽입니다",0],["상한","상한을 두는 것이 가장 약하고 가장 정직한 수리입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Grace Period",s:[["무엇","Overview",0],["누가","The side being reclaimed writes the value",0],["상한","A cap is the weakest and the most honest repair",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Grace Period",s:[["무엇","概要",0],["누가","値を書くのは回収される側です",0],["상한","上限を置くのが最も弱く、最も正直な修理です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "load-test-harness": {ko:{t:"Harness",s:[["뜻","개요",0],["조건","무엇이 Harness를 Harness로 만드나",0],["흐름","어떻게 도나: 실행 한 번의 흐름",0],["오해","흔한 오해",0]]}, en:{t:"Harness",s:[["뜻","Overview",0],["조건","What makes a harness a harness",0],["흐름","How one run goes",0],["오해","Common misreadings",0]]}, ja:{t:"Harness",s:[["뜻","概要",0],["조건","何が Harness を Harness にするのか",0],["흐름","どう回るか — 実行一回の流れ",0],["오해","よくある誤解",0]]}},
-    "min-n": {ko:{t:"min-n",s:[["무엇","개요",0],["한계","한 장면 안에서만 참입니다",0],["축","축이 늘면 다시 뚫립니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"min-n",s:[["무엇","Overview",0],["한계","It is true within one frame",0],["축","Add an axis and it breaks again",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"min-n",s:[["무엇","概要",0],["한계","一つの場面の中でだけ真です",0],["축","軸が増えればまた破れます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    /* archived 2026-11-23: min-n "min-n": {ko:{t:"min-n",s:[["무엇","개요",0],["한계","한 장면 안에서만 참입니다",0],["축","축이 늘면 다시 뚫립니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"min-n",s:[["무엇","Overview",0],["한계","It is true within one frame",0],["축","Add an axis and it breaks again",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"min-n",s:[["무엇","概要",0],["한계","一つの場面の中でだけ真です",0],["축","軸が増えればまた破れます",0],["쓰인-곳","このサイトで使われている記事",0]]}}, */
     "mutation-testing": {ko:{t:"Mutation Testing",s:[["왜","개요",0],["방법","어떻게 하나",0],["경로","경로마다 따로 걸어야 합니다",0]]}, en:{t:"Mutation Testing",s:[["왜","Overview",0],["방법","How to do it",0],["경로","Do it one path at a time",0]]}, ja:{t:"Mutation Testing",s:[["왜","概要",0],["방법","どうやるか",0],["경로","経路ごとに別々にかける",0]]}},
     "percentile": {ko:{t:"Percentile",s:[["percentile","개요",1],["percentile-average","왜 평균을 안 쓰나",1],["percentile-calc","계산 방식이 두 가지입니다",1],["percentile-where","어디를 봐야 하나",1]]}, en:{t:"Percentile",s:[["percentile","Overview",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}, ja:{t:"Percentile",s:[["percentile","概要",1],["percentile-average","なぜ平均を使わないのか",1],["percentile-calc","計算方式が二つある",1],["percentile-where","どれを見るか",1]]}},
     "quorum": {ko:{t:"Quorum",s:[["증언","개요",0],["고립","고립된 쪽이 혼자 판단하면 두 쪽이 같은 Volume을 잡습니다",0],["두-질문","「장애인가」와 「지금 복구해도 되는가」는 다른 질문입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Quorum",s:[["증언","Overview",0],["고립","An isolated side deciding alone puts two sides on one volume",0],["두-질문","“Is it failed” and “is it safe to recover now” are different questions",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Quorum",s:[["증언","概要",0],["고립","孤立した側が一人で判断すると二つがボリュームを掴みます",0],["두-질문","「障害か」と「今復旧してよいか」は別の問いです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
@@ -107,14 +107,18 @@
           text: "Korean, English and Japanese are now written, not machine-translated: the menus, the section pages and every card carry authored text.",
           text_ko: "한국어 · 영어 · 일본어를 기계번역이 아니라 손으로 씁니다. 메뉴와 목록 페이지, 카드 문구까지 사람이 쓴 문장으로 바뀌었습니다.",
           text_ja: "韓国語・英語・日本語を機械翻訳ではなく人が書きます。メニューと一覧ページ、カードの文言まで書き下ろしに変えました。" },
+        /* archived 2026-11-23: news-2026-09-06-moderation-ceiling
         { date: "2026-09-06", dateLabel: "Sep 6, 2026",
           text: "Published “The Moderation Throughput Ceiling Was an SDK Default” in three languages. The limit was a default of five connections per host in a library the AWS SDK pulled in.",
           text_ko: "‘콘텐츠 검열 처리량 상한이 SDK 기본값에 있었습니다’를 세 언어로 냈습니다. 상한은 AWS SDK가 끌고 온 라이브러리의 ‘Host당 5’ 기본값이었습니다.",
           text_ja: "「検閲経路のスループット上限は SDK の既定値でした」を三言語で公開しました。上限は AWS SDK が引き連れてきたライブラリの「ホストあたり5」という既定値でした。" },
+        */
+        /* archived 2026-11-23: news-2026-09-05-connection-exhaustion-correction
         { date: "2026-09-05", dateLabel: "Sep 5, 2026",
           text: "Corrected the connection-exhaustion article: the claims without numbers were replaced with harness measurements, and what is still unmeasured is now said so.",
           text_ko: "Connection 고갈 글을 정정했습니다. 수치 없이 하던 주장을 Harness 실측으로 바꾸고 아직 재지 않은 것은 재지 않았다고 적었습니다.",
           text_ja: "Connection 枯渇の記事を訂正しました。数字のない主張を Harness の実測に置き換え、まだ測っていないものは測っていないと書きました。" },
+        */
         { date: "2026-02-06", dateLabel: "Feb 6, 2026",
           text: "Started building a Kubernetes-native GPUaaS platform control plane.",
           text_ko: "Kubernetes 기반 GPUaaS 플랫폼 Control Plane을 만들기 시작했습니다.",
@@ -129,10 +133,11 @@
     projects: {
       /* Writing과 같은 축으로 나눈다 — 섹션마다 기준이 달라지면 왼쪽 레일을 매번 다시 배운다. */
       tagGroups: {
-        "Area": ["GPU", "Kubernetes", "Backend", "Postgres", "IaaS", "Control Plane", "Data Platform"],
-        "Perspective": ["Operations", "Privacy"]
+        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane", "Data Platform"],
+        "Perspective": ["Operations"]
       },
       items: [
+        /* archived 2026-11-23: commercial-project-card
         {
           label: "Commercial Project",
           title: "Social Polling Platform: Anonymous Voting and Published Aggregates",
@@ -149,6 +154,7 @@
           tags: ["Backend", "Privacy", "Postgres"],
           stacks: [["Kotlin", "kotlin"], ["Spring Boot", "spring"], ["PostgreSQL", "postgres"], ["Flyway", "flyway"], ["Operations", "operations"]]
         },
+        */
         {
           label: "Main Project",
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
@@ -189,12 +195,13 @@
       tagGroups: {
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
-        "Project": ["IaaS Backend", "GPUaaS Control Plane", "Social Polling Platform", "Driving Data Studio", "Product Retrieval Studio"],
-        "Area": ["GPU", "Kubernetes", "Backend", "Postgres", "IaaS", "Control Plane", "Data Platform"],
+        "Project": ["IaaS Backend", "GPUaaS Control Plane"],
+        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
         "Perspective": ["Method", "Observability", "Reliability", "Performance",
-                "Security", "Privacy", "Cost", "Operations", "Migration"]
+                "Security", "Cost", "Operations", "Migration"]
       },
       items: [
+        /* archived 2026-11-23: product-retrieval-09-crop-before-search.ko
         {
           title: "Product Retrieval 09. Searching a whole room photo found one product in ten",
           title_ko: "상품 검색 09. 방 사진을 통째로 검색해 상품 10개 중 1개를 찾았습니다",
@@ -205,6 +212,8 @@
           desc_ko: "IKEA 방 사진 205장을 통째로 검색하면 상위 10개에 방에 있는 상품의 11.8%가 들어왔습니다. 검출기로 잘라 검색하고 순위로 합치자 24.8%였습니다. 설정을 결과를 본 뒤에 골라 탐색 결과로만 보고합니다.",
           tags: ["Product Retrieval Studio", "Method"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-08-graded-labels.ko
         {
           title: "Product Retrieval 08. Graded relevance labels are not adopted for now",
           title_ko: "상품 검색 08. 세 단계 판단은 지금 적용하지 않습니다",
@@ -215,6 +224,8 @@
           desc_ko: "업계는 판단을 여러 단계로 받지만 경계에서 의견이 갈립니다. 모의 교정은 유사를 만들 수 없고 사전등록 기준과도 맞지 않아 M1은 두 단계로 두었습니다. 200쌍 시험과 통과 기준을 먼저 정했습니다.",
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-07-noisy-corrections.ko
         {
           title: "Product Retrieval 07. With 20% of simulated corrections wrong, R@5 fell from 0.857 to 0.299",
           title_ko: "상품 검색 07. 모의 교정의 20%가 틀리자 R@5가 0.857에서 0.299로 떨어졌습니다",
@@ -225,6 +236,8 @@
           desc_ko: "모의 교정의 20%를 뒤집자 라벨 100개에서 R@5가 0.2985까지 떨어진 seed가 있었습니다. 정답이 드물어서 뒤집기 20%가 정답 라벨에서는 계산상 80%의 오염이 됩니다. R@5, 정답 라벨 비율, R@1을 확인하는 배포 게이트를 설계했고 아직 구현하지 않았습니다.",
           tags: ["Product Retrieval Studio", "Method", "Operations"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-06-learning-curve.ko
         {
           title: "Product Retrieval 06. 108 runs and the R@5 0.887 target was not reached",
           title_ko: "상품 검색 06. 108번 실행했지만 목표 R@5 0.887에 미치지 못했습니다",
@@ -235,6 +248,8 @@
           desc_ko: "사전등록한 108개 조건을 모두 실행했습니다. 어느 seed도 라벨 3,000개까지 목표 R@5 0.887에 도달하지 못했습니다. 한 번 연 시험셋에서도 기준선보다 0.0096 높아 성공 기준에 0.0204 모자랐습니다.",
           tags: ["Product Retrieval Studio", "Method"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-05-reranker-features.ko
         {
           title: "Product Retrieval 05. A reranker stuck at R@5 0.858 even with 100,000 labels",
           title_ko: "상품 검색 05. 라벨 10만 개로도 R@5가 0.858에 머문 재정렬 모델",
@@ -245,6 +260,8 @@
           desc_ko: "점수와 이미지 통계를 넣은 재정렬 모델은 라벨을 예산의 33배로 늘려도 R@5가 0.858에 머물렀습니다. 특징이 모두 검색이 이미 쓴 코사인 유사도에서 나왔기 때문입니다. 벡터 성분을 직접 넣은 v2에서 처음으로 라벨이 늘수록 R@5가 올랐습니다.",
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-04-event-labels.ko
         {
           title: "Product Retrieval 04. Candidates nobody clicked are not negative labels",
           title_ko: "상품 검색 04. 누르지 않은 후보는 오답 라벨로 쓰지 않습니다",
@@ -255,6 +272,8 @@
           desc_ko: "\"맞다\"와 \"아니다\"만 라벨이 됩니다. 건너뛰기와 무반응은 라벨을 만들지 않습니다. 같은 후보에 판단이 엇갈리면 세션 안에서는 고친 판단을, 세션 사이에서는 다수결을 씁니다. 모의 교정에서는 충돌이 없었습니다.",
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-03-preregistration.ko
         {
           title: "Product Retrieval 03. Fixing the order to collect 3,000 correction labels before running",
           title_ko: "상품 검색 03. 교정 라벨 3,000개를 모을 순서를 미리 정했습니다",
@@ -265,6 +284,8 @@
           desc_ko: "실험 전에 계약으로 라벨 고르는 방법, 측정 지점, 성공 기준을 고정했습니다. 후보는 순위 구간 세 층에서 번갈아 고릅니다. 목표는 검증셋 R@5 0.887입니다. 같은 seed면 같은 후보와 같은 답이 나옵니다.",
           tags: ["Product Retrieval Studio", "Method"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-02-query-id-leak.ko
         {
           title: "Product Retrieval 02. The IDs of all 53,882 training queries contained the answer",
           title_ko: "상품 검색 02. 학습 질의 53,882개의 ID에 정답 상품 ID를 넣었습니다",
@@ -275,6 +296,8 @@
           desc_ko: "학습셋 질의 53,882개 전부의 ID에 정답 상품 ID가 그대로 들어 있었습니다. 문자열을 나누기만 하면 정답을 읽을 수 있었습니다. 실험 전 계약 검토에서 찾아 ID를 Hash로 바꿨습니다. 옛 형식이 다시 들어오면 실행을 거부하게 했습니다.",
           tags: ["Product Retrieval Studio", "Method"]
         },
+        */
+        /* archived 2026-11-23: product-retrieval-01-reorder-not-retrain.ko
         {
           title: "Product Retrieval 01. If 98% of answers are already in the top 100, what should change",
           title_ko: "상품 검색 01. 정답의 98%가 이미 후보 100개 안에 있다면 무엇을 고쳐야 할까",
@@ -285,6 +308,8 @@
           desc_ko: "임베딩 모델을 바꾸면 갤러리 전체를 다시 임베딩해야 합니다. 검증셋 상품 3,243개에서 상품 단위 R@100은 98.1%, R@5는 85.7%였습니다. 임베딩은 고정한 채 후보의 순서만 고치기로 했습니다. 그 결정에 맞춰 코드를 세 층으로 나눈 방식도 다룹니다.",
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
+        */
+        /* archived 2026-11-23: the-setting-git-never-tracked.ko
         {
           title: "The Build Setting That Git Was Told to Ignore",
           title_ko: "Gradle 빌드가 제 컴퓨터에서만 성공했습니다",
@@ -295,6 +320,7 @@
           desc_ko: "의존성 봇이 올린 Kotlin 버전 범프를 검증하다 빌드가 OutOfMemoryError로 죽었고 저는 그것을 버전 탓으로 보고했습니다. 버전을 되돌려도 똑같이 죽는 것을 보고서야 원인이 git 추적에서 빠진 힙 설정임을 알았습니다. 추적이 0건이면 CI와 새 클론도 그 설정을 받지 못합니다.",
           tags: ["Social Polling Platform", "Tooling", "Backend", "Method"]
         },
+        */
         {
           title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
           title_ko: "GPUaaS 플랫폼 입력 길이: 1자를 보내도 30토큰이었습니다",
@@ -307,6 +333,7 @@
           desc_ja: "CRD は入力長をトークンで宣言し、トレース生成器は文字数を受け取ります。両者をつなぐ ceil(chars/4) の目安は 200 文字で 50 トークンと見積もったのに実測は 68 で、40,000 文字で 10,000 と見積もったのに実測は 7,695 でした。方向が逆転します。文字からトークンへの曲線は単調でもありません。Serving Image の中で測り、256 トークンは 1,174 文字、8,192 トークンは 42,579 文字に固定しました。",
           tags: ["GPUaaS Control Plane", "GPU", "Method", "Observability"]
         },
+        /* archived 2026-11-23: autonomy-9-no-optimistic-approve.ko
         {
           title: "Why the Console Does Not Show \"Approved\" When You Click Approve",
           title_ko: "자율주행 데이터 플랫폼 09. 운영 콘솔은 승인 버튼을 눌러도 왜 바로 「승인됨」을 띄우지 않을까",
@@ -317,6 +344,8 @@
           desc_ko: "승인을 눌러도 결과 이벤트가 오기 전에는 「승인됨」을 띄우지 않습니다. AWS 콘솔과 CI/CD 도구의 화면 문법을 빌린 운영 콘솔 설계입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Method"]
         },
+        */
+        /* archived 2026-11-23: autonomy-8-borrowed-instruments.ko
         {
           title: "Three Outside Instruments Instead of Grading Ourselves",
           title_ko: "자율주행 데이터 플랫폼 08. 자기 채점을 피하려고 외부 계측기 3개를 붙였습니다",
@@ -327,6 +356,8 @@
           desc_ko: "스스로 정한 숫자만 내놓지 않으려고 외부 계측기 셋을 붙였습니다. MLPerf Storage 규칙을 끝까지 읽고 M2를 Closed 실행과 별도 포맷 비교로 나눈 과정도 적었습니다.",
           tags: ["Driving Data Studio", "Data Platform", "Performance"]
         },
+        */
+        /* archived 2026-11-23: autonomy-7-counting-skipped-gates.ko
         {
           title: "Why Sensor Gates Count Evaluations and Skips",
           title_ko: "자율주행 데이터 플랫폼 07. 센서 품질 Gate는 왜 건너뜀과 평가 횟수까지 셀까",
@@ -337,6 +368,8 @@
           desc_ko: "「실패 0건」은 깨끗한 날과 검사가 멈춘 날에 똑같이 나옵니다. 평가 횟수와 건너뜀을 함께 세고 미완료를 따로 둔 센서 품질 Gate 설계입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Observability"]
         },
+        */
+        /* archived 2026-11-23: autonomy-6-how-far-equivalence-goes.ko
         {
           title: "How Far Can \"Batch and Streaming Agree\" Go?",
           title_ko: "자율주행 데이터 플랫폼 06. 배치와 스트리밍 결과가 같다는 주장은 어디까지 할 수 있을까",
@@ -347,6 +380,8 @@
           desc_ko: "센서 주기가 순서를 뒤섞는다는 문장과 결과가 같으면 exactly-once라는 문장을 폐기하고 주장을 출고된 테이블의 다중집합 비교로 좁혔습니다.",
           tags: ["Driving Data Studio", "Data Platform", "Method"]
         },
+        */
+        /* archived 2026-11-23: autonomy-5-outbox-defaults.ko
         {
           title: "Four Defaults That Break a Transactional Outbox",
           title_ko: "자율주행 데이터 플랫폼 05. Outbox로 Release 상태를 알릴 때 기본값 4개가 만드는 실패",
@@ -357,6 +392,8 @@
           desc_ko: "실패 처리 표 10행을 공격받아 30줄이 돌아왔습니다. Kafka · Debezium · Postgres 기본값 넷이 만드는 실패와, 그 결과로 바뀐 원칙 다섯입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Reliability"]
         },
+        */
+        /* archived 2026-11-23: autonomy-4-where-kafka-sits.ko
         {
           title: "Kafka Stays Out of the M1 Data Path Because Batch Is the Reference",
           title_ko: "자율주행 데이터 플랫폼 04. Kafka를 M1 데이터 경로에서 뺀 이유: 배치가 스트리밍의 비교 기준입니다",
@@ -367,6 +404,8 @@
           desc_ko: "Kafka의 자리는 한 달 사이 일곱 번 정해졌습니다. M1 데이터 경로에는 한 번도 들어가지 않았고 그 이유가 정적 데이터에서 비교 기준으로 바뀐 기록입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Method"]
         },
+        */
+        /* archived 2026-11-23: autonomy-3-snapshots-do-not-guard-blobs.ko
         {
           title: "Does an Iceberg Snapshot Protect the File Behind blob_uri?",
           title_ko: "자율주행 데이터 플랫폼 03. Iceberg Snapshot은 blob_uri가 가리키는 파일까지 지켜 줄까",
@@ -377,6 +416,8 @@
           desc_ko: "Snapshot은 Iceberg가 관리하는 테이블 파일만 지킵니다. 행이 가리키는 센서 파일을 지키려고 내용 기반 이름 · 덮어쓰기 금지 · 읽을 때 대조를 더했습니다.",
           tags: ["Driving Data Studio", "Data Platform", "Reliability"]
         },
+        */
+        /* archived 2026-11-23: autonomy-2-what-a-release-pins.ko
         {
           title: "What a Release Id Has to Pin to Return the Same Rows and Bytes",
           title_ko: "자율주행 데이터 플랫폼 02. Release id 하나로 같은 rows와 bytes를 다시 받으려면 무엇을 고정해야 할까",
@@ -387,6 +428,8 @@
           desc_ko: "Snapshot id · 파일 Hash · 변환과 정책 버전 · 검사 결과 · 선택된 행을 함께 고정합니다. Iceberg와 Postgres에 걸친 공개를 한 Transaction으로 묶고 평가 시작에 Pin을 고정한 이유입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Reliability"]
         },
+        */
+        /* archived 2026-11-23: autonomy-1-why-a-data-platform.ko
         {
           title: "Why a Solo Autonomous-Driving Project Became a Data Platform",
           title_ko: "자율주행 데이터 플랫폼 01. 로컬 GPU 없이 시작한 자율주행 프로젝트는 왜 데이터 플랫폼이 됐을까",
@@ -397,6 +440,7 @@
           desc_ko: "로컬 GPU가 없다는 이유로 범위를 줄이려던 첫 판정이 틀렸습니다. 제약을 시간과 예산으로 다시 적고 Iceberg가 해 주는 일과 직접 만들 일을 가른 과정입니다.",
           tags: ["Driving Data Studio", "Data Platform", "Method"]
         },
+        */
         {
           title: "A Half-Filled Cache Erased the Project Boxes on Cold Start",
           title_ko: "통합 모니터링 이슈 01. UI Rendering 부분 실패: Cold Cache Regression",
@@ -625,6 +669,7 @@
           desc: "A full snapshot quota made every run fail while the screen stayed healthy. The FAILED state already existed and nothing wrote it, and the code was deleting the previous backup first. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Reliability", "Backend", "Method"]
         },
+        /* archived 2026-11-23: until-the-guarantee-was-a-sentence
         {
           title: "Defending Poll Aggregates Axis by Axis Broke Five Times",
           url: "writing/until-the-guarantee-was-a-sentence.html",
@@ -637,6 +682,8 @@
           desc: "A defence written per dimension breaks the moment a dimension is added. Five tickets in, what ended the privacy track was not a sixth repair but writing the guarantee as a sentence — and computing the difference between the goal and what was already true. Also in Korean and Japanese.",
           tags: ["Social Polling Platform", "Privacy", "Security", "Method"]
         },
+        */
+        /* archived 2026-11-23: the-ceiling-was-not-in-the-code
         {
           title: "The Moderation Throughput Ceiling Was an SDK Default",
           url: "writing/the-ceiling-was-not-in-the-code.html",
@@ -649,6 +696,8 @@
           desc: "Post creation would not go past 6.27 req/s. Twice the write threads did nothing, three times the database pool did nothing. The limit was a default of five connections per host, inside an HTTP client the AWS SDK pulled in for S3 — a layer only on the runtime classpath, which reading could never have found. Also in Korean and Japanese.",
           tags: ["Social Polling Platform", "Performance", "Backend", "Method"]
         },
+        */
+        /* archived 2026-11-23: a-pooler-fixes-only-one
         {
           title: "Adding RDS Proxy Would Not Have Fixed the Exhaustion",
           url: "writing/a-pooler-fixes-only-one.html",
@@ -661,6 +710,7 @@
           desc: "A pre-launch review of a social polling platform. Connection exhaustion has two causes behind one symptom and a pooler fixes only one of them \u2014 then a JMeter harness put numbers on it: an unrelated read path at 4 ms against 6,047 ms, and a second fix that halved post-create latency. Also in Korean and Japanese.",
           tags: ["Social Polling Platform", "Postgres", "Backend", "Method"]
         },
+        */
         {
           title: "Why the Go Benchmark Harness Could Not Reuse a Connection",
           url: "writing/every-rejection-opened-a-new-connection.html",
@@ -769,6 +819,7 @@
           desc: "Right before renting a GPU with real money for the first time, four guards I had reported complete did not look that way in the code. Three of them stop billing from continuing. The repository says all four first appear in my own commits, though git cannot tell a lost edit from one never made. Then I wrote a script to count the rest, and its own test was wrong. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "Verification", "Method", "GPU"]
         },
+        /* archived 2026-11-23: the-review-that-skipped-the-big-file
         {
           title: "head -c Split a Character and the Design Review Never Ran",
           url: "writing/the-review-that-skipped-the-big-file.html",
@@ -781,6 +832,7 @@
           desc: "Editing a design document was set up to trigger an outside review, and the folder kept filling up. But head -c counts bytes, not characters, and every one of the four commits over 60,000 bytes is cut inside a character. I also wrote the same defect down wrong three times. Also in Korean and Japanese.",
           tags: ["Social Polling Platform", "Tooling", "Method", "Verification"]
         },
+        */
         {
           title: "Merging Three Monitoring Caches Made Them Erase Each Other",
           url: "writing/monitoring-one-shared-cache.html",
@@ -982,13 +1034,13 @@
       /* 왼쪽 필터의 묶음. 용어 노트(#Harness처럼 말 자체가 태그인 것)와 분류를 갈라 놓는다 —
          한 줄에 섞여 있으면 "무엇으로 고르는 목록인지"를 매번 다시 읽어야 한다. */
       tagGroups: {
-        "Term": ["Harness", "Percentile", "SSE", "Apdex", "Fencing", "min-n", "Swap", "Soft Delete", "Bin Lock", "Cache Stampede", "Timeout", "Grace Period", "Admission Control", "Stub", "Quorum", "TTL", "Warm-up", "Arm", "Connection Pool", "Connection Pooler",
+        "Term": ["Harness", "Percentile", "SSE", "Apdex", "Fencing", "Swap", "Soft Delete", "Bin Lock", "Cache Stampede", "Timeout", "Grace Period", "Admission Control", "Stub", "Quorum", "TTL", "Warm-up", "Arm", "Connection Pool", "Connection Pooler",
                 "Transaction Pooling", "Mutation Testing", "Fail-closed"],
         /* 뒤쪽 다섯(Troubleshooting…Certification)은 **자리를 잡아 둔 것**이다. 지금 이 태그를 단
            노트가 없으므로 버튼도 안 나온다 — 자격증·컨퍼런스 노트를 실제로 쓰면 그때 돌아온다.
            ⚠️ 이 다섯은 원래 안내문만 있는 가짜 노트 두 쪽이 받치고 있었다. 그 둘을 지웠다
            (사용자 지시, 2026-09-12). 항목 없는 태그를 버튼으로 내면 눌러도 빈 목록이 나온다. */
-        "Kind": ["Performance", "Database", "Verification", "Design", "Reliability", "Privacy",
+        "Kind": ["Performance", "Database", "Verification", "Design", "Reliability",
                 "Troubleshooting", "Operating", "Debugging", "Chore", "Certification"]
       },
       facetGroups: ["Kind"],
@@ -1093,6 +1145,7 @@
           date: "2026-09", dateLabel: "Sep 2026",
           tags: ["Soft Delete", "Database"]
         },
+        /* archived 2026-11-23: min-n
         {
           title: "min-n",
           url: "notes/min-n.html",
@@ -1103,6 +1156,7 @@
           date: "2026-09", dateLabel: "Sep 2026",
           tags: ["min-n", "Privacy"]
         },
+        */
         {
           title: "Fencing",
           url: "notes/fencing.html",
@@ -1490,7 +1544,7 @@
      같은 주제의 다른 글과 같은 프로젝트의 다른 글. 글 끝에 붙이면 끝까지 읽은 사람만 보지만,
      레일에 두면 읽는 도중에도 "이 얘기 딴 데서 더 봤나"에 답할 수 있다.
 
-     slug는 언어 접미사를 뗀 이름이다(`a-pooler-fixes-only-one`). 한국어판에서 눌러도
+     slug는 언어 접미사를 뗀 이름이다(`slow-screens-1-volume-list`). 한국어판에서 눌러도
      lang.js가 저장된 언어 선호를 보고 손으로 쓴 판으로 데려간다. */
   window.renderArticleAside = function (el, key, slug) {
     if (!el || !DATA[key]) return;
