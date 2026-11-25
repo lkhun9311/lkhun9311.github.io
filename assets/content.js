@@ -102,6 +102,10 @@
           text: "Merged llm-d/llm-d-router#4258: in pull mode the precise prefix cache producer now subscribes to each pod's KV events without explicit dataLayer wiring.",
           text_ko: "llm-d/llm-d-router#4258 병합: Pull Mode에서 Precise Prefix Cache Producer가 dataLayer 설정 없이도 Pod마다 KV event를 구독합니다.",
           text_ja: "llm-d/llm-d-router#4258 がマージされました。Pull モードで Precise Prefix Cache の Producer が dataLayer の設定なしでも Pod ごとに KV イベントを購読します。" },
+        { date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          text: "Merged llm-d/llm-d-inference-sim#915: the simulator now counts a request as started only after tokenization and validation, so a rejected request no longer reaches the running gauge or the latency histograms.",
+          text_ko: "llm-d/llm-d-inference-sim#915 병합: 시뮬레이터가 토큰화와 검증을 마친 뒤에만 요청을 시작된 것으로 세어, 거절된 요청이 running gauge와 지연 histogram에 들어가지 않습니다.",
+          text_ja: "llm-d/llm-d-inference-sim#915 がマージされました。シミュレーターはトークン化と検証を終えた後にだけリクエストを開始済みとして数え、拒否されたリクエストが running gauge と遅延ヒストグラムに入らなくなります。" },
         { date: "2026-09-21", dateLabel: "Sep 21, 2026",
           text: "Rewrote the Instance HA series against eighteen implementation documents. Each part now shows where what the design asked for and what was actually built came apart.",
           text_ko: "Instance HA 연작을 구현 기록 열여덟 건과 맞대어 다시 썼습니다. 설계가 요구한 것과 실제로 만들어진 것이 갈라지는 지점을 편마다 드러냈습니다.",
@@ -291,6 +295,14 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
+        {
+          title: "Why did llm-d-inference-sim count rejected requests as started?",
+          url: "writing/oss-inference-sim-started-requests-only.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          desc: "llm-d/llm-d-inference-sim #915. The simulator announced a request as started before tokenizing and validating it, so a 400 for an over-long prompt entered the running gauge and both latency histograms, although vLLM rejects such a request before its engine. The merged fix moves the start after validation and keeps LoRA waiting references with the requests that queued. Unit tests and a manual run of the binary, no GPU. English only.",
+          tags: ["Open Source", "Observability"]
+        },
         {
           title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
           url: "writing/oss-llm-d-router-prefill-cached-tokens.html",
