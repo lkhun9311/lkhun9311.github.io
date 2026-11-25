@@ -90,6 +90,10 @@
        2월에 멈춘 세 줄이 9월의 발행과 정정을 하나도 보여 주지 못했다. */
     news: {
       items: [
+        { date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          text: "Merged kubernetes-sigs/lws#1341: rolling a LeaderWorkerSet back to its previous template during a rolling update now reuses that template's ControllerRevision instead of creating a second one.",
+          text_ko: "kubernetes-sigs/lws#1341 병합: 롤링 업데이트 도중 LeaderWorkerSet을 이전 템플릿으로 되돌리면, 같은 템플릿의 ControllerRevision을 하나 더 만들지 않고 기존 것을 재사용합니다.",
+          text_ja: "kubernetes-sigs/lws#1341 がマージされました。ローリングアップデートの途中で LeaderWorkerSet を前のテンプレートに戻すと、同じテンプレートの ControllerRevision を 2 つ目として作らず、既存のものを再利用します。" },
         { date: "2026-11-19", dateLabel: "Nov 19, 2026",
           text: "Merged kubernetes-sigs/kwok#1816: node.CumulativeUsage now keeps a separate running total for each resource of a node, so a node's GPU counter no longer follows its CPU counter.",
           text_ko: "kubernetes-sigs/kwok#1816 병합: node.CumulativeUsage가 노드의 자원마다 누적값을 따로 두어, 노드의 GPU 카운터가 더 이상 CPU 카운터를 따라가지 않습니다.",
@@ -341,6 +345,14 @@
           source: "oss", sourceLabel: "Open source",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
+          tags: ["Open Source", "Kubernetes", "Reliability"]
+        },
+        {
+          title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
+          url: "writing/oss-lws-rollback-reuses-revision.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix with a pause container, no GPU. English only.",
           tags: ["Open Source", "Kubernetes", "Reliability"]
         },
         {
