@@ -36,6 +36,7 @@ var I18N = (function () {
   var DICT = {
     ko: {
       "cards.personal": "개인 프로젝트",
+      "cards.oss": "오픈 소스",
       "cards.company": "회사 업무",
       "cards.companyAuthor": "회사",
       "cards.main": "메인 프로젝트",
@@ -63,6 +64,7 @@ var I18N = (function () {
     },
     ja: {
       "cards.personal": "個人プロジェクト",
+      "cards.oss": "オープンソース",
       "cards.company": "会社の業務",
       "cards.companyAuthor": "会社",
       "cards.main": "メインプロジェクト",

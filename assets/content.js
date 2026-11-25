@@ -37,7 +37,7 @@
   var LABEL_KEY = {
     "Company Work": "cards.company", "Company work": "cards.company",
     "Main Project": "cards.main", "Solo": "cards.solo", "Company": "cards.companyAuthor",
-    "Personal project": "cards.personal"
+    "Personal project": "cards.personal", "Open source": "cards.oss"
   };
 
   function trLabel(v) {
