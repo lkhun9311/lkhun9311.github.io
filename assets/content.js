@@ -293,7 +293,7 @@
           source: "oss", sourceLabel: "Open source",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4259. kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The merged fix adds one narrow awk step. Checked with a committed test on a rendered Deployment fixture and a separate render comparison, CPU only, no cluster run after the fix. English only.",
-          tags: ["Open Source", "Kubernetes", "Tooling"]
+          tags: ["Open Source", "Kubernetes", "Operations"]
         },
         {
           title: "Why llm-d's precise prefix cache subscribed to no pods in pull mode",
