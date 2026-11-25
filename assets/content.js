@@ -164,7 +164,7 @@
       tagGroups: {
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
-        "Project": ["IaaS Backend", "GPUaaS Control Plane"],
+        "Project": ["GPUaaS Control Plane", "IaaS Backend", "Open Source"],
         "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
         "Perspective": ["Method", "Observability", "Reliability", "Performance",
                 "Security", "Cost", "Operations", "Migration"]
@@ -1311,6 +1311,9 @@
 
     var tagList = tagsOf(sec.items);
     var initial = hasAll ? allLabel : (tagList[0] || null);
+    /* opts.tag 가 있고 그 태그가 붙은 항목이 하나라도 있을 때만 그 태그로 시작한다.
+       하나도 없으면 비어 보이는 목록 대신 최신 항목으로 되돌린다. */
+    if (opts.tag && tagList.indexOf(opts.tag) !== -1) initial = opts.tag;
 
     /* 기사에서 `?tag=Performance` 로 넘어오면 그 태그를 켠 채로 연다. 링크를 눌렀는데 전체
        목록이 나오면 "누른 것이 안 먹었나"를 다시 확인하게 된다. 없는 태그면 무시한다. */
@@ -1433,8 +1436,8 @@
   window.renderSection = render;
 
   /* Convenience wrappers (Home uses #Recent, index pages use #All). */
-  window.renderHomeSection = function (key, cardsEl, limit) {
-    render(key, cardsEl, { card: "mini", limit: limit || 5, allLabel: "Recent" });
+  window.renderHomeSection = function (key, cardsEl, limit, tag) {
+    render(key, cardsEl, { card: "mini", limit: limit || 5, allLabel: "Recent", tag: tag });
   };
   window.renderGrid = function (key, gridEl, tagRowEl) {
     render(key, gridEl, { card: "article", limit: 0, tagRow: tagRowEl, allLabel: "All" });
