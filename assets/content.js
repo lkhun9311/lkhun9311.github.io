@@ -98,6 +98,10 @@
           text: "Merged kubernetes-sigs/lws#1341: rolling a LeaderWorkerSet back to its previous template during a rolling update now reuses that template's ControllerRevision instead of creating a second one.",
           text_ko: "kubernetes-sigs/lws#1341 병합: 롤링 업데이트 도중 LeaderWorkerSet을 이전 템플릿으로 되돌리면, 같은 템플릿의 ControllerRevision을 하나 더 만들지 않고 기존 것을 재사용합니다.",
           text_ja: "kubernetes-sigs/lws#1341 がマージされました。ローリングアップデートの途中で LeaderWorkerSet を前のテンプレートに戻すと、同じテンプレートの ControllerRevision を 2 つ目として作らず、既存のものを再利用します。" },
+        { date: "2026-11-22", dateLabel: "Nov 22, 2026",
+          text: "Merged ros-controls/ros2_control#3814: handles gain int64 and uint64 types that read back 64-bit values exactly, so a 64-bit id or nanosecond timestamp no longer needs two uint32 interfaces.",
+          text_ko: "ros-controls/ros2_control#3814 병합: 핸들에 int64와 uint64 타입이 추가되어 64비트 값을 정확히 읽을 수 있으므로, 64비트 id나 나노초 타임스탬프를 uint32 인터페이스 두 개로 나누지 않아도 됩니다.",
+          text_ja: "ros-controls/ros2_control#3814 がマージされました。ハンドルに int64 と uint64 の型が加わり、64 ビットの値を正確に読み戻せるため、64 ビットの id やナノ秒のタイムスタンプを uint32 のインターフェース 2 つに分ける必要がなくなります。" },
         { date: "2026-11-19", dateLabel: "Nov 19, 2026",
           text: "Merged kubernetes-sigs/kwok#1816: node.CumulativeUsage now keeps a separate running total for each resource of a node, so a node's GPU counter no longer follows its CPU counter.",
           text_ko: "kubernetes-sigs/kwok#1816 병합: node.CumulativeUsage가 노드의 자원마다 누적값을 따로 두어, 노드의 GPU 카운터가 더 이상 CPU 카운터를 따라가지 않습니다.",
@@ -366,6 +370,14 @@
           date: "2026-11-23", dateLabel: "Nov 23, 2026",
           desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix with a pause container, no GPU. English only.",
           tags: ["Open Source", "Kubernetes", "Reliability"]
+        },
+        {
+          title: "Why did ros2_control handles need their own int64 and uint64 types?",
+          url: "writing/oss-ros2-control-int64-handles.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-22", dateLabel: "Nov 22, 2026",
+          desc: "ros-controls/ros2_control #3814. A handle could not hold a 64-bit integer and a double is exact only up to 2^53, so 64-bit ids and nanosecond timestamps were split into two uint32 interfaces. The merged change adds int64 and uint64 handle types that are not castable to double. Checked with unit tests in a ROS 2 Rolling container, no robot hardware, no GPU. English only.",
+          tags: ["Open Source", "Reliability"]
         },
         {
           title: "Why did kwok's node GPU counter grow at the CPU rate?",
