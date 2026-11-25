@@ -514,6 +514,7 @@
           desc_ja: "Instance HA 設計の第2編。観測者が孤立していれば精度をいくら上げてもその観測を信じられません。そこで検知を精緻にする代わりに信号ごとに見えている範囲を決め、Agent HeartBeat を Highest に、EXT Probe を Low に置きました。EXT Probe のパラメータ六つにはそれぞれ何を区別するための値かという根拠を付けました。",
           tags: ["IaaS Backend", "Reliability", "Method", "Operations"]
         },
+        /* unlisted 2026-11-23: two-lines-that-asked-nothing
         {
           title: "The AWS Teardown Report's [No Remnants] Was Not [Empty] but [Not Queried]",
           title_ko: "AWS 자원 정리 Report의 [잔여 없음]: Load Balancer와 ENI는 조회하지 않았다",
@@ -526,6 +527,7 @@
           desc_ja: "毎晩走る AWS Teardown はいつも [残存なし] で成功していました。しかし出力の一部は、VPC がすでに無いため AWS に照会すらしていない空値でした — [Empty] ではなく [Not Queried] でした。",
           tags: ["GPUaaS Control Plane", "Operations", "Cost", "Method"]
         },
+        */
         {
           title: "Instance HA ①: We Judged a Live Node Dead",
           title_ko: "Instance HA 01. 왜 Switch 한 대에 장애가 발생하면 Controller는 살아 있는 Compute Node를 [Down]으로 판정할까",
@@ -674,6 +676,7 @@
           desc: "Four quota defences broken the same way, each found by attacking it. Forged ownerReferences, a self-granted exemption, a grace period the victim sets, and a reservation for Pods that can never exist. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "Kubernetes", "Security", "GPU"]
         },
+        /* unlisted 2026-11-23: the-only-control-that-caught-something
         {
           title: "Only the Budget Alert Caught a Cost Error in My AWS GPU Lab",
           url: "writing/the-only-control-that-caught-something.html",
@@ -686,6 +689,8 @@
           desc: "Several layers of cost control on a GPU lab account, and the one that caught an error in the cost itself was a hand-made budget alert Terraform nearly deleted. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "Cost", "Operations", "Method"]
         },
+        */
+        /* unlisted 2026-11-23: it-deleted-the-tenant
         {
           title: "The Hallucination in the GPU Admission Control Report That Omitted the 413 Response",
           url: "writing/it-deleted-the-tenant.html",
@@ -698,6 +703,7 @@
           desc: "On a single-GPU four-arm experiment, the Admission Control Arm that supposedly protected p99 had in fact dropped 1,788 requests with 413. The Report counted only 429 and left 413 out, so it stayed hidden across four paid experiments. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "GPU", "Method", "Observability"]
         },
+        */
         {
           title: "A 2,255-Commit Migration Made Three Runbooks Wrong",
           url: "writing/three-documents-on-a-false-premise.html",
@@ -722,6 +728,7 @@
           desc: "Part 3 of the Instance HA design series. Asking whether a node failed and whether recovery may run were welded into one verdict, which let a storage fault read as a compute fault. Splitting them into Phase 1 and Phase 2 and pinning the order in pseudocode left one fencing and seven holds across eight scenarios. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Reliability", "Method"]
         },
+        /* unlisted 2026-11-23: four-fixes-that-were-not-there
         {
           title: "Four GPU Guard Fixes I Reported Were Not in the Commits",
           url: "writing/four-fixes-that-were-not-there.html",
@@ -734,6 +741,7 @@
           desc: "Right before renting a GPU with real money for the first time, four guards I had reported complete did not look that way in the code. Three of them stop billing from continuing. The repository says all four first appear in my own commits, though git cannot tell a lost edit from one never made. Then I wrote a script to count the rest, and its own test was wrong. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "Verification", "Method", "GPU"]
         },
+        */
         {
           title: "Merging Three Monitoring Caches Made Them Erase Each Other",
           url: "writing/monitoring-one-shared-cache.html",
@@ -806,6 +814,7 @@
           desc: "Comparing six configurations means six runs under the same conditions. I moved the load conditions into constants and generated the JMX from them. Then I found the run script printing a completion message and exiting zero with no result files at all, and nothing in the output naming which run was which. Slow Screens, part eight and last. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Performance", "Tooling", "Method"]
         },
+        /* unlisted 2026-11-23: slow-screens-7-nothing-to-fix
         {
           title: "A Performance Review That Found No Case to Change Anything",
           url: "writing/slow-screens-7-nothing-to-fix.html",
@@ -818,6 +827,7 @@
           desc: "I reviewed three monitoring screens and found no case for a new optimisation. Where a cache would have gone there was little to save, and a setting that looked excessive was keeping the graph from flickering. I never ran a load test, and the article says why. Slow Screens, part seven. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Performance", "Method"]
         },
+        */
         {
           title: "The Request Pileup in the Cloud Console Made by Prefetch and 5s Polling",
           url: "writing/slow-screens-6-polling-pileup.html",
@@ -830,6 +840,7 @@
           desc: "The Volume create Modal would not open. A Prefetch that fetched every option no one had selected, layered over Polling that re-ran a 10s list every 5s, combined into a Request Pileup — and those 5s became the reason behind a Backend Cache setting. Slow Screens, part six. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Frontend", "Performance", "Method"]
         },
+        /* unlisted 2026-11-23: slow-screens-4-client-per-loop
         {
           title: "A Monitoring Screen's Initial Load Authenticated Once Per Project",
           url: "writing/slow-screens-4-client-per-loop.html",
@@ -842,6 +853,7 @@
           desc: "It draws time-series graphs, so the query looked like the suspect. It was not. The initial load built a new client per project, and that factory authenticates to Keystone every time it hands one out. This article has no before-and-after numbers, and why it does not is half the story. Slow Screens, part four. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Performance", "Backend", "Method"]
         },
+        */
         {
           title: "A Project Role Lookup: 1,409 ms → 1 ms",
           url: "writing/slow-screens-3-role-lookup.html",
