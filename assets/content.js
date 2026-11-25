@@ -90,6 +90,10 @@
        2월에 멈춘 세 줄이 9월의 발행과 정정을 하나도 보여 주지 못했다. */
     news: {
       items: [
+        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          text: "Merged llm-d/llm-d-router#4258: in pull mode the precise prefix cache producer now subscribes to each pod's KV events without explicit dataLayer wiring.",
+          text_ko: "llm-d/llm-d-router#4258 병합: Pull Mode에서 Precise Prefix Cache Producer가 dataLayer 설정 없이도 Pod마다 KV event를 구독합니다.",
+          text_ja: "llm-d/llm-d-router#4258 がマージされました。Pull モードで Precise Prefix Cache の Producer が dataLayer の設定なしでも Pod ごとに KV イベントを購読します。" },
         { date: "2026-09-21", dateLabel: "Sep 21, 2026",
           text: "Rewrote the Instance HA series against eighteen implementation documents. Each part now shows where what the design asked for and what was actually built came apart.",
           text_ko: "Instance HA 연작을 구현 기록 열여덟 건과 맞대어 다시 썼습니다. 설계가 요구한 것과 실제로 만들어진 것이 갈라지는 지점을 편마다 드러냈습니다.",
@@ -279,6 +283,14 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
+        {
+          title: "Why llm-d's precise prefix cache subscribed to no pods in pull mode",
+          url: "writing/oss-llm-d-router-pull-mode-kv-events.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
+          tags: ["Open Source", "Kubernetes", "Reliability"]
+        },
         {
           title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
           title_ko: "GPUaaS 플랫폼 입력 길이: 1자를 보내도 30토큰이었습니다",
