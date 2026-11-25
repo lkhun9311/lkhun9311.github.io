@@ -103,6 +103,10 @@
           text_ko: "llm-d/llm-d-router#4258 병합: Pull Mode에서 Precise Prefix Cache Producer가 dataLayer 설정 없이도 Pod마다 KV event를 구독합니다.",
           text_ja: "llm-d/llm-d-router#4258 がマージされました。Pull モードで Precise Prefix Cache の Producer が dataLayer の設定なしでも Pod ごとに KV イベントを購読します。" },
         { date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          text: "Merged llm-d/llm-d-inference-sim#920: the simulator and its dataset tool now exit 1 when they fail to start, and one failed data-parallel rank stops the others, while a requested stop still exits 0.",
+          text_ko: "llm-d/llm-d-inference-sim#920 병합: 시뮬레이터와 dataset tool이 시작에 실패하면 이제 1로 종료하고, 데이터 병렬 rank 하나가 실패하면 나머지가 멈춥니다. 요청된 종료는 여전히 0입니다.",
+          text_ja: "llm-d/llm-d-inference-sim#920 がマージされました。シミュレーターと dataset tool は起動に失敗すると 1 で終了し、データ並列の rank が 1 つ失敗すると残りが止まります。要求された停止は引き続き 0 です。" },
+        { date: "2026-11-17", dateLabel: "Nov 17, 2026",
           text: "Merged llm-d/llm-d-inference-sim#915: the simulator now counts a request as started only after tokenization and validation, so a rejected request no longer reaches the running gauge or the latency histograms.",
           text_ko: "llm-d/llm-d-inference-sim#915 병합: 시뮬레이터가 토큰화와 검증을 마친 뒤에만 요청을 시작된 것으로 세어, 거절된 요청이 running gauge와 지연 histogram에 들어가지 않습니다.",
           text_ja: "llm-d/llm-d-inference-sim#915 がマージされました。シミュレーターはトークン化と検証を終えた後にだけリクエストを開始済みとして数え、拒否されたリクエストが running gauge と遅延ヒストグラムに入らなくなります。" },
@@ -295,6 +299,14 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
+        {
+          title: "Why did llm-d-inference-sim exit 0 when it failed to start?",
+          url: "writing/oss-inference-sim-exit-non-zero.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          desc: "llm-d/llm-d-inference-sim #920. The simulator and its dataset tool logged a startup error and returned from main, so the process exited 0, and with data parallelism one failed rank left the others serving. The merged fix exits 1 on those errors, stops every rank when one fails and keeps a requested stop at 0. Subprocess tests of the built binaries and unit tests of the rank logic, CPU only, no GPU and no cluster. English only.",
+          tags: ["Open Source", "Reliability"]
+        },
         {
           title: "Why did llm-d-inference-sim count rejected requests as started?",
           url: "writing/oss-inference-sim-started-requests-only.html",
