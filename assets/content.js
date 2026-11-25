@@ -976,7 +976,7 @@
           tags: ["IaaS Backend", "Performance", "Backend", "Method"]
         },
         {
-          title: "Listing Instances: 54 Seconds → One",
+          title: "Listing Instances: 54-Second CLI Query → One Second",
           url: "writing/slow-screens-2-instance-list.html",
           source: "company", sourceLabel: "Company work",
           title_ko: "Instance 목록 조회 지연: Swap 포화와 soft-delete로 남은 1,021행",
