@@ -90,6 +90,10 @@
        2월에 멈춘 세 줄이 9월의 발행과 정정을 하나도 보여 주지 못했다. */
     news: {
       items: [
+        { date: "2026-11-19", dateLabel: "Nov 19, 2026",
+          text: "Merged kubernetes-sigs/kwok#1816: node.CumulativeUsage now keeps a separate running total for each resource of a node, so a node's GPU counter no longer follows its CPU counter.",
+          text_ko: "kubernetes-sigs/kwok#1816 병합: node.CumulativeUsage가 노드의 자원마다 누적값을 따로 두어, 노드의 GPU 카운터가 더 이상 CPU 카운터를 따라가지 않습니다.",
+          text_ja: "kubernetes-sigs/kwok#1816 がマージされました。node.CumulativeUsage がノードのリソースごとに累積値を別々に持つようになり、ノードの GPU カウンターが CPU カウンターに追従しなくなりました。" },
         { date: "2026-11-18", dateLabel: "Nov 18, 2026",
           text: "Merged llm-d/llm-d-router#4310: with the offloading (P2P) KV connector over HTTP, the sidecar now reports the prefill pod's cached token count to the client instead of the decode pod's.",
           text_ko: "llm-d/llm-d-router#4310 병합: offloading(P2P) KV 커넥터의 HTTP 경로에서 사이드카가 클라이언트에 Decode Pod 대신 Prefill Pod의 cached token 수를 보고합니다.",
@@ -338,6 +342,14 @@
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
           tags: ["Open Source", "Kubernetes", "Reliability"]
+        },
+        {
+          title: "Why did kwok's node GPU counter grow at the CPU rate?",
+          url: "writing/oss-kwok-cumulative-usage-per-resource.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-19", dateLabel: "Nov 19, 2026",
+          desc: "kubernetes-sigs/kwok #1816. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The merged fix keys node totals by resource and node. A unit test with fake getters and a kwokctl binary run on one simulated node from the issue, no GPU hardware. English only.",
+          tags: ["Open Source", "Kubernetes", "Observability"]
         },
         {
           title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
