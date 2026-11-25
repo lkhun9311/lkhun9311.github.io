@@ -148,6 +148,7 @@
           authors: "Company",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
+          url: "projects/iaas-backend.html",
           github: "https://github.com/lkhun9311",
           desc: "Backend engineering experience across IaaS infrastructure systems, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
           desc_ko: "IaaS 인프라 시스템 전반의 백엔드 엔지니어링 경험입니다. 컴퓨트 · 스토리지 · 인증 · 모니터링 · 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
