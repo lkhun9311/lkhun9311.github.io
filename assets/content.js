@@ -348,7 +348,7 @@
           tags: ["Open Source", "Kubernetes", "Operations"]
         },
         {
-          title: "Why llm-d's precise prefix cache subscribed to no pods in pull mode",
+          title: "Why did llm-d's precise prefix cache subscribe to no pods in pull mode?",
           url: "writing/oss-llm-d-router-pull-mode-kv-events.html",
           source: "oss", sourceLabel: "Open source",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
@@ -380,7 +380,7 @@
           tags: ["Open Source", "Reliability"]
         },
         {
-          title: "Why did kwok's node GPU counter grow at the CPU rate?",
+          title: "Why did KWOK's node GPU counter grow at the CPU rate?",
           url: "writing/oss-kwok-cumulative-usage-per-resource.html",
           source: "oss", sourceLabel: "Open source",
           date: "2026-11-19", dateLabel: "Nov 19, 2026",
