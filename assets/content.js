@@ -72,7 +72,6 @@
     "fencing": {ko:{t:"Fencing",s:[["왜","개요",0],["어떻게","어떻게 끄나요?",0],["없으면","경로가 없으면 복구도 없습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Fencing",s:[["왜","Overview",0],["어떻게","How it is done",0],["없으면","No path means no recovery",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Fencing",s:[["왜","概要",0],["어떻게","どうやって切るか",0],["없으면","経路が無ければ復旧も無い",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "grace-period": {ko:{t:"Grace Period",s:[["무엇","개요",0],["누가","값을 적는 쪽은 회수당하는 쪽입니다",0],["상한","상한을 두는 것이 가장 약하고 가장 정직한 수리입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Grace Period",s:[["무엇","Overview",0],["누가","The side being reclaimed writes the value",0],["상한","A cap is the weakest and the most honest repair",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Grace Period",s:[["무엇","概要",0],["누가","値を書くのは回収される側です",0],["상한","上限を置くのが最も弱く、最も正直な修理です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "load-test-harness": {ko:{t:"Harness",s:[["뜻","개요",0],["조건","무엇이 Harness를 Harness로 만드나",0],["흐름","어떻게 도나: 실행 한 번의 흐름",0],["오해","흔한 오해",0]]}, en:{t:"Harness",s:[["뜻","Overview",0],["조건","What makes a harness a harness",0],["흐름","How one run goes",0],["오해","Common misreadings",0]]}, ja:{t:"Harness",s:[["뜻","概要",0],["조건","何が Harness を Harness にするのか",0],["흐름","どう回るか — 実行一回の流れ",0],["오해","よくある誤解",0]]}},
-    /* archived 2026-11-23: min-n "min-n": {ko:{t:"min-n",s:[["무엇","개요",0],["한계","한 장면 안에서만 참입니다",0],["축","축이 늘면 다시 뚫립니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"min-n",s:[["무엇","Overview",0],["한계","It is true within one frame",0],["축","Add an axis and it breaks again",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"min-n",s:[["무엇","概要",0],["한계","一つの場面の中でだけ真です",0],["축","軸が増えればまた破れます",0],["쓰인-곳","このサイトで使われている記事",0]]}}, */
     "mutation-testing": {ko:{t:"Mutation Testing",s:[["왜","개요",0],["방법","어떻게 하나",0],["경로","경로마다 따로 걸어야 합니다",0]]}, en:{t:"Mutation Testing",s:[["왜","Overview",0],["방법","How to do it",0],["경로","Do it one path at a time",0]]}, ja:{t:"Mutation Testing",s:[["왜","概要",0],["방법","どうやるか",0],["경로","経路ごとに別々にかける",0]]}},
     "percentile": {ko:{t:"Percentile",s:[["percentile","개요",1],["percentile-average","왜 평균을 안 쓰나",1],["percentile-calc","계산 방식이 두 가지입니다",1],["percentile-where","어디를 봐야 하나",1]]}, en:{t:"Percentile",s:[["percentile","Overview",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}, ja:{t:"Percentile",s:[["percentile","概要",1],["percentile-average","なぜ平均を使わないのか",1],["percentile-calc","計算方式が二つある",1],["percentile-where","どれを見るか",1]]}},
     "quorum": {ko:{t:"Quorum",s:[["증언","개요",0],["고립","고립된 쪽이 혼자 판단하면 두 쪽이 같은 Volume을 잡습니다",0],["두-질문","「장애인가」와 「지금 복구해도 되는가」는 다른 질문입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Quorum",s:[["증언","Overview",0],["고립","An isolated side deciding alone puts two sides on one volume",0],["두-질문","“Is it failed” and “is it safe to recover now” are different questions",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Quorum",s:[["증언","概要",0],["고립","孤立した側が一人で判断すると二つがボリュームを掴みます",0],["두-질문","「障害か」と「今復旧してよいか」は別の問いです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
@@ -107,18 +106,6 @@
           text: "Korean, English and Japanese are now written, not machine-translated: the menus, the section pages and every card carry authored text.",
           text_ko: "한국어 · 영어 · 일본어를 기계번역이 아니라 손으로 씁니다. 메뉴와 목록 페이지, 카드 문구까지 사람이 쓴 문장으로 바뀌었습니다.",
           text_ja: "韓国語・英語・日本語を機械翻訳ではなく人が書きます。メニューと一覧ページ、カードの文言まで書き下ろしに変えました。" },
-        /* archived 2026-11-23: news-2026-09-06-moderation-ceiling
-        { date: "2026-09-06", dateLabel: "Sep 6, 2026",
-          text: "Published “The Moderation Throughput Ceiling Was an SDK Default” in three languages. The limit was a default of five connections per host in a library the AWS SDK pulled in.",
-          text_ko: "‘콘텐츠 검열 처리량 상한이 SDK 기본값에 있었습니다’를 세 언어로 냈습니다. 상한은 AWS SDK가 끌고 온 라이브러리의 ‘Host당 5’ 기본값이었습니다.",
-          text_ja: "「検閲経路のスループット上限は SDK の既定値でした」を三言語で公開しました。上限は AWS SDK が引き連れてきたライブラリの「ホストあたり5」という既定値でした。" },
-        */
-        /* archived 2026-11-23: news-2026-09-05-connection-exhaustion-correction
-        { date: "2026-09-05", dateLabel: "Sep 5, 2026",
-          text: "Corrected the connection-exhaustion article: the claims without numbers were replaced with harness measurements, and what is still unmeasured is now said so.",
-          text_ko: "Connection 고갈 글을 정정했습니다. 수치 없이 하던 주장을 Harness 실측으로 바꾸고 아직 재지 않은 것은 재지 않았다고 적었습니다.",
-          text_ja: "Connection 枯渇の記事を訂正しました。数字のない主張を Harness の実測に置き換え、まだ測っていないものは測っていないと書きました。" },
-        */
         { date: "2026-02-06", dateLabel: "Feb 6, 2026",
           text: "Started building a Kubernetes-native GPUaaS platform control plane.",
           text_ko: "Kubernetes 기반 GPUaaS 플랫폼 Control Plane을 만들기 시작했습니다.",
@@ -137,24 +124,6 @@
         "Perspective": ["Operations"]
       },
       items: [
-        /* archived 2026-11-23: commercial-project-card
-        {
-          label: "Commercial Project",
-          title: "Social Polling Platform: Anonymous Voting and Published Aggregates",
-          title_ko: "소셜 투표 플랫폼: 익명 투표와 공개되는 집계",
-          title_ja: "ソーシャル投票プラットフォーム: 匿名投票と公開される集計",
-          authors: "Solo",
-          date: "2026-09-05",
-          dateLabel: "Sep 5, 2026",
-          private: true,
-          desc: "A Kotlin and Spring Boot service where people post a question, others vote anonymously, and the results are published as aggregates \u2014 totals, per-option counts, demographic axes and a trend over time. Min-n suppression and rounded shares narrow what a published change can reveal; the guarantee is written down as a sentence, and so are its limits, since small samples can still be identifiable. Pre-launch work covered transaction boundaries, the connection budget, and a moderation gate that runs outside the transaction.",
-          desc_ko: "질문을 올리면 다른 사람들이 익명으로 투표하고 결과는 집계로 공개되는 Kotlin · Spring Boot 서비스입니다. 총계 · 선택지별 수 · 인구 축 · 시간 추이를 냅니다. 최소 표본 억제와 반올림으로 공개된 변화가 드러내는 것을 좁혔고 보장선을 문장으로 적어 두되 그 한계도 같이 적었습니다. 표본이 작으면 식별 가능성이 남기 때문입니다. 출시 전에는 Transaction 경계와 Connection 예산, Transaction 밖에서 도는 Moderation 게이트를 다뤘습니다.",
-          desc_ja: "質問を投稿すると他の人が匿名で投票し、結果は集計として公開される Kotlin・Spring Boot のサービスです。総数・選択肢ごとの数・人口軸・時間推移を出します。最小標本の抑制と丸めで公開された変化が明かすものを狭め、保証線を文として書き、その限界も併記しました。標本が小さければ識別可能性は残るからです。公開前は Transaction の境界と Connection の予算、Transaction の外で回るModerationゲートを扱いました。",
-
-          tags: ["Backend", "Privacy", "Postgres"],
-          stacks: [["Kotlin", "kotlin"], ["Spring Boot", "spring"], ["PostgreSQL", "postgres"], ["Flyway", "flyway"], ["Operations", "operations"]]
-        },
-        */
         {
           label: "Main Project",
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
@@ -307,18 +276,6 @@
           desc: "Changing the embedding model means re-embedding the whole gallery. On 3,243 validation products, product-level R@100 was 98.1% and R@5 was 85.7%, so I fixed the embedding and decided to change only the order of candidates. The code is split into three layers to match. Korean only.",
           desc_ko: "임베딩 모델을 바꾸면 갤러리 전체를 다시 임베딩해야 합니다. 검증셋 상품 3,243개에서 상품 단위 R@100은 98.1%, R@5는 85.7%였습니다. 임베딩은 고정한 채 후보의 순서만 고치기로 했습니다. 그 결정에 맞춰 코드를 세 층으로 나눈 방식도 다룹니다.",
           tags: ["Product Retrieval Studio", "Method", "Design"]
-        },
-        */
-        /* archived 2026-11-23: the-setting-git-never-tracked.ko
-        {
-          title: "The Build Setting That Git Was Told to Ignore",
-          title_ko: "Gradle 빌드가 제 컴퓨터에서만 성공했습니다",
-          url: "writing/the-setting-git-never-tracked.ko.html",
-          source: "commercial", sourceLabel: "Commercial project",
-          date: "2026-10-06",
-          desc: "Verifying a dependency bot's Kotlin bump, the build died with OutOfMemoryError and I reported the version as the cause. Reverting the version failed the same way, which is how the real cause surfaced: the heap setting sat in git's exclude list, so CI and every fresh clone never received it.",
-          desc_ko: "의존성 봇이 올린 Kotlin 버전 범프를 검증하다 빌드가 OutOfMemoryError로 죽었고 저는 그것을 버전 탓으로 보고했습니다. 버전을 되돌려도 똑같이 죽는 것을 보고서야 원인이 git 추적에서 빠진 힙 설정임을 알았습니다. 추적이 0건이면 CI와 새 클론도 그 설정을 받지 못합니다.",
-          tags: ["Social Polling Platform", "Tooling", "Backend", "Method"]
         },
         */
         {
@@ -669,48 +626,6 @@
           desc: "A full snapshot quota made every run fail while the screen stayed healthy. The FAILED state already existed and nothing wrote it, and the code was deleting the previous backup first. Also in Korean and Japanese.",
           tags: ["IaaS Backend", "Reliability", "Backend", "Method"]
         },
-        /* archived 2026-11-23: until-the-guarantee-was-a-sentence
-        {
-          title: "Defending Poll Aggregates Axis by Axis Broke Five Times",
-          url: "writing/until-the-guarantee-was-a-sentence.html",
-          title_ko: "투표 집계 재식별 방어를 축마다 세우다 다섯 번 뚫렸습니다",
-          desc_ko: "축마다 방어를 쓰면 축이 하나 늘 때 자동으로 뚫립니다. min-n은 인구 축에만 걸려 있었고 시간 축은 나중에 생겼습니다. 잔차를 파는 데는 종료 조건이 없어서 보장선을 문장으로 쓰고 나서야 남은 일이 유한해졌습니다.",
-          title_ja: "投票集計の再識別防御を軸ごとに立てて 5 回破られました",
-          desc_ja: "防御を次元ごとに組むと、次元が増えた瞬間に自動で破れる。min-n は人口軸にしか掛かっておらず、時間軸は後からできた。残差を掘る作業には終了条件がなく、保証線を文にしてはじめて残りの仕事が有限になった。",
-          date: "2026-09", dateLabel: "Sep 2026",
-          source: "commercial", sourceLabel: "Commercial project",
-          desc: "A defence written per dimension breaks the moment a dimension is added. Five tickets in, what ended the privacy track was not a sixth repair but writing the guarantee as a sentence — and computing the difference between the goal and what was already true. Also in Korean and Japanese.",
-          tags: ["Social Polling Platform", "Privacy", "Security", "Method"]
-        },
-        */
-        /* archived 2026-11-23: the-ceiling-was-not-in-the-code
-        {
-          title: "The Moderation Throughput Ceiling Was an SDK Default",
-          url: "writing/the-ceiling-was-not-in-the-code.html",
-          title_ko: "콘텐츠 검열 처리량 상한이 SDK 기본값에 있었습니다",
-          desc_ko: "콘텐츠 검열 경로의 처리량이 6.27 req/s에서 안 올라갔습니다. 쓰기를 2배로 올려도 DB Pool을 3배로 키워도 그대로였습니다. 원인은 S3를 쓰려고 넣은 AWS SDK가 끌고 들어온 HTTP 클라이언트의 기본값 5였고 그 층은 컴파일 클래스패스에 없어서 읽어서는 찾을 수 없었습니다.",
-          title_ja: "検閲経路のスループット上限は SDK の既定値でした",
-          desc_ja: "投稿作成のスループットが 6.27 req/s から動きませんでした。書き込みスレッドを2倍にしても、DB プールを3倍にしても同じです。原因は S3 を使うために入れた AWS SDK が連れてきた HTTP クライアントの既定値「ホストあたり5」でした。この層はランタイムのクラスパスにしかなく、コードを読んでも見つかりません。",
-          date: "2026-09", dateLabel: "Sep 2026",
-          source: "commercial", sourceLabel: "Commercial project",
-          desc: "Post creation would not go past 6.27 req/s. Twice the write threads did nothing, three times the database pool did nothing. The limit was a default of five connections per host, inside an HTTP client the AWS SDK pulled in for S3 — a layer only on the runtime classpath, which reading could never have found. Also in Korean and Japanese.",
-          tags: ["Social Polling Platform", "Performance", "Backend", "Method"]
-        },
-        */
-        /* archived 2026-11-23: a-pooler-fixes-only-one
-        {
-          title: "Adding RDS Proxy Would Not Have Fixed the Exhaustion",
-          url: "writing/a-pooler-fixes-only-one.html",
-          title_ko: "RDS Proxy를 세워도 Connection 고갈은 안 풀립니다",
-          desc_ko: "출시 전 소셜 투표 플랫폼을 점검하다가 Connection Pooler를 붙이려고 했습니다. 그런데 Connection 고갈에는 원인이 두 가지 있고 Connection Pooler는 그중 하나만 고칩니다. 왜 못 고치는지는 제품 문서가 아니라 Transaction Pooling의 정의에서 나옵니다.",
-          title_ja: "RDS Proxy を立てても Connection 枯渇は解けません",
-          desc_ja: "リリース前のソーシャル投票プラットフォームを点検していて、コネクションプーラーを前に立てようとしました。ところがコネクション枯渇には原因が二つあり、プーラーはそのうち一つしか直しません。なぜ直せないのかは製品ドキュメントではなくトランザクションプーリングの定義から出てきます。",
-          date: "2026-09", dateLabel: "Sep 2026",
-          source: "commercial", sourceLabel: "Commercial project",
-          desc: "A pre-launch review of a social polling platform. Connection exhaustion has two causes behind one symptom and a pooler fixes only one of them \u2014 then a JMeter harness put numbers on it: an unrelated read path at 4 ms against 6,047 ms, and a second fix that halved post-create latency. Also in Korean and Japanese.",
-          tags: ["Social Polling Platform", "Postgres", "Backend", "Method"]
-        },
-        */
         {
           title: "Why the Go Benchmark Harness Could Not Reuse a Connection",
           url: "writing/every-rejection-opened-a-new-connection.html",
@@ -819,20 +734,6 @@
           desc: "Right before renting a GPU with real money for the first time, four guards I had reported complete did not look that way in the code. Three of them stop billing from continuing. The repository says all four first appear in my own commits, though git cannot tell a lost edit from one never made. Then I wrote a script to count the rest, and its own test was wrong. Also in Korean and Japanese.",
           tags: ["GPUaaS Control Plane", "Verification", "Method", "GPU"]
         },
-        /* archived 2026-11-23: the-review-that-skipped-the-big-file
-        {
-          title: "head -c Split a Character and the Design Review Never Ran",
-          url: "writing/the-review-that-skipped-the-big-file.html",
-          source: "commercial", sourceLabel: "Commercial project",
-          title_ko: "head -c가 한글을 쪼개서 설계 리뷰가 안 돌았습니다",
-          desc_ko: "설계 문서를 고치면 외부 리뷰가 자동으로 돌게 해 뒀습니다. 폴더에는 결과가 쌓이고 있었는데 head -c가 글자가 아니라 바이트를 세는 바람에 잘린 자리가 글자 한가운데였습니다. 6만 바이트를 넘긴 Commit 4개를 재 보니 전부 그랬습니다. 그리고 같은 결함을 저는 세 번 틀리게 적었습니다.",
-          title_ja: "head -c が文字を割って設計レビューが走りませんでした",
-          desc_ja: "設計文書を直すと外部レビューが自動で回るようにしていました。フォルダには結果が溜まっていたのに、head -c が文字ではなくバイトを数えるせいで切れた位置が文字の真ん中でした。6 万バイトを超えたコミット 4 つを測ると全部そうでした。そして同じ欠陥を私は三度書き間違えました。",
-          date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Editing a design document was set up to trigger an outside review, and the folder kept filling up. But head -c counts bytes, not characters, and every one of the four commits over 60,000 bytes is cut inside a character. I also wrote the same defect down wrong three times. Also in Korean and Japanese.",
-          tags: ["Social Polling Platform", "Tooling", "Method", "Verification"]
-        },
-        */
         {
           title: "Merging Three Monitoring Caches Made Them Erase Each Other",
           url: "writing/monitoring-one-shared-cache.html",
@@ -1145,18 +1046,6 @@
           date: "2026-09", dateLabel: "Sep 2026",
           tags: ["Soft Delete", "Database"]
         },
-        /* archived 2026-11-23: min-n
-        {
-          title: "min-n",
-          url: "notes/min-n.html",
-          title_ko: "min-n", title_ja: "min-n",
-          desc: "A rule that hides any cell holding fewer than n people. It is true only within one snapshot, so the difference between two published snapshots becomes a way through.",
-          desc_ko: "한 칸에 든 사람이 n명 미만이면 그 칸을 숨기는 규칙. 한 Snapshot 안에서만 참이라 공개본 두 개의 차이가 새 통로가 됩니다.",
-          desc_ja: "あるマスに入った人が n 人未満ならそのマスを隠す規則。一つのスナップショットの中でだけ真なので、公開版二つの差が通り道になります。",
-          date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["min-n", "Privacy"]
-        },
-        */
         {
           title: "Fencing",
           url: "notes/fencing.html",
