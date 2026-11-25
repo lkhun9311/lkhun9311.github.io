@@ -91,6 +91,10 @@
     news: {
       items: [
         { date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          text: "Merged volcano-sh/volcano#6364: a PodGroup whose subgroup policies have a labelSelector and no matchLabelKeys is now scheduled instead of being skipped by the gang check in every cycle.",
+          text_ko: "volcano-sh/volcano#6364 병합: labelSelector만 있고 matchLabelKeys가 없는 subgroup 정책의 PodGroup이 이제 gang 검사에서 매 주기 건너뛰어지지 않고 스케줄됩니다.",
+          text_ja: "volcano-sh/volcano#6364 がマージされました。labelSelector だけで matchLabelKeys のない subgroup ポリシーを持つ PodGroup が、gang チェックで毎サイクルスキップされず、スケジュールされるようになります。" },
+        { date: "2026-11-23", dateLabel: "Nov 23, 2026",
           text: "Merged kubernetes-sigs/lws#1341: rolling a LeaderWorkerSet back to its previous template during a rolling update now reuses that template's ControllerRevision instead of creating a second one.",
           text_ko: "kubernetes-sigs/lws#1341 병합: 롤링 업데이트 도중 LeaderWorkerSet을 이전 템플릿으로 되돌리면, 같은 템플릿의 ControllerRevision을 하나 더 만들지 않고 기존 것을 재사용합니다.",
           text_ja: "kubernetes-sigs/lws#1341 がマージされました。ローリングアップデートの途中で LeaderWorkerSet を前のテンプレートに戻すと、同じテンプレートの ControllerRevision を 2 つ目として作らず、既存のものを再利用します。" },
@@ -345,6 +349,14 @@
           source: "oss", sourceLabel: "Open source",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
+          tags: ["Open Source", "Kubernetes", "Reliability"]
+        },
+        {
+          title: "Why did a Volcano subgroup policy with only a labelSelector never schedule its pods?",
+          url: "writing/oss-volcano-subgroup-policy-without-match-labels.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          desc: "volcano-sh/volcano #6364. A PodGroup whose subgroup policies had a labelSelector, no matchLabelKeys and minSubGroups above zero was never scheduled, because the scheduler read an empty slice meaning matched as no match. The merged fix checks for nil. Checked with a unit test and on a one-node kind cluster against master, with a pause container, no GPU. English only.",
           tags: ["Open Source", "Kubernetes", "Reliability"]
         },
         {
