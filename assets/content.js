@@ -91,6 +91,10 @@
     news: {
       items: [
         { date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          text: "Merged llm-d/llm-d-router#4259: make env-dev-kind now passes multiple plain flags in VLLM_EXTRA_ARGS_E, _P and _D to the model server as separate arguments.",
+          text_ko: "llm-d/llm-d-router#4259 병합: make env-dev-kind가 VLLM_EXTRA_ARGS_E, _P, _D의 여러 일반 플래그를 모델 서버에 별개 인자로 전달합니다.",
+          text_ja: "llm-d/llm-d-router#4259 がマージされました。make env-dev-kind が VLLM_EXTRA_ARGS_E、_P、_D の複数の通常フラグをモデルサーバーへ別々の引数として渡します。" },
+        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
           text: "Merged llm-d/llm-d-router#4258: in pull mode the precise prefix cache producer now subscribes to each pod's KV events without explicit dataLayer wiring.",
           text_ko: "llm-d/llm-d-router#4258 병합: Pull Mode에서 Precise Prefix Cache Producer가 dataLayer 설정 없이도 Pod마다 KV event를 구독합니다.",
           text_ja: "llm-d/llm-d-router#4258 がマージされました。Pull モードで Precise Prefix Cache の Producer が dataLayer の設定なしでも Pod ごとに KV イベントを購読します。" },
@@ -283,6 +287,14 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
+        {
+          title: "Why did make env-dev-kind pass two flags to the simulator as one argument?",
+          url: "writing/oss-llm-d-router-extra-args-split.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4259. kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The merged fix adds one narrow awk step. Checked with a committed test on a rendered Deployment fixture and a separate render comparison, CPU only, no cluster run after the fix. English only.",
+          tags: ["Open Source", "Kubernetes", "Tooling"]
+        },
         {
           title: "Why llm-d's precise prefix cache subscribed to no pods in pull mode",
           url: "writing/oss-llm-d-router-pull-mode-kv-events.html",
