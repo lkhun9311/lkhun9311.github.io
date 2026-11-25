@@ -91,6 +91,10 @@
     news: {
       items: [
         { date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          text: "Merged llm-d/llm-d-router#4310: with the offloading (P2P) KV connector over HTTP, the sidecar now reports the prefill pod's cached token count to the client instead of the decode pod's.",
+          text_ko: "llm-d/llm-d-router#4310 병합: offloading(P2P) KV 커넥터의 HTTP 경로에서 사이드카가 클라이언트에 Decode Pod 대신 Prefill Pod의 cached token 수를 보고합니다.",
+          text_ja: "llm-d/llm-d-router#4310 がマージされました。offloading(P2P) KV コネクタの HTTP 経路で、サイドカーがクライアントへ Decode Pod ではなく Prefill Pod の cached token 数を報告します。" },
+        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
           text: "Merged llm-d/llm-d-router#4259: make env-dev-kind now passes multiple plain flags in VLLM_EXTRA_ARGS_E, _P and _D to the model server as separate arguments.",
           text_ko: "llm-d/llm-d-router#4259 병합: make env-dev-kind가 VLLM_EXTRA_ARGS_E, _P, _D의 여러 일반 플래그를 모델 서버에 별개 인자로 전달합니다.",
           text_ja: "llm-d/llm-d-router#4259 がマージされました。make env-dev-kind が VLLM_EXTRA_ARGS_E、_P、_D の複数の通常フラグをモデルサーバーへ別々の引数として渡します。" },
@@ -287,6 +291,14 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
+        {
+          title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
+          url: "writing/oss-llm-d-router-prefill-cached-tokens.html",
+          source: "oss", sourceLabel: "Open source",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4310. With the offloading (P2P) KV connector over HTTP, the client received the decode pod's cached_tokens, which counts the pulled prompt as cached. When the prefill response has usage, the merged fix rewrites decode's count to prefill's, in JSON and SSE responses. Tested with in-process fake backends, CPU only, no GPU. English only.",
+          tags: ["Open Source", "Backend", "Observability"]
+        },
         {
           title: "Why did make env-dev-kind pass two flags to the simulator as one argument?",
           url: "writing/oss-llm-d-router-extra-args-split.html",
