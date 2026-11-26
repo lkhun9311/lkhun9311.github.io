@@ -37,7 +37,8 @@
   var LABEL_KEY = {
     "Company Work": "cards.company", "Company work": "cards.company",
     "Main Project": "cards.main", "Solo": "cards.solo", "Company": "cards.companyAuthor",
-    "Personal project": "cards.personal", "Open source": "cards.oss"
+    "Personal project": "cards.personal", "Open source": "cards.oss",
+    "Open Source Contribution": "cards.oss"
   };
 
   function trLabel(v) {
@@ -48,9 +49,11 @@
      그중 하나만 안 고쳐진 날이 반드시 온다. `date` 는 이미 `2026-09` 또는 `2026-09-05` 형식이다. */
   var MONTH_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
-  function dateLabel(it) {
+  /* monthOnly: Writing and Notes cards show year and month only, so a day-dated item reads like the rest. */
+  function dateLabel(it, monthOnly) {
     var parts = String(it.date || "").split("-");
-    var y = +parts[0], m = +parts[1], d = parts.length > 2 ? +parts[2] : 0;
+    var y = +parts[0], m = +parts[1], d = parts.length > 2 && !monthOnly ? +parts[2] : 0;
+    if (monthOnly && y && m && LANG !== "ko" && LANG !== "ja") return MONTH_EN[m - 1] + " " + y;
     if (!y || !m) return it.dateLabel || "";
     if (LANG === "ko") return d ? y + "년 " + m + "월 " + d + "일" : y + "년 " + m + "월";
     if (LANG === "ja") return d ? y + "年" + m + "月" + d + "日" : y + "年" + m + "月";
@@ -202,6 +205,8 @@
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
         "Project": ["GPUaaS Control Plane", "IaaS Backend", "Open Source"],
+        /* The upstream projects behind the Open Source posts, one button each. */
+        "Open Source": ["llm-d", "Volcano", "LWS", "KWOK", "ros2_control"],
         "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
         "Perspective": ["Method", "Observability", "Reliability", "Performance",
                 "Security", "Cost", "Operations", "Migration"]
@@ -318,74 +323,83 @@
         {
           title: "Why did llm-d-inference-sim exit 0 when it failed to start?",
           url: "writing/oss-inference-sim-exit-non-zero.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-inference-sim/pull/920",
           date: "2026-11-17", dateLabel: "Nov 17, 2026",
           desc: "llm-d/llm-d-inference-sim #920. The simulator and its dataset tool logged a startup error and returned from main, so the process exited 0, and with data parallelism one failed rank left the others serving. The merged fix exits 1 on those errors, stops every rank when one fails and keeps a requested stop at 0. Subprocess tests of the built binaries and unit tests of the rank logic, CPU only, no GPU and no cluster. English only.",
-          tags: ["Open Source", "Reliability"]
+          tags: ["Open Source", "llm-d", "Reliability"]
         },
         {
           title: "Why did llm-d-inference-sim count rejected requests as started?",
           url: "writing/oss-inference-sim-started-requests-only.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-inference-sim/pull/915",
           date: "2026-11-17", dateLabel: "Nov 17, 2026",
           desc: "llm-d/llm-d-inference-sim #915. The simulator announced a request as started before tokenizing and validating it, so a 400 for an over-long prompt entered the running gauge and both latency histograms, although vLLM rejects such a request before its engine. The merged fix moves the start after validation and keeps LoRA waiting references with the requests that queued. Unit tests and a manual run of the binary, no GPU. English only.",
-          tags: ["Open Source", "Observability"]
+          tags: ["Open Source", "llm-d", "Observability"]
         },
         {
           title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
           url: "writing/oss-llm-d-router-prefill-cached-tokens.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4310",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4310. With the offloading (P2P) KV connector over HTTP, the client received the decode pod's cached_tokens, which counts the pulled prompt as cached. When the prefill response has usage, the merged fix rewrites decode's count to prefill's, in JSON and SSE responses. Tested with in-process fake backends, CPU only, no GPU. English only.",
-          tags: ["Open Source", "Backend", "Observability"]
+          tags: ["Open Source", "llm-d", "Backend", "Observability"]
         },
         {
           title: "Why did make env-dev-kind pass two flags to the simulator as one argument?",
           url: "writing/oss-llm-d-router-extra-args-split.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4259",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4259. kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The merged fix adds one narrow awk step. Checked with a committed test on a rendered Deployment fixture and a separate render comparison, CPU only, no cluster run after the fix. English only.",
-          tags: ["Open Source", "Kubernetes", "Operations"]
+          tags: ["Open Source", "llm-d", "Kubernetes", "Operations"]
         },
         {
           title: "Why did llm-d's precise prefix cache subscribe to no pods in pull mode?",
           url: "writing/oss-llm-d-router-pull-mode-kv-events.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4258",
           date: "2026-11-18", dateLabel: "Nov 18, 2026",
           desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
-          tags: ["Open Source", "Kubernetes", "Reliability"]
+          tags: ["Open Source", "llm-d", "Kubernetes", "Reliability"]
         },
         {
           title: "Why did a Volcano subgroup policy with only a labelSelector never schedule its pods?",
           url: "writing/oss-volcano-subgroup-policy-without-match-labels.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "Volcano",
+          github: "https://github.com/volcano-sh/volcano/pull/6364",
           date: "2026-11-23", dateLabel: "Nov 23, 2026",
           desc: "volcano-sh/volcano #6364. A PodGroup whose subgroup policies had a labelSelector, no matchLabelKeys and minSubGroups above zero was never scheduled, because the scheduler read an empty slice meaning matched as no match. The merged fix checks for nil. Checked with a unit test and on a one-node kind cluster against master, with a pause container, no GPU. English only.",
-          tags: ["Open Source", "Kubernetes", "Reliability"]
+          tags: ["Open Source", "Volcano", "Kubernetes", "Reliability"]
         },
         {
           title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
           url: "writing/oss-lws-rollback-reuses-revision.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "LWS",
+          github: "https://github.com/kubernetes-sigs/lws/pull/1341",
           date: "2026-11-23", dateLabel: "Nov 23, 2026",
           desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix with a pause container, no GPU. English only.",
-          tags: ["Open Source", "Kubernetes", "Reliability"]
+          tags: ["Open Source", "LWS", "Kubernetes", "Reliability"]
         },
         {
           title: "Why did ros2_control handles need their own int64 and uint64 types?",
           url: "writing/oss-ros2-control-int64-handles.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "ros2_control",
+          github: "https://github.com/ros-controls/ros2_control/pull/3814",
           date: "2026-11-22", dateLabel: "Nov 22, 2026",
           desc: "ros-controls/ros2_control #3814. A handle could not hold a 64-bit integer and a double is exact only up to 2^53, so 64-bit ids and nanosecond timestamps were split into two uint32 interfaces. The merged change adds int64 and uint64 handle types that are not castable to double. Checked with unit tests in a ROS 2 Rolling container, no robot hardware, no GPU. English only.",
-          tags: ["Open Source", "Reliability"]
+          tags: ["Open Source", "ros2_control", "Reliability"]
         },
         {
           title: "Why did KWOK's node GPU counter grow at the CPU rate?",
           url: "writing/oss-kwok-cumulative-usage-per-resource.html",
-          source: "oss", sourceLabel: "Open source",
+          source: "oss", sourceLabel: "Open Source Contribution", project: "KWOK",
+          github: "https://github.com/kubernetes-sigs/kwok/pull/1816",
           date: "2026-11-19", dateLabel: "Nov 19, 2026",
           desc: "kubernetes-sigs/kwok #1816. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The merged fix keys node totals by resource and node. A unit test with fake getters and a kwokctl binary run on one simulated node from the issue, no GPU hardware. English only.",
-          tags: ["Open Source", "Kubernetes", "Observability"]
+          tags: ["Open Source", "KWOK", "Kubernetes", "Observability"]
         },
         {
           title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
@@ -1318,15 +1332,23 @@
      못 믿을 것이 된다. */
   function sourceTag(it) {
     if (!it.source || !it.sourceLabel) return "";
-    return '<span class="card-source ' + esc(it.source) + '">' + esc(trLabel(it.sourceLabel)) + "</span>";
+    return '<span class="card-chips"><span class="card-source ' + esc(it.source) + '">' + esc(trLabel(it.sourceLabel)) + "</span>" +
+      (it.project ? '<span class="card-source project notranslate">' + esc(it.project) + "</span>" : "") + "</span>";
+  }
+
+  /* An Open Source card links its upstream change.
+     The link sits beside the card's own anchor, not inside it, because an anchor inside an anchor is invalid. */
+  function prLink(it) {
+    if (!it.github) return "";
+    return '<span class="card-gh notranslate">' + githubLink(it.github, it.project + " change on GitHub") + "</span>";
   }
 
   function cardMini(it) {
     return (
-      '<div class="dated-card"><a class="mini-line-card" href="' + BASE + esc(it.url) + '">' +
+      '<div class="dated-card' + (it.github ? " has-gh" : "") + '"><a class="mini-line-card" href="' + BASE + esc(it.url) + '">' +
       '<h3 class="notranslate">' + esc(f(it, "title")) + "</h3>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span>" + sourceTag(it) +
-      "<p>" + esc(f(it, "desc")) + "</p></a></div>"
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" + sourceTag(it) +
+      "<p>" + esc(f(it, "desc")) + "</p></a>" + prLink(it) + "</div>"
     );
   }
 
@@ -1340,11 +1362,11 @@
        배지가 없으면 `.entry-meta` 자체를 안 그린다 — 빈 칸이 남으면 행 높이만 들쭉날쭉해진다. */
     var badge = sourceTag(it);
     return (
-      '<a class="entry-row" href="' + BASE + esc(it.url) + '">' +
+      '<div class="entry-wrap' + (it.github ? " has-gh" : "") + '"><a class="entry-row" href="' + BASE + esc(it.url) + '">' +
       (badge ? '<div class="entry-meta">' + badge + "</div>" : "") +
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
-      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>"
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + prLink(it) + "</div>"
     );
   }
 
