@@ -92,67 +92,29 @@
     /* 「무엇을 하고 있다」가 아니라 **무엇을 냈고 무엇을 고쳤는지** 적는다. 앞의 형태로는
        2월에 멈춘 세 줄이 9월의 발행과 정정을 하나도 보여 주지 못했다. */
     news: {
+      /* Milestones only: a job, a project, an open source first (user request, 2026-11-26).
+         Each merged pull request has its own post under Writing instead. */
       items: [
-        { date: "2026-11-23", dateLabel: "Nov 23, 2026",
-          text: "Merged volcano-sh/volcano#6364: a PodGroup whose subgroup policies have a labelSelector and no matchLabelKeys is now scheduled instead of being skipped by the gang check in every cycle.",
-          text_ko: "volcano-sh/volcano#6364 병합: labelSelector만 있고 matchLabelKeys가 없는 subgroup 정책의 PodGroup이 이제 gang 검사에서 매 주기 건너뛰어지지 않고 스케줄됩니다.",
-          text_ja: "volcano-sh/volcano#6364 がマージされました。labelSelector だけで matchLabelKeys のない subgroup ポリシーを持つ PodGroup が、gang チェックで毎サイクルスキップされず、スケジュールされるようになります。" },
-        { date: "2026-11-23", dateLabel: "Nov 23, 2026",
-          text: "Merged kubernetes-sigs/lws#1341: rolling a LeaderWorkerSet back to its previous template during a rolling update now reuses that template's ControllerRevision instead of creating a second one.",
-          text_ko: "kubernetes-sigs/lws#1341 병합: 롤링 업데이트 도중 LeaderWorkerSet을 이전 템플릿으로 되돌리면, 같은 템플릿의 ControllerRevision을 하나 더 만들지 않고 기존 것을 재사용합니다.",
-          text_ja: "kubernetes-sigs/lws#1341 がマージされました。ローリングアップデートの途中で LeaderWorkerSet を前のテンプレートに戻すと、同じテンプレートの ControllerRevision を 2 つ目として作らず、既存のものを再利用します。" },
-        { date: "2026-11-22", dateLabel: "Nov 22, 2026",
-          text: "Merged ros-controls/ros2_control#3814: handles gain int64 and uint64 types that read back 64-bit values exactly, so a 64-bit id or nanosecond timestamp no longer needs two uint32 interfaces.",
-          text_ko: "ros-controls/ros2_control#3814 병합: 핸들에 int64와 uint64 타입이 추가되어 64비트 값을 정확히 읽을 수 있으므로, 64비트 id나 나노초 타임스탬프를 uint32 인터페이스 두 개로 나누지 않아도 됩니다.",
-          text_ja: "ros-controls/ros2_control#3814 がマージされました。ハンドルに int64 と uint64 の型が加わり、64 ビットの値を正確に読み戻せるため、64 ビットの id やナノ秒のタイムスタンプを uint32 のインターフェース 2 つに分ける必要がなくなります。" },
         { date: "2026-11-19", dateLabel: "Nov 19, 2026",
-          text: "Merged kubernetes-sigs/kwok#1816: node.CumulativeUsage now keeps a separate running total for each resource of a node, so a node's GPU counter no longer follows its CPU counter.",
-          text_ko: "kubernetes-sigs/kwok#1816 병합: node.CumulativeUsage가 노드의 자원마다 누적값을 따로 두어, 노드의 GPU 카운터가 더 이상 CPU 카운터를 따라가지 않습니다.",
-          text_ja: "kubernetes-sigs/kwok#1816 がマージされました。node.CumulativeUsage がノードのリソースごとに累積値を別々に持つようになり、ノードの GPU カウンターが CPU カウンターに追従しなくなりました。" },
-        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          text: "Merged llm-d/llm-d-router#4310: with the offloading (P2P) KV connector over HTTP, the sidecar now reports the prefill pod's cached token count to the client instead of the decode pod's.",
-          text_ko: "llm-d/llm-d-router#4310 병합: offloading(P2P) KV 커넥터의 HTTP 경로에서 사이드카가 클라이언트에 Decode Pod 대신 Prefill Pod의 cached token 수를 보고합니다.",
-          text_ja: "llm-d/llm-d-router#4310 がマージされました。offloading(P2P) KV コネクタの HTTP 経路で、サイドカーがクライアントへ Decode Pod ではなく Prefill Pod の cached token 数を報告します。" },
-        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          text: "Merged llm-d/llm-d-router#4259: make env-dev-kind now passes multiple plain flags in VLLM_EXTRA_ARGS_E, _P and _D to the model server as separate arguments.",
-          text_ko: "llm-d/llm-d-router#4259 병합: make env-dev-kind가 VLLM_EXTRA_ARGS_E, _P, _D의 여러 일반 플래그를 모델 서버에 별개 인자로 전달합니다.",
-          text_ja: "llm-d/llm-d-router#4259 がマージされました。make env-dev-kind が VLLM_EXTRA_ARGS_E、_P、_D の複数の通常フラグをモデルサーバーへ別々の引数として渡します。" },
-        { date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          text: "Merged llm-d/llm-d-router#4258: in pull mode the precise prefix cache producer now subscribes to each pod's KV events without explicit dataLayer wiring.",
-          text_ko: "llm-d/llm-d-router#4258 병합: Pull Mode에서 Precise Prefix Cache Producer가 dataLayer 설정 없이도 Pod마다 KV event를 구독합니다.",
-          text_ja: "llm-d/llm-d-router#4258 がマージされました。Pull モードで Precise Prefix Cache の Producer が dataLayer の設定なしでも Pod ごとに KV イベントを購読します。" },
+          text: "First pull request merged in a Kubernetes SIG project: kubernetes-sigs/kwok#1816.",
+          text_ko: "Kubernetes SIG 프로젝트에서 첫 PR이 병합되었습니다. kubernetes-sigs/kwok#1816입니다.",
+          text_ja: "Kubernetes SIG のプロジェクトで最初の PR がマージされました。kubernetes-sigs/kwok#1816 です。" },
         { date: "2026-11-17", dateLabel: "Nov 17, 2026",
-          text: "Merged llm-d/llm-d-inference-sim#920: the simulator and its dataset tool now exit 1 when they fail to start, and one failed data-parallel rank stops the others, while a requested stop still exits 0.",
-          text_ko: "llm-d/llm-d-inference-sim#920 병합: 시뮬레이터와 dataset tool이 시작에 실패하면 이제 1로 종료하고, 데이터 병렬 rank 하나가 실패하면 나머지가 멈춥니다. 요청된 종료는 여전히 0입니다.",
-          text_ja: "llm-d/llm-d-inference-sim#920 がマージされました。シミュレーターと dataset tool は起動に失敗すると 1 で終了し、データ並列の rank が 1 つ失敗すると残りが止まります。要求された停止は引き続き 0 です。" },
-        { date: "2026-11-17", dateLabel: "Nov 17, 2026",
-          text: "Merged llm-d/llm-d-inference-sim#915: the simulator now counts a request as started only after tokenization and validation, so a rejected request no longer reaches the running gauge or the latency histograms.",
-          text_ko: "llm-d/llm-d-inference-sim#915 병합: 시뮬레이터가 토큰화와 검증을 마친 뒤에만 요청을 시작된 것으로 세어, 거절된 요청이 running gauge와 지연 histogram에 들어가지 않습니다.",
-          text_ja: "llm-d/llm-d-inference-sim#915 がマージされました。シミュレーターはトークン化と検証を終えた後にだけリクエストを開始済みとして数え、拒否されたリクエストが running gauge と遅延ヒストグラムに入らなくなります。" },
-        { date: "2026-09-21", dateLabel: "Sep 21, 2026",
-          text: "Rewrote the Instance HA series against eighteen implementation documents. Each part now shows where what the design asked for and what was actually built came apart.",
-          text_ko: "Instance HA 연작을 구현 기록 열여덟 건과 맞대어 다시 썼습니다. 설계가 요구한 것과 실제로 만들어진 것이 갈라지는 지점을 편마다 드러냈습니다.",
-          text_ja: "Instance HA の連作を実装記録十八件と突き合わせて書き直しました。設計が求めたものと実際に作られたものが分かれる地点を編ごとに示しました。" },
-        { date: "2026-09-20", dateLabel: "Sep 20, 2026",
-          text: "Published the Instance HA design series in three languages. It starts with one observation point calling a live node dead. Everything after that is about dividing up the grounds for a decision.",
-          text_ko: "Instance HA 설계 연작을 세 언어로 냈습니다. 관측 지점 하나를 믿어 살아 있는 Node를 죽었다고 판정한 것이 시작입니다. 그 뒤로는 전부 판단의 근거를 나누는 이야기입니다.",
-          text_ja: "Instance HA 設計の連作を三言語で公開しました。観測地点を一つ信じて生きているノードを死んだと判定したのが始まりです。そのあとはすべて判断の根拠を分ける話です。" },
-        { date: "2026-09-13", dateLabel: "Sep 13, 2026",
-          text: "Published \u201cLogging Out When Validation Fails Evicts Only the Busiest Users\u201d in three languages. The browser drives the polling, so the check is stopped at exactly the moments that are risky.",
-          text_ko: "‘Session 검증이 실패할 때 로그아웃하면 가장 열심히 쓰는 사용자만 쫓겨납니다’를 세 언어로 냈습니다. Polling을 브라우저가 돌리므로 정작 위험한 순간에는 그 검사가 멈춰 있습니다.",
-          text_ja: "「セッション検証が失敗したときにログアウトさせると、最も熱心に使う人だけが追い出されます」を三言語で公開しました。ポーリングを回すのはブラウザなので、危険な瞬間にこそその検査は止まっています。" },
-        { date: "2026-09-07", dateLabel: "Sep 7, 2026",
-          text: "Korean, English and Japanese are now written, not machine-translated: the menus, the section pages and every card carry authored text.",
-          text_ko: "한국어 · 영어 · 일본어를 기계번역이 아니라 손으로 씁니다. 메뉴와 목록 페이지, 카드 문구까지 사람이 쓴 문장으로 바뀌었습니다.",
-          text_ja: "韓国語・英語・日本語を機械翻訳ではなく人が書きます。メニューと一覧ページ、カードの文言まで書き下ろしに変えました。" },
+          text: "First upstream pull requests merged: llm-d/llm-d-inference-sim #915 and #920.",
+          text_ko: "첫 업스트림 PR이 병합되었습니다. llm-d/llm-d-inference-sim #915, #920입니다.",
+          text_ja: "最初のアップストリーム PR がマージされました。llm-d/llm-d-inference-sim の #915 と #920 です。" },
+        { date: "2026-11-14", dateLabel: "Nov 14, 2026",
+          text: "Started contributing to AI infrastructure open source, beginning with llm-d.",
+          text_ko: "AI 인프라 오픈 소스에 기여하기 시작했습니다. 첫 프로젝트는 llm-d입니다.",
+          text_ja: "AI インフラのオープンソースへの貢献を始めました。最初のプロジェクトは llm-d です。" },
         { date: "2026-02-06", dateLabel: "Feb 6, 2026",
           text: "Started building a Kubernetes-native GPUaaS platform control plane.",
           text_ko: "Kubernetes 기반 GPUaaS 플랫폼 Control Plane을 만들기 시작했습니다.",
           text_ja: "Kubernetes ネイティブな GPUaaS プラットフォームのコントロールプレーンを作り始めました。" },
-        { date: "2026-02-01", dateLabel: "Feb 1, 2026",
-          text: "Built this technical homepage with GitHub Pages.",
-          text_ko: "이 기술 홈페이지를 GitHub Pages로 만들었습니다.",
-          text_ja: "この技術ホームページを GitHub Pages で作りました。" }
+        { date: "2024-05", dateLabel: "May 2024",
+          text: "Joined a cloud company as an IaaS backend engineer, working on compute, storage, identity and monitoring for its OpenStack-based cloud.",
+          text_ko: "클라우드 회사에 IaaS 백엔드 엔지니어로 입사했습니다. OpenStack 기반 클라우드의 컴퓨트, 스토리지, 인증, 모니터링을 맡고 있습니다.",
+          text_ja: "クラウド企業に IaaS バックエンドエンジニアとして入社しました。OpenStack ベースのクラウドのコンピュート、ストレージ、認証、監視を担当しています。" }
       ]
     },
 
@@ -1333,7 +1295,7 @@
   function sourceTag(it) {
     if (!it.source || !it.sourceLabel) return "";
     return '<span class="card-chips"><span class="card-source ' + esc(it.source) + '">' + esc(trLabel(it.sourceLabel)) + "</span>" +
-      (it.project ? '<span class="card-source project notranslate">' + esc(it.project) + "</span>" : "") + "</span>";
+      (it.project ? '<span class="card-source project p-' + esc(it.project.toLowerCase().replace(/[^a-z0-9]+/g, "-")) + ' notranslate">' + esc(it.project) + "</span>" : "") + "</span>";
   }
 
   /* An Open Source card links its upstream change.
@@ -1372,9 +1334,9 @@
 
   function cardNews(it) {
     return (
-      '<article class="news-card">' +
+      '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
-      "<p>" + esc(f(it, "text")) + "</p></article>"
+      "<p>" + esc(f(it, "text")) + "</p></div>"
     );
   }
 
@@ -1391,9 +1353,6 @@
   }
 
   function cardProject(it) {
-    var stacks = (it.stacks || []).map(function (s) {
-      return '<span class="stack ' + esc(s[1]) + '">' + esc(s[0]) + "</span>";
-    }).join("");
     /* The whole card is the link to the detail page, not a "Details" button beside the title. A card that
        looks clickable and is not is a worse affordance than no affordance, and a reader who wants the detail
        page is aiming at the title anyway. The anchor stays on the title and stretches over the card with a
@@ -1415,11 +1374,11 @@
       '<div class="card-content"><div class="project-top"><div>' +
       '<div class="label notranslate">' + esc(trLabel(f(it, "label"))) + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
-      '<p class="authors notranslate">' + esc(trLabel(f(it, "authors"))) + "</p>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
+      '<div class="card-chips"><span class="card-source author notranslate">' + esc(trLabel(f(it, "authors"))) + "</span></div>" +
       '</div><div class="project-actions notranslate">' + repo + "</div></div>" +
-      '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p>" +
-      '<div class="stack-list notranslate">' + stacks + "</div></div>" +
+      /* The stack chips moved to each project's own page (user request, 2026-11-26). */
+      '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
       "</div></article></div>"
     );
   }
