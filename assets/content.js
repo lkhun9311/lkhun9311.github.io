@@ -96,18 +96,22 @@
          Each merged pull request has its own post under Writing instead. */
       items: [
         { date: "2026-11-19", dateLabel: "Nov 19, 2026",
+          links: [["kubernetes-sigs/kwok#1816", "https://github.com/kubernetes-sigs/kwok/pull/1816"]],
           text: "First pull request merged in a Kubernetes SIG project: kubernetes-sigs/kwok#1816.",
           text_ko: "Kubernetes SIG 프로젝트에서 첫 PR이 병합되었습니다. kubernetes-sigs/kwok#1816입니다.",
           text_ja: "Kubernetes SIG のプロジェクトで最初の PR がマージされました。kubernetes-sigs/kwok#1816 です。" },
         { date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          links: [["#915", "https://github.com/llm-d/llm-d-inference-sim/pull/915"], ["#920", "https://github.com/llm-d/llm-d-inference-sim/pull/920"]],
           text: "First upstream pull requests merged: llm-d/llm-d-inference-sim #915 and #920.",
           text_ko: "첫 업스트림 PR이 병합되었습니다. llm-d/llm-d-inference-sim #915, #920입니다.",
           text_ja: "最初のアップストリーム PR がマージされました。llm-d/llm-d-inference-sim の #915 と #920 です。" },
         { date: "2026-11-14", dateLabel: "Nov 14, 2026",
+          links: [["llm-d", "https://github.com/llm-d"]],
           text: "Started contributing to AI infrastructure open source, beginning with llm-d.",
           text_ko: "AI 인프라 오픈 소스에 기여하기 시작했습니다. 첫 프로젝트는 llm-d입니다.",
           text_ja: "AI インフラのオープンソースへの貢献を始めました。最初のプロジェクトは llm-d です。" },
         { date: "2026-02-06", dateLabel: "Feb 6, 2026",
+          links: [["GPUaaS", "projects/gpuaas-control-plane.html"]],
           text: "Started building a Kubernetes-native GPUaaS platform control plane.",
           text_ko: "Kubernetes 기반 GPUaaS 플랫폼 Control Plane을 만들기 시작했습니다.",
           text_ja: "Kubernetes ネイティブな GPUaaS プラットフォームのコントロールプレーンを作り始めました。" },
@@ -1336,8 +1340,21 @@
     return (
       '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
-      "<p>" + esc(f(it, "text")) + "</p></div>"
+      "<p>" + linkify(esc(f(it, "text")), it.links) + "</p></div>"
     );
+  }
+
+  /* A news line names its pull request or project; each name in it.links becomes a link in every language.
+     The label is matched after escaping, so a label must be plain text that appears as is in each translation. */
+  function linkify(html, links) {
+    (links || []).forEach(function (l) {
+      var label = esc(l[0]), url = /^https?:/.test(l[1]) ? l[1] : BASE + l[1];
+      var ext = /^https?:/.test(l[1]) ? ' target="_blank" rel="noopener noreferrer"' : "";
+      var i = html.indexOf(label);
+      if (i < 0) return;
+      html = html.slice(0, i) + '<a href="' + esc(url) + '"' + ext + ">" + label + "</a>" + html.slice(i + label.length);
+    });
+    return html;
   }
 
   /* The GitHub mark, inlined because the page loads no icon font and a CSP blocks remote images.
