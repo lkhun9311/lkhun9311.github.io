@@ -6,7 +6,7 @@ hreflang 4종 · 본문 언어 링크 실재 · lang.js 가 element.js 보다 �
 인라인 googleTranslateElementInit 잔재 · <html lang> 과 og:locale 정합.
 
 실패하면 종료코드 1. 검사한 묶음이 0 개여도 실패다(조용히 통과 금지)."""
-import pathlib, re, json, sys
+import os, pathlib, re, json, sys
 from html.parser import HTMLParser
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -42,7 +42,11 @@ def groups():
         except Exception as e:
             found.setdefault('<파싱 실패>', []).append((f, s, {}, str(e)))
             continue
-        found.setdefault(json.dumps(auth, sort_keys=True), []).append((f, s, auth, None))
+        # Pages in /ko/ and /ja/ write the same targets relative to their own folder.
+        # So the group key is where each target lands, not the text of the attribute.
+        where = {k: str(os.path.normpath(f.parent / (v if not v.endswith('/') else v + 'index.html')))
+                 for k, v in auth.items()}
+        found.setdefault(json.dumps(where, sort_keys=True), []).append((f, s, auth, None))
     return found
 
 

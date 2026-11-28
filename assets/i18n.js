@@ -146,7 +146,9 @@ var I18N = (function () {
 
   if (typeof document !== "undefined") {
     var pageLang = (document.documentElement.getAttribute("lang") || "en").toLowerCase();
-    api.lang = resolve(pageLang, storedPref());
+    // A page under /ko/ or /ja/ names its language in the address, and that beats the stored choice.
+    var urlLang = document.documentElement.getAttribute("data-lang-url");
+    api.lang = resolve(pageLang, urlLang || storedPref());
     /* 표를 먼저 입히고 나서 카드가 그려지도록, 이 파일은 content.js **앞에** 둔다.
        뒤에 두면 카드가 영어로 한 번 그려졌다가 바뀌어 깜빡인다. */
     if (api.lang) apply(document, api.lang);

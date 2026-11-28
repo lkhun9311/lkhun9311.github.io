@@ -184,6 +184,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   // 남겨 두면 선택기에 없는 값을 가리켜 빈 칸으로 보인다.
   if (readPref() && SUPPORTED.indexOf(String(readPref()).toLowerCase()) < 0) writePref(null);
 
+  // A page under /ko/ or /ja/ names its language in the address.
+  // The address wins over any stored choice, so a shared /ko/ link always opens in Korean.
+  // The reader who followed it now wants that language on the next page too.
+  var URL_LANG = (document.documentElement.getAttribute("data-lang-url") || "").toLowerCase();
+  if (URL_LANG && SUPPORTED.indexOf(URL_LANG) >= 0 && URL_LANG !== readPref()) writePref(URL_LANG);
+
   var seeded = LangRoute.seedPreference(PAGE, readPref());
   if (seeded && seeded !== readPref()) writePref(seeded);
 
