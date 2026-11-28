@@ -9,6 +9,7 @@ Usage: python3 tools/build-lang-pages.py [--check]
 """
 import html
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -21,7 +22,14 @@ LOCALE = {"en": "en_US", "ko": "ko_KR", "ja": "ja_JP"}
 
 # Pages built so far: (English source, folder under the language root).
 # The migration goes one step at a time, so this list grows with each step.
-PAGES = [("index.html", "")]
+PAGES = [
+    ("index.html", ""),
+    ("projects/index.html", "projects/"),
+    ("writing/index.html", "writing/"),
+    ("notes/index.html", "notes/"),
+    ("news/index.html", "news/"),
+]
+BUILT = {name for name, _ in PAGES}
 
 
 def load_dict():
@@ -74,15 +82,23 @@ def set_authored(text, lang, folder):
 ATTR = re.compile(r'\b(href|src)="([^"]*)"')
 
 
-def shift_paths(text):
-    """Every relative URL gains one ../ because the copy sits one folder deeper."""
+def shift_paths(text, folder):
+    """Fix relative URLs for a copy that sits one folder deeper.
+
+    A link to a page that also exists in this language stays as written, so the reader stays in the language.
+    Every other relative URL gains one ../ and keeps pointing at the shared file.
+    """
     def fix(m):
         name, url = m.group(1), m.group(2)
-        if re.match(r"^(?:[a-z]+:|#|/|\.\./)", url) or url == "":
+        if url == "" or re.match(r"^(?:[a-z]+:|#|/)", url):
             return m.group(0)
-        if url.startswith("./"):
-            url = url[2:]
-        return '{}="../{}"'.format(name, url)
+        path = url.split("#")[0].split("?")[0]
+        target = posixpath.normpath(posixpath.join(folder, path or "index.html"))
+        if path.endswith("/") or path in ("", "."):
+            target = posixpath.join(target, "index.html")
+        if target in BUILT:
+            return m.group(0)
+        return '{}="../{}"'.format(name, url[2:] if url.startswith("./") else url)
     return ATTR.sub(fix, text)
 
 
@@ -110,9 +126,7 @@ def build(src, folder, table, lang):
     text = text.replace('<html lang="en" data-i18n-full="ko ja">',
                         '<html lang="{0}" data-lang-url="{0}">'.format(lang), 1)
     assert 'data-lang-url="{}"'.format(lang) in text, "html tag not found"
-    text = shift_paths(text)
-    # The logo goes to this language's home, not the English one.
-    text = text.replace('class="site-name" href="../index.html"', 'class="site-name" href="./"', 1)
+    text = shift_paths(text, folder)
     text = bake(text, table)
     # Cards build their links from CONTENT_BASE, which is one folder deeper here.
     if "window.CONTENT_BASE" in text:
@@ -125,7 +139,7 @@ def build(src, folder, table, lang):
     text = text.replace('content="en_US"', 'content="{}"'.format(LOCALE[lang]))
     text = put_alternates(text, lang, folder)
     text = set_authored(text, lang, folder)
-    note = "<!-- Built by tools/build-lang-pages.py from /{}. Edit that page or assets/i18n.js, then rebuild. -->\n".format(folder + "index.html" if folder else "index.html")
+    note = "<!-- Built by tools/build-lang-pages.py from /{}index.html. Edit that page or assets/i18n.js, then rebuild. -->\n".format(folder)
     return text.replace("<!DOCTYPE html>\n", "<!DOCTYPE html>\n" + note, 1)
 
 
