@@ -35,12 +35,6 @@ var I18N = (function () {
      영어를 여기에도 적으면 같은 문장이 두 군데가 되고, 곧 둘이 달라진다. */
   var DICT = {
     ko: {
-      "cards.personal": "개인 프로젝트",
-      "cards.oss": "오픈 소스 기여",
-      "cards.company": "회사 업무",
-      "cards.companyAuthor": "회사",
-      "cards.main": "메인 프로젝트",
-      "cards.solo": "1인",
       "a11y.email": "이메일",
       "a11y.filterTag": "태그로 거르기",
       "a11y.home": "이광훈 홈",
@@ -58,12 +52,6 @@ var I18N = (function () {
       "writing.lead": "클라우드 백엔드 시스템, GPU 인프라, Kubernetes Control Plane, 관측에 대해 골라 쓴 기술 글입니다."
     },
     ja: {
-      "cards.personal": "個人プロジェクト",
-      "cards.oss": "オープンソース貢献",
-      "cards.company": "会社の業務",
-      "cards.companyAuthor": "会社",
-      "cards.main": "メインプロジェクト",
-      "cards.solo": "個人",
       "a11y.email": "メール",
       "a11y.filterTag": "タグで絞り込む",
       "a11y.home": "イ・グァンフン ホーム",
