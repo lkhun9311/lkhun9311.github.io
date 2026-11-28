@@ -274,4 +274,107 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     // No hand-written variant: hand it to the widget.
     applyWidgetWhenReady(lang);
   });
+
+  /* ---- the menu the reader sees -------------------------------------------------------------- */
+  // The <select> stays in the page and keeps every rule above.
+  // A browser draws its open list in its own colours, so the reader gets this menu instead.
+  // Picking from the menu sets the select and fires its change event, which runs the same code.
+  var LABELS = { en: "English", ko: "한국어", ja: "日本語" };
+  var menu = document.createElement("div");
+  menu.className = "lang-menu notranslate";
+  menu.setAttribute("translate", "no");
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "lang-menu-btn";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", picker.getAttribute("aria-label") || "Select language");
+  var list = document.createElement("ul");
+  list.className = "lang-menu-list";
+  list.setAttribute("role", "listbox");
+  list.tabIndex = -1;
+  var panel = document.createElement("div");
+  panel.className = "lang-menu-panel";
+  var body = document.createElement("div");
+  body.className = "lang-menu-body";
+  var inner = document.createElement("div");
+  inner.appendChild(list);
+  body.appendChild(inner);
+  panel.appendChild(btn);
+  panel.appendChild(body);
+  menu.appendChild(panel);
+  picker.parentNode.insertBefore(menu, picker);
+  picker.classList.add("lang-picker-native");
+  picker.tabIndex = -1;
+  picker.setAttribute("aria-hidden", "true");
+
+  var items = [];
+  var lit = 0;
+
+  // The current language comes first, so the open menu starts where the closed button was.
+  function build() {
+    var cur = picker.value || PAGE;
+    var codes = [cur].concat(SUPPORTED.filter(function (c) { return c !== cur; }));
+    btn.textContent = LABELS[cur] || cur;
+    list.innerHTML = "";
+    items = codes.map(function (code, i) {
+      var li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      li.id = "langOpt-" + code;
+      li.textContent = LABELS[code] || code;
+      li.addEventListener("mouseenter", function () { light(i); });
+      li.addEventListener("click", function () { choose(code); });
+      list.appendChild(li);
+      return li;
+    });
+    light(0);
+  }
+
+  // Only the word under the pointer or the keyboard turns pink and glows; nothing else moves.
+  function light(i) {
+    lit = i;
+    items.forEach(function (li, j) { li.classList.toggle("is-lit", j === i); });
+    list.setAttribute("aria-activedescendant", items[i].id);
+  }
+
+  function open() {
+    menu.classList.add("is-open");
+    btn.setAttribute("aria-expanded", "true");
+    light(0);
+    list.focus();
+  }
+
+  function close(refocus) {
+    menu.classList.remove("is-open");
+    btn.setAttribute("aria-expanded", "false");
+    if (refocus) btn.focus();
+  }
+
+  function choose(code) {
+    close(true);
+    if (code === picker.value) return;
+    picker.value = code;
+    build();
+    picker.dispatchEvent(new Event("change"));
+  }
+
+  btn.addEventListener("click", function () {
+    if (menu.classList.contains("is-open")) close(false); else open();
+  });
+  btn.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
+  });
+  list.addEventListener("mouseleave", function () { light(0); });
+  list.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown") { e.preventDefault(); light((lit + 1) % items.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); light((lit + items.length - 1) % items.length); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); items[lit].click(); }
+    else if (e.key === "Escape" || e.key === "Tab") { close(e.key === "Escape"); }
+  });
+  document.addEventListener("click", function (e) {
+    if (!menu.contains(e.target)) close(false);
+  });
+
+  build();
 })();
