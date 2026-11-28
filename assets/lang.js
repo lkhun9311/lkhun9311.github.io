@@ -303,7 +303,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   panel.appendChild(btn);
   panel.appendChild(body);
   menu.appendChild(panel);
-  picker.parentNode.insertBefore(menu, picker);
+  // The menu sits next to the logo (user's choice, 2026-11-28); a page without a logo keeps it where the select was.
+  var logo = document.querySelector(".topbar-inner .site-name");
+  if (logo) logo.parentNode.insertBefore(menu, logo.nextSibling);
+  else picker.parentNode.insertBefore(menu, picker);
   picker.classList.add("lang-picker-native");
   picker.tabIndex = -1;
   picker.setAttribute("aria-hidden", "true");
