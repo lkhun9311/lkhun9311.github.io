@@ -313,17 +313,23 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
 
   var items = [];
   var lit = 0;
+  var cur = 0;
 
-  // The current language comes first, so the open menu starts where the closed button was.
+  // The list keeps one order whatever the page language is: English, Japanese, Korean (user request, 2026-11-28).
+  // The current language is the lit row when the menu opens.
+  var ORDER = ["en", "ja", "ko"];
+
   function build() {
-    var cur = picker.value || PAGE;
-    var codes = [cur].concat(SUPPORTED.filter(function (c) { return c !== cur; }));
+    var code0 = picker.value || PAGE;
+    var codes = ORDER.filter(function (c) { return SUPPORTED.indexOf(c) >= 0; });
+    cur = Math.max(0, codes.indexOf(code0));
+    btn.textContent = LABELS[code0] || code0;
     btn.textContent = LABELS[cur] || cur;
     list.innerHTML = "";
     items = codes.map(function (code, i) {
       var li = document.createElement("li");
       li.setAttribute("role", "option");
-      li.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      li.setAttribute("aria-selected", i === cur ? "true" : "false");
       li.id = "langOpt-" + code;
       li.textContent = LABELS[code] || code;
       li.addEventListener("mouseenter", function () { light(i); });
@@ -331,7 +337,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       list.appendChild(li);
       return li;
     });
-    light(0);
+    light(cur);
   }
 
   // Only the word under the pointer or the keyboard turns pink and glows; nothing else moves.
@@ -344,7 +350,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   function open() {
     menu.classList.add("is-open");
     btn.setAttribute("aria-expanded", "true");
-    light(0);
+    light(cur);
     list.focus();
   }
 
@@ -368,7 +374,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   btn.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
   });
-  list.addEventListener("mouseleave", function () { light(0); });
+  list.addEventListener("mouseleave", function () { light(cur); });
   list.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") { e.preventDefault(); light((lit + 1) % items.length); }
     else if (e.key === "ArrowUp") { e.preventDefault(); light((lit + items.length - 1) % items.length); }
