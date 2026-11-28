@@ -324,7 +324,6 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     var codes = ORDER.filter(function (c) { return SUPPORTED.indexOf(c) >= 0; });
     cur = Math.max(0, codes.indexOf(code0));
     btn.textContent = LABELS[code0] || code0;
-    btn.textContent = LABELS[cur] || cur;
     list.innerHTML = "";
     items = codes.map(function (code, i) {
       var li = document.createElement("li");
