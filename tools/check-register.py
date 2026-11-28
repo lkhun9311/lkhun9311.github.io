@@ -9,6 +9,8 @@
 세는 자리에서 빼는 것: <pre>(인용한 소스) · <table>(칸) · 「」 "" “” 안(인용).
 """
 import io, re, glob, sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 BASELINE = {
     "writing/every-guarantee-ends-at-a-writable-field.ko.html": 0,

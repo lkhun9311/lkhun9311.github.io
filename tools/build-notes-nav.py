@@ -15,6 +15,8 @@ import json
 import os
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 SKIP = {"index", "tags", "engineering", "study-reading"}
 # 01 쪽의 이름 — 나무에서 개요 쪽을 가리키는 말

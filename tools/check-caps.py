@@ -12,6 +12,8 @@ import glob
 import io
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 TERMS = ["connection pooler", "connection pool", "transaction pooling", "control plane",
          "cache stampede", "soft delete",

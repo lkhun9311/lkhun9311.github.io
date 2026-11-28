@@ -14,6 +14,8 @@ import io
 import re
 import sys
 import xml.etree.ElementTree as ET
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S)
 VIEWBOX = re.compile(r'viewBox="([\d.\s-]+)"')

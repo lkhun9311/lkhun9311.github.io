@@ -10,6 +10,8 @@
      마침표 뒤에 문장을 시작할 수 없는 조각이 남은 자리.
 """
 import glob, io, os, re, sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 ANNOUNCE = [
     "정리하면 이렇습니다",

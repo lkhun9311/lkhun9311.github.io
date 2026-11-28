@@ -17,6 +17,8 @@ import glob
 import io
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 LATIN = r'(?<![A-Za-z0-9])((?:[A-Za-z][A-Za-z0-9._()\[\]′-]*|[0-9][0-9,]*(?:\.[0-9]+)?(?:ms|s|GiB|MiB|KB|MB|GB|%)?))'
 

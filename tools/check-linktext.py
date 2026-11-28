@@ -15,6 +15,8 @@ import io
 import os
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 TITLEISH = {
     "ko": re.compile(r"(습니다|았다|었다|입니다|하다)$"),

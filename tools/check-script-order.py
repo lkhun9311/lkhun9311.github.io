@@ -16,6 +16,9 @@ for f in sorted(glob.glob("**/*.html", recursive=True)):
     if f.startswith("tools/"):
         continue
     s = open(f, encoding="utf-8").read()
+    # A forwarding page left at a moved page's old address loads no scripts on purpose.
+    if '<meta name="moved-to"' in s:
+        continue
     mi, mc = I18N.search(s), CONT.search(s)
     if not mi:
         fails.append("%s: i18n.js 를 안 싣는다" % f)

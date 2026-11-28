@@ -11,6 +11,8 @@
 """
 import glob, io, os, re, sys
 from collections import defaultdict
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 H2_IN_PROGRESS = False  # 2026-09-12 스포일러 절 제거가 23편 모두 끝나 잠갔다
 

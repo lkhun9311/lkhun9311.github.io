@@ -21,6 +21,8 @@ import glob
 import io
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 BASELINE = {
     "writing/every-guarantee-ends-at-a-writable-field.html": 14,

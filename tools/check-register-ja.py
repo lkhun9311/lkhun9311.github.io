@@ -11,6 +11,8 @@ import glob
 import io
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 # ⚠️ 이 기준선은 **마크업에 딸려 움직인다.** 2026-09-12 에 `<strong>` 4,846 개를 걷어냈더니
 # 글자는 하나도 안 바뀌었는데 두 편에서 「늘었다」가 떴다 — 태그가 끊어 놓던 토큰이 이어붙어

@@ -22,6 +22,8 @@ import os
 import re
 import sys
 import urllib.parse
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 CTX_IN_SUB = {
     "ko": re.compile(r"(사내 Cloud|개인 프로젝트|OpenStack 기반|연작 [①-⑧])"),

@@ -12,6 +12,8 @@ import os
 import io
 import re
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 # ⚠️ 같은 절의 id 가 언어판·발행 시기마다 다르다(`what-is-in-here` · `どんな内容` · `Closing`).
 # id 를 통일하면 이미 걸린 링크가 깨지므로, **검사기가 별명을 안다.**

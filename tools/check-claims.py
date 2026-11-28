@@ -12,6 +12,8 @@
 import glob
 import io
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 # (금지 문자열, 어느 글, 왜 금지인가)
 BANNED = [

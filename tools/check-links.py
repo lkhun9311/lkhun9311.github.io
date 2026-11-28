@@ -25,7 +25,9 @@ DEAD = re.compile(r'<a\b[^>]*href="#"[^>]*>')
 def main():
     fails = []
     n = 0
-    for f in sorted(glob.glob("*.html") + glob.glob("*/*.html")):
+    # Pages under ko/ and ja/ sit one folder deeper, so they are listed on their own.
+    deeper = glob.glob("ko/**/*.html", recursive=True) + glob.glob("ja/**/*.html", recursive=True)
+    for f in sorted(set(glob.glob("*.html") + glob.glob("*/*.html") + deeper)):
         d = os.path.dirname(f) or "."
         s = io.open(f, encoding="utf-8").read()
         for m in HREF.finditer(s):

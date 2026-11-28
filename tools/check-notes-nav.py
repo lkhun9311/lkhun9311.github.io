@@ -10,6 +10,8 @@
 """
 import runpy
 import sys
+import sitefiles  # old x.ko.html names read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
 
 
 def main():

@@ -15,6 +15,17 @@
 
   var BASE = window.CONTENT_BASE || ""; // "" on home, "../" on subpages
 
+  /* Pages whose Korean and Japanese versions moved from `x.ko.html` to `ko/.../x.html`.
+     tools/move-to-lang-folder.py adds to this list as it moves them. */
+  var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool"];
+
+  // The address of `path` (no extension, from the site root) in `lang`.
+  function langPage(path, lang) {
+    if (lang !== "ko" && lang !== "ja") return path + ".html";
+    if (LANG_FOLDER.indexOf(path) >= 0) return lang + "/" + path + ".html";
+    return path + "." + lang + ".html";
+  }
+
   /* 카드의 언어. `i18n.js` 가 먼저 실려서 이번 로드의 언어를 정해 둔다(없으면 영어).
      ⚠️ 카드 제목에는 `notranslate` 가 붙어 있다 — 고유명사가 뭉개지지 말라고 붙인 것인데,
      그 탓에 **한국어 독자에게 제목만 영어로 남아 있었다.** 위젯으로는 고칠 수 없고
@@ -1455,7 +1466,6 @@
        칸을 좁게 만들었다(사용자 지시, 2026-09-12). */
     if (key === "notes" && NOTES_NAV) {
       var treeLabel = ({ ko: "노트", ja: "ノート" })[lang] || "Notes";
-      var suffix = ({ ko: ".ko", ja: ".ja" })[lang] || "";
       var slugs = [];
       for (var k in NOTES_NAV) if (NOTES_NAV.hasOwnProperty(k)) slugs.push(k);
       slugs.sort(function (a, b) {
@@ -1472,15 +1482,15 @@
         var pages = e.s.map(function (x, i) {
           var isPage = x[2] === 1;
           var href = isPage
-            ? BASE + "notes/" + x[0] + suffix + ".html"
-            : BASE + "notes/" + sl + suffix + ".html#" + x[0];
+            ? BASE + langPage("notes/" + x[0], lang)
+            : BASE + langPage("notes/" + sl, lang) + "#" + x[0];
           var cur = isPage && slug === x[0];
           var no = ("0" + (i + 1)).slice(-2);
           return '<li><a href="' + esc(href) + '"' + (cur ? ' aria-current="page" class="is-here"' : "") +
                  '><span class="sec-no">' + no + "</span>" + esc(x[1]) + "</a></li>";
         }).join("");
         if (!pages) {
-          return '<li class="term-leaf"><a href="' + esc(BASE + "notes/" + sl + suffix + ".html") +
+          return '<li class="term-leaf"><a href="' + esc(BASE + langPage("notes/" + sl, lang)) +
                  '">' + esc(e.t) + "</a></li>";
         }
         return '<li><details class="term"' + (here ? " open" : "") + ">" +
