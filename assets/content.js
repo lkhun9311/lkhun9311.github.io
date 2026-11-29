@@ -17,7 +17,7 @@
 
   /* Pages whose Korean and Japanese versions moved from `x.ko.html` to `ko/.../x.html`.
      tools/move-to-lang-folder.py adds to this list as it moves them. */
-  var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool"];
+  var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool", "writing/self-heal-is-not-a-fixed-number"];
 
   // The address of `path` (no extension, from the site root) in `lang`.
   function langPage(path, lang) {
@@ -471,12 +471,13 @@
           tags: ["IaaS Backend", "Frontend", "Observability", "Reliability", "Method"]
         },
         {
-          title: "Self-Heal Is a Mechanism, Not a Fixed Number",
-          url: "writing/self-heal-is-not-a-fixed-number.ko.html",
+          title: "Why a Quota Equal to Retention Stops Snapshot Rotation",
+          url: "writing/self-heal-is-not-a-fixed-number.html",
           source: "company", sourceLabel: "company work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
-          desc: "Lossless snapshot rotation needs one spare slot at the moment it rotates; when a hard quota equals the retention count, that slot never appears and every run fails forever. Why lowering retention or raising the quota both fail, how three major clouds avoid it, and the serialization, reservation, and tiering design we backlogged.",
-          desc_ko: "무손실 회전은 회전 순간 보관수+1칸이 필요한데, 하드 Quota가 보관수와 같으면 그 칸이 사라져 매 실행이 영구 실패합니다. 보관수를 줄여도 Quota를 키워도 안 되는 이유, 클라우드 3사가 피하는 원리, 직렬화·예약·지연 재시도와 티어링 설계를 코드 착수 전 설계 판단으로 정리했습니다.",
+          desc: "When a project's snapshot hard quota equals the retention count, rotation that creates before it deletes is refused at the create step and every run fails. A design review of the cause, how three clouds avoid it, five options and the order chosen. Not implemented yet.",
+          desc_ja: "スナップショットのハードクォータが保持数と等しいと、新しいものを作ってから古いものを消すローテーションが作成の段階で止まり、毎回失敗します。原因、クラウド3社の方式、5つの設計案と選んだ順序をまとめた設計レビューです。まだ実装していません。",
+          desc_ko: "Snapshot 하드 Quota가 보관 개수와 같으면, 새것을 만든 뒤 옛것을 지우는 회전이 생성 단계에서 막혀 매 실행이 실패합니다. 원인과 클라우드 3사의 방식, 설계안 다섯 가지와 고른 순서를 정리한 설계 검토입니다. 아직 구현하지 않았습니다.",
           tags: ["IaaS Backend", "Reliability", "Design", "Method"]
         },
         {
