@@ -872,7 +872,7 @@
           title: "A Volume List: Ten-Minute Timeout → 23 ms",
           url: "writing/slow-screens-1-volume-list.html",
           source: "company", sourceLabel: "company work",
-          desc_ko: "관리 Volume 목록이 6번에 5번 Timeout이 났습니다. 고친 뒤 구성을 6가지로 나눠 같은 부하로 따로 쟀더니, 초를 가장 많이 줄인 것은 Cache 하나였고 병렬화는 중앙값과 꼬리를 반대 방향으로 움직였습니다. Volume/Snapshot 조회 성능 개선 연작 01.",
+          desc_ko: "관리 Volume 목록 조회가 부하 테스트에서 54건 중 45건 Timeout으로 실패했습니다. 고친 뒤 여섯 구성을 같은 부하로 따로 측정하니, 평균을 가장 크게 줄인 것은 Cache였고 Cache를 둔 채 병렬로 바꾸면 median과 P99가 반대로 움직였습니다. 느린 화면 연작 01.",
           desc_ja: "管理ボリューム一覧が 6 回に 5 回 Timeout しました。直したあと構成を 6 通りに分けて同じ負荷で測ると、秒を最も減らしたのは Cache 1 つで、並列化は中央値と裾を逆方向に動かしました。連載「遅い画面」①。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "An admin volume list timed out five runs out of six. Measured across six configurations under the same load: one cache bought the largest drop in seconds, and parallelising moved the median and the tail in opposite directions. Slow Screens, part one. Also in Korean and Japanese.",

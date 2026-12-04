@@ -54,7 +54,10 @@ for path in sorted(glob.glob("writing/*.html") + glob.glob("notes/*.html")):
         vb = VIEWBOX.search(svg)
         if not vb:
             continue
-        parts = vb.group(1).split()
+        # 한 장면만 잘라 보이는 그림은 viewBox 가 원 캔버스의 일부다.
+        # 넘침은 원 캔버스 기준으로 본다.
+        full = re.search(r'data-full-viewbox="([\d.\s-]+)"', svg)
+        parts = (full or vb).group(1).split()
         if len(parts) != 4:
             continue
         checked += 1
