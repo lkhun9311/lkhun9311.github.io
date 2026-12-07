@@ -133,6 +133,8 @@
       if (el) map.push({ link: links[i], el: el });
     }
     if (!map.length) return;
+    // 단계 목차는 스크립트가 돌 때만 접는다.
+    if (toc.querySelector(".toc-tree")) toc.classList.add("toc-js");
 
     var current = null;
     function update() {
@@ -150,8 +152,11 @@
       // 단계 목차에서는 세부 절을 읽는 동안 그 절이 속한 단계 링크도 표시한다.
       var parents = toc.querySelectorAll(".toc-tree > li > a.is-parent");
       for (var j = 0; j < parents.length; j++) parents[j].classList.remove("is-parent");
-      var top = found.link.parentNode.parentNode.closest ? found.link.parentNode.parentNode.closest(".toc-tree > li") : null;
+      var top = found.link.closest ? found.link.closest(".toc-tree > li") : null;
+      var opened = toc.querySelectorAll(".toc-tree > li.is-open");
+      for (var k = 0; k < opened.length; k++) opened[k].classList.remove("is-open");
       if (top) {
+        top.classList.add("is-open");
         var head = top.querySelector("a");
         if (head && head !== found.link) head.classList.add("is-parent");
       }

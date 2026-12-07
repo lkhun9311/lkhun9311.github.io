@@ -83,8 +83,11 @@ def main():
                 for m in re.finditer(r'<h[23][^>]*id="([^"]+)"[^>]*>(.*?)</h[23]>', am.group(0), re.S):
                     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(2))).strip()
                     heads[m.group(1)] = t.rstrip("#").strip()
-                for m in re.finditer(r'<li><a href="#([^"]+)">(.*?)</a>', s[:am.start()], re.S):
-                    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(2))).strip()
+                # 단계 목차는 짧은 라벨을 보이고 본문 제목 전체는 title 속성에 둔다(2026-12-07).
+                # title 이 있으면 그것을 본문 제목과 맞춘다.
+                for m in re.finditer(r'<li><a href="#([^"]+)"(?: title="([^"]*)")?>(.*?)</a>', s[:am.start()], re.S):
+                    t = m.group(2) if m.group(2) is not None else m.group(3)
+                    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t)).strip()
                     if m.group(1) in heads and heads[m.group(1)] != t:
                         fail.append(f"{rel}: 목차 글자와 제목 글자가 다르다 #{m.group(1)}"
                                     f" — 목차 {t!r} / 제목 {heads[m.group(1)]!r}")
