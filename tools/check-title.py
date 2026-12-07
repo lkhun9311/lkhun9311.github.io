@@ -13,7 +13,7 @@
       `SUBTITLE_GRANDFATHERED` 가 전환 전 파일을 유예하고, 그 밖에서는 부제가 실패다.
   2) 유예된 부제는 **문장으로 끝난다** — 한국어는 `다.`/`요.`, 영어는 `.`, 일본어는 `。`
   3) 부제 안에 맥락 표지가 다시 들어 있으면 안 된다 (‘사내 …’·‘A personal project…’)
-  4) 프로젝트 태그는 **하나**이고 `#` 으로 시작한다
+  4) 머리 태그는 하나 이상이고 `#` 으로 시작한다
   5) 태그가 `<a>` 면 가리키는 파일이 실제로 있어야 한다 — 누를 수 있게 보이면 눌린다
 """
 import glob
@@ -190,8 +190,9 @@ def main():
             bad.append("%s: 머리(article-meta)가 없다" % b)
             continue
         chips = re.findall(r'<(a) class="project-tag[^"]*"[^>]*>(.*?)</\1>', ctx.group(1), re.S)
-        if len(chips) != 1:
-            bad.append("%s: 프로젝트 태그가 하나가 아니다 — %d개" % (b, len(chips)))
+        # 태그는 영역별로 나눠 여러 개 붙인다(사용자 지시, 2026-12-07: IaaS Backend 대신 IaaS 와 Backend).
+        if not chips:
+            bad.append("%s: 머리 태그가 없다" % b)
         for kind, txt in chips:
             t = re.sub(r"<[^>]+>", "", txt).strip()
             if not t.startswith("#"):

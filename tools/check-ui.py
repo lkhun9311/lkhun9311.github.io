@@ -9,7 +9,7 @@
 
   1) 날짜·배지는 제목 **위**에 둔다 → `.entry-row` 가 왼쪽 칸을 만드는 grid 면 안 된다.
   2) 부제는 회색(`--muted`) 이다 → `.lead` · `.h1-sub` · `.entry-desc` 셋 다.
-  3) 관련 글에는 제목 밑에 한 줄이 붙는다 → 렌더러가 `aside-more-sub` 를 낸다.
+  3) 관련 글은 제목만 보인다 → 렌더러가 `aside-more-sub` 를 내지 않는다(사용자 지시, 2026-12-07).
 """
 import io
 import re
@@ -55,8 +55,8 @@ def main():
             bad.append("%s 의 색이 회색(--muted)이 아니다 — %s" % (sel, (m.group(1).strip() if m else "color 없음")))
 
     js = io.open("assets/content.js", encoding="utf-8").read()
-    if "aside-more-sub" not in js:
-        bad.append("관련 글에 제목 밑 한 줄(aside-more-sub)이 없다")
+    if "aside-more-sub" in js:
+        bad.append("관련 글 제목 밑에 한 줄(aside-more-sub)이 다시 붙었다")
     if re.search(r"it\.source === me\.source;\s*\n\s*\}\)\.slice", js):
         bad.append("관련 글을 주제가 아니라 출처로 고르고 있다")
 
