@@ -137,7 +137,25 @@
     if (toc.querySelector(".toc-tree")) toc.classList.add("toc-js");
 
     var current = null;
+    // 목차를 누르면 부드러운 스크롤이 지나가는 단계마다 목록을 열고 닫는다.
+    // 그래서 누른 항목을 바로 표시하고, 스크롤이 멈출 때까지 위치 계산을 멈춘다.
+    var heldUntil = 0;
+    var holdTimer = null;
+    function release() { heldUntil = 0; update(); }
+    function holdFor(ms) {
+      heldUntil = Date.now() + ms;
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = setTimeout(release, ms);
+    }
     function update() {
+      if (heldUntil && Date.now() < heldUntil) return;
+      // 마지막 절들은 기준선까지 올라오지 못한다.
+      // 쪽 끝에서 현재 절 제목이 화면에 보이면 그대로 둔다.
+      var bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      if (bottom && current) {
+        var r = current.el.getBoundingClientRect();
+        if (r.top >= 0 && r.top < window.innerHeight) return;
+      }
       // The offset is the sticky bar plus a little, so a heading counts as reached when it arrives under
       // the bar rather than when it touches the top of the window.
       var line = 150;
@@ -145,6 +163,9 @@
       for (var i = 0; i < map.length; i++) {
         if (map[i].el.getBoundingClientRect().top <= line) found = map[i];
       }
+      show(found);
+    }
+    function show(found) {
       if (found === current) return;
       if (current) current.link.classList.remove("is-current");
       found.link.classList.add("is-current");
@@ -162,8 +183,16 @@
       }
     }
 
+    for (var c = 0; c < map.length; c++) {
+      map[c].link.addEventListener("click", (function (entry) {
+        return function () { show(entry); holdFor(1200); };
+      })(map[c]));
+    }
+
     var ticking = false;
     function onScroll() {
+      // 누른 뒤 스크롤이 이어지는 동안에는 멈춤을 조금씩 늘린다.
+      if (heldUntil) holdFor(250);
       if (ticking) return;
       ticking = true;
       window.requestAnimationFrame(function () { ticking = false; update(); });
