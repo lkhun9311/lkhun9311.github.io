@@ -147,6 +147,14 @@
       if (current) current.link.classList.remove("is-current");
       found.link.classList.add("is-current");
       current = found;
+      // 단계 목차에서는 세부 절을 읽는 동안 그 절이 속한 단계 링크도 표시한다.
+      var parents = toc.querySelectorAll(".toc-tree > li > a.is-parent");
+      for (var j = 0; j < parents.length; j++) parents[j].classList.remove("is-parent");
+      var top = found.link.parentNode.parentNode.closest ? found.link.parentNode.parentNode.closest(".toc-tree > li") : null;
+      if (top) {
+        var head = top.querySelector("a");
+        if (head && head !== found.link) head.classList.add("is-parent");
+      }
     }
 
     var ticking = false;

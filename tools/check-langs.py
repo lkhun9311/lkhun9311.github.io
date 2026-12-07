@@ -66,7 +66,10 @@ def main():
             if b.err or b.stack:
                 fail.append(f"{rel}: HTML {b.err[:3]} 미닫힘{b.stack}")
 
-            ids = sorted(re.findall(r'<h2 id="([^"]+)"', s))
+            # 단계 목차(toc-tree)는 h2 아래에 h3 를 한 단 더 단다(사용자 지시, 2026-12-07).
+            # 그 글에서는 목차가 h2 와 h3 를 함께 가리켜야 한다.
+            lv = "[23]" if 'class="toc-tree"' in s else "2"
+            ids = sorted(re.findall(r'<h' + lv + r' id="([^"]+)"', s))
             toc = sorted(re.findall(r'<li><a href="#([^"]+)"', s))
             if ids != toc:
                 fail.append(f"{rel}: 목차/앵커 불일치 {sorted(set(ids) ^ set(toc))}")
@@ -80,7 +83,7 @@ def main():
                 for m in re.finditer(r'<h[23][^>]*id="([^"]+)"[^>]*>(.*?)</h[23]>', am.group(0), re.S):
                     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(2))).strip()
                     heads[m.group(1)] = t.rstrip("#").strip()
-                for m in re.finditer(r'<li><a href="#([^"]+)">(.*?)</a></li>', s[:am.start()], re.S):
+                for m in re.finditer(r'<li><a href="#([^"]+)">(.*?)</a>', s[:am.start()], re.S):
                     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(2))).strip()
                     if m.group(1) in heads and heads[m.group(1)] != t:
                         fail.append(f"{rel}: 목차 글자와 제목 글자가 다르다 #{m.group(1)}"

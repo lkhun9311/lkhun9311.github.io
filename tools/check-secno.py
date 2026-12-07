@@ -30,7 +30,9 @@ def main():
         if not m:
             continue
         n += 1
-        body = re.findall(r'<h2 id="([^"]+)"', m.group(0))
+        # 단계 목차(toc-tree)는 h2 와 h3 를 문서 순서대로 함께 싣는다(2026-12-07).
+        lv = "[23]" if 'class="toc-tree"' in s else "2"
+        body = re.findall(r'<h' + lv + r' id="([^"]+)"', m.group(0))
         toc = re.findall(r'<li><a href="#([^"]+)">', s)
         if body != toc:
             extra = [x for x in toc if x not in body]
