@@ -96,6 +96,11 @@
       /* Milestones only: a job, a project, an open source first (user request, 2026-11-26).
          Each merged pull request has its own post under Writing instead. */
       items: [
+        { date: "2026-11-30", dateLabel: "Nov 30, 2026",
+          links: [["kubernetes-sigs", "https://github.com/kubernetes/org/issues/6848"], ["kubernetes", "https://github.com/kubernetes/org/issues/6852"]],
+          text: "Joined the Kubernetes GitHub organizations: kubernetes-sigs on Nov 27 and kubernetes on Nov 30.",
+          text_ko: "Kubernetes GitHub 조직의 멤버가 되었습니다. kubernetes-sigs는 11월 27일, kubernetes는 11월 30일입니다.",
+          text_ja: "Kubernetes の GitHub Organization のメンバーになりました。kubernetes-sigs は 11 月 27 日、kubernetes は 11 月 30 日です。" },
         { date: "2026-11-19", dateLabel: "Nov 19, 2026",
           links: [["kubernetes-sigs/kwok#1816", "https://github.com/kubernetes-sigs/kwok/pull/1816"]],
           text: "First pull request merged in a Kubernetes SIG project: kubernetes-sigs/kwok#1816.",
@@ -1373,14 +1378,19 @@
   }
 
   /* A news line names its pull request or project; each name in it.links becomes a link in every language.
-     The label is matched after escaping, so a label must be plain text that appears as is in each translation. */
+     The label is matched after escaping, so a label must be plain text that appears as is in each translation.
+     Links are listed in text order, and each search starts after the previous link.
+     Otherwise a label such as "kubernetes" would match inside an earlier "kubernetes-sigs" link. */
   function linkify(html, links) {
+    var from = 0;
     (links || []).forEach(function (l) {
       var label = esc(l[0]), url = /^https?:/.test(l[1]) ? l[1] : BASE + l[1];
       var ext = /^https?:/.test(l[1]) ? ' target="_blank" rel="noopener noreferrer"' : "";
-      var i = html.indexOf(label);
+      var i = html.indexOf(label, from);
       if (i < 0) return;
-      html = html.slice(0, i) + '<a href="' + esc(url) + '"' + ext + ">" + label + "</a>" + html.slice(i + label.length);
+      var a = '<a href="' + esc(url) + '"' + ext + ">" + label + "</a>";
+      html = html.slice(0, i) + a + html.slice(i + label.length);
+      from = i + a.length;
     });
     return html;
   }
