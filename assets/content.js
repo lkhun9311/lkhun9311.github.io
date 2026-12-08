@@ -132,32 +132,53 @@
        Each line was read from GitHub with `gh pr view`: author lkhun9311, state MERGED, title as merged.
        `rank` marks the featured three shown on the home page, in that order.
        `post` links a case study under Writing when one exists. */
+    /* Tests and reproductions run on pull requests opened by others (user decision, 2026-12-08).
+       The row links my own comment; the pull request, its change and its numbers stay its author's.
+       A Feedback list joins here once a comment with concrete code evidence exists. */
+    osstesting: {
+      items: [
+        {
+          "repo": "vllm-project/vllm", "number": 69887, "date": "2026-12-08",
+          "author": "YaoleWu", "reporter": "tanpinsiang",
+          "evidence": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7504240945",
+          "report": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7485144857",
+          "related": [{"label": "PR #61625", "url": "https://github.com/vllm-project/vllm/pull/61625"}],
+          "title": "Reproduced an output mismatch when a one-token prompt joins a running speculative decode",
+          "title_ko": "한 토큰 프롬프트가 진행 중인 Speculative Decoding에 합류할 때의 출력 불일치 재현",
+          "title_ja": "1 トークンのプロンプトが実行中の Speculative Decoding に合流したときの出力不一致を再現",
+          "desc": "Ran a model-level test on an A10G with Qwen3.5-0.8B (GDN) and ngram_gpu (K=3), comparing each one-token prompt run alone with the same prompt joining a running decode. The top-2 check failed on main (04493a5) and passed in 3 of 3 runs with a local num_computed_tokens > 0 guard. The top-5 check also passed on main. The PR branch itself was not run.",
+          "desc_ko": "A10G에서 Qwen3.5-0.8B(GDN)와 ngram_gpu(K=3)로, 한 토큰 프롬프트를 혼자 돌린 출력과 진행 중인 Decoding에 합류시킨 출력을 비교하는 테스트를 돌렸습니다. main(04493a5)에서는 top-2 검사가 실패했습니다. 로컬에서 num_computed_tokens > 0 조건을 넣자 3회 모두 통과했습니다. top-5 검사로는 main도 통과했습니다. PR 브랜치 자체는 돌리지 않았습니다.",
+          "desc_ja": "A10G 上で Qwen3.5-0.8B(GDN)と ngram_gpu(K=3)を使い、1 トークンのプロンプトを単独で実行した出力と、実行中のデコードに合流させた出力を比べるテストを実行しました。main(04493a5)では top-2 の検査が失敗し、ローカルで num_computed_tokens > 0 の条件を加えると 3 回とも通りました。top-5 の検査では main も通りました。PR ブランチ自体は実行していません。"
+        }
+      ]
+    },
+
     opensource: {
       tagGroups: { "Project": ["vLLM", "SGLang", "llm-d", "Kubernetes SIGs", "Volcano", "ROS 2"] },
       items: [
-        {"repo": "sgl-project/sglang", "number": 51644, "date": "2026-12-08", "title": "[Perf] scheduler: Vectorize the bounded-LPM gate prefix comparison", "github": "https://github.com/sgl-project/sglang/pull/51644", "tags": ["SGLang"], "kind": "Perf"},
-        {"repo": "vllm-project/vllm", "number": 72220, "date": "2026-12-07", "title": "[Bugfix][KV Offload] Refresh sliding-window block ids from the scheduler on cache reset", "github": "https://github.com/vllm-project/vllm/pull/72220", "tags": ["vLLM"], "rank": 1, "desc": "With a sliding-window attention group, resetting the prefix cache while requests ran let the KV offloading connector read block ids the scheduler had already freed. The fix copies the scheduler's block ids into the connector on reset. Checked with unit tests and on an A10G.", "desc_ko": "Sliding Window Attention 그룹이 있을 때 요청 처리 중에 Prefix Cache를 초기화하면, KV Offloading Connector가 Scheduler가 이미 해제한 Block ID를 읽을 수 있었습니다. 초기화할 때 Scheduler의 Block ID를 Connector로 복사하도록 고쳤습니다. 단위 테스트와 A10G에서 확인했습니다.", "desc_ja": "Sliding Window Attention のグループがあるとき、リクエスト処理中に Prefix Cache を初期化すると、KV Offloading Connector が Scheduler の解放済み Block ID を読む状態になっていました。初期化時に Scheduler の Block ID を Connector へコピーするよう直しました。単体テストと A10G で確認しました。", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4751, "date": "2026-12-05", "title": "fix: return 429 rejected-saturated when a saturation filter drains the candidates", "github": "https://github.com/llm-d/llm-d-router/pull/4751", "tags": ["llm-d"], "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4412, "date": "2026-12-05", "title": "handlers: forward passthrough response chunks as they arrive", "github": "https://github.com/llm-d/llm-d-router/pull/4412", "tags": ["llm-d"], "kind": "Fix"},
-        {"repo": "kubernetes-sigs/inference-perf", "number": 1147, "date": "2026-12-02", "title": "fix: log while waiting for workers to exit and test the wait on the preprocessing failure path", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1147", "tags": ["Kubernetes SIGs"], "kind": "Test"},
-        {"repo": "kubernetes-sigs/inference-perf", "number": 1130, "date": "2026-12-02", "title": "fix: re-check the clock after each timer wake so requests never dispatch early", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1130", "tags": ["Kubernetes SIGs"], "kind": "Fix"},
-        {"repo": "kubernetes-sigs/node-readiness-controller", "number": 508, "date": "2026-12-01", "title": "fix: retry bootstrap completion when the annotation write fails", "github": "https://github.com/kubernetes-sigs/node-readiness-controller/pull/508", "tags": ["Kubernetes SIGs"], "kind": "Fix"},
-        {"repo": "ros-controls/ros2_controllers", "number": 2762, "date": "2026-11-30", "title": "cartesian_trajectory_controller: accept joints in any order", "github": "https://github.com/ros-controls/ros2_controllers/pull/2762", "tags": ["ROS 2"], "kind": "Feature"},
-        {"repo": "kubernetes-sigs/inference-perf", "number": 1120, "date": "2026-11-29", "title": "fix: wait for workers to exit before the collector sentinel", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1120", "tags": ["Kubernetes SIGs"], "kind": "Fix"},
-        {"repo": "kubernetes-sigs/kueue", "number": 19219, "date": "2026-11-27", "title": "Elastic partial scale-up: Start a suspended job on the admitted slice its pending scale-up probe replaces", "github": "https://github.com/kubernetes-sigs/kueue/pull/19219", "tags": ["Kubernetes SIGs"], "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4592, "date": "2026-11-26", "title": "fix: drop the null arg kind-dev-env.sh renders for an empty VLLM_EXTRA_ARGS_* value", "github": "https://github.com/llm-d/llm-d-router/pull/4592", "tags": ["llm-d"], "kind": "Fix"},
-        {"repo": "kubernetes-sigs/model-serving-signals", "number": 84, "date": "2026-11-25", "title": "docs: note vllm tpot zero samples for single-token requests", "github": "https://github.com/kubernetes-sigs/model-serving-signals/pull/84", "tags": ["Kubernetes SIGs"], "kind": "Docs"},
-        {"repo": "llm-d/llm-d-router", "number": 4411, "date": "2026-11-24", "title": "epp: write logs to stdout without blocking request handlers", "github": "https://github.com/llm-d/llm-d-router/pull/4411", "tags": ["llm-d"], "kind": "Fix"},
-        {"repo": "volcano-sh/volcano", "number": 6364, "date": "2026-11-23", "title": "scheduler: assign pods to subgroup policies without matchLabelKeys", "github": "https://github.com/volcano-sh/volcano/pull/6364", "tags": ["Volcano"], "post": "open-source/volcano-subgroup-policy-without-match-labels.html", "kind": "Fix"},
-        {"repo": "kubernetes-sigs/lws", "number": 1341, "date": "2026-11-23", "title": "fix: reuse the existing revision when a leaderworkerset rolls back during an update", "github": "https://github.com/kubernetes-sigs/lws/pull/1341", "tags": ["Kubernetes SIGs"], "post": "open-source/lws-rollback-reuses-revision.html", "rank": 3, "desc": "Rolling a LeaderWorkerSet back to its previous template during a rolling update created a second ControllerRevision for the same template. The fix reuses the existing revision. Checked with unit tests, envtest and kind.", "desc_ko": "Rolling Update 중에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 ControllerRevision이 하나 더 생겼습니다. 기존 Revision을 다시 쓰도록 고쳤습니다. 단위 테스트, envtest, kind로 확인했습니다.", "desc_ja": "Rolling Update の途中で LeaderWorkerSet を前の Template に戻すと、同じ Template の ControllerRevision がもう一つ作られていました。既存の Revision を再利用するよう直しました。単体テスト、envtest、kind で確認しました。", "kind": "Fix"},
-        {"repo": "kubernetes-sigs/jobset", "number": 1411, "date": "2026-11-23", "title": "Validate the coordinator on elastic ReplicatedJob scale-down", "github": "https://github.com/kubernetes-sigs/jobset/pull/1411", "tags": ["Kubernetes SIGs"], "kind": "Fix"},
-        {"repo": "ros-controls/ros2_control", "number": 3814, "date": "2026-11-22", "title": "Add int64 and uint64 handle data types", "github": "https://github.com/ros-controls/ros2_control/pull/3814", "tags": ["ROS 2"], "post": "open-source/ros2-control-int64-handles.html", "kind": "Feature"},
-        {"repo": "kubernetes-sigs/kwok", "number": 1816, "date": "2026-11-19", "title": "Keep node cumulative usage separate per resource", "github": "https://github.com/kubernetes-sigs/kwok/pull/1816", "tags": ["Kubernetes SIGs"], "post": "open-source/kwok-cumulative-usage-per-resource.html", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4310, "date": "2026-11-18", "title": "sidecar: report the prefill cached tokens on the P2P connector", "github": "https://github.com/llm-d/llm-d-router/pull/4310", "tags": ["llm-d"], "post": "open-source/llm-d-router-prefill-cached-tokens.html", "rank": 2, "desc": "With the P2P KV connector, clients received the decode pod's cached token count, which counts the pulled prompt as cached. The fix reports the prefill pod's count instead, in JSON and SSE responses. Tested with fake backends, CPU only.", "desc_ko": "P2P KV Connector를 쓰면 Client가 Decode Pod의 cached token 수를 받았는데, 이 값은 Prefill에서 가져온 Prompt까지 Cache로 셉니다. JSON과 SSE 응답 모두 Prefill Pod의 값을 보내도록 고쳤습니다. 가짜 Backend로 CPU에서만 확인했습니다.", "desc_ja": "P2P KV Connector を使うと、Client は Decode Pod の cached token 数を受け取っていました。この値は Prefill から取り込んだ Prompt まで Cache として数えます。JSON と SSE の両方の応答で Prefill Pod の値を返すよう直しました。偽の Backend を使い、CPU だけで確認しました。", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4259, "date": "2026-11-18", "title": "scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args", "github": "https://github.com/llm-d/llm-d-router/pull/4259", "tags": ["llm-d"], "post": "open-source/llm-d-router-extra-args-split.html", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-router", "number": 4258, "date": "2026-11-18", "title": "preciseprefixcache: register the endpoint-notification source in pull mode", "github": "https://github.com/llm-d/llm-d-router/pull/4258", "tags": ["llm-d"], "post": "open-source/llm-d-router-pull-mode-kv-events.html", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-inference-sim", "number": 920, "date": "2026-11-17", "title": "Exit non-zero when the simulator or dataset tool fails to start", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/920", "tags": ["llm-d"], "post": "open-source/inference-sim-exit-non-zero.html", "kind": "Fix"},
-        {"repo": "llm-d/llm-d-inference-sim", "number": 915, "date": "2026-11-17", "title": "Count only started requests in the latency histograms and running gauge", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/915", "tags": ["llm-d"], "post": "open-source/inference-sim-started-requests-only.html", "kind": "Fix"}
+        {"repo": "sgl-project/sglang", "number": 51644, "date": "2026-12-08", "title": "[Perf] scheduler: Vectorize the bounded-LPM gate prefix comparison", "github": "https://github.com/sgl-project/sglang/pull/51644", "tags": ["SGLang"], "kind": "Perf", "labels": []},
+        {"repo": "vllm-project/vllm", "number": 72220, "date": "2026-12-07", "title": "[Bugfix][KV Offload] Refresh sliding-window block ids from the scheduler on cache reset", "github": "https://github.com/vllm-project/vllm/pull/72220", "tags": ["vLLM"], "rank": 1, "desc": "With a sliding-window attention group, resetting the prefix cache while requests ran let the KV offloading connector read block ids the scheduler had already freed. The fix copies the scheduler's block ids into the connector on reset. Checked with unit tests and on an A10G.", "desc_ko": "Sliding Window Attention 그룹이 있을 때 요청 처리 중에 Prefix Cache를 초기화하면, KV Offloading Connector가 Scheduler가 이미 해제한 Block ID를 읽을 수 있었습니다. 초기화할 때 Scheduler의 Block ID를 Connector로 복사하도록 고쳤습니다. 단위 테스트와 A10G에서 확인했습니다.", "desc_ja": "Sliding Window Attention のグループがあるとき、リクエスト処理中に Prefix Cache を初期化すると、KV Offloading Connector が Scheduler の解放済み Block ID を読む状態になっていました。初期化時に Scheduler の Block ID を Connector へコピーするよう直しました。単体テストと A10G で確認しました。", "kind": "Fix", "labels": [["bug", "d73a4a"], ["kv-connector", "4417cb"], ["kv-cache-manager", "d065a7"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4751, "date": "2026-12-05", "title": "fix: return 429 rejected-saturated when a saturation filter drains the candidates", "github": "https://github.com/llm-d/llm-d-router/pull/4751", "tags": ["llm-d"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/epp", "ebd368"], ["area/scheduling", "ebd368"], ["area/flowcontrol", "ebd368"], ["size/XL", "ee5500"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4412, "date": "2026-12-05", "title": "handlers: forward passthrough response chunks as they arrive", "github": "https://github.com/llm-d/llm-d-router/pull/4412", "tags": ["llm-d"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/epp", "ebd368"], ["area/scheduling", "ebd368"], ["size/XXL", "ee0000"]]},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1147, "date": "2026-12-02", "title": "fix: log while waiting for workers to exit and test the wait on the preprocessing failure path", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1147", "tags": ["Kubernetes SIGs"], "kind": "Test", "labels": [["kind/bug", "e11d21"], ["size/L", "ee9900"]]},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1130, "date": "2026-12-02", "title": "fix: re-check the clock after each timer wake so requests never dispatch early", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1130", "tags": ["Kubernetes SIGs"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/XL", "ee5500"]]},
+        {"repo": "kubernetes-sigs/node-readiness-controller", "number": 508, "date": "2026-12-01", "title": "fix: retry bootstrap completion when the annotation write fails", "github": "https://github.com/kubernetes-sigs/node-readiness-controller/pull/508", "tags": ["Kubernetes SIGs"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/M", "eebb00"]]},
+        {"repo": "ros-controls/ros2_controllers", "number": 2762, "date": "2026-11-30", "title": "cartesian_trajectory_controller: accept joints in any order", "github": "https://github.com/ros-controls/ros2_controllers/pull/2762", "tags": ["ROS 2"], "kind": "Feature", "labels": []},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1120, "date": "2026-11-29", "title": "fix: wait for workers to exit before the collector sentinel", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1120", "tags": ["Kubernetes SIGs"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/L", "ee9900"]]},
+        {"repo": "kubernetes-sigs/kueue", "number": 19219, "date": "2026-11-27", "title": "Elastic partial scale-up: Start a suspended job on the admitted slice its pending scale-up probe replaces", "github": "https://github.com/kubernetes-sigs/kueue/pull/19219", "tags": ["Kubernetes SIGs"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/integrations", "0052cc"], ["size/L", "ee9900"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4592, "date": "2026-11-26", "title": "fix: drop the null arg kind-dev-env.sh renders for an empty VLLM_EXTRA_ARGS_* value", "github": "https://github.com/llm-d/llm-d-router/pull/4592", "tags": ["llm-d"], "kind": "Fix", "labels": [["area/dev", "ebd368"], ["size/XS", "009900"]]},
+        {"repo": "kubernetes-sigs/model-serving-signals", "number": 84, "date": "2026-11-25", "title": "docs: note vllm tpot zero samples for single-token requests", "github": "https://github.com/kubernetes-sigs/model-serving-signals/pull/84", "tags": ["Kubernetes SIGs"], "kind": "Docs", "labels": [["kind/documentation", "c7def8"], ["size/XS", "009900"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4411, "date": "2026-11-24", "title": "epp: write logs to stdout without blocking request handlers", "github": "https://github.com/llm-d/llm-d-router/pull/4411", "tags": ["llm-d"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/epp", "ebd368"], ["area/telemetry", "ebd368"]]},
+        {"repo": "volcano-sh/volcano", "number": 6364, "date": "2026-11-23", "title": "scheduler: assign pods to subgroup policies without matchLabelKeys", "github": "https://github.com/volcano-sh/volcano/pull/6364", "tags": ["Volcano"], "post": "open-source/volcano-subgroup-policy-without-match-labels.html", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/M", "eebb00"]]},
+        {"repo": "kubernetes-sigs/lws", "number": 1341, "date": "2026-11-23", "title": "fix: reuse the existing revision when a leaderworkerset rolls back during an update", "github": "https://github.com/kubernetes-sigs/lws/pull/1341", "tags": ["Kubernetes SIGs"], "post": "open-source/lws-rollback-reuses-revision.html", "rank": 3, "desc": "Rolling a LeaderWorkerSet back to its previous template during a rolling update created a second ControllerRevision for the same template. The fix reuses the existing revision. Checked with unit tests, envtest and kind.", "desc_ko": "Rolling Update 중에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 ControllerRevision이 하나 더 생겼습니다. 기존 Revision을 다시 쓰도록 고쳤습니다. 단위 테스트, envtest, kind로 확인했습니다.", "desc_ja": "Rolling Update の途中で LeaderWorkerSet を前の Template に戻すと、同じ Template の ControllerRevision がもう一つ作られていました。既存の Revision を再利用するよう直しました。単体テスト、envtest、kind で確認しました。", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/L", "ee9900"]]},
+        {"repo": "kubernetes-sigs/jobset", "number": 1411, "date": "2026-11-23", "title": "Validate the coordinator on elastic ReplicatedJob scale-down", "github": "https://github.com/kubernetes-sigs/jobset/pull/1411", "tags": ["Kubernetes SIGs"], "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/L", "ee9900"]]},
+        {"repo": "ros-controls/ros2_control", "number": 3814, "date": "2026-11-22", "title": "Add int64 and uint64 handle data types", "github": "https://github.com/ros-controls/ros2_control/pull/3814", "tags": ["ROS 2"], "post": "open-source/ros2-control-int64-handles.html", "kind": "Feature", "labels": []},
+        {"repo": "kubernetes-sigs/kwok", "number": 1816, "date": "2026-11-19", "title": "Keep node cumulative usage separate per resource", "github": "https://github.com/kubernetes-sigs/kwok/pull/1816", "tags": ["Kubernetes SIGs"], "post": "open-source/kwok-cumulative-usage-per-resource.html", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["size/L", "ee9900"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4310, "date": "2026-11-18", "title": "sidecar: report the prefill cached tokens on the P2P connector", "github": "https://github.com/llm-d/llm-d-router/pull/4310", "tags": ["llm-d"], "post": "open-source/llm-d-router-prefill-cached-tokens.html", "rank": 2, "desc": "With the P2P KV connector, clients received the decode pod's cached token count, which counts the pulled prompt as cached. The fix reports the prefill pod's count instead, in JSON and SSE responses. Tested with fake backends, CPU only.", "desc_ko": "P2P KV Connector를 쓰면 Client가 Decode Pod의 cached token 수를 받았는데, 이 값은 Prefill에서 가져온 Prompt까지 Cache로 셉니다. JSON과 SSE 응답 모두 Prefill Pod의 값을 보내도록 고쳤습니다. 가짜 Backend로 CPU에서만 확인했습니다.", "desc_ja": "P2P KV Connector を使うと、Client は Decode Pod の cached token 数を受け取っていました。この値は Prefill から取り込んだ Prompt まで Cache として数えます。JSON と SSE の両方の応答で Prefill Pod の値を返すよう直しました。偽の Backend を使い、CPU だけで確認しました。", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/sidecar", "ebd368"], ["area/docs", "ebd368"], ["size/L", "ee9900"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4259, "date": "2026-11-18", "title": "scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args", "github": "https://github.com/llm-d/llm-d-router/pull/4259", "tags": ["llm-d"], "post": "open-source/llm-d-router-extra-args-split.html", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/dev", "ebd368"], ["area/docs", "ebd368"], ["size/L", "ee9900"]]},
+        {"repo": "llm-d/llm-d-router", "number": 4258, "date": "2026-11-18", "title": "preciseprefixcache: register the endpoint-notification source in pull mode", "github": "https://github.com/llm-d/llm-d-router/pull/4258", "tags": ["llm-d"], "post": "open-source/llm-d-router-pull-mode-kv-events.html", "kind": "Fix", "labels": [["kind/bug", "e11d21"], ["area/epp", "ebd368"], ["area/scheduling", "ebd368"], ["size/L", "ee9900"]]},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 920, "date": "2026-11-17", "title": "Exit non-zero when the simulator or dataset tool fails to start", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/920", "tags": ["llm-d"], "post": "open-source/inference-sim-exit-non-zero.html", "kind": "Fix", "labels": []},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 915, "date": "2026-11-17", "title": "Count only started requests in the latency histograms and running gauge", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/915", "tags": ["llm-d"], "post": "open-source/inference-sim-started-requests-only.html", "kind": "Fix", "labels": []}
       ]
     },
 
@@ -1479,14 +1500,14 @@
   /* Open Source rows link the pull request itself, since the merged change is the evidence.
      A case study under Writing, when one exists, is a second link beside the row, not inside it. */
   var OSS_L = ({
-    ko: { post: "사례 글" },
-    ja: { post: "事例記事" }
-  })[LANG] || { post: "Case study" };
+    ko: { post: "사례 글", evidence: "재현 댓글", report: "최초 제보", by: function (a, r) { return a + "의 PR, " + r + "의 제보에 이은 재현"; } },
+    ja: { post: "事例記事", evidence: "再現コメント", report: "最初の報告", by: function (a, r) { return a + " の PR、" + r + " の報告に続く再現"; } }
+  })[LANG] || { post: "Case study", evidence: "Reproduction comment", report: "Original report", by: function (a, r) { return "PR by " + a + ", following " + r + "'s report"; } };
 
-  /* The kind follows the labels the projects use: kind/bug, [Bugfix], fix: and so on (codex review, 2026-12-08).
-     Every row is merged, so a Merged chip told the reader nothing. */
+  /* The kind is drawn like the tag filter above the list, so the row keeps the site's look (user decision, 2026-12-08).
+     Projects label the same kind differently (kind/bug, bug, [Bugfix]), so one name per kind is used here. */
   function kindChip(it) {
-    return it.kind ? '<span class="card-source kind k-' + esc(it.kind.toLowerCase()) + ' notranslate">' + esc(it.kind) + "</span>" : "";
+    return it.kind ? '<span class="kind-pill notranslate">' + esc(it.kind) + "</span>" : "";
   }
 
   function prChips(it) {
@@ -1520,6 +1541,28 @@
       "<p>" + esc(f(it, "desc")) + "</p></a>" + prPost(it) + "</div>"
     );
   }
+
+  /* A Testing row opens my comment, not the pull request, since the comment is what I did. */
+  function cardTesting(it) {
+    var links = '<a class="pr-post" href="' + esc(it.evidence) + '" target="_blank" rel="noopener noreferrer">' + esc(OSS_L.evidence) + " →</a>" +
+      '<a class="pr-post" href="' + esc(it.report) + '" target="_blank" rel="noopener noreferrer">' + esc(OSS_L.report) + " →</a>" +
+      (it.related || []).map(function (r) {
+        return '<a class="pr-post notranslate" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.label) + " →</a>";
+      }).join("");
+    return (
+      '<div class="entry-wrap pr-row"><a class="entry-row" href="' + esc(it.evidence) + '" target="_blank" rel="noopener noreferrer">' +
+      '<div class="entry-meta"><span class="card-chips"><span class="card-source project p-' + esc(it.repo.split("/")[0]) + ' notranslate">' + esc(it.repo) + " #" + it.number + "</span></span>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
+      '<div class="entry-main"><h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
+      '<p class="entry-desc oss-credit notranslate">' + esc(OSS_L.by(it.author, it.reporter)) + "</p>" +
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + links + "</div>"
+    );
+  }
+
+  window.renderOpenSourceTesting = function (el) {
+    if (!el || !DATA.osstesting) return;
+    el.innerHTML = DATA.osstesting.items.map(cardTesting).join("");
+  };
 
   window.renderOpenSourceFeatured = function (el) {
     if (!el || !DATA.opensource) return;
