@@ -1553,12 +1553,9 @@
   /* Open Source rows link the pull request itself, since the merged change is the evidence.
      A case study under Writing, when one exists, is a second link beside the row, not inside it. */
   var OSS_L = ({
-    ko: { post: "사례 글", by: "{a}의 PR", byReport: "{a}의 PR, {r}의 제보에 이어서",
-          link: { issue: "이슈", repro: "재현 댓글", comment: "댓글", review: "리뷰", approve: "승인 리뷰", retest: "재검증 댓글", report: "최초 제보", branch: "수정 브랜치" } },
-    ja: { post: "事例記事", by: "{a} の PR", byReport: "{a} の PR、{r} の報告に続いて",
-          link: { issue: "Issue", repro: "再現コメント", comment: "コメント", review: "レビュー", approve: "承認レビュー", retest: "再検証コメント", report: "最初の報告", branch: "修正ブランチ" } }
-  })[LANG] || { post: "Case study", by: "PR by {a}", byReport: "PR by {a}, following {r}'s report",
-          link: { issue: "Issue", repro: "Reproduction comment", comment: "Comment", review: "Review", approve: "Approving review", retest: "Re-test comment", report: "Original report", branch: "Fix branch" } };
+    ko: { by: "{a}의 PR", byReport: "{a}의 PR, {r}의 제보에 이어서" },
+    ja: { by: "{a} の PR", byReport: "{a} の PR、{r} の報告に続いて" }
+  })[LANG] || { by: "PR by {a}", byReport: "PR by {a}, following {r}'s report" };
 
   /* The kind is drawn like the tag filter above the list, so the row keeps the site's look (user decision, 2026-12-08).
      Projects label the same kind differently (kind/bug, bug, [Bugfix]), so one name per kind is used here. */
@@ -1571,65 +1568,58 @@
       '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>";
   }
 
-  /* Under a merged row: the case study, the issue it closes, and my reproduction comment on that issue when someone else opened it.
-     A reproduction that led to my own merged pull request is shown here once, not again under Testing. */
-  function prPost(it) {
-    var out = it.post ? '<a class="pr-post" href="' + BASE + esc(it.post) + '">' + esc(OSS_L.post) + " →</a>" : "";
-    (it.issues || []).forEach(function (x) {
-      out += ext(x.url, "pr-post notranslate", esc(OSS_L.link.issue) + " " + esc(x.label) + " →");
-      if (x.repro) out += ext(x.repro, "pr-post", esc(OSS_L.link.repro) + " →");
-    });
-    return out;
-  }
-
   function ext(url, cls, text) {
     return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + "</a>";
   }
 
   /* The title starts with #number in pink, and the number links the pull request itself (user decision, 2026-12-08).
-     The title link stretches over the whole row, so the row stays one click target while the number keeps its own link. */
+     The rest of the title is one link stretched over the row, so a click anywhere opens the detail. */
   function prTitle(it, href, title) {
-    return '<h2 class="entry-title notranslate">' + ext(it.github, "pr-num", "#" + it.number) + " " +
-      ext(href, "row-link", esc(title)) + "</h2>";
+    var internal = href.indexOf("http") !== 0;
+    var link = internal ? '<a class="row-link" href="' + BASE + esc(href) + '">' + esc(title) + "</a>" : ext(href, "row-link", esc(title));
+    return '<h2 class="entry-title notranslate">' + ext(it.github, "pr-num", "#" + it.number) + " " + link + "</h2>";
   }
 
+  /* The date sits under the title as year and month, as on the other lists (user request, 2026-12-08). */
+  function prDate(it) {
+    return '<span class="card-date pr-date notranslate">' + esc(dateLabel(it, true)) + "</span>";
+  }
+
+  /* A merged row opens its case study when there is one, and the pull request otherwise. */
   function cardPR(it) {
     var desc = f(it, "desc");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
-      '<div class="entry-meta">' + prChips(it) + '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
-      '<div class="entry-main">' + prTitle(it, it.github, it.title) +
-      (desc ? '<p class="entry-desc">' + esc(desc) + "</p>" : "") + "</div></div>" + prPost(it) + "</div>"
+      '<div class="entry-meta">' + prChips(it) + "</div>" +
+      '<div class="entry-main">' + prTitle(it, it.post || it.github, it.title) + prDate(it) +
+      (desc ? '<p class="entry-desc">' + esc(desc) + "</p>" : "") + "</div></div></div>"
     );
   }
 
   /* The featured cards lead with the repository and number, which a reader can check on GitHub. */
   function cardPRFeatured(it) {
+    var href = it.post ? BASE + esc(it.post) : esc(it.github);
     return (
-      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
+      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
       '<h3 class="notranslate">' + esc(it.repo) + " #" + it.number + "</h3>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
       '<span class="card-chips">' + kindChip(it) + "</span>" +
-      "<p>" + esc(f(it, "desc")) + "</p></a>" + prPost(it) + "</div>"
+      "<p>" + esc(f(it, "desc")) + "</p></a></div>"
     );
   }
 
-  /* A Testing, Feedback or Issues row opens my own comment or review, since that is what I did.
-     Co-authored marks a row whose pull request carries commits I wrote or a Co-authored-by trailer for me.
-     The pull request, its change and its numbers stay its author's, so the author is named under the title. */
+  /* A Testing, Feedback or Issues row opens my own comment, review or issue, since that is what I did.
+     The pull request, its change and its numbers stay its author's, so the author is named under the title.
+     Co-authored marks a row whose pull request carries commits I wrote or a Co-authored-by trailer for me. */
   function cardContrib(it) {
     var credit = it.author === "lkhun9311" ? "" : (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
-    var links = (it.links || []).map(function (l) {
-      return ext(l.url, "pr-post" + (l.label ? " notranslate" : ""), esc(l.label || OSS_L.link[l.k]) + " →");
-    }).join("");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
       '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" +
-      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
-      '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) +
+      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
+      '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
       (credit ? '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" : "") +
-      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div>" + links + "</div>"
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div></div>"
     );
   }
 
