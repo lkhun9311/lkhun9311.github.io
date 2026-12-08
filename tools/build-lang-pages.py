@@ -24,6 +24,7 @@ LOCALE = {"en": "en_US", "ko": "ko_KR", "ja": "ja_JP"}
 # The migration goes one step at a time, so this list grows with each step.
 PAGES = [
     ("index.html", ""),
+    ("open-source/index.html", "open-source/"),
     ("projects/index.html", "projects/"),
     ("writing/index.html", "writing/"),
     ("notes/index.html", "notes/"),

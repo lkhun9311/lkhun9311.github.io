@@ -128,6 +128,39 @@
       ]
     },
 
+    /* Merged pull requests the author opened in projects maintained by others (user decision, 2026-12-08).
+       Each line was read from GitHub with `gh pr view`: author lkhun9311, state MERGED, title as merged.
+       `rank` marks the featured three shown on the home page, in that order.
+       `post` links a case study under Writing when one exists. */
+    opensource: {
+      tagGroups: { "Project": ["vLLM", "SGLang", "llm-d", "Kubernetes SIGs", "Volcano", "ROS 2"] },
+      items: [
+        {"repo": "sgl-project/sglang", "number": 51644, "date": "2026-12-08", "title": "[Perf] scheduler: Vectorize the bounded-LPM gate prefix comparison", "github": "https://github.com/sgl-project/sglang/pull/51644", "tags": ["SGLang"]},
+        {"repo": "vllm-project/vllm", "number": 72220, "date": "2026-12-07", "title": "[Bugfix][KV Offload] Refresh sliding-window block ids from the scheduler on cache reset", "github": "https://github.com/vllm-project/vllm/pull/72220", "tags": ["vLLM"], "rank": 1, "desc": "With a sliding-window attention group, resetting the prefix cache while requests ran let the KV offloading connector read block ids the scheduler had already freed. The fix copies the scheduler's block ids into the connector on reset. Checked with unit tests and on an A10G.", "desc_ko": "Sliding Window Attention 그룹이 있을 때 요청 처리 중에 Prefix Cache를 초기화하면, KV Offloading Connector가 Scheduler가 이미 해제한 Block ID를 읽을 수 있었습니다. 초기화할 때 Scheduler의 Block ID를 Connector로 복사하도록 고쳤습니다. 단위 테스트와 A10G에서 확인했습니다.", "desc_ja": "Sliding Window Attention のグループがあるとき、リクエスト処理中に Prefix Cache を初期化すると、KV Offloading Connector が Scheduler の解放済み Block ID を読む状態になっていました。初期化時に Scheduler の Block ID を Connector へコピーするよう直しました。単体テストと A10G で確認しました。"},
+        {"repo": "llm-d/llm-d-router", "number": 4751, "date": "2026-12-05", "title": "fix: return 429 rejected-saturated when a saturation filter drains the candidates", "github": "https://github.com/llm-d/llm-d-router/pull/4751", "tags": ["llm-d"]},
+        {"repo": "llm-d/llm-d-router", "number": 4412, "date": "2026-12-05", "title": "handlers: forward passthrough response chunks as they arrive", "github": "https://github.com/llm-d/llm-d-router/pull/4412", "tags": ["llm-d"]},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1147, "date": "2026-12-02", "title": "fix: log while waiting for workers to exit and test the wait on the preprocessing failure path", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1147", "tags": ["Kubernetes SIGs"]},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1130, "date": "2026-12-02", "title": "fix: re-check the clock after each timer wake so requests never dispatch early", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1130", "tags": ["Kubernetes SIGs"]},
+        {"repo": "kubernetes-sigs/node-readiness-controller", "number": 508, "date": "2026-12-01", "title": "fix: retry bootstrap completion when the annotation write fails", "github": "https://github.com/kubernetes-sigs/node-readiness-controller/pull/508", "tags": ["Kubernetes SIGs"]},
+        {"repo": "ros-controls/ros2_controllers", "number": 2762, "date": "2026-11-30", "title": "cartesian_trajectory_controller: accept joints in any order", "github": "https://github.com/ros-controls/ros2_controllers/pull/2762", "tags": ["ROS 2"]},
+        {"repo": "kubernetes-sigs/inference-perf", "number": 1120, "date": "2026-11-29", "title": "fix: wait for workers to exit before the collector sentinel", "github": "https://github.com/kubernetes-sigs/inference-perf/pull/1120", "tags": ["Kubernetes SIGs"]},
+        {"repo": "kubernetes-sigs/kueue", "number": 19219, "date": "2026-11-27", "title": "Elastic partial scale-up: Start a suspended job on the admitted slice its pending scale-up probe replaces", "github": "https://github.com/kubernetes-sigs/kueue/pull/19219", "tags": ["Kubernetes SIGs"]},
+        {"repo": "llm-d/llm-d-router", "number": 4592, "date": "2026-11-26", "title": "fix: drop the null arg kind-dev-env.sh renders for an empty VLLM_EXTRA_ARGS_* value", "github": "https://github.com/llm-d/llm-d-router/pull/4592", "tags": ["llm-d"]},
+        {"repo": "kubernetes-sigs/model-serving-signals", "number": 84, "date": "2026-11-25", "title": "docs: note vllm tpot zero samples for single-token requests", "github": "https://github.com/kubernetes-sigs/model-serving-signals/pull/84", "tags": ["Kubernetes SIGs"], "docs": true},
+        {"repo": "llm-d/llm-d-router", "number": 4411, "date": "2026-11-24", "title": "epp: write logs to stdout without blocking request handlers", "github": "https://github.com/llm-d/llm-d-router/pull/4411", "tags": ["llm-d"]},
+        {"repo": "volcano-sh/volcano", "number": 6364, "date": "2026-11-23", "title": "scheduler: assign pods to subgroup policies without matchLabelKeys", "github": "https://github.com/volcano-sh/volcano/pull/6364", "tags": ["Volcano"], "post": "writing/oss-volcano-subgroup-policy-without-match-labels.html"},
+        {"repo": "kubernetes-sigs/lws", "number": 1341, "date": "2026-11-23", "title": "fix: reuse the existing revision when a leaderworkerset rolls back during an update", "github": "https://github.com/kubernetes-sigs/lws/pull/1341", "tags": ["Kubernetes SIGs"], "post": "writing/oss-lws-rollback-reuses-revision.html", "rank": 3, "desc": "Rolling a LeaderWorkerSet back to its previous template during a rolling update created a second ControllerRevision for the same template. The fix reuses the existing revision. Checked with unit tests, envtest and kind.", "desc_ko": "Rolling Update 중에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 ControllerRevision이 하나 더 생겼습니다. 기존 Revision을 다시 쓰도록 고쳤습니다. 단위 테스트, envtest, kind로 확인했습니다.", "desc_ja": "Rolling Update の途中で LeaderWorkerSet を前の Template に戻すと、同じ Template の ControllerRevision がもう一つ作られていました。既存の Revision を再利用するよう直しました。単体テスト、envtest、kind で確認しました。"},
+        {"repo": "kubernetes-sigs/jobset", "number": 1411, "date": "2026-11-23", "title": "Validate the coordinator on elastic ReplicatedJob scale-down", "github": "https://github.com/kubernetes-sigs/jobset/pull/1411", "tags": ["Kubernetes SIGs"]},
+        {"repo": "ros-controls/ros2_control", "number": 3814, "date": "2026-11-22", "title": "Add int64 and uint64 handle data types", "github": "https://github.com/ros-controls/ros2_control/pull/3814", "tags": ["ROS 2"], "post": "writing/oss-ros2-control-int64-handles.html"},
+        {"repo": "kubernetes-sigs/kwok", "number": 1816, "date": "2026-11-19", "title": "Keep node cumulative usage separate per resource", "github": "https://github.com/kubernetes-sigs/kwok/pull/1816", "tags": ["Kubernetes SIGs"], "post": "writing/oss-kwok-cumulative-usage-per-resource.html"},
+        {"repo": "llm-d/llm-d-router", "number": 4310, "date": "2026-11-18", "title": "sidecar: report the prefill cached tokens on the P2P connector", "github": "https://github.com/llm-d/llm-d-router/pull/4310", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-prefill-cached-tokens.html", "rank": 2, "desc": "With the P2P KV connector, clients received the decode pod's cached token count, which counts the pulled prompt as cached. The fix reports the prefill pod's count instead, in JSON and SSE responses. Tested with fake backends, CPU only.", "desc_ko": "P2P KV Connector를 쓰면 Client가 Decode Pod의 cached token 수를 받았는데, 이 값은 Prefill에서 가져온 Prompt까지 Cache로 셉니다. JSON과 SSE 응답 모두 Prefill Pod의 값을 보내도록 고쳤습니다. 가짜 Backend로 CPU에서만 확인했습니다.", "desc_ja": "P2P KV Connector を使うと、Client は Decode Pod の cached token 数を受け取っていました。この値は Prefill から取り込んだ Prompt まで Cache として数えます。JSON と SSE の両方の応答で Prefill Pod の値を返すよう直しました。偽の Backend を使い、CPU だけで確認しました。"},
+        {"repo": "llm-d/llm-d-router", "number": 4259, "date": "2026-11-18", "title": "scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args", "github": "https://github.com/llm-d/llm-d-router/pull/4259", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-extra-args-split.html"},
+        {"repo": "llm-d/llm-d-router", "number": 4258, "date": "2026-11-18", "title": "preciseprefixcache: register the endpoint-notification source in pull mode", "github": "https://github.com/llm-d/llm-d-router/pull/4258", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-pull-mode-kv-events.html"},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 920, "date": "2026-11-17", "title": "Exit non-zero when the simulator or dataset tool fails to start", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/920", "tags": ["llm-d"], "post": "writing/oss-inference-sim-exit-non-zero.html"},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 915, "date": "2026-11-17", "title": "Count only started requests in the latency histograms and running gauge", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/915", "tags": ["llm-d"], "post": "writing/oss-inference-sim-started-requests-only.html"}
+      ]
+    },
+
     projects: {
       /* Writing과 같은 축으로 나눈다 — 섹션마다 기준이 달라지면 왼쪽 레일을 매번 다시 배운다. */
       tagGroups: {
@@ -1437,7 +1470,54 @@
     );
   }
 
-  var CARDS = { mini: cardMini, article: cardArticle, news: cardNews, project: cardProject };
+  /* Open Source rows link the pull request itself, since the merged change is the evidence.
+     A case study under Writing, when one exists, is a second link beside the row, not inside it. */
+  var OSS_L = ({
+    ko: { post: "사례 글" },
+    ja: { post: "事例記事" }
+  })[LANG] || { post: "Case study" };
+
+  function prChips(it) {
+    return '<span class="card-chips"><span class="card-source oss notranslate">Merged</span>' +
+      '<span class="card-source project p-' + esc(it.repo.split("/")[0]) + ' notranslate">' + esc(it.repo) + " #" + it.number + "</span>" +
+      (it.docs ? '<span class="card-source docs notranslate">Docs</span>' : "") + "</span>";
+  }
+
+  function prPost(it) {
+    if (!it.post) return "";
+    return '<a class="pr-post" href="' + BASE + esc(it.post) + '">' + esc(OSS_L.post) + " →</a>";
+  }
+
+  function cardPR(it) {
+    var desc = f(it, "desc");
+    return (
+      '<div class="entry-wrap pr-row"><a class="entry-row" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
+      '<div class="entry-meta">' + prChips(it) + '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
+      '<div class="entry-main"><h2 class="entry-title notranslate">' + esc(it.title) + "</h2>" +
+      (desc ? '<p class="entry-desc">' + esc(desc) + "</p>" : "") + "</div></a>" + prPost(it) + "</div>"
+    );
+  }
+
+  /* The featured cards lead with the repository and number, which a reader can check on GitHub. */
+  function cardPRFeatured(it) {
+    return (
+      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
+      '<h3 class="notranslate">' + esc(it.repo) + " #" + it.number + "</h3>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span>" +
+      '<span class="card-chips"><span class="card-source oss notranslate">Merged</span></span>' +
+      "<p>" + esc(f(it, "desc")) + "</p></a>" + prPost(it) + "</div>"
+    );
+  }
+
+  window.renderOpenSourceFeatured = function (el) {
+    if (!el || !DATA.opensource) return;
+    el.innerHTML = DATA.opensource.items
+      .filter(function (it) { return it.rank; })
+      .sort(function (a, b) { return a.rank - b.rank; })
+      .map(cardPRFeatured).join("");
+  };
+
+  var CARDS = { mini: cardMini, article: cardArticle, news: cardNews, project: cardProject, pr: cardPR };
 
   /* Generic renderer.
      opts: { card, limit (0=all), tagRow (element|null), allLabel }
