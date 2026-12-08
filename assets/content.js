@@ -137,19 +137,18 @@
        A Feedback list joins here once a comment with concrete code evidence exists. */
     osstesting: {
       items: [
-        {
-          "repo": "vllm-project/vllm", "number": 69887, "date": "2026-12-08",
-          "author": "YaoleWu", "reporter": "tanpinsiang",
-          "evidence": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7504240945",
-          "report": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7485144857",
-          "related": [{"label": "PR #61625", "url": "https://github.com/vllm-project/vllm/pull/61625"}],
-          "title": "Reproduced an output mismatch when a one-token prompt joins a running speculative decode",
-          "title_ko": "한 토큰 프롬프트가 진행 중인 Speculative Decoding에 합류할 때의 출력 불일치 재현",
-          "title_ja": "1 トークンのプロンプトが実行中の Speculative Decoding に合流したときの出力不一致を再現",
-          "desc": "Ran a model-level test on an A10G with Qwen3.5-0.8B (GDN) and ngram_gpu (K=3), comparing each one-token prompt run alone with the same prompt joining a running decode. The top-2 check failed on main (04493a5) and passed in 3 of 3 runs with a local num_computed_tokens > 0 guard. The top-5 check also passed on main. The PR branch itself was not run.",
-          "desc_ko": "A10G에서 Qwen3.5-0.8B(GDN)와 ngram_gpu(K=3)로, 한 토큰 프롬프트를 혼자 돌린 출력과 진행 중인 Decoding에 합류시킨 출력을 비교하는 테스트를 돌렸습니다. main(04493a5)에서는 top-2 검사가 실패했습니다. 로컬에서 num_computed_tokens > 0 조건을 넣자 3회 모두 통과했습니다. top-5 검사로는 main도 통과했습니다. PR 브랜치 자체는 돌리지 않았습니다.",
-          "desc_ja": "A10G 上で Qwen3.5-0.8B(GDN)と ngram_gpu(K=3)を使い、1 トークンのプロンプトを単独で実行した出力と、実行中のデコードに合流させた出力を比べるテストを実行しました。main(04493a5)では top-2 の検査が失敗し、ローカルで num_computed_tokens > 0 の条件を加えると 3 回とも通りました。top-5 の検査では main も通りました。PR ブランチ自体は実行していません。"
-        }
+        {"repo": "vllm-project/vllm", "number": 69887, "date": "2026-12-08", "github": "https://github.com/vllm-project/vllm/pull/69887", "author": "YaoleWu", "reporter": "tanpinsiang", "evidence": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7504240945", "links": [{"k": "comment", "url": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7504240945"}, {"k": "report", "url": "https://github.com/vllm-project/vllm/pull/69887#issuecomment-7485144857"}, {"label": "PR #61625", "url": "https://github.com/vllm-project/vllm/pull/61625"}], "title": "Reproduced an output mismatch when a one-token prompt joins a running speculative decode", "title_ko": "한 토큰 프롬프트가 진행 중인 Speculative Decoding에 합류할 때의 출력 불일치 재현", "title_ja": "1 トークンのプロンプトが実行中の Speculative Decoding に合流したときの出力不一致を再現", "desc": "Ran a model-level test on an A10G with Qwen3.5-0.8B (GDN) and ngram_gpu (K=3), comparing each one-token prompt run alone with the same prompt joining a running decode. The top-2 check failed on main (04493a5) and passed in 3 of 3 runs with a local num_computed_tokens > 0 guard. The top-5 check also passed on main. The PR branch itself was not run.", "desc_ko": "A10G에서 Qwen3.5-0.8B(GDN)와 ngram_gpu(K=3)로, 한 토큰 프롬프트를 혼자 돌린 출력과 진행 중인 Decoding에 합류시킨 출력을 비교하는 테스트를 돌렸습니다. main(04493a5)에서는 top-2 검사가 실패했습니다. 로컬에서 num_computed_tokens > 0 조건을 넣자 3회 모두 통과했습니다. top-5 검사로는 main도 통과했습니다. PR 브랜치 자체는 돌리지 않았습니다.", "desc_ja": "A10G 上で Qwen3.5-0.8B(GDN)と ngram_gpu(K=3)を使い、1 トークンのプロンプトを単独で実行した出力と、実行中のデコードに合流させた出力を比べるテストを実行しました。main(04493a5)では top-2 の検査が失敗し、ローカルで num_computed_tokens > 0 の条件を加えると 3 回とも通りました。top-5 の検査では main も通りました。PR ブランチ自体は実行していません。"},
+        {"repo": "sgl-project/sglang", "number": 51984, "date": "2026-12-04", "github": "https://github.com/sgl-project/sglang/pull/51984", "author": "adiggo", "evidence": "https://github.com/sgl-project/sglang/pull/51984#issuecomment-7417489262", "links": [{"k": "comment", "url": "https://github.com/sgl-project/sglang/pull/51984#issuecomment-7417489262"}], "title": "Re-measured Mamba2 kernel precompilation on an A10G at the author's request", "title_ko": "작성자 요청으로 A10G에서 Mamba2 Kernel 사전 컴파일 효과 재측정", "title_ja": "作成者の依頼で A10G 上の Mamba2 カーネル事前コンパイルの効果を再測定", "desc": "Nemotron-H-4B with chunked prefill 2048 at ab20b5de, main (4e0fd052) against the PR, with the Rust TreeCore in both arms. Mamba2 compiles after ready went from 48 to 0, first-burst TTFT p99 from 76.3 s to 42.1 s, and launch to ready from 155.0 s to 172.3 s. c16 ITL stayed at 23.4 ms. The unified-memory layout was not measured.", "desc_ko": "ab20b5de 기준으로 Nemotron-H-4B(chunked prefill 2048)에서 main(4e0fd052)과 PR을 비교했습니다. 두 쪽 모두 Rust TreeCore를 썼습니다. 준비 뒤 Mamba2 컴파일은 48건에서 0건으로, 첫 요청 묶음의 TTFT p99는 76.3초에서 42.1초로 줄었습니다. 시작부터 준비까지는 155.0초에서 172.3초로 늘었습니다. c16 ITL은 23.4ms로 같았습니다. Unified Memory 배치는 측정하지 않았습니다.", "desc_ja": "ab20b5de の時点で Nemotron-H-4B(chunked prefill 2048)を使い、main(4e0fd052)と PR を比べました。どちらも Rust TreeCore を使っています。準備完了後の Mamba2 コンパイルは 48 件から 0 件に、最初のリクエスト群の TTFT p99 は 76.3 秒から 42.1 秒に減りました。起動から準備完了までは 155.0 秒から 172.3 秒に増えました。c16 ITL は 23.4ms で変わりませんでした。Unified Memory の配置は測っていません。"},
+        {"repo": "vllm-project/vllm", "number": 69095, "date": "2026-11-22", "github": "https://github.com/vllm-project/vllm/pull/69095", "author": "ZYZ666-RGB", "evidence": "https://github.com/vllm-project/vllm/pull/69095#issuecomment-7072935553", "links": [{"k": "comment", "url": "https://github.com/vllm-project/vllm/pull/69095#issuecomment-7072935553"}, {"k": "retest", "url": "https://github.com/vllm-project/vllm/pull/69095#issuecomment-7120656858"}, {"label": "b44db52a", "url": "https://github.com/vllm-project/vllm/pull/69095/commits/b44db52a2eae816f7a038d263de6c09dc511b655"}, {"label": "c4b4fc6a", "url": "https://github.com/vllm-project/vllm/pull/69095/commits/c4b4fc6a1602c4ba029a9e0f4e8bb73b766746cf"}], "title": "Found three HF3FS load-failure cases with tests; the author took my fix and test commits", "title_ko": "HF3FS 로드 실패 처리의 결함 세 가지를 테스트로 찾음: 수정과 테스트 Commit이 PR에 반영됨", "title_ja": "HF3FS のロード失敗処理の不具合 3 件をテストで見つけ、修正とテストの Commit が PR に取り込まれた", "desc": "Ran my tests from #69058 against the PR head (bb14b997); three failed: an assertion when a request finishes during its load, a wrong save boundary when only a later batch fails, and a reused block id marking another request as failed. I shared a fix branch, and the author added my two commits (b44db52a, c4b4fc6a) to the PR. On the next head (86ecdd70) the three cases passed on CPU (7 passed, 1 skipped). Not run on a GPU. The PR is still open.", "desc_ko": "#69058용으로 쓴 테스트를 PR head(bb14b997)에 돌리자 세 가지가 실패했습니다. 로드 중에 요청이 끝나면 assertion이 났습니다. 뒤쪽 배치만 실패하면 저장 경계가 틀렸습니다. 재사용된 Block ID가 다른 요청을 실패로 표시했습니다. 수정 브랜치를 공유하자 작성자가 제 Commit 두 개(b44db52a, c4b4fc6a)를 PR에 넣었습니다. 다음 head(86ecdd70)에서 세 경우가 CPU에서 통과했습니다(7 passed, 1 skipped). GPU에서는 돌리지 않았습니다. PR은 아직 열려 있습니다.", "desc_ja": "#69058 用に書いたテストを PR の head(bb14b997)で実行し、3 件が失敗しました。ロード中にリクエストが終わると assertion が起き、後ろのバッチだけが失敗すると保存の境界がずれ、再利用された Block ID が別のリクエストを失敗扱いにしていました。修正ブランチを共有し、作成者が私の Commit 2 件(b44db52a、c4b4fc6a)を PR に取り込みました。次の head(86ecdd70)では 3 件とも CPU で通りました(7 passed、1 skipped)。GPU では実行していません。PR はまだ開いています。"},
+        {"repo": "llm-d/llm-d-router", "number": 4525, "date": "2026-11-25", "github": "https://github.com/llm-d/llm-d-router/pull/4525", "author": "dundysm", "evidence": "https://github.com/llm-d/llm-d-router/pull/4525#pullrequestreview-6050177928", "links": [{"k": "review", "url": "https://github.com/llm-d/llm-d-router/pull/4525#pullrequestreview-6050177928"}, {"k": "approve", "url": "https://github.com/llm-d/llm-d-router/pull/4525#pullrequestreview-6151889563"}], "title": "Checked a prefix-cache fix against my A10G measurements and found a block-size gap", "title_ko": "Prefix Cache 수정을 A10G 실측값과 대조해 Block 크기가 다를 때의 차이를 찾음", "title_ja": "Prefix Cache の修正を A10G の実測値と照らし、Block サイズが違うときのずれを見つけた", "desc": "With router and engine block size 64, the capped match gave 448 and 512 tokens, the same as vLLM served in my #4373 measurements (vLLM v0.34.0, A10G). With the router default of 16 the prediction was 496 against 448 served, so I asked the README and release note to limit the claim to equal block sizes, and asked for per-prompt and multimodal tests. After both changes I ran the package tests on ec6fe436 and approved. The PR was merged.", "desc_ko": "Router와 Engine의 Block 크기가 모두 64일 때 수정된 매칭은 448, 512 Token으로, #4373에서 제가 측정한 vLLM 서빙 값(vLLM v0.34.0, A10G)과 같았습니다. Router 기본값 16에서는 예측이 496, 실제 서빙은 448이었습니다. 그래서 README와 릴리스 노트의 범위를 Block 크기가 같을 때로 좁혀 달라고 요청했습니다. 프롬프트별 상한과 멀티모달 테스트도 더해 달라고 했습니다. 두 가지가 반영된 뒤 ec6fe436에서 패키지 테스트를 돌려 보고 승인했습니다. PR은 병합됐습니다.", "desc_ja": "Router と Engine の Block サイズがどちらも 64 のとき、修正後のマッチは 448 と 512 Token で、#4373 で私が測った vLLM の提供値(vLLM v0.34.0、A10G)と同じでした。Router の既定値 16 では予測が 496、実際は 448 でした。そこで README とリリースノートを Block サイズが同じ場合に絞ること、プロンプトごとの上限とマルチモーダルのテストを足すことを頼みました。両方が入った後に ec6fe436 でパッケージのテストを実行し、承認しました。PR はマージされました。"},
+        {"repo": "huggingface/lerobot", "number": 4293, "date": "2026-11-20", "github": "https://github.com/huggingface/lerobot/pull/4293", "author": "krmayn", "evidence": "https://github.com/huggingface/lerobot/pull/4293#pullrequestreview-5988184426", "links": [{"k": "review", "url": "https://github.com/huggingface/lerobot/pull/4293#pullrequestreview-5988184426"}], "title": "Reproduced a camera timeout during compile warmup without hardware and found an unbounded retry", "title_ko": "하드웨어 없이 컴파일 워밍업 중 카메라 Timeout을 재현해 상한 없는 재시도를 찾음", "title_ja": "ハードウェアなしでコンパイルのウォームアップ中のカメラ Timeout を再現し、上限のない再試行を見つけた", "desc": "Simulated the stall with a real OpenCVCamera read thread and a fake engine that starves it. On main a 1.5 s stall timed out every time (3/3); the PR finished warmup (3/3) and still raised on a 0.8 s hang after warmup. I also found that a camera that stops for good is retried forever (240 attempts over 8 s), and that the window right after ready flips crashed 5/5 in my simulation. The simulation is idealised on timing. The PR is still open.", "desc_ko": "실제 OpenCVCamera 읽기 스레드와, 그 스레드를 굶기는 가짜 엔진으로 멈춤을 모의했습니다. main에서는 1.5초 멈춤이 매번 Timeout으로 끝났습니다(3/3). PR에서는 워밍업이 끝났습니다(3/3). 워밍업 뒤 0.8초 멈춤에서는 여전히 예외가 났습니다. 카메라가 완전히 멈추면 끝없이 재시도한다는 것(8초 동안 240회)과, ready가 바뀐 직후 구간이 제 모의에서 5/5 실패한다는 것도 찾았습니다. 모의는 타이밍이 이상화돼 있습니다. PR은 아직 열려 있습니다.", "desc_ja": "実際の OpenCVCamera の読み取りスレッドと、そのスレッドを止める偽のエンジンで停止を模擬しました。main では 1.5 秒の停止が毎回 Timeout になり(3/3)、PR ではウォームアップを終え(3/3)、ウォームアップ後の 0.8 秒の停止では引き続き例外を出しました。カメラが完全に止まると無限に再試行すること(8 秒で 240 回)と、ready が切り替わった直後の区間が私の模擬で 5/5 失敗することも見つけました。模擬はタイミングが理想化されています。PR はまだ開いています。"}
+      ]
+    },
+
+    ossfeedback: {
+      items: [
+        {"repo": "kserve/kserve", "number": 6041, "date": "2026-11-25", "github": "https://github.com/kserve/kserve/pull/6041", "author": "atharvamhaske", "evidence": "https://github.com/kserve/kserve/pull/6041#pullrequestreview-6050844456", "links": [{"k": "review", "url": "https://github.com/kserve/kserve/pull/6041#pullrequestreview-6050844456"}, {"label": "PR #6613", "url": "https://github.com/kserve/kserve/pull/6613"}], "title": "Closed my own PR in favour of an earlier one and reviewed three gaps in it", "title_ko": "먼저 열린 PR에 작업을 모으려고 제 PR을 닫은 뒤 그 PR의 빈틈 세 가지를 리뷰함", "title_ja": "先に開かれた PR に作業をまとめるため自分の PR を閉じ、その PR の抜け 3 件をレビュー", "desc": "From building #6613, I pointed out that the named storage container is ignored for hf:// and s3:// URIs, that a ClusterStorageContainer change is not watched, and that LoRA adapters skip the multi-download check the InferenceService injector enforces. Checked against 72961645. The PR is still open.", "desc_ko": "#6613을 만들며 본 것을 바탕으로, hf://와 s3:// 경로에서는 지정한 Storage Container가 무시된다는 점, ClusterStorageContainer 변경을 감시하지 않는다는 점, LoRA Adapter가 InferenceService 쪽에서 막는 다중 다운로드 검사를 건너뛴다는 점을 짚었습니다. 72961645 기준으로 확인했습니다. PR은 아직 열려 있습니다.", "desc_ja": "#6613 を作ったときに見たことをもとに、hf:// と s3:// のパスでは指定した Storage Container が無視されること、ClusterStorageContainer の変更を監視していないこと、LoRA Adapter が InferenceService 側で止めている複数ダウンロードの検査を飛ばすことを指摘しました。72961645 で確認しています。PR はまだ開いています。"},
+        {"repo": "kubernetes-sigs/kueue", "number": 20249, "date": "2026-12-03", "github": "https://github.com/kubernetes-sigs/kueue/pull/20249", "author": "reruno", "evidence": "https://github.com/kubernetes-sigs/kueue/pull/20249#issuecomment-7373161852", "links": [{"k": "comment", "url": "https://github.com/kubernetes-sigs/kueue/pull/20249#issuecomment-7373161852"}, {"label": "PR #19708", "url": "https://github.com/kubernetes-sigs/kueue/pull/19708"}], "title": "Asked which order the KEP allows when a reactivated workload slice scales up", "title_ko": "다시 활성화된 Workload Slice가 확장될 때 KEP가 어떤 순서를 허용하는지 질문함", "title_ja": "再び有効になった Workload Slice が拡張されるとき、KEP がどの順序を許すかを質問", "desc": "While writing the integration test in my #19708, I saw that the current code can either resize the slice before admission or admit it at its original count first, and pointed to the line in workloadslicing/manager.go. I asked which behaviour the KEP should require and offered a follow-up PR with regression tests. The PR is still open.", "desc_ko": "제 #19708의 통합 테스트를 쓰다가, 지금 코드는 Slice를 승인 전에 키울 수도 있고 원래 개수로 먼저 승인할 수도 있다는 것을 보았습니다. 그래서 workloadslicing/manager.go의 해당 줄을 짚었습니다. KEP가 어느 동작을 요구해야 하는지 물었습니다. 회귀 테스트를 담은 후속 PR도 제안했습니다. PR은 아직 열려 있습니다.", "desc_ja": "私の #19708 の結合テストを書いていて、今のコードは Slice を承認前に広げることも、元の数で先に承認することもあり得ると気づき、workloadslicing/manager.go の該当行を示しました。KEP がどちらの動作を求めるべきかを尋ね、回帰テストを含む後続の PR を提案しました。PR はまだ開いています。"}
       ]
     },
 
@@ -1500,9 +1499,12 @@
   /* Open Source rows link the pull request itself, since the merged change is the evidence.
      A case study under Writing, when one exists, is a second link beside the row, not inside it. */
   var OSS_L = ({
-    ko: { post: "사례 글", evidence: "재현 댓글", report: "최초 제보", by: function (a, r) { return a + "의 PR, " + r + "의 제보에 이은 재현"; } },
-    ja: { post: "事例記事", evidence: "再現コメント", report: "最初の報告", by: function (a, r) { return a + " の PR、" + r + " の報告に続く再現"; } }
-  })[LANG] || { post: "Case study", evidence: "Reproduction comment", report: "Original report", by: function (a, r) { return "PR by " + a + ", following " + r + "'s report"; } };
+    ko: { post: "사례 글", by: "{a}의 PR", byReport: "{a}의 PR, {r}의 제보에 이어서",
+          link: { comment: "댓글", review: "리뷰", approve: "승인 리뷰", retest: "재검증 댓글", report: "최초 제보", branch: "수정 브랜치" } },
+    ja: { post: "事例記事", by: "{a} の PR", byReport: "{a} の PR、{r} の報告に続いて",
+          link: { comment: "コメント", review: "レビュー", approve: "承認レビュー", retest: "再検証コメント", report: "最初の報告", branch: "修正ブランチ" } }
+  })[LANG] || { post: "Case study", by: "PR by {a}", byReport: "PR by {a}, following {r}'s report",
+          link: { comment: "Comment", review: "Review", approve: "Approving review", retest: "Re-test comment", report: "Original report", branch: "Fix branch" } };
 
   /* The kind is drawn like the tag filter above the list, so the row keeps the site's look (user decision, 2026-12-08).
      Projects label the same kind differently (kind/bug, bug, [Bugfix]), so one name per kind is used here. */
@@ -1512,8 +1514,7 @@
 
   function prChips(it) {
     return '<span class="card-chips">' +
-      '<span class="card-source project p-' + esc(it.repo.split("/")[0]) + ' notranslate">' + esc(it.repo) + " #" + it.number + "</span>" +
-      kindChip(it) + "</span>";
+      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>";
   }
 
   function prPost(it) {
@@ -1521,13 +1522,24 @@
     return '<a class="pr-post" href="' + BASE + esc(it.post) + '">' + esc(OSS_L.post) + " →</a>";
   }
 
+  function ext(url, cls, text) {
+    return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + "</a>";
+  }
+
+  /* The title starts with #number in pink, and the number links the pull request itself (user decision, 2026-12-08).
+     The title link stretches over the whole row, so the row stays one click target while the number keeps its own link. */
+  function prTitle(it, href, title) {
+    return '<h2 class="entry-title notranslate">' + ext(it.github, "pr-num", "#" + it.number) + " " +
+      ext(href, "row-link", esc(title)) + "</h2>";
+  }
+
   function cardPR(it) {
     var desc = f(it, "desc");
     return (
-      '<div class="entry-wrap pr-row"><a class="entry-row" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
+      '<div class="entry-wrap pr-row"><div class="entry-row">' +
       '<div class="entry-meta">' + prChips(it) + '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
-      '<div class="entry-main"><h2 class="entry-title notranslate">' + esc(it.title) + "</h2>" +
-      (desc ? '<p class="entry-desc">' + esc(desc) + "</p>" : "") + "</div></a>" + prPost(it) + "</div>"
+      '<div class="entry-main">' + prTitle(it, it.github, it.title) +
+      (desc ? '<p class="entry-desc">' + esc(desc) + "</p>" : "") + "</div></div>" + prPost(it) + "</div>"
     );
   }
 
@@ -1542,26 +1554,26 @@
     );
   }
 
-  /* A Testing row opens my comment, not the pull request, since the comment is what I did. */
-  function cardTesting(it) {
-    var links = '<a class="pr-post" href="' + esc(it.evidence) + '" target="_blank" rel="noopener noreferrer">' + esc(OSS_L.evidence) + " →</a>" +
-      '<a class="pr-post" href="' + esc(it.report) + '" target="_blank" rel="noopener noreferrer">' + esc(OSS_L.report) + " →</a>" +
-      (it.related || []).map(function (r) {
-        return '<a class="pr-post notranslate" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.label) + " →</a>";
-      }).join("");
+  /* A Testing or Feedback row opens my own comment or review, since that is what I did.
+     The pull request, its change and its numbers stay its author's, so the author is named under the title. */
+  function cardContrib(it) {
+    var credit = (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
+    var links = (it.links || []).map(function (l) {
+      return ext(l.url, "pr-post" + (l.label ? " notranslate" : ""), esc(l.label || OSS_L.link[l.k]) + " →");
+    }).join("");
     return (
-      '<div class="entry-wrap pr-row"><a class="entry-row" href="' + esc(it.evidence) + '" target="_blank" rel="noopener noreferrer">' +
-      '<div class="entry-meta"><span class="card-chips"><span class="card-source project p-' + esc(it.repo.split("/")[0]) + ' notranslate">' + esc(it.repo) + " #" + it.number + "</span></span>" +
+      '<div class="entry-wrap pr-row"><div class="entry-row">' +
+      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span></span>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it)) + "</span></div>" +
-      '<div class="entry-main"><h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
-      '<p class="entry-desc oss-credit notranslate">' + esc(OSS_L.by(it.author, it.reporter)) + "</p>" +
-      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + links + "</div>"
+      '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) +
+      '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" +
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div>" + links + "</div>"
     );
   }
 
-  window.renderOpenSourceTesting = function (el) {
-    if (!el || !DATA.osstesting) return;
-    el.innerHTML = DATA.osstesting.items.map(cardTesting).join("");
+  window.renderOpenSourceContrib = function (key, el) {
+    if (!el || !DATA[key]) return;
+    el.innerHTML = DATA[key].items.map(cardContrib).join("");
   };
 
   window.renderOpenSourceFeatured = function (el) {
