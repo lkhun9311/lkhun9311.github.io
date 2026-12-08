@@ -8,6 +8,11 @@
 - 한 글의 제목이 등장하는 곳: 각 언어 파일의 `<title>` / `og:title` / `twitter:title` / `<h1>`, + `content.js`, + **다른 글·notes에서 그 글을 인용한 교차링크 텍스트**. 제목 변경 시 전부 정합시킬 것.
 - `notes/`는 용어 사전, `projects/`는 프로젝트 페이지. "Where it is used" / "Related writing" 목록이 글 제목을 전체 인용한다(교차링크 대상).
 
+## Open Source 섹션 (사용자 결정 2026-12-08)
+- 상단 메뉴 About 다음에 **Open Source**가 있다. 홈 섹션 `#open-source`, 목록 페이지 `open-source/index.html`(ko/ja는 `build-lang-pages.py`가 만든다).
+- 목록은 `assets/content.js`의 `opensource`(다른 사람이 관리하는 프로젝트에 **병합된** 본인 PR만, `gh pr view`로 확인한 값). 열린 PR, 리뷰, 이슈는 올리지 않는다.
+- **OSS 사례 글은 Writing에 올리지 않는다.** `open-source/<slug>.html`에 두고 `content.js`의 `"open-source"` 목록에 넣는다. 옛 주소 `writing/oss-*.html`은 `moved-to` 이동 안내 페이지이고, 검사기는 `tools/sitefiles.py`로 새 페이지를 읽는다.
+
 ## 제목 규칙 (확정 기준)
 1. **부제 없음.** 예전 `<h1>제목<br><span class="h1-sub">부제</span></h1>` 형태는 부제를 제거하고 한 줄로 완결.
    - **전환 유예:** 규약 전환 전에 쓰인 92파일은 부제를 아직 들고 있다. 일괄 재작성하지 않고 글을 손볼 때 함께 전환한다. 유예 대상은 `tools/check-title.py` 의 `SUBTITLE_GRANDFATHERED` 가 **파일별로** 들고 있고, 전환하면서 그 목록에서도 지운다(지우지 않으면 검사기가 낡은 항목을 실패로 알린다).

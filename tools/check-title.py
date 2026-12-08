@@ -124,7 +124,8 @@ SUBTITLE_GRANDFATHERED = {
 
 # content.js 에 실제로 있는 태그 — 「눌러도 안 걸러지는 태그」를 잡으려면 이것이 필요하다.
 TAGS = set(re.findall(r'"([^"]+)"', " ".join(
-    re.findall(r"tags: \[(.*?)\]", io.open("assets/content.js", encoding="utf-8").read()))))
+    # The Open Source list is written as JSON, so its key is quoted.
+    re.findall(r'"?tags"?: \[(.*?)\]', io.open("assets/content.js", encoding="utf-8").read()))))
 
 
 def lang_of(name):

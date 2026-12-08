@@ -18,12 +18,31 @@ _LEGACY = re.compile(r"^(?:\./)?(?P<dir>[^/]+)/(?P<stem>[^/]+)\.(?P<lang>ko|ja)\
 
 
 def moved_target(path):
-    """The page an old `dir/x.ko.html` moved to, or None when it did not move."""
+    """The page an old name moved to, or None when it did not move.
+
+    Two kinds of move exist.
+    An old `dir/x.ko.html` moved to `ko/dir/x.html` by name.
+    An open source case study moved from `writing/` to `open-source/`, and its old page names the new one in MOVED_MARK.
+    """
     m = _LEGACY.match(str(path).replace(os.sep, "/"))
     if not m:
-        return None
+        return _marked_target(path)
     new = "{}/{}/{}.html".format(m.group("lang"), m.group("dir"), m.group("stem"))
     return new if os.path.exists(new) else None
+
+
+def _marked_target(path):
+    """The page a small redirect page names in MOVED_MARK, or None."""
+    p = os.fspath(path)
+    if not p.endswith(".html") or not os.path.isfile(p):
+        return None
+    with _real_open(p, encoding="utf-8") as fh:
+        head = fh.read(600)
+    i = head.find(MOVED_MARK)
+    if i < 0:
+        return None
+    target = head[i + len(MOVED_MARK):].split('"', 1)[0]
+    return target if os.path.exists(target) else None
 
 
 def legacy_name(path):

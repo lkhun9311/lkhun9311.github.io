@@ -148,16 +148,122 @@
         {"repo": "llm-d/llm-d-router", "number": 4592, "date": "2026-11-26", "title": "fix: drop the null arg kind-dev-env.sh renders for an empty VLLM_EXTRA_ARGS_* value", "github": "https://github.com/llm-d/llm-d-router/pull/4592", "tags": ["llm-d"]},
         {"repo": "kubernetes-sigs/model-serving-signals", "number": 84, "date": "2026-11-25", "title": "docs: note vllm tpot zero samples for single-token requests", "github": "https://github.com/kubernetes-sigs/model-serving-signals/pull/84", "tags": ["Kubernetes SIGs"], "docs": true},
         {"repo": "llm-d/llm-d-router", "number": 4411, "date": "2026-11-24", "title": "epp: write logs to stdout without blocking request handlers", "github": "https://github.com/llm-d/llm-d-router/pull/4411", "tags": ["llm-d"]},
-        {"repo": "volcano-sh/volcano", "number": 6364, "date": "2026-11-23", "title": "scheduler: assign pods to subgroup policies without matchLabelKeys", "github": "https://github.com/volcano-sh/volcano/pull/6364", "tags": ["Volcano"], "post": "writing/oss-volcano-subgroup-policy-without-match-labels.html"},
-        {"repo": "kubernetes-sigs/lws", "number": 1341, "date": "2026-11-23", "title": "fix: reuse the existing revision when a leaderworkerset rolls back during an update", "github": "https://github.com/kubernetes-sigs/lws/pull/1341", "tags": ["Kubernetes SIGs"], "post": "writing/oss-lws-rollback-reuses-revision.html", "rank": 3, "desc": "Rolling a LeaderWorkerSet back to its previous template during a rolling update created a second ControllerRevision for the same template. The fix reuses the existing revision. Checked with unit tests, envtest and kind.", "desc_ko": "Rolling Update 중에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 ControllerRevision이 하나 더 생겼습니다. 기존 Revision을 다시 쓰도록 고쳤습니다. 단위 테스트, envtest, kind로 확인했습니다.", "desc_ja": "Rolling Update の途中で LeaderWorkerSet を前の Template に戻すと、同じ Template の ControllerRevision がもう一つ作られていました。既存の Revision を再利用するよう直しました。単体テスト、envtest、kind で確認しました。"},
+        {"repo": "volcano-sh/volcano", "number": 6364, "date": "2026-11-23", "title": "scheduler: assign pods to subgroup policies without matchLabelKeys", "github": "https://github.com/volcano-sh/volcano/pull/6364", "tags": ["Volcano"], "post": "open-source/volcano-subgroup-policy-without-match-labels.html"},
+        {"repo": "kubernetes-sigs/lws", "number": 1341, "date": "2026-11-23", "title": "fix: reuse the existing revision when a leaderworkerset rolls back during an update", "github": "https://github.com/kubernetes-sigs/lws/pull/1341", "tags": ["Kubernetes SIGs"], "post": "open-source/lws-rollback-reuses-revision.html", "rank": 3, "desc": "Rolling a LeaderWorkerSet back to its previous template during a rolling update created a second ControllerRevision for the same template. The fix reuses the existing revision. Checked with unit tests, envtest and kind.", "desc_ko": "Rolling Update 중에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 ControllerRevision이 하나 더 생겼습니다. 기존 Revision을 다시 쓰도록 고쳤습니다. 단위 테스트, envtest, kind로 확인했습니다.", "desc_ja": "Rolling Update の途中で LeaderWorkerSet を前の Template に戻すと、同じ Template の ControllerRevision がもう一つ作られていました。既存の Revision を再利用するよう直しました。単体テスト、envtest、kind で確認しました。"},
         {"repo": "kubernetes-sigs/jobset", "number": 1411, "date": "2026-11-23", "title": "Validate the coordinator on elastic ReplicatedJob scale-down", "github": "https://github.com/kubernetes-sigs/jobset/pull/1411", "tags": ["Kubernetes SIGs"]},
-        {"repo": "ros-controls/ros2_control", "number": 3814, "date": "2026-11-22", "title": "Add int64 and uint64 handle data types", "github": "https://github.com/ros-controls/ros2_control/pull/3814", "tags": ["ROS 2"], "post": "writing/oss-ros2-control-int64-handles.html"},
-        {"repo": "kubernetes-sigs/kwok", "number": 1816, "date": "2026-11-19", "title": "Keep node cumulative usage separate per resource", "github": "https://github.com/kubernetes-sigs/kwok/pull/1816", "tags": ["Kubernetes SIGs"], "post": "writing/oss-kwok-cumulative-usage-per-resource.html"},
-        {"repo": "llm-d/llm-d-router", "number": 4310, "date": "2026-11-18", "title": "sidecar: report the prefill cached tokens on the P2P connector", "github": "https://github.com/llm-d/llm-d-router/pull/4310", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-prefill-cached-tokens.html", "rank": 2, "desc": "With the P2P KV connector, clients received the decode pod's cached token count, which counts the pulled prompt as cached. The fix reports the prefill pod's count instead, in JSON and SSE responses. Tested with fake backends, CPU only.", "desc_ko": "P2P KV Connector를 쓰면 Client가 Decode Pod의 cached token 수를 받았는데, 이 값은 Prefill에서 가져온 Prompt까지 Cache로 셉니다. JSON과 SSE 응답 모두 Prefill Pod의 값을 보내도록 고쳤습니다. 가짜 Backend로 CPU에서만 확인했습니다.", "desc_ja": "P2P KV Connector を使うと、Client は Decode Pod の cached token 数を受け取っていました。この値は Prefill から取り込んだ Prompt まで Cache として数えます。JSON と SSE の両方の応答で Prefill Pod の値を返すよう直しました。偽の Backend を使い、CPU だけで確認しました。"},
-        {"repo": "llm-d/llm-d-router", "number": 4259, "date": "2026-11-18", "title": "scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args", "github": "https://github.com/llm-d/llm-d-router/pull/4259", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-extra-args-split.html"},
-        {"repo": "llm-d/llm-d-router", "number": 4258, "date": "2026-11-18", "title": "preciseprefixcache: register the endpoint-notification source in pull mode", "github": "https://github.com/llm-d/llm-d-router/pull/4258", "tags": ["llm-d"], "post": "writing/oss-llm-d-router-pull-mode-kv-events.html"},
-        {"repo": "llm-d/llm-d-inference-sim", "number": 920, "date": "2026-11-17", "title": "Exit non-zero when the simulator or dataset tool fails to start", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/920", "tags": ["llm-d"], "post": "writing/oss-inference-sim-exit-non-zero.html"},
-        {"repo": "llm-d/llm-d-inference-sim", "number": 915, "date": "2026-11-17", "title": "Count only started requests in the latency histograms and running gauge", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/915", "tags": ["llm-d"], "post": "writing/oss-inference-sim-started-requests-only.html"}
+        {"repo": "ros-controls/ros2_control", "number": 3814, "date": "2026-11-22", "title": "Add int64 and uint64 handle data types", "github": "https://github.com/ros-controls/ros2_control/pull/3814", "tags": ["ROS 2"], "post": "open-source/ros2-control-int64-handles.html"},
+        {"repo": "kubernetes-sigs/kwok", "number": 1816, "date": "2026-11-19", "title": "Keep node cumulative usage separate per resource", "github": "https://github.com/kubernetes-sigs/kwok/pull/1816", "tags": ["Kubernetes SIGs"], "post": "open-source/kwok-cumulative-usage-per-resource.html"},
+        {"repo": "llm-d/llm-d-router", "number": 4310, "date": "2026-11-18", "title": "sidecar: report the prefill cached tokens on the P2P connector", "github": "https://github.com/llm-d/llm-d-router/pull/4310", "tags": ["llm-d"], "post": "open-source/llm-d-router-prefill-cached-tokens.html", "rank": 2, "desc": "With the P2P KV connector, clients received the decode pod's cached token count, which counts the pulled prompt as cached. The fix reports the prefill pod's count instead, in JSON and SSE responses. Tested with fake backends, CPU only.", "desc_ko": "P2P KV Connector를 쓰면 Client가 Decode Pod의 cached token 수를 받았는데, 이 값은 Prefill에서 가져온 Prompt까지 Cache로 셉니다. JSON과 SSE 응답 모두 Prefill Pod의 값을 보내도록 고쳤습니다. 가짜 Backend로 CPU에서만 확인했습니다.", "desc_ja": "P2P KV Connector を使うと、Client は Decode Pod の cached token 数を受け取っていました。この値は Prefill から取り込んだ Prompt まで Cache として数えます。JSON と SSE の両方の応答で Prefill Pod の値を返すよう直しました。偽の Backend を使い、CPU だけで確認しました。"},
+        {"repo": "llm-d/llm-d-router", "number": 4259, "date": "2026-11-18", "title": "scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args", "github": "https://github.com/llm-d/llm-d-router/pull/4259", "tags": ["llm-d"], "post": "open-source/llm-d-router-extra-args-split.html"},
+        {"repo": "llm-d/llm-d-router", "number": 4258, "date": "2026-11-18", "title": "preciseprefixcache: register the endpoint-notification source in pull mode", "github": "https://github.com/llm-d/llm-d-router/pull/4258", "tags": ["llm-d"], "post": "open-source/llm-d-router-pull-mode-kv-events.html"},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 920, "date": "2026-11-17", "title": "Exit non-zero when the simulator or dataset tool fails to start", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/920", "tags": ["llm-d"], "post": "open-source/inference-sim-exit-non-zero.html"},
+        {"repo": "llm-d/llm-d-inference-sim", "number": 915, "date": "2026-11-17", "title": "Count only started requests in the latency histograms and running gauge", "github": "https://github.com/llm-d/llm-d-inference-sim/pull/915", "tags": ["llm-d"], "post": "open-source/inference-sim-started-requests-only.html"}
+      ]
+    },
+
+    /* Case studies of the merged pull requests above, moved from Writing (user decision, 2026-12-08).
+       The key matches the folder, because the article rail builds its tag links from it. */
+    "open-source": {
+      items: [
+        {
+          title: "Why did llm-d-inference-sim exit 0 when it failed to start?",
+          title_ko: "llm-d-inference-sim이 시작에 실패하고도 종료 코드 0을 반환한 이유",
+          title_ja: "llm-d-inference-sim は起動に失敗したのになぜ終了コード 0 を返したのか？",
+          url: "open-source/inference-sim-exit-non-zero.html",
+          source: "oss", sourceLabel: "Open Source", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-inference-sim/pull/920",
+          date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          desc: "llm-d/llm-d-inference-sim #920. The simulator and its dataset tool logged a startup error and returned from main, so the process exited 0, and with data parallelism one failed rank left the others serving. The merged fix exits 1 on those errors, stops every rank when one fails and keeps a requested stop at 0. Subprocess tests of the built binaries and unit tests of the rank logic, CPU only, no GPU and no cluster. English only.",
+          tags: ["llm-d"]
+        },
+        {
+          title: "Why did llm-d-inference-sim count rejected requests as started?",
+          title_ko: "llm-d-inference-sim이 거부한 요청까지 시작된 요청으로 집계한 이유",
+          title_ja: "llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして数えたのか？",
+          url: "open-source/inference-sim-started-requests-only.html",
+          source: "oss", sourceLabel: "Open Source", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-inference-sim/pull/915",
+          date: "2026-11-17", dateLabel: "Nov 17, 2026",
+          desc: "llm-d/llm-d-inference-sim #915. The simulator announced a request as started before tokenizing and validating it, so a 400 for an over-long prompt entered the running gauge and both latency histograms, although vLLM rejects such a request before its engine. The merged fix moves the start after validation and keeps LoRA waiting references with the requests that queued. Unit tests and a manual run of the binary, no GPU. English only.",
+          tags: ["llm-d"]
+        },
+        {
+          title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
+          title_ko: "llm-d의 P2P Connector가 decode Pod의 Cache에 있는 Token 수를 Client에 알린 이유",
+          title_ja: "llm-d の P2P Connector はなぜ decode Pod の Cache にある Token 数を Client に伝えたのか？",
+          url: "open-source/llm-d-router-prefill-cached-tokens.html",
+          source: "oss", sourceLabel: "Open Source", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4310",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4310. With the offloading (P2P) KV connector over HTTP, the client received the decode pod's cached_tokens, which counts the pulled prompt as cached. When the prefill response has usage, the merged fix rewrites decode's count to prefill's, in JSON and SSE responses. Tested with in-process fake backends, CPU only, no GPU. English only.",
+          tags: ["llm-d"]
+        },
+        {
+          title: "Why did make env-dev-kind pass two flags to the simulator as one argument?",
+          title_ko: "make env-dev-kind가 Simulator에 Flag 2개를 인자 1개로 넘긴 이유",
+          title_ja: "make env-dev-kind はなぜ Flag 2つを引数1つとして Simulator に渡したのか？",
+          url: "open-source/llm-d-router-extra-args-split.html",
+          source: "oss", sourceLabel: "Open Source", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4259",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4259. kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The merged fix adds one narrow awk step. Checked with a committed test on a rendered Deployment fixture and a separate render comparison, CPU only, no cluster run after the fix. English only.",
+          tags: ["llm-d"]
+        },
+        {
+          title: "Why did llm-d's precise prefix cache subscribe to no pods in pull mode?",
+          title_ko: "llm-d의 Precise Prefix Cache가 pull mode에서 Pod를 하나도 구독하지 않은 이유",
+          title_ja: "llm-d の Precise Prefix Cache はなぜ pull mode でどの Pod も購読しなかったのか？",
+          url: "open-source/llm-d-router-pull-mode-kv-events.html",
+          source: "oss", sourceLabel: "Open Source", project: "llm-d",
+          github: "https://github.com/llm-d/llm-d-router/pull/4258",
+          date: "2026-11-18", dateLabel: "Nov 18, 2026",
+          desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
+          tags: ["llm-d"]
+        },
+        {
+          title: "Why did a Volcano subgroup policy with only a labelSelector never schedule its pods?",
+          title_ko: "labelSelector만 지정한 Volcano Subgroup 정책에서 Pod가 배치되지 않은 이유",
+          title_ja: "labelSelector だけを指定した Volcano の Subgroup ポリシーでは、なぜ Pod が配置されなかったのか？",
+          url: "open-source/volcano-subgroup-policy-without-match-labels.html",
+          source: "oss", sourceLabel: "Open Source", project: "Volcano",
+          github: "https://github.com/volcano-sh/volcano/pull/6364",
+          date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          desc: "volcano-sh/volcano #6364. A PodGroup whose subgroup policies had a labelSelector, no matchLabelKeys and minSubGroups above zero was never scheduled, because the scheduler read an empty slice meaning matched as no match. The merged fix checks for nil. Checked with a unit test and on a one-node kind cluster against master, with a pause container, no GPU. English only.",
+          tags: ["Volcano"]
+        },
+        {
+          title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
+          title_ko: "업데이트 도중 LeaderWorkerSet을 롤백하자 2번째 ControllerRevision이 생긴 이유",
+          title_ja: "更新中の LeaderWorkerSet をロールバックすると、なぜ2つ目の ControllerRevision が作られたのか？",
+          url: "open-source/lws-rollback-reuses-revision.html",
+          source: "oss", sourceLabel: "Open Source", project: "LWS",
+          github: "https://github.com/kubernetes-sigs/lws/pull/1341",
+          date: "2026-11-23", dateLabel: "Nov 23, 2026",
+          desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix with a pause container, no GPU. English only.",
+          tags: ["Kubernetes SIGs"]
+        },
+        {
+          title: "Why did ros2_control handles need their own int64 and uint64 types?",
+          title_ko: "ros2_control Handle에 전용 int64와 uint64 타입이 필요했던 이유",
+          title_ja: "ros2_control の Handle になぜ独自の int64 と uint64 型が必要だったのか？",
+          url: "open-source/ros2-control-int64-handles.html",
+          source: "oss", sourceLabel: "Open Source", project: "ros2_control",
+          github: "https://github.com/ros-controls/ros2_control/pull/3814",
+          date: "2026-11-22", dateLabel: "Nov 22, 2026",
+          desc: "ros-controls/ros2_control #3814. A handle could not hold a 64-bit integer and a double is exact only up to 2^53, so 64-bit ids and nanosecond timestamps were split into two uint32 interfaces. The merged change adds int64 and uint64 handle types that are not castable to double. Checked with unit tests in a ROS 2 Rolling container, no robot hardware, no GPU. English only.",
+          tags: ["ROS 2"]
+        },
+        {
+          title: "Why did KWOK's node GPU counter grow at the CPU rate?",
+          title_ko: "KWOK의 Node GPU Counter가 CPU와 같은 속도로 증가한 이유",
+          title_ja: "KWOK の Node GPU Counter はなぜ CPU と同じペースで増えたのか？",
+          url: "open-source/kwok-cumulative-usage-per-resource.html",
+          source: "oss", sourceLabel: "Open Source", project: "KWOK",
+          github: "https://github.com/kubernetes-sigs/kwok/pull/1816",
+          date: "2026-11-19", dateLabel: "Nov 19, 2026",
+          desc: "kubernetes-sigs/kwok #1816. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The merged fix keys node totals by resource and node. A unit test with fake getters and a kwokctl binary run on one simulated node from the issue, no GPU hardware. English only.",
+          tags: ["Kubernetes SIGs"]
+        }
       ]
     },
 
@@ -203,9 +309,8 @@
       tagGroups: {
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
-        "Project": ["GPUaaS Control Plane", "Open Source"],
-        /* The upstream projects behind the Open Source posts, one button each. */
-        "Open Source": ["llm-d", "Volcano", "LWS", "KWOK", "ros2_control"],
+        /* Open source case studies moved to the Open Source section (user decision, 2026-12-08). */
+        "Project": ["GPUaaS Control Plane"],
         "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
         "Perspective": ["Method", "Observability", "Reliability", "Performance",
                 "Security", "Cost", "Operations", "Migration"]
@@ -310,105 +415,6 @@
           tags: ["Product Retrieval Studio", "Method", "Design"]
         },
         */
-        {
-          title: "Why did llm-d-inference-sim exit 0 when it failed to start?",
-          title_ko: "llm-d-inference-sim이 시작에 실패하고도 종료 코드 0을 반환한 이유",
-          title_ja: "llm-d-inference-sim は起動に失敗したのになぜ終了コード 0 を返したのか？",
-          url: "writing/oss-inference-sim-exit-non-zero.html",
-          source: "oss", sourceLabel: "Open Source", project: "llm-d",
-          github: "https://github.com/llm-d/llm-d-inference-sim/pull/920",
-          date: "2026-11-17", dateLabel: "Nov 17, 2026",
-          desc: "llm-d/llm-d-inference-sim #920. The simulator and its dataset tool logged a startup error and returned from main, so the process exited 0, and with data parallelism one failed rank left the others serving. The merged fix exits 1 on those errors, stops every rank when one fails and keeps a requested stop at 0. Subprocess tests of the built binaries and unit tests of the rank logic, CPU only, no GPU and no cluster. English only.",
-          tags: ["Open Source", "llm-d", "Reliability"]
-        },
-        {
-          title: "Why did llm-d-inference-sim count rejected requests as started?",
-          title_ko: "llm-d-inference-sim이 거부한 요청까지 시작된 요청으로 집계한 이유",
-          title_ja: "llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして数えたのか？",
-          url: "writing/oss-inference-sim-started-requests-only.html",
-          source: "oss", sourceLabel: "Open Source", project: "llm-d",
-          github: "https://github.com/llm-d/llm-d-inference-sim/pull/915",
-          date: "2026-11-17", dateLabel: "Nov 17, 2026",
-          desc: "llm-d/llm-d-inference-sim #915. The simulator announced a request as started before tokenizing and validating it, so a 400 for an over-long prompt entered the running gauge and both latency histograms, although vLLM rejects such a request before its engine. The merged fix moves the start after validation and keeps LoRA waiting references with the requests that queued. Unit tests and a manual run of the binary, no GPU. English only.",
-          tags: ["Open Source", "llm-d", "Observability"]
-        },
-        {
-          title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
-          title_ko: "llm-d의 P2P Connector가 decode Pod의 Cache에 있는 Token 수를 Client에 알린 이유",
-          title_ja: "llm-d の P2P Connector はなぜ decode Pod の Cache にある Token 数を Client に伝えたのか？",
-          url: "writing/oss-llm-d-router-prefill-cached-tokens.html",
-          source: "oss", sourceLabel: "Open Source", project: "llm-d",
-          github: "https://github.com/llm-d/llm-d-router/pull/4310",
-          date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          desc: "llm-d/llm-d-router #4310. With the offloading (P2P) KV connector over HTTP, the client received the decode pod's cached_tokens, which counts the pulled prompt as cached. When the prefill response has usage, the merged fix rewrites decode's count to prefill's, in JSON and SSE responses. Tested with in-process fake backends, CPU only, no GPU. English only.",
-          tags: ["Open Source", "llm-d", "Backend", "Observability"]
-        },
-        {
-          title: "Why did make env-dev-kind pass two flags to the simulator as one argument?",
-          title_ko: "make env-dev-kind가 Simulator에 Flag 2개를 인자 1개로 넘긴 이유",
-          title_ja: "make env-dev-kind はなぜ Flag 2つを引数1つとして Simulator に渡したのか？",
-          url: "writing/oss-llm-d-router-extra-args-split.html",
-          source: "oss", sourceLabel: "Open Source", project: "llm-d",
-          github: "https://github.com/llm-d/llm-d-router/pull/4259",
-          date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          desc: "llm-d/llm-d-router #4259. kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The merged fix adds one narrow awk step. Checked with a committed test on a rendered Deployment fixture and a separate render comparison, CPU only, no cluster run after the fix. English only.",
-          tags: ["Open Source", "llm-d", "Kubernetes", "Operations"]
-        },
-        {
-          title: "Why did llm-d's precise prefix cache subscribe to no pods in pull mode?",
-          title_ko: "llm-d의 Precise Prefix Cache가 pull mode에서 Pod를 하나도 구독하지 않은 이유",
-          title_ja: "llm-d の Precise Prefix Cache はなぜ pull mode でどの Pod も購読しなかったのか？",
-          url: "writing/oss-llm-d-router-pull-mode-kv-events.html",
-          source: "oss", sourceLabel: "Open Source", project: "llm-d",
-          github: "https://github.com/llm-d/llm-d-router/pull/4258",
-          date: "2026-11-18", dateLabel: "Nov 18, 2026",
-          desc: "llm-d/llm-d-router #4258. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no error. The merged fix registers that source with a default. Checked with unit tests through the runtime and on kind with simulator pods, CPU only. English only.",
-          tags: ["Open Source", "llm-d", "Kubernetes", "Reliability"]
-        },
-        {
-          title: "Why did a Volcano subgroup policy with only a labelSelector never schedule its pods?",
-          title_ko: "labelSelector만 지정한 Volcano Subgroup 정책에서 Pod가 배치되지 않은 이유",
-          title_ja: "labelSelector だけを指定した Volcano の Subgroup ポリシーでは、なぜ Pod が配置されなかったのか？",
-          url: "writing/oss-volcano-subgroup-policy-without-match-labels.html",
-          source: "oss", sourceLabel: "Open Source", project: "Volcano",
-          github: "https://github.com/volcano-sh/volcano/pull/6364",
-          date: "2026-11-23", dateLabel: "Nov 23, 2026",
-          desc: "volcano-sh/volcano #6364. A PodGroup whose subgroup policies had a labelSelector, no matchLabelKeys and minSubGroups above zero was never scheduled, because the scheduler read an empty slice meaning matched as no match. The merged fix checks for nil. Checked with a unit test and on a one-node kind cluster against master, with a pause container, no GPU. English only.",
-          tags: ["Open Source", "Volcano", "Kubernetes", "Reliability"]
-        },
-        {
-          title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
-          title_ko: "업데이트 도중 LeaderWorkerSet을 롤백하자 2번째 ControllerRevision이 생긴 이유",
-          title_ja: "更新中の LeaderWorkerSet をロールバックすると、なぜ2つ目の ControllerRevision が作られたのか？",
-          url: "writing/oss-lws-rollback-reuses-revision.html",
-          source: "oss", sourceLabel: "Open Source", project: "LWS",
-          github: "https://github.com/kubernetes-sigs/lws/pull/1341",
-          date: "2026-11-23", dateLabel: "Nov 23, 2026",
-          desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix with a pause container, no GPU. English only.",
-          tags: ["Open Source", "LWS", "Kubernetes", "Reliability"]
-        },
-        {
-          title: "Why did ros2_control handles need their own int64 and uint64 types?",
-          title_ko: "ros2_control Handle에 전용 int64와 uint64 타입이 필요했던 이유",
-          title_ja: "ros2_control の Handle になぜ独自の int64 と uint64 型が必要だったのか？",
-          url: "writing/oss-ros2-control-int64-handles.html",
-          source: "oss", sourceLabel: "Open Source", project: "ros2_control",
-          github: "https://github.com/ros-controls/ros2_control/pull/3814",
-          date: "2026-11-22", dateLabel: "Nov 22, 2026",
-          desc: "ros-controls/ros2_control #3814. A handle could not hold a 64-bit integer and a double is exact only up to 2^53, so 64-bit ids and nanosecond timestamps were split into two uint32 interfaces. The merged change adds int64 and uint64 handle types that are not castable to double. Checked with unit tests in a ROS 2 Rolling container, no robot hardware, no GPU. English only.",
-          tags: ["Open Source", "ros2_control", "Reliability"]
-        },
-        {
-          title: "Why did KWOK's node GPU counter grow at the CPU rate?",
-          title_ko: "KWOK의 Node GPU Counter가 CPU와 같은 속도로 증가한 이유",
-          title_ja: "KWOK の Node GPU Counter はなぜ CPU と同じペースで増えたのか？",
-          url: "writing/oss-kwok-cumulative-usage-per-resource.html",
-          source: "oss", sourceLabel: "Open Source", project: "KWOK",
-          github: "https://github.com/kubernetes-sigs/kwok/pull/1816",
-          date: "2026-11-19", dateLabel: "Nov 19, 2026",
-          desc: "kubernetes-sigs/kwok #1816. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The merged fix keys node totals by resource and node. A unit test with fake getters and a kwokctl binary run on one simulated node from the issue, no GPU hardware. English only.",
-          tags: ["Open Source", "KWOK", "Kubernetes", "Observability"]
-        },
         {
           title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
           title_ko: "GPUaaS 입력 길이: 문자 1개에도 30 Token이 들었습니다",
