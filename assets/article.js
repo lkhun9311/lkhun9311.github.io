@@ -203,14 +203,14 @@
     update();
   }
 
-  // On wide screens the tags and related writing sit under the contents in one right-hand rail (user decision, 2026-12-09).
-  // Narrower layouts keep their own places, so the aside goes back where it was when the screen narrows.
+  // From 1120px up the tags and related writing sit under the contents in one right-hand rail (user decisions, 2026-12-09).
+  // Below that the aside is hidden, so it goes back where it was when the screen narrows.
   // The aside is moved rather than copied because content.js fills it after load.
   function initRail() {
     var toc = document.querySelector(".container.reading main > .article-toc");
     var aside = document.querySelector(".container.reading main > .article-aside");
     if (!toc || !aside || !window.matchMedia) return;
-    var wide = window.matchMedia("(min-width: 1600px)");
+    var wide = window.matchMedia("(min-width: 1120px)");
     var rail = document.createElement("div");
     rail.className = "article-rail";
     var home = document.createComment("article-aside");
