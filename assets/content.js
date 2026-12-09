@@ -1411,6 +1411,13 @@
     if (!it.tags) it.tags = [String(it.date).slice(0, 4)];
   });
 
+  // A post's source (Company Work, Personal Project) is a tag too, so the #Company Work tag in an article's rail filters the Writing list (user request, 2026-12-09).
+  // It goes first because the source is the first thing a reader asks about a post.
+  DATA.writing.items.forEach(function (it) {
+    if (it.sourceLabel && (it.tags || []).indexOf(it.sourceLabel) === -1) it.tags = [it.sourceLabel].concat(it.tags || []);
+  });
+  DATA.writing.tagGroups = Object.assign({ "Source": ["Company Work", "Personal Project"] }, DATA.writing.tagGroups);
+
   window.SITE_CONTENT = DATA;
 
   function esc(s) {
@@ -1856,6 +1863,18 @@
     }
 
     var tags = (me && me.tags) || [];
+    /* The source tag above the title becomes a #Company Work link like the other tags, so it filters the list too (user request, 2026-12-09).
+       The page keeps its plain label for readers without JavaScript. */
+    if (key === "writing" && me && me.sourceLabel) {
+      var srcTag = document.querySelector(".hero-top .source-tag");
+      if (srcTag) {
+        var link = document.createElement("a");
+        link.className = "project-tag notranslate";
+        link.href = BASE + "writing/index.html?tag=" + encodeURIComponent(me.sourceLabel);
+        link.textContent = "#" + me.sourceLabel;
+        srcTag.parentNode.replaceChild(link, srcTag);
+      }
+    }
     /* 용어 노트에는 태그도 관련 글도 안 붙인다 — 나무 하나로 끝낸다(사용자 지시, 2026-09-12). */
     if (key === "notes") {
       if (html) el.innerHTML = html;
@@ -1893,7 +1912,8 @@
 
     function overlap(it) {
       var a = it.tags || [], n = 0;
-      for (var i = 0; i < a.length; i++) if (tags.indexOf(a[i]) >= 0) n += 1 / df[a[i]];
+      // The source tag is skipped here because the same source already breaks ties below.
+      for (var i = 0; i < a.length; i++) if (a[i] !== it.sourceLabel && tags.indexOf(a[i]) >= 0) n += 1 / df[a[i]];
       if (mySeries && series(it.url) === mySeries) n += 1;
       return n;
     }
