@@ -209,25 +209,43 @@
   function initRail() {
     var toc = document.querySelector(".container.reading main > .article-toc");
     var aside = document.querySelector(".container.reading main > .article-aside");
-    if (!toc || !aside || !window.matchMedia) return;
+    var body = document.querySelector(".container.reading main > .article-body");
+    if (!toc || !aside || !body || !window.matchMedia) return;
+    // 1120~1599px puts contents, tags and related writing in one right-hand rail.
+    // From 1600px the empty left column takes the tags and related writing (user decision, 2026-12-09).
+    // Below 1120px the related writing follows the article, because the tags already sit above the title.
     var wide = window.matchMedia("(min-width: 1120px)");
+    var xwide = window.matchMedia("(min-width: 1600px)");
     var rail = document.createElement("div");
     rail.className = "article-rail";
-    var home = document.createComment("article-aside");
-    aside.parentNode.insertBefore(home, aside);
+    var left = document.createElement("div");
+    left.className = "article-rail article-rail-left";
+    var tocHome = document.createComment("article-toc");
+    toc.parentNode.insertBefore(tocHome, toc);
+    var asideHome = document.createComment("article-aside");
+    aside.parentNode.insertBefore(asideHome, aside);
     function place() {
-      if (wide.matches && !rail.parentNode) {
-        toc.parentNode.insertBefore(rail, toc);
+      if (rail.parentNode) rail.parentNode.removeChild(rail);
+      if (left.parentNode) left.parentNode.removeChild(left);
+      tocHome.parentNode.insertBefore(toc, tocHome.nextSibling);
+      asideHome.parentNode.insertBefore(aside, asideHome.nextSibling);
+      if (xwide.matches) {
+        tocHome.parentNode.insertBefore(rail, tocHome.nextSibling);
+        rail.appendChild(toc);
+        asideHome.parentNode.insertBefore(left, asideHome.nextSibling);
+        left.appendChild(aside);
+      } else if (wide.matches) {
+        tocHome.parentNode.insertBefore(rail, tocHome.nextSibling);
         rail.appendChild(toc);
         rail.appendChild(aside);
-      } else if (!wide.matches && rail.parentNode) {
-        rail.parentNode.insertBefore(toc, rail);
-        home.parentNode.insertBefore(aside, home);
-        rail.parentNode.removeChild(rail);
+      } else {
+        body.parentNode.insertBefore(aside, body.nextSibling);
       }
     }
-    if (wide.addEventListener) wide.addEventListener("change", place);
-    else wide.addListener(place);
+    [wide, xwide].forEach(function (mq) {
+      if (mq.addEventListener) mq.addEventListener("change", place);
+      else mq.addListener(place);
+    });
     place();
   }
 
