@@ -203,8 +203,37 @@
     update();
   }
 
+  // On wide screens the tags and related writing sit under the contents in one right-hand rail (user decision, 2026-12-09).
+  // Narrower layouts keep their own places, so the aside goes back where it was when the screen narrows.
+  // The aside is moved rather than copied because content.js fills it after load.
+  function initRail() {
+    var toc = document.querySelector(".container.reading main > .article-toc");
+    var aside = document.querySelector(".container.reading main > .article-aside");
+    if (!toc || !aside || !window.matchMedia) return;
+    var wide = window.matchMedia("(min-width: 1600px)");
+    var rail = document.createElement("div");
+    rail.className = "article-rail";
+    var home = document.createComment("article-aside");
+    aside.parentNode.insertBefore(home, aside);
+    function place() {
+      if (wide.matches && !rail.parentNode) {
+        toc.parentNode.insertBefore(rail, toc);
+        rail.appendChild(toc);
+        rail.appendChild(aside);
+      } else if (!wide.matches && rail.parentNode) {
+        rail.parentNode.insertBefore(toc, rail);
+        home.parentNode.insertBefore(aside, home);
+        rail.parentNode.removeChild(rail);
+      }
+    }
+    if (wide.addEventListener) wide.addEventListener("change", place);
+    else wide.addListener(place);
+    place();
+  }
+
   decorateCode();
   decorateNotes();
+  initRail();
   initToc();
 
   // Google Translate replaces the text of every cell in place, which can turn a table that fit into one that
