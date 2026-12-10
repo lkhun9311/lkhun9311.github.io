@@ -1610,18 +1610,6 @@
     );
   }
 
-  /* The featured cards lead with the repository and number, which a reader can check on GitHub. */
-  function cardPRFeatured(it) {
-    var href = it.post ? BASE + esc(it.post) : esc(it.github);
-    return (
-      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
-      '<h3 class="notranslate">' + esc(it.repo) + " #" + it.number + "</h3>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      '<span class="card-chips">' + kindChip(it) + "</span>" +
-      "<p>" + esc(f(it, "desc")) + "</p></a></div>"
-    );
-  }
-
   /* A Testing, Feedback or Issues row opens my own comment, review or issue, since that is what I did.
      The pull request, its change and its numbers stay its author's, so the author is named under the title.
      Co-authored marks a row whose pull request carries commits I wrote or a Co-authored-by trailer for me. */
@@ -1649,12 +1637,13 @@
     if (SEARCH.box && SEARCH.q) applySearch();
   };
 
+  /* The home rows use the same row as the list page so the two read alike (user request, 2026-12-10). */
   window.renderOpenSourceFeatured = function (el) {
     if (!el || !DATA.opensource) return;
     el.innerHTML = DATA.opensource.items
       .filter(function (it) { return it.rank; })
       .sort(function (a, b) { return a.rank - b.rank; })
-      .map(cardPRFeatured).join("");
+      .map(cardPR).join("");
   };
 
   /* 목록 검색(사용자 결정, 2026-12-10: 제목 줄 오른쪽 1안).
