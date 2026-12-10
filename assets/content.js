@@ -135,14 +135,15 @@
             ["GPU Resource Management", ["PCI Passthrough, vGPU, MIG Design", "Cyborg Feasibility"]],
             ["Performance Optimization", ["Volume, Snapshot Query", "User Role Lookup Cache", "Integrated Monitoring Cache"]],
             ["Release, Migration", ["Release Build, Deployment", "Upgrade, Database Migration", "Audit, Usage History Migration"]]]]] },
-        /* The join date is 2024-05-27, from the employment record capture (F28); an earlier application said 05-21 by mistake. */
+        /* All join dates follow the KOSA software engineer career record (user decision, 2026-12-10).
+           The Innogrid date there is 2024-05-27; an earlier application said 05-21 by mistake. */
         { date: "2024-05-27",
           links: [["Innogrid", "https://www.innogrid.com"]],
           text: "Joined Innogrid",
           text_ko: "Innogrid 입사",
           text_ja: "Innogrid 入社",
           points: ["Hybrid Platform Backend Engineer"] },
-        /* The two earlier jobs come from the 2026 Kia application as submitted (user decision, 2026-12-10). */
+        /* The KOSA record gives the same dates for the two earlier jobs. */
         { date: "2023-03-20",
           links: [["Megazone Cloud", "https://www.megazone.com"]],
           text: "Joined Megazone Cloud",
