@@ -1517,9 +1517,14 @@
     );
   }
 
-  function newsPoints(list) {
+  /* From the second level down, a point with sub-points folds, so a long role reads as its work areas first (user request, 2026-12-10).
+     A click on the area opens its items. */
+  function newsPoints(list, depth) {
+    depth = depth || 0;
     return '<ul class="news-points notranslate">' + list.map(function (x) {
-      return typeof x === "string" ? "<li>" + esc(x) + "</li>" : "<li>" + esc(x[0]) + newsPoints(x[1]) + "</li>";
+      if (typeof x === "string") return "<li>" + esc(x) + "</li>";
+      if (depth >= 1) return '<li><details class="news-fold"><summary>' + esc(x[0]) + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
+      return "<li>" + esc(x[0]) + newsPoints(x[1], depth + 1) + "</li>";
     }).join("") + "</ul>";
   }
 
