@@ -1639,28 +1639,14 @@
   /* The Open Source page shows one list instead of four sections under their own heads (user request, 2026-12-10).
      The title counts every row, and the line under it counts each kind and filters by it.
      The tag row holds projects only, so a kind and a project together list the rows that match both.
-     A row outside the merged list takes the project tag of a merged row from the same GitHub organization. */
+     The tag row lists each repository by its full owner/repo name (user request, 2026-12-10). */
   var OSS_PARTS = [["opensource", "Merged"], ["osstesting", "Testing"], ["ossfeedback", "Feedback"], ["ossissues", "Issues"]];
-  var OSS_ORG_TAG = { "kserve": "KServe", "ai-dynamo": "Dynamo", "huggingface": "Transformers" };
-
-  function ossOrgTags() {
-    var byOrg = {};
-    (DATA.opensource ? DATA.opensource.items : []).forEach(function (it) {
-      var org = it.repo.split("/")[0];
-      (it.tags || []).forEach(function (t) { (byOrg[org] = byOrg[org] || []).indexOf(t) === -1 && byOrg[org].push(t); });
-    });
-    return byOrg;
-  }
-
   window.buildOpenSourceAll = function () {
     if (DATA.ossall) return "ossall";
-    var byOrg = ossOrgTags();
     var items = [];
     OSS_PARTS.forEach(function (p) {
       (DATA[p[0]] ? DATA[p[0]].items : []).forEach(function (it) {
-        var org = it.repo.split("/")[0];
-        var tags = (it.tags && it.tags.length ? it.tags : (byOrg[org] || (OSS_ORG_TAG[org] ? [OSS_ORG_TAG[org]] : []))).slice();
-        items.push(Object.assign({}, it, { ossType: p[1], tags: tags }));
+        items.push(Object.assign({}, it, { ossType: p[1], tags: [it.repo] }));
       });
     });
     items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
