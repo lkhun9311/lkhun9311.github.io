@@ -1576,13 +1576,18 @@
         }).join("") + "</ul></li>";
       }
       /* Every array point folds, from the role line down, so a long tree starts short (user request, 2026-12-10).
-         Every toggle carries its own expand control beside its label. */
-      return '<li><details class="news-fold"><summary>' + esc(x[0]) + foldControls() + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
+         Only a toggle with another toggle under it carries the expand control, because a single toggle opens with one click anyway. */
+      return '<li><details class="news-fold"><summary>' + esc(x[0]) + (hasFold(x[1]) ? foldControls() : "") + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
     }).join("") + "</ul>";
   }
 
+  function hasFold(list) {
+    for (var i = 0; list && i < list.length; i++) if (Array.isArray(list[i])) return true;
+    return false;
+  }
+
   function cardNews(it) {
-    var folds = it.points && JSON.stringify(it.points).indexOf("],[") >= 0;
+    var folds = hasFold(it.points);
     return (
       '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
