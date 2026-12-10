@@ -1584,9 +1584,9 @@
   /* Open Source rows link the pull request itself, since the merged change is the evidence.
      A case study under Writing, when one exists, is a second link beside the row, not inside it. */
   var OSS_L = ({
-    ko: { by: "{a}의 PR", byReport: "{a}의 PR, {r}의 제보에 이어서" },
-    ja: { by: "{a} の PR", byReport: "{a} の PR、{r} の報告に続いて" }
-  })[LANG] || { by: "PR by {a}", byReport: "PR by {a}, following {r}'s report" };
+    ko: { by: "{a}의 PR", report: "{r}의 제보" },
+    ja: { by: "{a} の PR", report: "{r} の報告" }
+  })[LANG] || { by: "PR by {a}", report: "Reported by {r}" };
 
   /* The kind is drawn like the tag filter above the list, so the row keeps the site's look (user decision, 2026-12-08).
      Projects label the same kind differently (kind/bug, bug, [Bugfix]), so one name per kind is used here. */
@@ -1641,13 +1641,14 @@
      The pull request, its change and its numbers stay its author's, so the author is named under the title.
      Co-authored marks a row whose pull request carries commits I wrote or a Co-authored-by trailer for me. */
   function cardContrib(it) {
-    var credit = it.author === "lkhun9311" ? "" : (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
+    /* Whose pull request and whose report this builds on are tags in the chip row, not a line of text (user request, 2026-12-10). */
+    var credit = (it.author && it.author !== "lkhun9311" ? '<span class="kind-pill credit-pill notranslate">' + esc(OSS_L.by.replace("{a}", it.author)) + "</span>" : "") +
+      (it.reporter ? '<span class="kind-pill credit-pill notranslate">' + esc(OSS_L.report.replace("{r}", it.reporter)) + "</span>" : "");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
       '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + typeChip(it) +
-      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
+      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + credit + "</span></div>" +
       '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
-      (credit ? '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" : "") +
       '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div></div>"
     );
   }
