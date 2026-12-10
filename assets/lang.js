@@ -393,3 +393,37 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
 
   build();
 })();
+
+/* A back-to-top button on every page (user request, 2026-12-11).
+ * It lives in this file because every page loads lang.js, and it appears only once the reader has scrolled a screen down. */
+(function () {
+  function init() {
+    if (document.querySelector(".to-top")) return;
+    var lang = (document.documentElement.getAttribute("lang") || "en").toLowerCase().slice(0, 2);
+    var label = { ko: "맨 위로", ja: "トップへ" }[lang] || "Back to top";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "to-top notranslate";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    b.addEventListener("click", function () {
+      var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    });
+    document.body.appendChild(b);
+    var ticking = false;
+    function sync() {
+      ticking = false;
+      b.classList.toggle("is-shown", window.scrollY > window.innerHeight * 0.8);
+    }
+    window.addEventListener("scroll", function () {
+      if (!ticking) { ticking = true; window.requestAnimationFrame(sync); }
+    }, { passive: true });
+    sync();
+  }
+  // tools/test-lang.js loads this file in node, where there is no page.
+  if (typeof document === "undefined") return;
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
