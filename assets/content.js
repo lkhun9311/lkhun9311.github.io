@@ -1704,7 +1704,8 @@
     }
   }
 
-  /* 페이지 머리(.page-hero)에 검색창을 한 번만 단다. 목록 화면이 아니면(홈 미리보기) 달지 않는다. */
+  /* 페이지 머리(.page-hero)에 검색창을 한 번만 단다.
+     목록 화면이 아니면(홈 미리보기) 달지 않는다. */
   function mountSearch(anchorEl) {
     if (SEARCH.box) return SEARCH.box;
     var page = anchorEl && anchorEl.closest && anchorEl.closest(".container");
@@ -1734,7 +1735,8 @@
       if (input.value) { input.value = ""; clearTimeout(timer); setQuery("", true); }
       else input.blur();
     });
-    /* `/` 로 검색창에 간다. 다른 입력칸에 쓰는 중이면 가로채지 않는다. */
+    /* `/` 로 검색창에 간다.
+       다른 입력칸에 쓰는 중이면 가로채지 않는다. */
     document.addEventListener("keydown", function (e) {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       var t = e.target, tag = t && t.tagName;
@@ -1779,7 +1781,8 @@
     } catch (e) { /* 잘못 인코딩된 주소는 그냥 무시한다 */ }
 
     /* 태그는 **제목 아래 버튼 줄**로 그린다(사용자 지시, 2026-09-12).
-       가로로 밀지 않고 폭이 차면 다음 줄로 넘긴다. 묶음 이름은 CSS 에서 숨기고 태그만 잇는다(사용자 지시, 2026-12-10).
+       가로로 밀지 않고 폭이 차면 다음 줄로 넘긴다.
+       묶음 이름은 CSS 에서 숨기고 태그만 잇는다(사용자 지시, 2026-12-10).
        홈에는 태그 줄 자체가 없다 — 미리보기 5건에 필터는 번잡하기만 하다. */
 
     function countOf(tag) {
@@ -1876,7 +1879,8 @@
       return items.length;
     }
 
-    /* 목록 화면(태그 줄이 있는 곳)에만 검색창을 단다. 태그와 검색어는 둘 다 맞는 항목만 남긴다. */
+    /* 목록 화면(태그 줄이 있는 곳)에만 검색창을 단다.
+       태그와 검색어는 둘 다 맞는 항목만 남긴다. */
     if (tagRowEl && mountSearch(tagRowEl)) {
       SEARCH.lists.push(function () { return draw(curTag); });
     }
