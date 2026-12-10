@@ -1578,9 +1578,9 @@
     return it.kind ? '<span class="kind-pill notranslate">' + esc(it.kind) + "</span>" : "";
   }
 
-  /* The #number is a chip right after the repository and links the pull request or issue itself (user request, 2026-12-10). */
-  function numChip(it) {
-    return it.number && it.github ? ext(it.github, "card-source num-chip notranslate", "#" + it.number) : "";
+  /* The #number sits at the right end of the title and links the pull request or issue itself (user request, 2026-12-10). */
+  function numLink(it) {
+    return it.number && it.github ? " " + ext(it.github, "pr-num notranslate", "#" + it.number) : "";
   }
 
   /* On the Open Source page every row says what kind of work it is: Merged, Testing, Feedback or Issue (user request, 2026-12-10). */
@@ -1590,7 +1590,7 @@
 
   function prChips(it) {
     return '<span class="card-chips">' +
-      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + typeChip(it) + kindChip(it) + "</span>";
+      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + typeChip(it) + kindChip(it) + "</span>";
   }
 
   function ext(url, cls, text) {
@@ -1602,7 +1602,7 @@
   function prTitle(it, href, title) {
     var internal = href.indexOf("http") !== 0;
     var link = internal ? '<a class="row-link" href="' + BASE + esc(href) + '">' + esc(title) + "</a>" : ext(href, "row-link", esc(title));
-    return '<h2 class="entry-title notranslate">' + link + "</h2>";
+    return '<h2 class="entry-title notranslate">' + link + numLink(it) + "</h2>";
   }
 
   /* The date sits under the title as year and month, as on the other lists (user request, 2026-12-08). */
@@ -1628,7 +1628,7 @@
     var credit = it.author === "lkhun9311" ? "" : (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
-      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + typeChip(it) +
+      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + typeChip(it) +
       (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
       '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
       (credit ? '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" : "") +
@@ -1693,13 +1693,12 @@
      Inside, a card follows a list row: chips, the pull request title, the date, then the summary (user request, 2026-12-10). */
   function cardPRFeatured(it) {
     var href = it.post ? BASE + esc(it.post) : esc(it.github);
-    // The whole card is one link, so the #number is a plain chip here rather than a second link.
-    var chips = '<span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" +
-      '<span class="card-source notranslate">#' + it.number + "</span>" + kindChip(it) + "</span>";
+    // The whole card is one link, so the #number at the end of the title is plain text rather than a second link.
+    var chips = '<span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>";
     return (
       '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
       chips +
-      '<h3 class="notranslate">' + esc(it.title) + "</h3>" +
+      '<h3 class="notranslate">' + esc(it.title) + ' <span class="pr-num">#' + it.number + "</span></h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
       "<p>" + esc(f(it, "desc")) + "</p></a></div>"
     );
