@@ -98,35 +98,45 @@
          Each line is a noun phrase, and the date column carries the date. */
       items: [
         { date: "2026-11-30",
-          links: [["Kubernetes Org Official Member", "https://github.com/kubernetes/org/issues/6852"]],
+          links: [["Kubernetes Org", "https://github.com/kubernetes/org/issues/6852"]],
           text: "Kubernetes Org Official Member",
           text_ko: "Kubernetes Org Official Member",
           text_ja: "Kubernetes Org Official Member" },
         { date: "2026-11-27",
-          links: [["Kubernetes SIGs Org Official Member", "https://github.com/kubernetes/org/issues/6848"]],
+          links: [["Kubernetes SIGs Org", "https://github.com/kubernetes/org/issues/6848"]],
           text: "Kubernetes SIGs Org Official Member",
           text_ko: "Kubernetes SIGs Org Official Member",
           text_ja: "Kubernetes SIGs Org Official Member" },
         { date: "2026-02-06",
-          links: [["GPUaaS Platform Control Plane project", "projects/gpuaas-control-plane.html"]],
-          links_ko: [["GPUaaS Platform Control Plane 프로젝트", "projects/gpuaas-control-plane.html"]],
-          links_ja: [["GPUaaS Platform Control Plane プロジェクト", "projects/gpuaas-control-plane.html"]],
+          links: [["GPUaaS Platform Control Plane", "projects/gpuaas-control-plane.html"]],
           text: "GPUaaS Platform Control Plane project under way",
           text_ko: "GPUaaS Platform Control Plane 프로젝트 진행",
           text_ja: "GPUaaS Platform Control Plane プロジェクト進行" },
-        /* The team move and the areas come from the work timeline in the storage repository (career/resume/innogrid/00-업무-연표.md). */
+        /* The team move and the areas come from the work timeline in the storage repository (career/resume/innogrid/00-업무-연표.md).
+           A point is a string, or a [label, sub-points] pair that renders one level deeper.
+           The home page hides the points, and the News page lists them (user request, 2026-12-10). */
         { date: "2024-08-12",
           links: [["Innogrid", "https://www.innogrid.com"]],
-          text: "Moved to the Innogrid Infra Platform Team as an OpenStack IaaS Backend Engineer",
-          text_ko: "Innogrid Infra Platform Team 이동, OpenStack IaaS Backend Engineer",
-          text_ja: "Innogrid Infra Platform Team へ異動、OpenStack IaaS Backend Engineer",
-          points: ["Compute", "Storage (Volume, Snapshot)", "Network, Load Balancer", "Identity, SSO",
-                   "Monitoring, Alerting", "Security", "GPU Resource Management", "Release, Migration"] },
-        { date: "2024-05-21",
+          text: "Innogrid role change",
+          text_ko: "Innogrid 직무 이동",
+          text_ja: "Innogrid 職務異動",
+          points: [["Infra Platform Backend Engineer", [
+            "Compute (Instance HA, Host Evacuation, AutoScale)",
+            "Storage (Volume, Snapshot, Backup)",
+            "Network, Load Balancer",
+            "Authentication, Authorization, RBAC (Keycloak, LDAP, Shibboleth)",
+            "Monitoring, Alerting",
+            "Security",
+            "GPU Resource Management",
+            "Performance Optimization",
+            "Release, Migration"]]] },
+        /* The join date is 2024-05-27, from the employment record capture (F28); an earlier application said 05-21 by mistake. */
+        { date: "2024-05-27",
           links: [["Innogrid", "https://www.innogrid.com"]],
-          text: "Joined Innogrid as a CMP Backend Engineer on the Hybrid Platform Team",
-          text_ko: "Innogrid 입사, Hybrid Platform Team CMP Backend Engineer",
-          text_ja: "Innogrid に入社、Hybrid Platform Team CMP Backend Engineer" }
+          text: "Joined Innogrid",
+          text_ko: "Innogrid 입사",
+          text_ja: "Innogrid 入社",
+          points: ["Hybrid Platform Backend Engineer"] }
       ]
     },
 
@@ -1495,12 +1505,18 @@
     );
   }
 
+  function newsPoints(list) {
+    return '<ul class="news-points notranslate">' + list.map(function (x) {
+      return typeof x === "string" ? "<li>" + esc(x) + "</li>" : "<li>" + esc(x[0]) + newsPoints(x[1]) + "</li>";
+    }).join("") + "</ul>";
+  }
+
   function cardNews(it) {
     return (
       '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
       "<div><p>" + linkify(esc(f(it, "text")), f(it, "links")) + "</p>" +
-      (it.points ? '<ul class="news-points notranslate">' + it.points.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+      (it.points ? newsPoints(it.points) : "") +
       "</div></div>"
     );
   }
