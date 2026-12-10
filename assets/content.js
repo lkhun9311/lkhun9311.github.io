@@ -1582,26 +1582,37 @@
     );
   }
 
-  /* Expand-all and collapse-all controls sit right after a label and appear when the pointer is over it (user decision, 2026-12-10).
-     The news headline's pair works on the whole tree, and a pair in a summary works on that toggle and everything inside it.
-     Keyboard focus and touch screens, which have no hover, show them too. */
-  var FOLD_L = { ko: ["모두 펼치기", "모두 접기"], ja: ["すべて展開", "すべて折りたたむ"], en: ["Expand all", "Collapse all"] };
+  /* One expand control sits right after a label, styled like the post tags, and appears when the pointer is over the label (user decision, 2026-12-10).
+     It reads 펼치기 until pressed, then 접기, and the headline's control works on the whole tree while a summary's works on that toggle and everything inside it.
+     Keyboard focus and touch screens, which have no hover, show it too. */
+  var FOLD_L = { ko: ["펼치기", "접기"], ja: ["展開", "折りたたむ"], en: ["Expand", "Collapse"] };
   function foldControls() {
     var l = FOLD_L[LANG] || FOLD_L.en;
-    return '<span class="news-fold-ctl">' +
-      '<button type="button" data-fold="open">' + esc(l[0]) + "</button>" +
-      '<button type="button" data-fold="close">' + esc(l[1]) + "</button></span>";
+    return '<button type="button" class="news-fold-ctl" aria-expanded="false" data-open="' + esc(l[0]) + '" data-close="' + esc(l[1]) + '">' + esc(l[0]) + "</button>";
+  }
+  function setFoldCtl(b, open) {
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.textContent = b.getAttribute(open ? "data-close" : "data-open");
   }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest(".news-fold-ctl button");
+    var b = e.target.closest && e.target.closest(".news-fold-ctl");
     if (!b) return;
-    var open = b.getAttribute("data-fold") === "open";
+    var open = b.getAttribute("aria-expanded") !== "true";
     var own = b.closest("summary") ? b.closest("details") : null;
     if (own) e.preventDefault();
     var scope = own || b.closest(".news-row");
     scope.querySelectorAll("details.news-fold").forEach(function (d) { d.open = open; });
     if (own) own.open = open;
+    scope.querySelectorAll(".news-fold-ctl").forEach(function (x) { setFoldCtl(x, open); });
+    setFoldCtl(b, open);
   });
+  /* A toggle closed by hand resets its own control, so the label never says 접기 over a closed list. */
+  document.addEventListener("toggle", function (e) {
+    var d = e.target;
+    if (!d.classList || !d.classList.contains("news-fold") || d.open) return;
+    var c = d.querySelector(":scope > summary > .news-fold-ctl");
+    if (c) setFoldCtl(c, false);
+  }, true);
 
   /* A news line names its pull request or project; each name in it.links becomes a link in every language.
      The label is matched after escaping, so a label must be plain text that appears as is in each translation.
