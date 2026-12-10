@@ -1660,6 +1660,19 @@
     ko: { ph: "이 목록 검색", label: "이 목록에서 검색", n: "{n}건", none: "맞는 항목이 없습니다." },
     ja: { ph: "この一覧を検索", label: "この一覧で検索", n: "{n}件", none: "一致する項目がありません。" }
   })[LANG] || { ph: "Search this list", label: "Search this list", n: "{n} results", none: "No matches." };
+  /* 칸 안 문구는 그 목록이 무엇을 담는지로 쓴다(사용자 결정, 2026-12-10).
+     목록은 주소의 폴더 이름으로 가린다.
+     맞는 폴더가 없으면 위의 일반 문구를 그대로 쓴다. */
+  var SEARCH_WHAT = {
+    ko: { writing: "글 검색", notes: "용어 검색", "open-source": "PR 검색", projects: "프로젝트 검색", news: "소식 검색" },
+    ja: { writing: "記事を検索", notes: "用語を検索", "open-source": "PR を検索", projects: "プロジェクトを検索", news: "お知らせを検索" },
+    en: { writing: "Search writing", notes: "Search notes", "open-source": "Search PRs", projects: "Search projects", news: "Search news" }
+  };
+  (function () {
+    var m = /\/(writing|notes|open-source|projects|news)\/(?:index\.html)?$/.exec(location.pathname);
+    var t = m && (SEARCH_WHAT[LANG] || SEARCH_WHAT.en)[m[1]];
+    if (t) SEARCH_L = { ph: t, label: t, n: SEARCH_L.n, none: SEARCH_L.none };
+  })();
 
   function norm(v) {
     v = String(v == null ? "" : v);
