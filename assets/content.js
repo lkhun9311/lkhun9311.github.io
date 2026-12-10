@@ -51,9 +51,16 @@
   var MONTH_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
   /* monthOnly: Writing and Notes cards show year and month only, so a day-dated item reads like the rest. */
-  function dateLabel(it, monthOnly) {
+  function dateLabel(it, monthOnly, noYear) {
     var parts = String(it.date || "").split("-");
     var y = +parts[0], m = +parts[1], d = parts.length > 2 && !monthOnly ? +parts[2] : 0;
+    /* Under a year heading the year is not repeated in each date (user decision, 2026-12-11). */
+    if (noYear && y && m && d) {
+      var m2 = (m < 10 ? "0" : "") + m, d2 = (d < 10 ? "0" : "") + d;
+      if (LANG === "ko") return m2 + "월 " + d2 + "일";
+      if (LANG === "ja") return m2 + "月 " + d2 + "日";
+      return MONTH_EN[m - 1] + " " + d;
+    }
     if (monthOnly && y && m && LANG !== "ko" && LANG !== "ja") return MONTH_EN[m - 1] + " " + y;
     if (!y || !m) return it.dateLabel || "";
     /* Korean and Japanese dates pad the month and day to two digits, as in 02월 03일.
@@ -1597,11 +1604,13 @@
     }).join("");
   }
 
+  var NEWS_NO_YEAR = false;
+
   function cardNews(it) {
     var folds = hasFold(it.points);
     return (
       '<div class="news-row">' +
-      '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
+      '<span class="date notranslate">' + esc(dateLabel(it, false, NEWS_NO_YEAR)) + "</span>" +
       "<div><p" + (folds ? ' class="news-head"' : "") + ">" + linkify(esc(f(it, "text")), f(it, "links")) + statusTags(it.status) + (folds ? foldControls() : "") + "</p>" +
       (it.points ? newsPoints(it.points) : "") +
       "</div></div>"
@@ -1952,6 +1961,20 @@
      opts: { card, limit (0=all), tagRow (element|null), allLabel }
        allLabel: label for the leading "show-all" button ("Recent"/"All"/"Main Project"…)
                  pass null/false to omit it (only the real tags are shown). */
+  function newsByYear(items) {
+    var out = "", i = 0;
+    NEWS_NO_YEAR = true;
+    while (i < items.length) {
+      var y = String(items[i].date || "").slice(0, 4), j = i;
+      while (j < items.length && String(items[j].date || "").slice(0, 4) === y) j++;
+      out += '<h3 class="news-year notranslate">' + esc(y) + '<span class="n">' + (j - i) + "</span></h3>" +
+        items.slice(i, j).map(function (it) { return cardNews(it); }).join("");
+      i = j;
+    }
+    NEWS_NO_YEAR = false;
+    return out;
+  }
+
   function render(key, cardsEl, opts) {
     var sec = DATA[key];
     if (!sec || !cardsEl) return;
@@ -2084,6 +2107,12 @@
       }
       if (tagRowEl) items = items.filter(matches);
       if (limit > 0) items = items.slice(0, limit);
+      /* The News page groups All under large pink year headings with the year count (user decision, 2026-12-11).
+         A year chip already shows one year, so the headings appear only under All. */
+      if (opts.card === "news" && tagRowEl && tag === allLabel && items.length) {
+        cardsEl.innerHTML = newsByYear(items);
+        return items.length;
+      }
       cardsEl.innerHTML = items.length || !SEARCH.q || !tagRowEl ? items.map(card).join("") : emptyNote();
       return items.length;
     }
