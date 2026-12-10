@@ -1553,7 +1553,7 @@
 
     return (
       '<div class="dated-card"><article class="content-card' + (it.url ? " is-linked" : "") + '">' +
-      '<div class="project-image" aria-hidden="true"></div>' +
+      /* The gradient banner above the title is gone, as on the other cards (user request, 2026-12-10). */
       '<div class="card-content"><div class="project-top"><div>' +
       '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span></div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
