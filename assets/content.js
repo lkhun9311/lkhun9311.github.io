@@ -120,9 +120,9 @@
            The home page hides the points, and the News page lists them (user request, 2026-12-10). */
         { date: "2024-08-12",
           links: [["Innogrid", "https://www.innogrid.com"]],
-          text: "Innogrid role change",
-          text_ko: "Innogrid 직무 이동",
-          text_ja: "Innogrid 職務異動",
+          text: "Joined the Innogrid Infra Platform Team",
+          text_ko: "Innogrid Infra Platform Team 합류",
+          text_ja: "Innogrid Infra Platform Team に合流",
           /* The sub-points come from a survey of the work records in storage (2026-12-10).
              Items whose records show only a plan or another person's work are left out.
              Labels carry no commas, one area per toggle (user request, 2026-12-10).
