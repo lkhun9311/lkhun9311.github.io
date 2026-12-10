@@ -624,9 +624,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Design", "Method"]
         },
         {
-          title: "Instance HA ⑧: Recovery Succeeded and It Still Was Not Over",
-          title_ko: "Instance HA ⑧: 복구는 성공했지만 아직 끝나지 않았습니다",
-          title_ja: "Instance HA ⑧: 復旧は成功しても、まだ終わっていなかった",
+          title: "Instance HA 8. Recovery Succeeded and It Still Was Not Over",
+          title_ko: "Instance HA 8. 복구는 성공했지만 아직 끝나지 않았습니다",
+          title_ja: "Instance HA 8. 復旧は成功しても、まだ終わっていなかった",
           url: "writing/what-recovery-leaves-behind.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
@@ -636,9 +636,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Operations", "Method"]
         },
         {
-          title: "Instance HA ⑦: A GPU Instance Only Goes to a Host That Has the Device",
-          title_ko: "Instance HA ⑦: GPU Instance는 장치가 있는 Host로만 옮길 수 있습니다",
-          title_ja: "Instance HA ⑦: GPU Instance はデバイスを備えた Host にしか移せない",
+          title: "Instance HA 7. A GPU Instance Only Goes to a Host That Has the Device",
+          title_ko: "Instance HA 7. GPU Instance는 장치가 있는 Host로만 옮길 수 있습니다",
+          title_ja: "Instance HA 7. GPU Instance はデバイスを備えた Host にしか移せない",
           url: "writing/recovery-host-must-have-the-device.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
@@ -672,9 +672,9 @@
           tags: ["GPUaaS Control Plane", "Method", "Observability", "Reliability"]
         },
         {
-          title: "Instance HA ⑥: Recovery Time Would Not Fit in One Number",
-          title_ko: "Instance HA ⑥: 복구 시간을 숫자 1개로 표현할 수 없었습니다",
-          title_ja: "Instance HA ⑥: 復旧時間は1つの数値では表せなかった",
+          title: "Instance HA 6. Recovery Time Would Not Fit in One Number",
+          title_ko: "Instance HA 6. 복구 시간을 숫자 1개로 표현할 수 없었습니다",
+          title_ja: "Instance HA 6. 復旧時間は1つの数値では表せなかった",
           url: "writing/instance-ha-6-100-seconds-is-a-service-decision.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
@@ -684,9 +684,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
         },
         {
-          title: "Instance HA ⑤: Quorum Cannot Cut the Power",
-          title_ko: "Instance HA ⑤: Quorum으로는 전원을 차단할 수 없습니다",
-          title_ja: "Instance HA ⑤: Quorum では電源を切れない",
+          title: "Instance HA 5. Quorum Cannot Cut the Power",
+          title_ko: "Instance HA 5. Quorum으로는 전원을 차단할 수 없습니다",
+          title_ja: "Instance HA 5. Quorum では電源を切れない",
           url: "writing/instance-ha-5-quorum-does-not-cut-power.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
@@ -696,9 +696,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
         },
         {
-          title: "Instance HA ④: The Design Asked for Fencing and the Build Kills Processes",
-          title_ko: "Instance HA ④: 설계는 Fencing을 요구했고 구현은 Process를 종료합니다",
-          title_ja: "Instance HA ④: 設計は Fencing を求め、実装は Process を終了する",
+          title: "Instance HA 4. The Design Asked for Fencing and the Build Kills Processes",
+          title_ko: "Instance HA 4. 설계는 Fencing을 요구했고 구현은 Process를 종료합니다",
+          title_ja: "Instance HA 4. 設計は Fencing を求め、実装は Process を終了する",
           url: "writing/instance-ha-4-no-fencing-no-recovery.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
@@ -708,9 +708,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
         },
         {
-          title: "Instance HA ②: Each Signal Can See Something Different",
-          title_ko: "Instance HA ②: 신호마다 볼 수 있는 범위가 다릅니다",
-          title_ja: "Instance HA ②: シグナルごとに見える範囲が違う",
+          title: "Instance HA 2. Each Signal Can See Something Different",
+          title_ko: "Instance HA 2. 신호마다 볼 수 있는 범위가 다릅니다",
+          title_ja: "Instance HA 2. シグナルごとに見える範囲が違う",
           url: "writing/instance-ha-2-what-each-signal-can-say.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
@@ -732,9 +732,9 @@
         },
         */
         {
-          title: "Instance HA ①: We Judged a Live Node Dead",
-          title_ko: "Instance HA ①: 살아 있는 Node를 장애로 판정했습니다",
-          title_ja: "Instance HA ①: 稼働中の Node を障害と判定した",
+          title: "Instance HA 1. We Judged a Live Node Dead",
+          title_ko: "Instance HA 1. 살아 있는 Node를 장애로 판정했습니다",
+          title_ja: "Instance HA 1. 稼働中の Node を障害と判定した",
           url: "writing/the-hard-part-of-ha-was-not-recovery.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-19", dateLabel: "Sep 19, 2026",
@@ -920,9 +920,9 @@
           tags: ["IaaS", "Backend", "Migration", "Method"]
         },
         {
-          title: "Instance HA ③: Of Eight Failures, Only One Should Recover",
-          title_ko: "Instance HA ③: 장애 8건 중 1건만 복구해야 합니다",
-          title_ja: "Instance HA ③: 障害8件のうち復旧すべきなのは1件だけ",
+          title: "Instance HA 3. Of Eight Failures, Only One Should Recover",
+          title_ko: "Instance HA 3. 장애 8건 중 1건만 복구해야 합니다",
+          title_ja: "Instance HA 3. 障害8件のうち復旧すべきなのは1件だけ",
           url: "writing/seven-of-eight-should-not-recover.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "Instance HA 설계 3편. 「정말 장애인가」와 「지금 실행해도 되는가」가 한 판정에 섞여 있어 Storage 장애가 Compute 장애로 읽혔습니다. 두 질문을 Phase 1과 Phase 2로 가르고 판정 순서를 의사코드로 고정했습니다. 같은 기준으로 시나리오 여덟 개를 판정하니 Fencing 1건에 Hold 7건이었습니다.",
@@ -1477,7 +1477,8 @@
      되고 요약을 한 줄로 자르면 행 높이가 균일해져 눈이 흔들리지 않는다. 테두리도 사라진다.
      날짜·배지는 **제목 위**에 둔다(사용자 지시, 2026-09-11). 왼쪽 칸에 두면 훑는 축이 둘이 된다. */
   function cardArticle(it) {
-    /* 날짜는 목록에서 빼고 상세 쪽에만 둔다(사용자 지시, 2026-09-12).
+    /* 날짜는 제목 바로 아래에 연과 월만 둔다(사용자 지시, 2026-12-10).
+       2026-09-12 에는 목록에서 뺐었다.
        배지가 없으면 `.entry-meta` 자체를 안 그린다 — 빈 칸이 남으면 행 높이만 들쭉날쭉해진다. */
     var badge = sourceTag(it);
     return (
@@ -1485,6 +1486,7 @@
       (badge ? '<div class="entry-meta">' + badge + "</div>" : "") +
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
+      (it.date ? '<span class="entry-date notranslate">' + esc(dateLabel(it, true)) + "</span>" : "") +
       '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + prLink(it) + "</div>"
     );
   }
@@ -1812,6 +1814,11 @@
     } else if (tagRowEl) {
       // 섹션이 tagGroups를 선언하면 그 순서·묶음대로, 아니면 한 덩어리로 그린다.
       var groups = sec.tagGroups || null;
+      /* 대소문자를 가리지 않는 문자순이다.
+         같은 이름이 대소문자만 다르면 원래 문자열 순서로 정한다. */
+      function byName(a, b) {
+        return a.localeCompare(b, "en", { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+      }
       var html = hasAll ? facetRow(allLabel, initial === allLabel) : "";
       if (groups) {
         var placed = {};
@@ -1825,29 +1832,20 @@
         Object.keys(groups).forEach(function (n) {
           groups[n].forEach(function (t) { placed[t] = 1; });
         });
-        /* 묶음이 하나뿐이면 이름표는 군더더기다 — 버튼만 낸다. */
-        var oneGroup = shown.length === 1;
+        /* All 다음의 태그는 묶음을 나누지 않고 이름의 문자순으로 한 줄에 잇는다(사용자 지시, 2026-12-10).
+           묶음 이름은 화면에 내지 않으므로 묶음 순서를 지켜도 읽는 사람에게 보이는 기준이 없다.
+           숨긴 묶음의 태그는 여기에도 넣지 않는다. */
+        var visible = {};
         shown.forEach(function (name) {
-          // 묶음 안에서는 **개수 많은 순**으로. 큰 덩어리가 먼저 보여야 훑는 값이 있다.
-          // 같은 개수면 이름순 — 순서가 실행마다 바뀌면 "어디 있었더라"가 매번 새로 시작된다.
-          var inGroup = groups[name]
-            .filter(function (t) { return tagList.indexOf(t) !== -1; })
-            .sort(function (a, b) { return countOf(b) - countOf(a) || a.localeCompare(b); });
-          if (!inGroup.length) return;
-          html += '<div class="facet-group">' +
-                  (oneGroup ? "" : "<h3>" + esc(name) + "</h3>") +
-                  inGroup.map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
+          groups[name].forEach(function (t) { visible[t] = 1; });
         });
-        var rest = tagList.filter(function (t) { return !placed[t]; })
-          .sort(function (a, b) { return countOf(b) - countOf(a) || a.localeCompare(b); });
-        if (rest.length) {
-          html += '<div class="facet-group"><h3>' + esc("Other") + "</h3>" +
-                  rest.map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
-        }
+        tagList.forEach(function (t) { if (!placed[t]) visible[t] = 1; });
+        var ordered = tagList.filter(function (t) { return visible[t]; }).sort(byName);
+        html += '<div class="facet-group">' +
+                ordered.map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
       } else {
         html += '<div class="facet-group">' +
-                tagList.slice()
-                  .sort(function (a, b) { return countOf(b) - countOf(a) || a.localeCompare(b); })
+                tagList.slice().sort(byName)
                   .map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
       }
       tagRowEl.innerHTML = html;
