@@ -102,19 +102,22 @@
       items: [
         { date: "2026-11-30",
           links: [["Kubernetes Org", "https://github.com/kubernetes/org/issues/6852"]],
+          status: ["member"],
           text: "Kubernetes Org Official Member",
           text_ko: "Kubernetes Org Official Member",
           text_ja: "Kubernetes Org Official Member" },
         { date: "2026-11-27",
           links: [["Kubernetes SIGs Org", "https://github.com/kubernetes/org/issues/6848"]],
+          status: ["member"],
           text: "Kubernetes SIGs Org Official Member",
           text_ko: "Kubernetes SIGs Org Official Member",
           text_ja: "Kubernetes SIGs Org Official Member" },
         { date: "2026-02-06",
           links: [["GPUaaS Platform Control Plane", "projects/gpuaas-control-plane.html"]],
-          text: "GPUaaS Platform Control Plane project under way",
-          text_ko: "GPUaaS Platform Control Plane 프로젝트 진행",
-          text_ja: "GPUaaS Platform Control Plane プロジェクト進行" },
+          status: ["ongoing"],
+          text: "GPUaaS Platform Control Plane project",
+          text_ko: "GPUaaS Platform Control Plane 프로젝트",
+          text_ja: "GPUaaS Platform Control Plane プロジェクト" },
         /* The team move and the areas come from the work timeline in the storage repository (career/resume/innogrid/00-업무-연표.md).
            A point is a string, or a [label, sub-points] pair that renders one level deeper.
            The home page hides the points, and the News page lists them (user request, 2026-12-10). */
@@ -1582,7 +1585,9 @@
   var STATUS_L = {
     join: { ko: "입사", ja: "入社", en: "Joined" },
     leave: { ko: "퇴사", ja: "退社", en: "Left" },
-    current: { ko: "재직 중", ja: "在職中", en: "Current" }
+    current: { ko: "재직 중", ja: "在職中", en: "Current" },
+    member: { ko: "등록", ja: "登録", en: "Added" },
+    ongoing: { ko: "진행 중", ja: "進行中", en: "In progress" }
   };
   function statusTags(list) {
     if (!list) return "";
