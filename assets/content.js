@@ -1595,10 +1595,6 @@
 
   /* Open Source rows link the pull request itself, since the merged change is the evidence.
      A case study under Writing, when one exists, is a second link beside the row, not inside it. */
-  var OSS_L = ({
-    ko: { by: "{a}의 PR", report: "{r}의 제보" },
-    ja: { by: "{a} の PR", report: "{r} の報告" }
-  })[LANG] || { by: "PR by {a}", report: "Reported by {r}" };
 
   /* The kind is drawn like the tag filter above the list, so the row keeps the site's look (user decision, 2026-12-08).
      Projects label the same kind differently (kind/bug, bug, [Bugfix]), so one name per kind is used here. */
@@ -1653,13 +1649,10 @@
      The pull request, its change and its numbers stay its author's, so the author is named under the title.
      Co-authored marks a row whose pull request carries commits I wrote or a Co-authored-by trailer for me. */
   function cardContrib(it) {
-    /* Whose pull request and whose report this builds on are tags in the chip row, not a line of text (user request, 2026-12-10). */
-    var credit = (it.author && it.author !== "lkhun9311" ? '<span class="kind-pill credit-pill notranslate">' + esc(OSS_L.by.replace("{a}", it.author)) + "</span>" : "") +
-      (it.reporter ? '<span class="kind-pill credit-pill notranslate">' + esc(OSS_L.report.replace("{r}", it.reporter)) + "</span>" : "");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
       '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + typeChip(it) +
-      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + credit + "</span></div>" +
+      (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
       '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
       '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div></div>"
     );
@@ -1749,22 +1742,10 @@
      NFKC 로 전각과 반각, 대소문자를 맞추고, 단어가 여럿이면 모두 들어 있는 항목만 남긴다.
      한 페이지에 목록이 여럿이면(Open Source) 검색창 하나가 모든 목록을 함께 거른다. */
   var SEARCH_L = ({
-    ko: { ph: "이 목록 검색", label: "이 목록에서 검색", n: "{n}건", none: "맞는 항목이 없습니다." },
-    ja: { ph: "この一覧を検索", label: "この一覧で検索", n: "{n}件", none: "一致する項目がありません。" }
-  })[LANG] || { ph: "Search this list", label: "Search this list", n: "{n} results", none: "No matches." };
-  /* 칸 안 문구는 그 목록이 무엇을 담는지로 쓴다(사용자 결정, 2026-12-10).
-     목록은 주소의 폴더 이름으로 가린다.
-     맞는 폴더가 없으면 위의 일반 문구를 그대로 쓴다. */
-  var SEARCH_WHAT = {
-    ko: { writing: "글 검색", notes: "용어 검색", "open-source": "PR 검색", projects: "프로젝트 검색", news: "소식 검색" },
-    ja: { writing: "記事を検索", notes: "用語を検索", "open-source": "PR を検索", projects: "プロジェクトを検索", news: "お知らせを検索" },
-    en: { writing: "Search writing", notes: "Search notes", "open-source": "Search PRs", projects: "Search projects", news: "Search news" }
-  };
-  (function () {
-    var m = /\/(writing|notes|open-source|projects|news)\/(?:index\.html)?$/.exec(location.pathname);
-    var t = m && (SEARCH_WHAT[LANG] || SEARCH_WHAT.en)[m[1]];
-    if (t) SEARCH_L = { ph: t, label: t, n: SEARCH_L.n, none: SEARCH_L.none };
-  })();
+    ko: { ph: "검색", label: "검색", n: "{n}건", none: "맞는 항목이 없습니다." },
+    ja: { ph: "検索", label: "検索", n: "{n}件", none: "一致する項目がありません。" }
+  })[LANG] || { ph: "Search", label: "Search", n: "{n} results", none: "No matches." };
+  /* Every list's search box says only 검색, 検索 or Search (user request, 2026-12-10). */
 
   function norm(v) {
     v = String(v == null ? "" : v);
@@ -1904,7 +1885,7 @@
 
     function facetRow(t, active, label) {
       return (
-        '<button type="button" class="facet' + (active ? " active" : "") + '" data-tag="' + esc(t) + '">' +
+        '<button type="button" class="facet' + (active ? " active" : "") + (t === allLabel ? " facet-all" : "") + '" data-tag="' + esc(t) + '">' +
         '<span class="facet-label">' + esc(label || t) + "</span>" +
         '<span class="n">' + countOf(t) + "</span></button>"
       );
