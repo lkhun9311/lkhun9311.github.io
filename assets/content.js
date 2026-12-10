@@ -93,43 +93,40 @@
     /* 「무엇을 하고 있다」가 아니라 **무엇을 냈고 무엇을 고쳤는지** 적는다. 앞의 형태로는
        2월에 멈춘 세 줄이 9월의 발행과 정정을 하나도 보여 주지 못했다. */
     news: {
-      /* Milestones only: a job, a project, an open source first (user request, 2026-11-26).
-         Each merged pull request has its own post under Writing instead. */
+      /* Milestones only: joining a company, a role change, a project, an organization membership (user decision, 2026-12-10).
+         A merged pull request joins here only when its value review scores above 9 out of 10; none does yet.
+         Each line is a noun phrase, and the date column carries the date. */
       items: [
-        { date: "2026-11-30", dateLabel: "Nov 30, 2026",
-          links: [["kubernetes", "https://github.com/kubernetes/org/issues/6852"]],
-          text: "Joined the kubernetes GitHub organization",
-          text_ko: "kubernetes GitHub 조직 멤버 가입",
-          text_ja: "kubernetes GitHub Organization メンバーに加入" },
-        { date: "2026-11-27", dateLabel: "Nov 27, 2026",
-          links: [["kubernetes-sigs", "https://github.com/kubernetes/org/issues/6848"]],
-          text: "Joined the kubernetes-sigs GitHub organization",
-          text_ko: "kubernetes-sigs GitHub 조직 멤버 가입",
-          text_ja: "kubernetes-sigs GitHub Organization メンバーに加入" },
-        { date: "2026-11-19", dateLabel: "Nov 19, 2026",
-          links: [["kubernetes-sigs/kwok#1816", "https://github.com/kubernetes-sigs/kwok/pull/1816"]],
-          text: "First pull request merged in a Kubernetes SIG project (kubernetes-sigs/kwok#1816)",
-          text_ko: "Kubernetes SIG 프로젝트 첫 PR 병합(kubernetes-sigs/kwok#1816)",
-          text_ja: "Kubernetes SIG プロジェクトで初の PR マージ(kubernetes-sigs/kwok#1816)" },
-        { date: "2026-11-17", dateLabel: "Nov 17, 2026",
-          links: [["#915", "https://github.com/llm-d/llm-d-inference-sim/pull/915"], ["#920", "https://github.com/llm-d/llm-d-inference-sim/pull/920"]],
-          text: "First upstream pull requests merged (llm-d/llm-d-inference-sim #915, #920)",
-          text_ko: "첫 업스트림 PR 병합(llm-d/llm-d-inference-sim #915, #920)",
-          text_ja: "初のアップストリーム PR マージ(llm-d/llm-d-inference-sim #915、#920)" },
-        { date: "2026-11-14", dateLabel: "Nov 14, 2026",
-          links: [["llm-d", "https://github.com/llm-d"]],
-          text: "Started contributing to AI infrastructure open source, beginning with llm-d",
-          text_ko: "AI 인프라 오픈 소스 기여 시작(첫 프로젝트 llm-d)",
-          text_ja: "AI インフラのオープンソースへの貢献を開始(最初のプロジェクト llm-d)" },
-        { date: "2026-02-06", dateLabel: "Feb 6, 2026",
-          links: [["GPUaaS", "projects/gpuaas-control-plane.html"]],
-          text: "Kubernetes-native GPUaaS platform Control Plane project",
-          text_ko: "Kubernetes 기반 GPUaaS 플랫폼 Control Plane 프로젝트 진행",
-          text_ja: "Kubernetes ネイティブな GPUaaS プラットフォームの Control Plane プロジェクト進行" },
-        { date: "2024-05", dateLabel: "May 2024",
-          text: "Joined Innogrid as an IaaS Backend Engineer (Compute, Storage, Identity and Monitoring of an OpenStack-based cloud)",
-          text_ko: "Innogrid IaaS Backend Engineer 입사(OpenStack 기반 클라우드의 Compute, Storage, 인증, 모니터링 담당)",
-          text_ja: "Innogrid に IaaS Backend Engineer として入社(OpenStack ベースのクラウドの Compute、Storage、認証、監視を担当)" }
+        { date: "2026-11-30",
+          links: [["Kubernetes Org Official Member", "https://github.com/kubernetes/org/issues/6852"]],
+          text: "Kubernetes Org Official Member",
+          text_ko: "Kubernetes Org Official Member",
+          text_ja: "Kubernetes Org Official Member" },
+        { date: "2026-11-27",
+          links: [["Kubernetes SIGs Org Official Member", "https://github.com/kubernetes/org/issues/6848"]],
+          text: "Kubernetes SIGs Org Official Member",
+          text_ko: "Kubernetes SIGs Org Official Member",
+          text_ja: "Kubernetes SIGs Org Official Member" },
+        { date: "2026-02-06",
+          links: [["GPUaaS Platform Control Plane project", "projects/gpuaas-control-plane.html"]],
+          links_ko: [["GPUaaS Platform Control Plane 프로젝트", "projects/gpuaas-control-plane.html"]],
+          links_ja: [["GPUaaS Platform Control Plane プロジェクト", "projects/gpuaas-control-plane.html"]],
+          text: "GPUaaS Platform Control Plane project under way",
+          text_ko: "GPUaaS Platform Control Plane 프로젝트 진행",
+          text_ja: "GPUaaS Platform Control Plane プロジェクト進行" },
+        /* The team move and the areas come from the work timeline in the storage repository (career/resume/innogrid/00-업무-연표.md). */
+        { date: "2024-08-12",
+          links: [["Innogrid", "https://www.innogrid.com"]],
+          text: "Moved to the Innogrid Infra Platform Team as an OpenStack IaaS Backend Engineer",
+          text_ko: "Innogrid Infra Platform Team 이동, OpenStack IaaS Backend Engineer",
+          text_ja: "Innogrid Infra Platform Team へ異動、OpenStack IaaS Backend Engineer",
+          points: ["Compute", "Storage (Volume, Snapshot)", "Network, Load Balancer", "Identity, SSO",
+                   "Monitoring, Alerting", "Security", "GPU Resource Management", "Release, Migration"] },
+        { date: "2024-05-21",
+          links: [["Innogrid", "https://www.innogrid.com"]],
+          text: "Joined Innogrid as a CMP Backend Engineer on the Hybrid Platform Team",
+          text_ko: "Innogrid 입사, Hybrid Platform Team CMP Backend Engineer",
+          text_ja: "Innogrid に入社、Hybrid Platform Team CMP Backend Engineer" }
       ]
     },
 
@@ -1502,7 +1499,9 @@
     return (
       '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
-      "<p>" + linkify(esc(f(it, "text")), it.links) + "</p></div>"
+      "<div><p>" + linkify(esc(f(it, "text")), f(it, "links")) + "</p>" +
+      (it.points ? '<ul class="news-points notranslate">' + it.points.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+      "</div></div>"
     );
   }
 
@@ -1698,17 +1697,6 @@
     });
     if (cur) setTimeout(function () { list.redraw(); }, 0);
     return function (it) { return !cur || it.ossType === cur; };
-  };
-
-  /* The home section shows the same counts as links into the list page (user request, 2026-12-10). */
-  window.renderOpenSourceKindLinks = function (el, href) {
-    if (!el) return;
-    buildOpenSourceAll();
-    el.innerHTML = OSS_PARTS.map(function (p) {
-      var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
-      return n ? '<a class="oss-kind" href="' + BASE + esc(href) + "?kind=" + encodeURIComponent(p[1]) + '">' +
-        esc(p[1]) + ' <span class="n">' + n + "</span></a>" : "";
-    }).join("");
   };
 
   function cardOss(it) {
