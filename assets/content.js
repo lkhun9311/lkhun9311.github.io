@@ -1925,7 +1925,9 @@
       var groups = sec.tagGroups || null;
       /* 대소문자를 가리지 않는 문자순이다.
          같은 이름이 대소문자만 다르면 원래 문자열 순서로 정한다. */
+      /* Year tags such as News years list the newest year first (user decision, 2026-12-10). */
       function byName(a, b) {
+        if (/^\d{4}$/.test(a) && /^\d{4}$/.test(b)) return b < a ? -1 : b > a ? 1 : 0;
         return a.localeCompare(b, "en", { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
       }
       var html = hasAll ? facetRow(allLabel, initial === allLabel) : "";
