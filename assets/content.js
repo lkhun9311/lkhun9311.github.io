@@ -120,7 +120,7 @@
            The home page hides the points, and the News page lists them (user request, 2026-12-10). */
         { date: "2024-05-27",
           links: [["Innogrid", "https://www.innogrid.com"]],
-          status: ["join", "current"],
+          status: ["current"],
           text: "Innogrid Platform Backend Engineer",
           text_ko: "Innogrid Platform Backend Engineer",
           text_ja: "Innogrid Platform Backend Engineer",
