@@ -1563,47 +1563,44 @@
         }).join("") + "</ul></li>";
       }
       if (depth >= 1) {
-        /* A toggle that holds more toggles carries its own expand-all button beside its label (user request, 2026-12-10). */
+        /* A toggle that holds more toggles carries its own expand and collapse controls beside its label (user request, 2026-12-10). */
         var nested = x[1].some(function (y) { return Array.isArray(y); });
-        return '<li><details class="news-fold"><summary>' + esc(x[0]) + (nested ? foldAllButton(true) : "") + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
+        return '<li><details class="news-fold"><summary>' + esc(x[0]) + (nested ? foldControls() : "") + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
       }
       return "<li>" + esc(x[0]) + newsPoints(x[1], depth + 1) + "</li>";
     }).join("") + "</ul>";
   }
 
   function cardNews(it) {
+    var folds = it.points && JSON.stringify(it.points).indexOf("],[") >= 0;
     return (
       '<div class="news-row">' +
       '<span class="date notranslate">' + esc(dateLabel(it)) + "</span>" +
-      "<div><p>" + linkify(esc(f(it, "text")), f(it, "links")) + "</p>" +
-      (it.points && JSON.stringify(it.points).indexOf("],[") >= 0 ? foldAllButton() : "") +
+      "<div><p" + (folds ? ' class="news-head"' : "") + ">" + linkify(esc(f(it, "text")), f(it, "links")) + (folds ? foldControls() : "") + "</p>" +
       (it.points ? newsPoints(it.points) : "") +
       "</div></div>"
     );
   }
 
-  /* One button above a folded tree opens or closes every toggle in it at once (user request, 2026-12-10).
-     Opening each area one by one was tiring when a reader wanted to see the whole list. */
+  /* Expand-all and collapse-all controls sit right after a label and appear when the pointer is over it (user decision, 2026-12-10).
+     The news headline's pair works on the whole tree, and a pair in a summary works on that toggle and everything inside it.
+     Keyboard focus and touch screens, which have no hover, show them too. */
   var FOLD_L = { ko: ["모두 펼치기", "모두 접기"], ja: ["すべて展開", "すべて折りたたむ"], en: ["Expand all", "Collapse all"] };
-  function foldAllButton(inline) {
+  function foldControls() {
     var l = FOLD_L[LANG] || FOLD_L.en;
-    return '<button type="button" class="news-fold-all' + (inline ? " news-fold-all--inline" : "") + '" aria-expanded="false" data-open="' + esc(l[0]) + '" data-close="' + esc(l[1]) + '">' + esc(l[0]) + "</button>";
-  }
-  /* The top button works on the whole tree, and a button in a summary works on that toggle and everything inside it. */
-  function setFoldButton(b, open) {
-    b.setAttribute("aria-expanded", open ? "true" : "false");
-    b.textContent = b.getAttribute(open ? "data-close" : "data-open");
+    return '<span class="news-fold-ctl">' +
+      '<button type="button" data-fold="open">' + esc(l[0]) + "</button>" +
+      '<button type="button" data-fold="close">' + esc(l[1]) + "</button></span>";
   }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest(".news-fold-all");
+    var b = e.target.closest && e.target.closest(".news-fold-ctl button");
     if (!b) return;
-    var open = b.getAttribute("aria-expanded") !== "true";
+    var open = b.getAttribute("data-fold") === "open";
     var own = b.closest("summary") ? b.closest("details") : null;
-    if (own) { e.preventDefault(); own.open = open || own.open; }
-    var scope = own || b.parentNode;
+    if (own) e.preventDefault();
+    var scope = own || b.closest(".news-row");
     scope.querySelectorAll("details.news-fold").forEach(function (d) { d.open = open; });
-    scope.querySelectorAll(".news-fold-all").forEach(function (x) { setFoldButton(x, open); });
-    setFoldButton(b, open);
+    if (own) own.open = open;
   });
 
   /* A news line names its pull request or project; each name in it.links becomes a link in every language.
