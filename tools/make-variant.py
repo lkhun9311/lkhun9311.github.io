@@ -32,7 +32,7 @@ def date_label(ko_label, lang):
         return ["January", "February", "March", "April", "May", "June", "July", "August",
                 "September", "October", "November", "December"][mo - 1] + " %d" % y
     if lang == "ja":
-        return "%d年%d月" % (y, mo)
+        return "%d年%02d月" % (y, mo)
     return ko_label
 
 

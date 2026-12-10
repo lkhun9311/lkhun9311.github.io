@@ -145,8 +145,8 @@ def _note_dates():
     for m in re.finditer(r'url: "notes/([^".]+)\.html"[\s\S]{0,900}?date: "([0-9-]+)", dateLabel: "([^"]+)"', seg):
         slug, date, lab = m.group(1), m.group(2), m.group(3)
         y, mo = date.split("-")[0], int(date.split("-")[1])
-        out[slug] = {"ko": "%s년 %d월" % (y, mo),
-                     "ja": "%s年%d月" % (y, mo),
+        out[slug] = {"ko": "%s년 %02d월" % (y, mo),
+                     "ja": "%s年%02d月" % (y, mo),
                      "en": lab or "%s %s" % (MONTH_EN[mo - 1], y)}
     # 하위 쪽(percentile-average …)은 목록에 없다 — 개요 쪽의 날짜를 쓴다.
     return out

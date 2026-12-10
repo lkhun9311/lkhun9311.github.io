@@ -56,8 +56,10 @@
     var y = +parts[0], m = +parts[1], d = parts.length > 2 && !monthOnly ? +parts[2] : 0;
     if (monthOnly && y && m && LANG !== "ko" && LANG !== "ja") return MONTH_EN[m - 1] + " " + y;
     if (!y || !m) return it.dateLabel || "";
-    if (LANG === "ko") return d ? y + "년 " + m + "월 " + d + "일" : y + "년 " + m + "월";
-    if (LANG === "ja") return d ? y + "年" + m + "月" + d + "日" : y + "年" + m + "月";
+    /* Korean and Japanese dates pad the month and day to two digits, as in 02월 03일 (user decision, 2026-12-10). */
+    var mm = (m < 10 ? "0" : "") + m, dd = (d < 10 ? "0" : "") + d;
+    if (LANG === "ko") return d ? y + "년 " + mm + "월 " + dd + "일" : y + "년 " + mm + "월";
+    if (LANG === "ja") return d ? y + "年" + mm + "月" + dd + "日" : y + "年" + mm + "月";
     return it.dateLabel || (MONTH_EN[m - 1] + (d ? " " + d + "," : "") + " " + y);
   }
 
@@ -136,7 +138,20 @@
           text: "Joined Innogrid",
           text_ko: "Innogrid 입사",
           text_ja: "Innogrid 入社",
-          points: ["Hybrid Platform Backend Engineer"] }
+          points: ["Hybrid Platform Backend Engineer"] },
+        /* The two earlier jobs come from the 2026 Kia application as submitted (user decision, 2026-12-10). */
+        { date: "2023-03-20",
+          links: [["Megazone Cloud", "https://www.megazone.com"]],
+          text: "Joined Megazone Cloud",
+          text_ko: "Megazone Cloud 입사",
+          text_ja: "Megazone Cloud 入社",
+          points: ["AWS Solutions Architect"] },
+        { date: "2022-11-21",
+          links: [["I2MAX", "https://www.i2max.co.kr"]],
+          text: "Joined I2MAX",
+          text_ko: "I2MAX 입사",
+          text_ja: "I2MAX 入社",
+          points: ["Salesforce Commerce Cloud Backend Engineer"] }
       ]
     },
 
