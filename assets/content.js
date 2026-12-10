@@ -1563,9 +1563,8 @@
         }).join("") + "</ul></li>";
       }
       if (depth >= 1) {
-        /* A toggle that holds more toggles carries its own expand and collapse controls beside its label (user request, 2026-12-10). */
-        var nested = x[1].some(function (y) { return Array.isArray(y); });
-        return '<li><details class="news-fold"><summary>' + esc(x[0]) + (nested ? foldControls() : "") + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
+        /* Every toggle carries its own expand control beside its label, at every level (user request, 2026-12-10). */
+        return '<li><details class="news-fold"><summary>' + esc(x[0]) + foldControls() + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
       }
       /* The role line also gets the expand control when its points fold (user request, 2026-12-10). */
       var folds = x[1].some(function (y) { return Array.isArray(y); });
