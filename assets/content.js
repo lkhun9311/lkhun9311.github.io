@@ -1577,9 +1577,14 @@
     return it.number && it.github ? ext(it.github, "card-source num-chip notranslate", "#" + it.number) : "";
   }
 
+  /* On the Open Source page every row says what kind of work it is: Merged, Testing, Feedback or Issue (user request, 2026-12-10). */
+  function typeChip(it) {
+    return it.ossType ? '<span class="kind-pill notranslate">' + esc(it.ossType) + "</span>" : "";
+  }
+
   function prChips(it) {
     return '<span class="card-chips">' +
-      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + kindChip(it) + "</span>";
+      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + typeChip(it) + kindChip(it) + "</span>";
   }
 
   function ext(url, cls, text) {
@@ -1617,7 +1622,7 @@
     var credit = it.author === "lkhun9311" ? "" : (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
-      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) +
+      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + typeChip(it) +
       (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
       '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
       (credit ? '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" : "") +
@@ -1625,17 +1630,41 @@
     );
   }
 
-  window.renderOpenSourceContrib = function (key, el) {
-    if (!el || !DATA[key]) return;
-    function draw() {
-      var items = DATA[key].items.filter(matches);
-      el.innerHTML = items.length ? items.map(cardContrib).join("") : (SEARCH.q ? emptyNote() : "");
-      return items.length;
-    }
-    if (SEARCH.box) SEARCH.lists.push(draw);
-    draw();
-    if (SEARCH.box && SEARCH.q) applySearch();
+  /* The Open Source page shows one list instead of four sections under their own heads (user request, 2026-12-10).
+     Each row gets its kind as a tag, so the tag row filters Merged, Testing, Feedback and Issue.
+     A row outside the merged list takes the project tag of a merged row from the same GitHub organization. */
+  var OSS_PARTS = [["opensource", "Merged"], ["osstesting", "Testing"], ["ossfeedback", "Feedback"], ["ossissues", "Issue"]];
+  var OSS_ORG_TAG = { "kserve": "KServe", "ai-dynamo": "Dynamo", "huggingface": "Transformers" };
+
+  function ossOrgTags() {
+    var byOrg = {};
+    (DATA.opensource ? DATA.opensource.items : []).forEach(function (it) {
+      var org = it.repo.split("/")[0];
+      (it.tags || []).forEach(function (t) { (byOrg[org] = byOrg[org] || []).indexOf(t) === -1 && byOrg[org].push(t); });
+    });
+    return byOrg;
+  }
+
+  window.buildOpenSourceAll = function () {
+    if (DATA.ossall) return "ossall";
+    var byOrg = ossOrgTags();
+    var items = [];
+    OSS_PARTS.forEach(function (p) {
+      (DATA[p[0]] ? DATA[p[0]].items : []).forEach(function (it) {
+        var org = it.repo.split("/")[0];
+        var tags = (it.tags && it.tags.length ? it.tags : (byOrg[org] || (OSS_ORG_TAG[org] ? [OSS_ORG_TAG[org]] : []))).slice();
+        tags.push(p[1]);
+        items.push(Object.assign({}, it, { ossType: p[1], tags: tags }));
+      });
+    });
+    items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    DATA.ossall = { items: items };
+    return "ossall";
   };
+
+  function cardOss(it) {
+    return it.ossType === "Merged" ? cardPR(it) : cardContrib(it);
+  }
 
   /* The home rows use the same row as the list page so the two read alike (user request, 2026-12-10). */
   window.renderOpenSourceFeatured = function (el) {
@@ -1760,7 +1789,7 @@
     return box;
   }
 
-  var CARDS = { mini: cardMini, article: cardArticle, news: cardNews, project: cardProject, pr: cardPR };
+  var CARDS = { mini: cardMini, article: cardArticle, news: cardNews, project: cardProject, pr: cardPR, oss: cardOss };
 
   /* Generic renderer.
      opts: { card, limit (0=all), tagRow (element|null), allLabel }

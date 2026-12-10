@@ -45,10 +45,7 @@ var I18N = (function () {
       "home.highlights": "요즘 하는 일",
       "home.hl1": "Kubernetes 기반 GPUaaS Control Plane을 만들고 있습니다.",
       "home.hl2": "GPU 스케줄링과 추론 서빙에 대한 노트를 씁니다.",
-      "home.hl3": "AI 인프라 포트폴리오 프로젝트를 준비하고 있습니다.",
-      "oss.testingLead": "다른 사람의 PR과 이슈에서 직접 돌린 재현과 테스트입니다. PR은 작성자의 작업입니다.",
-      "oss.feedbackLead": "다른 사람의 PR에 남긴 코드와 설계 의견입니다. PR은 작성자의 작업입니다.",
-      "oss.issuesLead": "재현이나 측정을 담아 제가 보고한 버그입니다."
+      "home.hl3": "AI 인프라 포트폴리오 프로젝트를 준비하고 있습니다."
     },
     ja: {
       "a11y.email": "メール",
@@ -61,10 +58,7 @@ var I18N = (function () {
       "home.highlights": "いま取り組んでいること",
       "home.hl1": "Kubernetes ネイティブな GPUaaS コントロールプレーンを作っています。",
       "home.hl2": "GPU スケジューリングと推論サービングのノートを書いています。",
-      "home.hl3": "AI インフラのポートフォリオを準備しています。",
-      "oss.testingLead": "他の人の PR と Issue で実行した再現とテストです。PR は作成者の仕事です。",
-      "oss.feedbackLead": "他の人の PR に残したコードと設計への意見です。PR は作成者の仕事です。",
-      "oss.issuesLead": "再現や測定を添えて私が報告したバグです。"
+      "home.hl3": "AI インフラのポートフォリオを準備しています。"
     }
   };
 
