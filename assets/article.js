@@ -176,17 +176,46 @@
       var top = found.link.closest ? found.link.closest(".toc-tree > li") : null;
       var opened = toc.querySelectorAll(".toc-tree > li.is-open");
       for (var k = 0; k < opened.length; k++) opened[k].classList.remove("is-open");
+      var exp = toc.querySelectorAll(".toc-tree > li > a[aria-expanded]");
+      for (var x = 0; x < exp.length; x++) exp[x].setAttribute("aria-expanded", "false");
       if (top) {
         top.classList.add("is-open");
+        var ta = top.querySelector(":scope > a[aria-expanded]");
+        if (ta) ta.setAttribute("aria-expanded", "true");
         var head = top.querySelector("a");
         if (head && head !== found.link) head.classList.add("is-parent");
       }
     }
 
     for (var c = 0; c < map.length; c++) {
+      if (isBranch(map[c].link)) continue;
       map[c].link.addEventListener("click", (function (entry) {
         return function () { show(entry); holdFor(1200); };
       })(map[c]));
+    }
+
+    /* A top item that has sub-items opens and closes them instead of scrolling, and only a sub-item moves the page (user request, 2026-12-10).
+       A top item without sub-items still scrolls to its section. */
+    function isBranch(a) {
+      var li = a.parentNode;
+      return !!(li && li.parentNode && li.parentNode.classList && li.parentNode.classList.contains("toc-tree") && li.querySelector(":scope > ul"));
+    }
+    var heads = toc.querySelectorAll(".toc-tree > li > a");
+    for (var h = 0; h < heads.length; h++) {
+      if (!isBranch(heads[h])) continue;
+      heads[h].setAttribute("aria-expanded", heads[h].parentNode.classList.contains("is-open") ? "true" : "false");
+      heads[h].addEventListener("click", function (e) {
+        e.preventDefault();
+        var li = this.parentNode;
+        var open = !li.classList.contains("is-open");
+        var all = toc.querySelectorAll(".toc-tree > li.is-open");
+        for (var o = 0; o < all.length; o++) {
+          all[o].classList.remove("is-open");
+          all[o].querySelector(":scope > a").setAttribute("aria-expanded", "false");
+        }
+        if (open) li.classList.add("is-open");
+        this.setAttribute("aria-expanded", open ? "true" : "false");
+      });
     }
 
     var ticking = false;
