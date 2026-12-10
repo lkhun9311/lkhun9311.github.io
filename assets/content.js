@@ -1714,17 +1714,21 @@
   }
 
   /* The home page keeps cards rather than list rows (user decision, 2026-12-10).
-     The featured cards lead with the repository and number, which a reader can check on GitHub. */
+     Inside, a card follows a list row: chips, the pull request title, the date, then the summary (user request, 2026-12-10). */
   function cardPRFeatured(it) {
     var href = it.post ? BASE + esc(it.post) : esc(it.github);
+    // The whole card is one link, so the #number is a plain chip here rather than a second link.
+    var chips = '<span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" +
+      '<span class="card-source notranslate">#' + it.number + "</span>" + kindChip(it) + "</span>";
     return (
       '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
-      '<h3 class="notranslate">' + esc(it.repo) + " #" + it.number + "</h3>" +
+      chips +
+      '<h3 class="notranslate">' + esc(it.title) + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      '<span class="card-chips">' + kindChip(it) + "</span>" +
       "<p>" + esc(f(it, "desc")) + "</p></a></div>"
     );
   }
+
 
   window.renderOpenSourceFeatured = function (el) {
     if (!el || !DATA.opensource) return;
