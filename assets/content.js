@@ -1631,9 +1631,10 @@
   }
 
   /* The Open Source page shows one list instead of four sections under their own heads (user request, 2026-12-10).
-     Each row gets its kind as a tag, so the tag row filters Merged, Testing, Feedback and Issue.
+     The title counts every row, and the line under it counts each kind and filters by it.
+     The tag row holds projects only, so a kind and a project together list the rows that match both.
      A row outside the merged list takes the project tag of a merged row from the same GitHub organization. */
-  var OSS_PARTS = [["opensource", "Merged"], ["osstesting", "Testing"], ["ossfeedback", "Feedback"], ["ossissues", "Issue"]];
+  var OSS_PARTS = [["opensource", "Merged"], ["osstesting", "Testing"], ["ossfeedback", "Feedback"], ["ossissues", "Issues"]];
   var OSS_ORG_TAG = { "kserve": "KServe", "ai-dynamo": "Dynamo", "huggingface": "Transformers" };
 
   function ossOrgTags() {
@@ -1653,7 +1654,6 @@
       (DATA[p[0]] ? DATA[p[0]].items : []).forEach(function (it) {
         var org = it.repo.split("/")[0];
         var tags = (it.tags && it.tags.length ? it.tags : (byOrg[org] || (OSS_ORG_TAG[org] ? [OSS_ORG_TAG[org]] : []))).slice();
-        tags.push(p[1]);
         items.push(Object.assign({}, it, { ossType: p[1], tags: tags }));
       });
     });
@@ -1662,17 +1662,71 @@
     return "ossall";
   };
 
+  window.renderOpenSourceKinds = function (el, list) {
+    if (!el || !DATA.ossall || !list) return;
+    var cur = "";
+    /* The home kind links open this page as ?kind=Merged, so the list starts on that kind. */
+    try {
+      var wantKind = decodeURIComponent((/[?&]kind=([^&]+)/.exec(location.search) || [])[1] || "");
+      if (OSS_PARTS.some(function (p) { return p[1] === wantKind; })) cur = wantKind;
+    } catch (e) { /* 잘못 인코딩된 주소는 무시한다 */ }
+    el.innerHTML = OSS_PARTS.map(function (p) {
+      var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
+      var on = p[1] === cur;
+      return n ? '<button type="button" class="oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
+        esc(p[1]) + ' <span class="n">' + n + "</span></button>" : "";
+    }).join("");
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-kind]");
+      if (!b) return;
+      var k = b.getAttribute("data-kind");
+      cur = cur === k ? "" : k;
+      var bs = el.querySelectorAll("[data-kind]");
+      for (var i = 0; i < bs.length; i++) {
+        var on = bs[i].getAttribute("data-kind") === cur;
+        bs[i].classList.toggle("active", on);
+        bs[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      list.redraw();
+    });
+    if (cur) setTimeout(function () { list.redraw(); }, 0);
+    return function (it) { return !cur || it.ossType === cur; };
+  };
+
+  /* The home section shows the same counts as links into the list page (user request, 2026-12-10). */
+  window.renderOpenSourceKindLinks = function (el, href) {
+    if (!el) return;
+    buildOpenSourceAll();
+    el.innerHTML = OSS_PARTS.map(function (p) {
+      var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
+      return n ? '<a class="oss-kind" href="' + BASE + esc(href) + "?kind=" + encodeURIComponent(p[1]) + '">' +
+        esc(p[1]) + ' <span class="n">' + n + "</span></a>" : "";
+    }).join("");
+  };
+
   function cardOss(it) {
     return it.ossType === "Merged" ? cardPR(it) : cardContrib(it);
   }
 
-  /* The home rows use the same row as the list page so the two read alike (user request, 2026-12-10). */
+  /* The home page keeps cards rather than list rows (user decision, 2026-12-10).
+     The featured cards lead with the repository and number, which a reader can check on GitHub. */
+  function cardPRFeatured(it) {
+    var href = it.post ? BASE + esc(it.post) : esc(it.github);
+    return (
+      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
+      '<h3 class="notranslate">' + esc(it.repo) + " #" + it.number + "</h3>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
+      '<span class="card-chips">' + kindChip(it) + "</span>" +
+      "<p>" + esc(f(it, "desc")) + "</p></a></div>"
+    );
+  }
+
   window.renderOpenSourceFeatured = function (el) {
     if (!el || !DATA.opensource) return;
     el.innerHTML = DATA.opensource.items
       .filter(function (it) { return it.rank; })
       .sort(function (a, b) { return a.rank - b.rank; })
-      .map(cardPR).join("");
+      .map(cardPRFeatured).join("");
   };
 
   /* 목록 검색(사용자 결정, 2026-12-10: 제목 줄 오른쪽 1안).
@@ -1805,6 +1859,11 @@
     var hasAll = !(opts.allLabel === null || opts.allLabel === false);
     var allLabel = hasAll ? (opts.allLabel || "Recent") : null;
 
+    /* opts.preFilter narrows the items before the tag row and the search, and can change later.
+       The Open Source page uses it for the kind line under the title (user request, 2026-12-10). */
+    var pre = opts.preFilter || null;
+    function base() { return pre ? sec.items.filter(pre) : sec.items; }
+
     var tagList = tagsOf(sec.items);
     var initial = hasAll ? allLabel : (tagList[0] || null);
     /* opts.tag 가 있고 그 태그가 붙은 항목이 하나라도 있을 때만 그 태그로 시작한다.
@@ -1824,8 +1883,8 @@
        홈에는 태그 줄 자체가 없다 — 미리보기 5건에 필터는 번잡하기만 하다. */
 
     function countOf(tag) {
-      if (tag === allLabel) return sec.items.length;
-      return sec.items.filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; }).length;
+      if (tag === allLabel) return base().length;
+      return base().filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; }).length;
     }
 
     function facetRow(t, active) {
@@ -1903,7 +1962,7 @@
     var curTag = initial;
     function draw(tag) {
       curTag = tag;
-      var items = sortItems(sec.items);
+      var items = sortItems(base());
       if (tag && tag !== allLabel) {
         items = items.filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; });
       }
@@ -1935,6 +1994,23 @@
 
     draw(initial);
     if (tagRowEl && SEARCH.q) applySearch();
+
+    /* Redraw after preFilter changed: the tag counts follow the narrowed items, then the list. */
+    return {
+      redraw: function () {
+        if (tagRowEl) {
+          var bs = tagRowEl.querySelectorAll(".facet");
+          for (var i = 0; i < bs.length; i++) {
+            var n = bs[i].querySelector(".n");
+            var c = countOf(bs[i].getAttribute("data-tag"));
+            if (n) n.textContent = c;
+            // A tag with no row under the chosen kind cannot be picked, so it never opens an empty list.
+            bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
+          }
+        }
+        if (SEARCH.q) applySearch(); else draw(curTag);
+      }
+    };
   }
 
   window.renderSection = render;

@@ -202,7 +202,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   var destination = LangRoute.authoredDestination(PAGE, authored, wanted, currentFile);
   if (destination) {
     clearCookie();
-    location.replace(destination);
+    // Keep ?tag= and ?kind= and the #anchor, so a filtered link opens filtered in the other language too.
+    location.replace(destination + location.search + location.hash);
     return;
   }
 
