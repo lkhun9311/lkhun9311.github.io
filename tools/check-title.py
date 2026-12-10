@@ -146,7 +146,7 @@ def _note_dates():
         slug, date, lab = m.group(1), m.group(2), m.group(3)
         y, mo = date.split("-")[0], int(date.split("-")[1])
         out[slug] = {"ko": "%s년 %02d월" % (y, mo),
-                     "ja": "%s年%02d月" % (y, mo),
+                     "ja": "%s年 %02d月" % (y, mo),
                      "en": lab or "%s %s" % (MONTH_EN[mo - 1], y)}
     # 하위 쪽(percentile-average …)은 목록에 없다 — 개요 쪽의 날짜를 쓴다.
     return out
