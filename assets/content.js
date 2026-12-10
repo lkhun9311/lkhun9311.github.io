@@ -152,7 +152,12 @@
           text_ko: "Innogrid 입사",
           text_ja: "Innogrid 入社",
           points: ["Hybrid Platform Backend Engineer"] },
-        /* The KOSA record gives the same dates for the two earlier jobs. */
+        /* The KOSA record gives the same dates for the two earlier jobs, and a join has its matching leave (user request, 2026-12-10). */
+        { date: "2023-07-19",
+          links: [["Megazone Cloud", "https://www.megazone.com"]],
+          text: "Left Megazone Cloud",
+          text_ko: "Megazone Cloud 퇴사",
+          text_ja: "Megazone Cloud 退社" },
         { date: "2023-03-20",
           links: [["Megazone Cloud", "https://www.megazone.com"]],
           text: "Joined Megazone Cloud",
@@ -160,6 +165,12 @@
           text_ja: "Megazone Cloud 入社",
           /* Onboarding simulation training with a fictional customer; source career/resume/megazonecloud/README.md in storage. */
           points: [["AWS Solutions Architect", [["Requirements Analysis", [{"ko": "온보딩 Simulation Training에서 IDC 단일 서버로 운영하다 연 4회 이벤트마다 서버와 DB가 멈추던 가상 E-Commerce 고객 분석", "en": "Analysis of a fictional e-commerce customer in the onboarding simulation training, running on one IDC server whose server and database went down at each of four yearly events", "ja": "オンボーディングの Simulation Training で、IDC の単一サーバーで運用し年 4 回のイベントごとにサーバーと DB が止まっていた架空の E-Commerce 顧客の分析"}, {"ko": "고가용성, 탄력성, 글로벌 확장 등 요구 7건을 Multi-AZ, Auto Scaling, CloudFront, Bastion, CI/CD, NAT Gateway, RDS 결정으로 매핑", "en": "Mapping of seven requirements such as availability, elasticity and global reach to Multi-AZ, Auto Scaling, CloudFront, Bastion, CI/CD, NAT Gateway and RDS decisions", "ja": "高可用性、弾力性、グローバル展開など要件 7 件の Multi-AZ、Auto Scaling、CloudFront、Bastion、CI/CD、NAT Gateway、RDS への対応付け"}]], ["Architecture Design", [{"ko": "개발 VPC와 운영 VPC 분리, 개발 VPC 단일 구성으로 비용 절감", "en": "Separate development and production VPCs, with a single-instance development VPC to save cost", "ja": "開発 VPC と運用 VPC の分離と、開発 VPC の単一構成によるコスト削減"}, {"ko": "RDS 동기 복제와 Redis 비동기 복제를 구분한 3 Tier 설계", "en": "Three-tier design that separates synchronous RDS replication from asynchronous Redis replication", "ja": "RDS の同期レプリケーションと Redis の非同期レプリケーションを区別した 3 Tier 設計"}, {"ko": "Aurora 대비 17% 저렴한 RDS Multi-AZ, AZ별 NAT Gateway 등 단가 근거를 붙인 서비스 선택", "en": "Service choices backed by unit prices, such as RDS Multi-AZ at 17% below Aurora and one NAT Gateway per AZ", "ja": "Aurora より 17% 安い RDS Multi-AZ、AZ ごとの NAT Gateway など単価の根拠を添えたサービス選定"}, {"ko": "단계별 발표와 3라운드 피드백 반영 재설계", "en": "Stage reviews and a redesign over three rounds of feedback", "ja": "段階ごとの発表と 3 ラウンドのフィードバックを反映した再設計"}]], ["Migration Strategy", [{"ko": "TTL 선하향을 포함한 도메인 이관 6단계 설계", "en": "Six-step domain migration plan that lowers the TTL first", "ja": "TTL を先に下げる手順を含むドメイン移行 6 段階の設計"}, {"ko": "용량과 대역폭으로 산정한 데이터 이관 시간과 이관 서비스 10종 비교", "en": "Data transfer time estimated from size and bandwidth, and ten migration services compared", "ja": "容量と帯域から見積もったデータ移行時間と移行サービス 10 種の比較"}, {"ko": "Binary Log 복제로 Downtime을 줄이는 DB 이관 4단계 설계", "en": "Four-step database migration plan that shortens downtime with binary log replication", "ja": "Binary Log レプリケーションで Downtime を短くする DB 移行 4 段階の設計"}, {"ko": "고객사 공동 수행을 반영한 2주 WBS와 R&R", "en": "Two-week WBS and roles that put the customer in every stage but the build", "ja": "顧客との共同作業を反映した 2 週間の WBS と R&R"}]], ["Implementation", [{"repo": "lkhun9311/st_plumm_commerce", "ko": "Java 11, Spring Boot Backend의 S3 Upload와 Redis Cache 연동 구현", "en": "S3 upload and Redis cache integration in a Java 11 Spring Boot backend", "ja": "Java 11、Spring Boot の Backend における S3 Upload と Redis Cache 連携の実装"}, {"ko": "IP 대신 Security Group을 Source로 거는 계층별 Security Group 구성", "en": "Per-tier security groups that reference other security groups instead of IP ranges", "ja": "IP の代わりに Security Group を Source に指定する階層ごとの Security Group 構成"}, {"ko": "CloudFront OAC와 VPC Endpoint 조건으로 경로를 나눈 S3 Bucket 정책", "en": "S3 bucket policy that separates the CloudFront OAC path from the VPC endpoint path", "ja": "CloudFront OAC と VPC Endpoint の条件で経路を分けた S3 Bucket ポリシー"}, {"ko": "S3의 Dump를 Stream으로 RDS에 복원한 DB 이관 실행과 조회 검증", "en": "Database migration run by streaming a dump from S3 into RDS, verified by query", "ja": "S3 の Dump を Stream で RDS に復元した DB 移行の実行と照会による検証"}]], ["Demo", [{"ko": "GitHub Actions, S3, CodeDeploy CI/CD와 배포 뒤 CloudFront Cache 무효화", "en": "CI/CD with GitHub Actions, S3 and CodeDeploy, ending with a CloudFront cache invalidation", "ja": "GitHub Actions、S3、CodeDeploy による CI/CD とデプロイ後の CloudFront Cache 無効化"}, {"ko": "CodeDeploy Blue/Green 배포 실행", "en": "CodeDeploy Blue/Green deployment run", "ja": "CodeDeploy Blue/Green デプロイの実行"}, {"ko": "부하 시험으로 Auto Scaling Scale-out과 CPU 분산 실측", "en": "Load test that measured an Auto Scaling scale-out and the CPU spread", "ja": "負荷試験による Auto Scaling の Scale-out と CPU 分散の実測"}, {"ko": "WAF Web ACL 국가 차단 동작 확인", "en": "WAF web ACL country block verified", "ja": "WAF Web ACL の国別ブロックの動作確認"}]]]]] },
+        { date: "2023-03-03",
+          links: [["I2MAX", "https://www.i2max.co.kr"]],
+          text: "Left I2MAX",
+          text_ko: "I2MAX 퇴사",
+          text_ja: "I2MAX 退社",
+          points: [{ ko: "Megazone Cloud AWS Solutions Architect 직무로 이직", en: "Moved to an AWS Solutions Architect role at Megazone Cloud", ja: "Megazone Cloud の AWS Solutions Architect 職へ転職" }] },
         { date: "2022-11-21",
           links: [["I2MAX", "https://www.i2max.co.kr"]],
           text: "Joined I2MAX",
@@ -1562,13 +1573,9 @@
           return '<li><a class="news-post" href="' + BASE + esc(href) + '">' + esc(title) + "</a></li>";
         }).join("") + "</ul></li>";
       }
-      if (depth >= 1) {
-        /* Every toggle carries its own expand control beside its label, at every level (user request, 2026-12-10). */
-        return '<li><details class="news-fold"><summary>' + esc(x[0]) + foldControls() + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
-      }
-      /* The role line also gets the expand control when its points fold (user request, 2026-12-10). */
-      var folds = x[1].some(function (y) { return Array.isArray(y); });
-      return "<li" + (folds ? ' class="news-role"' : "") + "><span" + (folds ? ' class="news-head"' : "") + ">" + esc(x[0]) + (folds ? foldControls() : "") + "</span>" + newsPoints(x[1], depth + 1) + "</li>";
+      /* Every array point folds, from the role line down, so a long tree starts short (user request, 2026-12-10).
+         Every toggle carries its own expand control beside its label. */
+      return '<li><details class="news-fold"><summary>' + esc(x[0]) + foldControls() + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
     }).join("") + "</ul>";
   }
 
@@ -1601,7 +1608,7 @@
     var open = b.getAttribute("aria-expanded") !== "true";
     var own = b.closest("summary") ? b.closest("details") : null;
     if (own) e.preventDefault();
-    var scope = own || (b.closest(".news-role") && b.closest(".news-head").parentNode) || b.closest(".news-row");
+    var scope = own || b.closest(".news-row");
     scope.querySelectorAll("details.news-fold").forEach(function (d) { d.open = open; });
     if (own) own.open = open;
     scope.querySelectorAll(".news-fold-ctl").forEach(function (x) { setFoldCtl(x, open); });
