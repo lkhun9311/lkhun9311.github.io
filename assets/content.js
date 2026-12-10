@@ -1567,7 +1567,9 @@
         var nested = x[1].some(function (y) { return Array.isArray(y); });
         return '<li><details class="news-fold"><summary>' + esc(x[0]) + (nested ? foldControls() : "") + "</summary>" + newsPoints(x[1], depth + 1) + "</details></li>";
       }
-      return "<li>" + esc(x[0]) + newsPoints(x[1], depth + 1) + "</li>";
+      /* The role line also gets the expand control when its points fold (user request, 2026-12-10). */
+      var folds = x[1].some(function (y) { return Array.isArray(y); });
+      return "<li" + (folds ? ' class="news-role"' : "") + "><span" + (folds ? ' class="news-head"' : "") + ">" + esc(x[0]) + (folds ? foldControls() : "") + "</span>" + newsPoints(x[1], depth + 1) + "</li>";
     }).join("") + "</ul>";
   }
 
@@ -1600,7 +1602,7 @@
     var open = b.getAttribute("aria-expanded") !== "true";
     var own = b.closest("summary") ? b.closest("details") : null;
     if (own) e.preventDefault();
-    var scope = own || b.closest(".news-row");
+    var scope = own || (b.closest(".news-role") && b.closest(".news-head").parentNode) || b.closest(".news-row");
     scope.querySelectorAll("details.news-fold").forEach(function (d) { d.open = open; });
     if (own) own.open = open;
     scope.querySelectorAll(".news-fold-ctl").forEach(function (x) { setFoldCtl(x, open); });
