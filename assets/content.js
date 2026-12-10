@@ -1467,11 +1467,13 @@
     return '<span class="card-gh notranslate">' + githubLink(it.github, it.project + " change on GitHub") + "</span>";
   }
 
+  /* Home cards put every tag above the title, as the list rows do (user request, 2026-12-10). */
   function cardMini(it) {
     return (
       '<div class="dated-card' + (it.github ? " has-gh" : "") + '"><a class="mini-line-card" href="' + BASE + esc(it.url) + '">' +
+      sourceTag(it) +
       '<h3 class="notranslate">' + esc(f(it, "title")) + "</h3>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" + sourceTag(it) +
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
       "<p>" + esc(f(it, "desc")) + "</p></a>" + prLink(it) + "</div>"
     );
   }
@@ -1554,9 +1556,9 @@
       '<div class="dated-card"><article class="content-card' + (it.url ? " is-linked" : "") + '">' +
       '<div class="project-image" aria-hidden="true"></div>' +
       '<div class="card-content"><div class="project-top"><div>' +
+      '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span></div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span></div>" +
       '</div><div class="project-actions notranslate">' + repo + "</div></div>" +
       /* The stack chips moved to each project's own page (user request, 2026-11-26). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
