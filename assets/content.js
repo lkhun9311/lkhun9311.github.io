@@ -1572,21 +1572,26 @@
     return it.kind ? '<span class="kind-pill notranslate">' + esc(it.kind) + "</span>" : "";
   }
 
+  /* The #number is a chip right after the repository and links the pull request or issue itself (user request, 2026-12-10). */
+  function numChip(it) {
+    return it.number && it.github ? ext(it.github, "card-source num-chip notranslate", "#" + it.number) : "";
+  }
+
   function prChips(it) {
     return '<span class="card-chips">' +
-      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>";
+      '<span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) + kindChip(it) + "</span>";
   }
 
   function ext(url, cls, text) {
     return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + text + "</a>";
   }
 
-  /* The title starts with #number in pink, and the number links the pull request itself (user decision, 2026-12-08).
-     The rest of the title is one link stretched over the row, so a click anywhere opens the detail. */
+  /* The title is one link stretched over the row, so a click anywhere opens the detail.
+     The #number moved out of the title into the chip row (user request, 2026-12-10). */
   function prTitle(it, href, title) {
     var internal = href.indexOf("http") !== 0;
     var link = internal ? '<a class="row-link" href="' + BASE + esc(href) + '">' + esc(title) + "</a>" : ext(href, "row-link", esc(title));
-    return '<h2 class="entry-title notranslate">' + ext(it.github, "pr-num", "#" + it.number) + " " + link + "</h2>";
+    return '<h2 class="entry-title notranslate">' + link + "</h2>";
   }
 
   /* The date sits under the title as year and month, as on the other lists (user request, 2026-12-08). */
@@ -1624,7 +1629,7 @@
     var credit = it.author === "lkhun9311" ? "" : (it.reporter ? OSS_L.byReport : OSS_L.by).replace("{a}", it.author).replace("{r}", it.reporter || "");
     return (
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
-      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" +
+      '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + numChip(it) +
       (it.coauthored ? '<span class="kind-pill notranslate">Co-authored</span>' : "") + "</span></div>" +
       '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
       (credit ? '<p class="entry-desc oss-credit notranslate">' + esc(credit) + "</p>" : "") +
