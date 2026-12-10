@@ -123,16 +123,18 @@
           text: "Innogrid role change",
           text_ko: "Innogrid 직무 이동",
           text_ja: "Innogrid 職務異動",
+          /* The sub-points come from a survey of the work records in storage (2026-12-10).
+             Items whose records show only a plan or another person's work are left out. */
           points: [["Infra Platform Backend Engineer", [
-            "Compute (Instance HA, Host Evacuation, AutoScale)",
-            "Storage (Volume, Snapshot, Backup)",
-            "Network, Load Balancer",
-            "Authentication, Authorization, RBAC (Keycloak, LDAP, Shibboleth)",
-            "Monitoring, Alerting",
-            "Security",
-            "GPU Resource Management",
-            "Performance Optimization",
-            "Release, Migration"]]] },
+            ["Compute", ["Instance HA", "Host Evacuation", "AutoScale", "Instance Lifecycle, Placement"]],
+            ["Storage", ["Volume, Volume Transfer", "Snapshot", "Snapshot Scheduler", "Snapshot Scheduler Execution History", "Backup"]],
+            ["Network, Load Balancer", ["Neutron Network, Floating IP", "Octavia Load Balancer"]],
+            ["Authentication, Authorization, RBAC", ["Keycloak OIDC SSO", "LDAP Login", "Shibboleth SAML SSO", "Authentication Access History", "Project RBAC", "Keystone Application Credential RBAC"]],
+            ["Monitoring, Alerting", ["Integrated Monitoring", "Node, GPU Alarm", "Kakao AlimTalk Notification", "Alarm History"]],
+            ["Security", ["Tenant Isolation", "TLS, Browser Security", "Security Conformance Testing"]],
+            ["GPU Resource Management", ["PCI Passthrough, vGPU, MIG Design", "Cyborg Feasibility"]],
+            ["Performance Optimization", ["Volume, Snapshot Query", "User Role Lookup Cache", "Integrated Monitoring Cache"]],
+            ["Release, Migration", ["Release Build, Deployment", "Upgrade, Database Migration", "Audit, Usage History Migration"]]]]] },
         /* The join date is 2024-05-27, from the employment record capture (F28); an earlier application said 05-21 by mistake. */
         { date: "2024-05-27",
           links: [["Innogrid", "https://www.innogrid.com"]],
