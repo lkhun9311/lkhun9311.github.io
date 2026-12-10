@@ -1680,7 +1680,7 @@
       var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
       var on = p[1] === cur;
       return n ? '<button type="button" class="oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
-        esc(p[1]) + ' <span class="n">' + n + "</span></button>" : "";
+        esc(p[1]) + ' <span class="n">+' + n + "</span></button>" : "";
     }).join("");
     el.addEventListener("click", function (e) {
       var b = e.target.closest("[data-kind]");
