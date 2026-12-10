@@ -1692,17 +1692,19 @@
   /* The home page keeps cards rather than list rows (user decision, 2026-12-10).
      Inside, a card follows a list row: chips, the pull request title, the date, then the summary (user request, 2026-12-10). */
   function cardPRFeatured(it) {
+    /* The title links the detail and stretches over the card; the #number at its right end links GitHub (user request, 2026-12-10).
+       The two links sit side by side, because an anchor inside an anchor is invalid. */
     var href = it.post ? BASE + esc(it.post) : esc(it.github);
-    // The whole card is one link, so the #number at the end of the title is plain text rather than a second link.
-    var chips = '<span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>";
+    var title = '<a class="row-link" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" + esc(it.title) + "</a>";
     return (
-      '<div class="dated-card pr-card"><a class="mini-line-card" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" +
-      chips +
-      '<h3 class="notranslate">' + esc(it.title) + ' <span class="pr-num">#' + it.number + "</span></h3>" +
+      '<div class="dated-card pr-card"><div class="mini-line-card pr-card-body">' +
+      '<span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + kindChip(it) + "</span>" +
+      '<h3 class="notranslate">' + title + numLink(it) + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      "<p>" + esc(f(it, "desc")) + "</p></a></div>"
+      "<p>" + esc(f(it, "desc")) + "</p></div></div>"
     );
   }
+
 
 
   window.renderOpenSourceFeatured = function (el) {
