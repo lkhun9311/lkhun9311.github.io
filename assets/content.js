@@ -1646,7 +1646,7 @@
     var items = [];
     OSS_PARTS.forEach(function (p) {
       (DATA[p[0]] ? DATA[p[0]].items : []).forEach(function (it) {
-        items.push(Object.assign({}, it, { ossType: p[1], tags: [it.repo] }));
+        items.push(Object.assign({}, it, { ossType: p[1], tags: [it.repo.split("/")[0], it.repo] }));
       });
     });
     items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
@@ -1665,8 +1665,8 @@
     el.innerHTML = OSS_PARTS.map(function (p) {
       var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
       var on = p[1] === cur;
-      return n ? '<button type="button" class="oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
-        esc(p[1]) + ' <span class="n">+' + n + "</span></button>" : "";
+      return n ? '<button type="button" class="facet oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
+        '<span class="facet-label">' + esc(p[1]) + '</span><span class="n">+' + n + "</span></button>" : "";
     }).join("");
     el.addEventListener("click", function (e) {
       var b = e.target.closest("[data-kind]");
@@ -1873,10 +1873,10 @@
       return base().filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; }).length;
     }
 
-    function facetRow(t, active) {
+    function facetRow(t, active, label) {
       return (
         '<button type="button" class="facet' + (active ? " active" : "") + '" data-tag="' + esc(t) + '">' +
-        '<span class="facet-label">' + esc(t) + "</span>" +
+        '<span class="facet-label">' + esc(label || t) + "</span>" +
         '<span class="n">' + countOf(t) + "</span></button>"
       );
     }
@@ -1901,7 +1901,18 @@
         return a.localeCompare(b, "en", { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
       }
       var html = hasAll ? facetRow(allLabel, initial === allLabel) : "";
-      if (groups) {
+      if (opts.railGroups) {
+        /* The Open Source rail lists each GitHub organization with its repositories under it (user decision, 2026-12-10).
+           A group opens when it or one of its repositories is chosen. */
+        var orgs = tagList.filter(function (t) { return t.indexOf("/") < 0; }).sort(byName);
+        html += orgs.map(function (org) {
+          var repos = tagList.filter(function (t) { return t.indexOf(org + "/") === 0; }).sort(byName);
+          var open = initial === org || repos.indexOf(initial) !== -1;
+          return '<div class="rail-group' + (open ? " open" : "") + '">' + facetRow(org, initial === org) +
+            '<div class="rail-repos">' + repos.map(function (r) { return facetRow(r, initial === r, r.slice(org.length + 1)); }).join("") +
+            "</div></div>";
+        }).join("");
+      } else if (groups) {
         var placed = {};
         /* 이 줄은 **카테고리**다(사용자 지시, 2026-09-12). 용어 노트의 `Term` 처럼 태그 하나가
            항목 하나인 묶음은 고를 것이 없으므로 버튼으로 내지 않는다. 태그 자체는 남아 있어서
@@ -1962,6 +1973,12 @@
        태그와 검색어는 둘 다 맞는 항목만 남긴다. */
     if (tagRowEl && mountSearch(tagRowEl)) {
       SEARCH.lists.push(function () { return draw(curTag); });
+      // On the Open Source page the search box heads the right rail, as in the chosen layout.
+      if (opts.railGroups && SEARCH.box) {
+        tagRowEl.insertBefore(SEARCH.box, tagRowEl.firstChild);
+        var hero = document.querySelector(".page-hero.has-search");
+        if (hero) hero.classList.remove("has-search");
+      }
     }
 
     if (tagRowEl) {
@@ -1971,6 +1988,11 @@
         var bs = tagRowEl.querySelectorAll(".facet");
         for (var i = 0; i < bs.length; i++) bs[i].classList.remove("active");
         btn.classList.add("active");
+        if (opts.railGroups) {
+          var gs = tagRowEl.querySelectorAll(".rail-group");
+          var mine = btn.closest(".rail-group");
+          for (var g = 0; g < gs.length; g++) gs[g].classList.toggle("open", gs[g] === mine);
+        }
         /* 누른 칩이 줄 밖으로 반쯤 걸쳐 있으면 안으로 끌어 온다. 어느 것을 눌렀는지 안 보이면
            방금 한 일이 지워진다. */
         if (btn.scrollIntoView) btn.scrollIntoView({ inline: "nearest", block: "nearest" });
