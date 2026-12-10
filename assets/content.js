@@ -1632,7 +1632,14 @@
 
   window.renderOpenSourceContrib = function (key, el) {
     if (!el || !DATA[key]) return;
-    el.innerHTML = DATA[key].items.map(cardContrib).join("");
+    function draw() {
+      var items = DATA[key].items.filter(matches);
+      el.innerHTML = items.length ? items.map(cardContrib).join("") : (SEARCH.q ? emptyNote() : "");
+      return items.length;
+    }
+    if (SEARCH.box) SEARCH.lists.push(draw);
+    draw();
+    if (SEARCH.box && SEARCH.q) applySearch();
   };
 
   window.renderOpenSourceFeatured = function (el) {
@@ -1642,6 +1649,105 @@
       .sort(function (a, b) { return a.rank - b.rank; })
       .map(cardPRFeatured).join("");
   };
+
+  /* 목록 검색(사용자 결정, 2026-12-10: 제목 줄 오른쪽 1안).
+     이미 받은 매니페스트에서 지금 언어의 제목과 설명, 태그, 저장소 이름과 번호를 찾는다.
+     NFKC 로 전각과 반각, 대소문자를 맞추고, 단어가 여럿이면 모두 들어 있는 항목만 남긴다.
+     한 페이지에 목록이 여럿이면(Open Source) 검색창 하나가 모든 목록을 함께 거른다. */
+  var SEARCH_L = ({
+    ko: { ph: "이 목록 검색", label: "이 목록에서 검색", n: "{n}건", none: "맞는 항목이 없습니다." },
+    ja: { ph: "この一覧を検索", label: "この一覧で検索", n: "{n}件", none: "一致する項目がありません。" }
+  })[LANG] || { ph: "Search this list", label: "Search this list", n: "{n} results", none: "No matches." };
+
+  function norm(v) {
+    v = String(v == null ? "" : v);
+    if (v.normalize) v = v.normalize("NFKC");
+    return v.toLowerCase().replace(/\s+/g, " ").trim();
+  }
+
+  function haystack(it) {
+    if (it._q === undefined) {
+      it._q = norm([f(it, "title"), f(it, "desc"), (it.tags || []).join(" "), it.sourceLabel, it.source,
+        it.repo, it.number ? "#" + it.number : "", it.kind, it.author].filter(Boolean).join(" "));
+    }
+    return it._q;
+  }
+
+  var SEARCH = { lists: [], q: "", tokens: [], box: null };
+
+  function matches(it) {
+    if (!SEARCH.tokens.length) return true;
+    var h = haystack(it);
+    for (var i = 0; i < SEARCH.tokens.length; i++) if (h.indexOf(SEARCH.tokens[i]) === -1) return false;
+    return true;
+  }
+
+  function emptyNote() { return '<p class="search-empty">' + esc(SEARCH_L.none) + "</p>"; }
+
+  function applySearch() {
+    var total = 0;
+    SEARCH.lists.forEach(function (fn) { total += fn(); });
+    var st = SEARCH.box && SEARCH.box.querySelector(".search-status");
+    if (st) st.textContent = SEARCH.q ? SEARCH_L.n.replace("{n}", total) : "";
+  }
+
+  function setQuery(q, syncUrl) {
+    SEARCH.q = q;
+    SEARCH.tokens = norm(q).split(" ").filter(Boolean);
+    applySearch();
+    if (syncUrl && window.history && history.replaceState) {
+      try {
+        var u = new URL(location.href);
+        if (q.trim()) u.searchParams.set("q", q.trim()); else u.searchParams.delete("q");
+        history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+      } catch (e) { /* 주소를 못 고쳐도 검색은 된다 */ }
+    }
+  }
+
+  /* 페이지 머리(.page-hero)에 검색창을 한 번만 단다. 목록 화면이 아니면(홈 미리보기) 달지 않는다. */
+  function mountSearch(anchorEl) {
+    if (SEARCH.box) return SEARCH.box;
+    var page = anchorEl && anchorEl.closest && anchorEl.closest(".container");
+    var hero = page && page.querySelector(".page-hero");
+    var h1 = hero && hero.querySelector("h1");
+    if (!h1) return null;
+    var box = document.createElement("div");
+    box.className = "list-search notranslate";
+    box.setAttribute("role", "search");
+    box.innerHTML =
+      '<label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>' +
+      '<input type="search" autocomplete="off" spellcheck="false" placeholder="' + esc(SEARCH_L.ph) + '" aria-label="' + esc(SEARCH_L.label) + '">' +
+      '<kbd aria-hidden="true">/</kbd></label>' +
+      '<p class="search-status" role="status" aria-live="polite"></p>';
+    h1.parentNode.insertBefore(box, h1.nextSibling);
+    hero.classList.add("has-search");
+    SEARCH.box = box;
+
+    var input = box.querySelector("input");
+    var timer = null, composing = false;
+    function later() { clearTimeout(timer); timer = setTimeout(function () { setQuery(input.value, true); }, 120); }
+    input.addEventListener("compositionstart", function () { composing = true; });
+    input.addEventListener("compositionend", function () { composing = false; later(); });
+    input.addEventListener("input", function (e) { if (!composing && !e.isComposing) later(); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || e.isComposing || composing) return;
+      if (input.value) { input.value = ""; clearTimeout(timer); setQuery("", true); }
+      else input.blur();
+    });
+    /* `/` 로 검색창에 간다. 다른 입력칸에 쓰는 중이면 가로채지 않는다. */
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+      e.preventDefault();
+      input.focus();
+    });
+
+    var q0 = "";
+    try { q0 = new URLSearchParams(location.search).get("q") || ""; } catch (e) { /* 무시 */ }
+    if (q0) { input.value = q0; SEARCH.q = q0; SEARCH.tokens = norm(q0).split(" ").filter(Boolean); }
+    return box;
+  }
 
   var CARDS = { mini: cardMini, article: cardArticle, news: cardNews, project: cardProject, pr: cardPR };
 
@@ -1757,13 +1863,22 @@
       }, { passive: false });
     }
 
+    var curTag = initial;
     function draw(tag) {
+      curTag = tag;
       var items = sortItems(sec.items);
       if (tag && tag !== allLabel) {
         items = items.filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; });
       }
+      if (tagRowEl) items = items.filter(matches);
       if (limit > 0) items = items.slice(0, limit);
-      cardsEl.innerHTML = items.map(card).join("");
+      cardsEl.innerHTML = items.length || !SEARCH.q || !tagRowEl ? items.map(card).join("") : emptyNote();
+      return items.length;
+    }
+
+    /* 목록 화면(태그 줄이 있는 곳)에만 검색창을 단다. 태그와 검색어는 둘 다 맞는 항목만 남긴다. */
+    if (tagRowEl && mountSearch(tagRowEl)) {
+      SEARCH.lists.push(function () { return draw(curTag); });
     }
 
     if (tagRowEl) {
@@ -1781,6 +1896,7 @@
     }
 
     draw(initial);
+    if (tagRowEl && SEARCH.q) applySearch();
   }
 
   window.renderSection = render;
