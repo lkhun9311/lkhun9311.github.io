@@ -1967,7 +1967,7 @@
     while (i < items.length) {
       var y = String(items[i].date || "").slice(0, 4), j = i;
       while (j < items.length && String(items[j].date || "").slice(0, 4) === y) j++;
-      out += '<h3 class="news-year notranslate">' + esc(y) + '<span class="n">' + (j - i) + "</span></h3>" +
+      out += '<h3 class="news-year notranslate">' + esc(y) + "</h3>" +
         items.slice(i, j).map(function (it) { return cardNews(it); }).join("");
       i = j;
     }
@@ -2107,7 +2107,7 @@
       }
       if (tagRowEl) items = items.filter(matches);
       if (limit > 0) items = items.slice(0, limit);
-      /* The News page groups All under large pink year headings with the year count (user decision, 2026-12-11).
+      /* The News page groups All under large pink year headings, without a count beside them (user decisions, 2026-12-11).
          A year chip already shows one year, so the headings appear only under All. */
       if (opts.card === "news" && tagRowEl && tag === allLabel && items.length) {
         cardsEl.innerHTML = newsByYear(items);
