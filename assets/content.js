@@ -1990,8 +1990,8 @@
        태그와 검색어는 둘 다 맞는 항목만 남긴다. */
     if (tagRowEl && mountSearch(tagRowEl)) {
       SEARCH.lists.push(function () { return draw(curTag); });
-      // On the Open Source page the search box heads the right rail, as in the chosen layout.
-      if (opts.railGroups && SEARCH.box) {
+      // On a list page with a right rail the search box heads the rail (user decision, 2026-12-10).
+      if (SEARCH.box && tagRowEl.closest(".rail-browse")) {
         tagRowEl.insertBefore(SEARCH.box, tagRowEl.firstChild);
         var hero = document.querySelector(".page-hero.has-search");
         if (hero) hero.classList.remove("has-search");
