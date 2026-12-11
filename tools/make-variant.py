@@ -20,7 +20,7 @@ SOURCE_TAG = {
     "개인 프로젝트": {"en": "Personal project", "ja": "個人プロジェクト"},
 }
 PROJECT_TAG = {"백엔드": {"en": "Backend", "ja": "バックエンド"}}
-BACK = {"en": "List", "ko": "목록", "ja": "一覧"}
+BACK = {"en": "Back", "ko": "Back", "ja": "Back"}
 
 
 def date_label(ko_label, lang):
@@ -76,7 +76,7 @@ def make(src, lang, body, desc):
             t = t.replace('notranslate">%s</span>' % ko, 'notranslate">%s</span>' % tr[lang])
         for ko, tr in PROJECT_TAG.items():
             t = re.sub(r'(class="project-tag notranslate"[^>]*>#[^<]*?)%s' % ko, lambda m: m.group(1) + tr[lang], t)
-    t = re.sub(r"(</svg>)(목록|List|一覧)(</a>)", lambda m: m.group(1) + BACK[lang] + m.group(3), t, count=1)
+    t = re.sub(r"(</svg>)(Back|목록|List|一覧)(</a>)", lambda m: m.group(1) + BACK[lang] + m.group(3), t, count=1)
     t = re.sub(r'(<p class="article-date">)([^<]*)', lambda m: m.group(1) + date_label(m.group(2), lang), t, count=1)
 
     s = t.index('    <nav class="article-toc"')
