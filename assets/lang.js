@@ -548,13 +548,16 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     copy.tabIndex = -1;
     strip.setAttribute("aria-hidden", "true");
     strip.appendChild(copy);
-    bar.appendChild(strip);
+    /* The band is fixed on the page rather than nested in the top bar: a blurred element inside another blurred element sees only its parent, so the text beneath would not blur. */
+    document.body.appendChild(strip);
     var ticking = false;
     function update() {
       ticking = false;
       var r = orig.getBoundingClientRect();
+      var barBottom = bar.getBoundingClientRect().bottom;
       strip.style.paddingLeft = Math.max(0, Math.round(r.left)) + "px";
-      document.documentElement.classList.toggle("back-pinned", r.bottom < bar.getBoundingClientRect().bottom);
+      strip.style.top = Math.round(barBottom) + "px";
+      document.documentElement.classList.toggle("back-pinned", r.bottom < barBottom);
     }
     function onScroll() {
       if (!ticking) { ticking = true; requestAnimationFrame(update); }
