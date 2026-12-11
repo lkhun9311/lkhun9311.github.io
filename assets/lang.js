@@ -412,6 +412,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     });
     document.body.appendChild(b);
+    /* The button sits in the middle of the empty margin right of the content, when that margin is wide enough (user request, 2026-12-11).
+     * A narrow screen keeps the 32px corner set in styles.css. */
+    function place() {
+      var m = document.querySelector("main");
+      var gap = m ? document.documentElement.clientWidth - m.getBoundingClientRect().right : 0;
+      b.style.right = gap >= b.offsetWidth + 64 ? Math.round((gap - b.offsetWidth) / 2) + "px" : "";
+    }
+    window.addEventListener("resize", place);
+    place();
     var ticking = false;
     function sync() {
       ticking = false;

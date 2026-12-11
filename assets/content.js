@@ -559,6 +559,7 @@
           title_ko: "GPUaaS 입력 길이: 문자 1개에도 30 Token이 들었습니다",
           title_ja: "GPUaaS の入力長: 1文字でも30 Token かかった",
           url: "writing/gpu-input-length-in-characters.html",
+          homeRank: 3,
           source: "side", sourceLabel: "Personal Project",
           date: "2026-10", dateLabel: "Oct 2026",
           desc: "The CRD declares input length in tokens and the trace generator takes characters. The ceil(chars/4) estimate that joined them puts 50 tokens against a measured 68 at 200 characters and 10,000 against 7,695 at 40,000, so the direction flips, and the characters-to-tokens curve is not monotone either. Measured inside the serving image, 256 tokens is 1,174 characters and 8,192 is 42,579.",
@@ -929,6 +930,7 @@
           title_ko: "공유 엔진이 한 번도 맞추지 못한 지연 목표를 카드 1장 분할로 달성했습니다",
           title_ja: "共有エンジンでは一度も満たせなかった遅延目標を、カード1枚の分割で達成した",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
+          homeRank: 2,
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "GPU 한 장을 두 테넌트가 나눠 쓸 때, 엔진을 따로 주면 통짜 구성이 어떤 부하에서도 맞추지 못하는 139 ms 목표를 1.16과 2.31 req/s에서 맞춥니다. 그걸 알아내기 전에, 답이 이미 정해져 있던 사다리에 돈을 썼습니다. 기준도 판정도 정지 규칙도 옳았고 틀린 것은 검색 방향이었습니다. 한국어와 일본어로도 읽을 수 있습니다.",
           desc_ja: "A10G 1 枚を 2 テナントで分け合うとき、テナントごとにエンジンを与えると 1.16 と 2.31 req/s で 139 ms の目標を満たします。共有構成は測ったどの負荷でも満たしません。それを知る前に、答えがすでに決まっていた梯子にお金を使いました。誤っていたのは基準でも判定でもなく探索の向きでした。",
@@ -1145,6 +1147,7 @@
           title_ko: "Volume 목록 조회: 같은 부하로 6가지 구성을 비교했습니다",
           title_ja: "Volume一覧取得：10min Timeout → P99 23ms",
           url: "writing/slow-screens-1-volume-list.html",
+          homeRank: 5,
           source: "company", sourceLabel: "Company Work",
           desc_ko: "관리 Volume 목록 조회가 부하 Test에서 54건 중 45건 Timeout으로 끝났습니다. 같은 부하로 6가지 구성을 따로 재자 Cache를 둔 채 병렬로 바꾼 구성에서 Median은 줄고 P99는 늘었습니다. 마지막 구성은 오류율 0%, P99 23ms였습니다. 구성별 Code 판이 남아 있지 않아 원인은 가설로 남기고 다시 잰다면 무엇을 기록할지 적었습니다.",
           desc_ja: "管理ボリューム一覧が 6 回に 5 回 Timeout しました。直したあと構成を 6 通りに分けて同じ負荷で測ると、秒を最も減らしたのは Cache 1 つで、並列化は中央値と裾を逆方向に動かしました。連載「遅い画面」①。",
@@ -1169,6 +1172,7 @@
           title_ko: "Reclaim으로 소유자가 120ms 만에 입장했습니다. 장치는 10s 뒤에 할당되었습니다.",
           title_ja: "Reclaim で所有者は 120ms で受け入れられた。デバイスが割り当てられたのは 10s 後だった。",
           url: "writing/gpu-quota-control-plane.html",
+          homeRank: 1,
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "테넌트 예산을 한 번 선언하고 일의 종류마다 다른 엔진이 집행합니다. Kueue의 회수 손잡이를 같은 원장에서 양방향으로 쟀더니, 끄면 낭비 0에 소유자 10.1s 대기, 켜면 120 ms 입장에 39.3 GPU-초 폐기였습니다. 그 두 번째 숫자에 대한 첫 발표가 「왜」를 틀렸고 적대적 리뷰가 만든 대조 실험이 그것을 고쳤습니다. 숫자는 살아남고 메커니즘은 죽었습니다.",
           date: "2026-09", dateLabel: "Sep 2026",
@@ -1180,6 +1184,7 @@
           title_ko: "Kubelet이 멈추자 46s 만에 Node가 격리되었습니다",
           title_ja: "Kubelet が停止すると 46s で Node が隔離された",
           url: "writing/gpu-node-readiness.html",
+          homeRank: 4,
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "GPU Node의 「Ready」가 무엇에 대한 주장이어야 하는지를 CRD로 명시했습니다. 관측을 먼저 집행을 나중에 두 단계로 만들었고 cordon·유예 기간·결함 신호 트리거·자동 drain 네 가지는 미룬 것이 아니라 거절했습니다. kind 워커의 kubelet을 멈추자 Ready → Quarantine → Ready가 0s·46s·48초에 나왔고 그 46초가 컨트롤러가 아니라는 것은 측정이 아니라 설계에서 읽은 것이라고 적었습니다.",
           date: "2026-09", dateLabel: "Sep 2026",
@@ -2123,6 +2128,12 @@
         items = items.filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; });
       }
       if (tagRowEl) items = items.filter(matches);
+      /* A home section can show hand-picked items in a set order instead of the newest (user request, 2026-12-11). */
+      if (opts.featured) {
+        var ranked = items.filter(function (it) { return it.homeRank; })
+          .sort(function (a, b) { return a.homeRank - b.homeRank; });
+        if (ranked.length) items = ranked;
+      }
       if (limit > 0) items = items.slice(0, limit);
       /* The News page groups All under large pink year headings, without a count beside them (user decisions, 2026-12-11).
          A year chip already shows one year, so the headings appear only under All. */
@@ -2190,7 +2201,7 @@
 
   /* Convenience wrappers (Home uses #Recent, index pages use #All). */
   window.renderHomeSection = function (key, cardsEl, limit, tag) {
-    render(key, cardsEl, { card: "mini", limit: limit || 5, allLabel: "Recent", tag: tag });
+    render(key, cardsEl, { card: "mini", limit: limit || 5, allLabel: "Recent", tag: tag, featured: true });
   };
   window.renderGrid = function (key, gridEl, tagRowEl) {
     render(key, gridEl, { card: "article", limit: 0, tagRow: tagRowEl, allLabel: "All" });
