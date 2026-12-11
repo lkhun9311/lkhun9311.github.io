@@ -189,6 +189,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   // The reader who followed it now wants that language on the next page too.
   var URL_LANG = (document.documentElement.getAttribute("data-lang-url") || "").toLowerCase();
   if (URL_LANG && SUPPORTED.indexOf(URL_LANG) >= 0 && URL_LANG !== readPref()) writePref(URL_LANG);
+  // A Korean or Japanese article (writing/x.ko.html) names its language in the file name, which counts the same way.
+  // Without this, a tag or Back link from a Korean article opened the list in whatever language was stored before (user report, 2026-12-11).
+  // English pages do not write it: an English page is also where a reader lands when their language has no version, and that must not erase their choice.
+  else if (!URL_LANG && (PAGE === "ko" || PAGE === "ja") && SUPPORTED.indexOf(PAGE) >= 0 && PAGE !== readPref()) writePref(PAGE);
 
   var seeded = LangRoute.seedPreference(PAGE, readPref());
   if (seeded && seeded !== readPref()) writePref(seeded);
