@@ -1883,6 +1883,22 @@
       }
       list.redraw();
     });
+    /* The kind counts follow the organization or repository chosen in the right rail (user request, 2026-12-11).
+       A kind with nothing under that choice is disabled, so it never opens an empty list. */
+    function syncKindCounts() {
+      var tag = list.currentTag ? list.currentTag() : "";
+      var pool = DATA.ossall.items.filter(function (it) { return !tag || it.tags.indexOf(tag) !== -1; });
+      var bs = el.querySelectorAll("[data-kind]");
+      for (var i = 0; i < bs.length; i++) {
+        var k = bs[i].getAttribute("data-kind");
+        var c = k ? pool.filter(function (it) { return it.ossType === k; }).length : pool.length;
+        var n = bs[i].querySelector(".n");
+        if (n) n.textContent = "+" + c;
+        bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
+      }
+    }
+    if (list.onDraw) list.onDraw(syncKindCounts);
+    syncKindCounts();
     if (cur) setTimeout(function () { list.redraw(); }, 0);
     return function (it) { return !cur || it.ossType === cur; };
   };
@@ -2164,8 +2180,11 @@
     }
 
     var curTag = initial;
+    // Other controls on the page can listen for each redraw through the list's onDraw method.
+    var drawListeners = [];
     function draw(tag) {
       curTag = tag;
+      drawListeners.forEach(function (fn) { fn(); });
       var items = sortItems(base());
       if (tag && tag !== allLabel) {
         items = items.filter(function (it) { return (it.tags || []).indexOf(tag) !== -1; });
@@ -2242,6 +2261,10 @@
 
     /* Redraw after preFilter changed: the tag counts follow the narrowed items, then the list. */
     return {
+      /* The tag chosen in the rail, or an empty string when All is on. */
+      currentTag: function () { return curTag === allLabel ? "" : (curTag || ""); },
+      /* Calls fn after every redraw, so a control can keep its own counts in step with the list. */
+      onDraw: function (fn) { drawListeners.push(fn); },
       redraw: function () {
         if (tagRowEl) {
           var bs = tagRowEl.querySelectorAll(".facet");
