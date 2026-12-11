@@ -440,10 +440,11 @@
     },
 
     projects: {
-      /* Writing과 같은 축으로 나눈다 — 섹션마다 기준이 달라지면 왼쪽 레일을 매번 다시 배운다. */
+      /* Writing과 같은 축으로 나눈다 — 섹션마다 기준이 달라지면 왼쪽 레일을 매번 다시 배운다.
+         The company work is backend, control plane and operations of an IaaS platform, and both projects carry monitoring (user correction, 2026-12-11). */
       tagGroups: {
-        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane", "Data Platform"],
-        "Perspective": ["Operations"]
+        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
+        "Perspective": ["Observability", "Operations"]
       },
       items: [
         {
@@ -456,7 +457,7 @@
           desc: "A control-plane project for GPU-based AI workloads, focused on node readiness, tenant-level GPU governance, admission control, inference workload management, and operational observability.",
           desc_ko: "GPU 기반 AI 워크로드를 위한 Control Plane 프로젝트입니다. Node 준비 상태, 테넌트 단위 GPU 거버넌스, 어드미션 제어, 추론 워크로드 관리, 운영 관측을 다룹니다.",
           desc_ja: "GPU ベースの AI ワークロードのためのコントロールプレーンのプロジェクトです。ノードの準備状態、テナント単位の GPU ガバナンス、アドミッション制御、推論ワークロード管理、運用の可観測性を扱います。",
-          tags: ["GPU", "Kubernetes", "Control Plane"],
+          tags: ["GPU", "Kubernetes", "Control Plane", "Observability"],
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
@@ -469,7 +470,7 @@
           desc: "Backend engineering experience across IaaS infrastructure systems, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
           desc_ko: "IaaS 인프라 시스템 전반의 백엔드 엔지니어링 경험입니다. 컴퓨트 · 스토리지 · 인증 · 모니터링 · 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
           desc_ja: "IaaS インフラ全般のバックエンドエンジニアリング経験です。コンピュート・ストレージ・認証・監視・自動化と、本番障害対応、Linux ベースの運用を含みます.",
-          tags: ["IaaS", "Backend", "Operations"],
+          tags: ["IaaS", "Backend", "Control Plane", "Operations", "Observability"],
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["IaaS", "iaas"], ["OpenStack", "openstack"], ["Linux", "linux"], ["Monitoring", "monitoring"], ["Operations", "operations"]]
         }
       ]
