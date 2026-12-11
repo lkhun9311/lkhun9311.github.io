@@ -422,6 +422,18 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
         if (sameSite && history.length > 1) { e.preventDefault(); history.back(); }
       });
     }
+    /* Back stays on screen while reading, with its left edge on the logo's left edge (user request, 2026-12-11).
+     * CSS fixes it in place from these two values, which follow the top bar and the logo when the window changes size. */
+    function pinBack() {
+      var logo = document.querySelector(".site-name");
+      var bar = document.querySelector(".topbar");
+      if (!backLink || !logo || !bar) return;
+      var root = document.documentElement.style;
+      root.setProperty("--back-left", Math.round(logo.getBoundingClientRect().left) + "px");
+      root.setProperty("--back-top", Math.round(bar.offsetHeight + 16) + "px");
+    }
+    window.addEventListener("resize", pinBack);
+    pinBack();
     /* The button sits in the middle of the empty margin right of the content, when that margin is wide enough (user request, 2026-12-11).
      * A narrow screen keeps the 32px corner set in styles.css. */
     function place() {
