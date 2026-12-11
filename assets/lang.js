@@ -432,7 +432,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       root.setProperty("--back-left", Math.round(logo.getBoundingClientRect().left) + "px");
       root.setProperty("--back-top", Math.round(bar.offsetHeight + 16) + "px");
       /* CSS keeps the button hidden until its place is known, so it never shows at a stand-in spot and then slides over. */
-      document.documentElement.classList.add("back-placed");
+      /* Two frames later, so the hidden state is painted first and the fade-in actually plays (user request, 2026-12-11). */
+      if (!document.documentElement.classList.contains("back-placed")) {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { document.documentElement.classList.add("back-placed"); });
+        });
+      }
     }
     window.addEventListener("resize", pinBack);
     pinBack();
