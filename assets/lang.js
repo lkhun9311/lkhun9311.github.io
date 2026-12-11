@@ -530,3 +530,39 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     if (e.target.closest && e.target.closest(SEL)) e.preventDefault();
   });
 })();
+
+/* Back stays reachable while reading (user request, 2026-12-11).
+   Once the page's own Back link scrolls under the top bar, a copy appears in a band attached to the bottom of the top bar.
+   The band has its own background and is positioned out of the flow, so it never sits on top of text and never pushes the page.
+   The copy keeps the original's left edge, so Back does not jump sideways when it changes place.
+   Phones skip the band in CSS, because the browser or app around the page already has its own back arrow. */
+(function () {
+  if (typeof document === "undefined") return;
+  function init() {
+    var orig = document.querySelector("main .back-link");
+    var bar = document.querySelector(".topbar");
+    if (!orig || !bar) return;
+    var strip = document.createElement("div");
+    strip.className = "back-strip";
+    var copy = orig.cloneNode(true);
+    copy.tabIndex = -1;
+    strip.setAttribute("aria-hidden", "true");
+    strip.appendChild(copy);
+    bar.appendChild(strip);
+    var ticking = false;
+    function update() {
+      ticking = false;
+      var r = orig.getBoundingClientRect();
+      strip.style.paddingLeft = Math.max(0, Math.round(r.left)) + "px";
+      document.documentElement.classList.toggle("back-pinned", r.bottom < bar.getBoundingClientRect().bottom);
+    }
+    function onScroll() {
+      if (!ticking) { ticking = true; requestAnimationFrame(update); }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    update();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
