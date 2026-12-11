@@ -412,26 +412,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     });
     document.body.appendChild(b);
-    /* A back button in the same style sits just above it on tablets and wider screens (user request, 2026-12-11).
-     * Phones and app views already give the reader their own back arrow, so CSS hides it below 721px.
-     * It goes back in the browser history when the reader came from this site, and otherwise opens the page's own Back target. */
-    var back = null;
+    /* The page's Back link goes back in the browser history when the reader came from this site (user request, 2026-12-11).
+     * Otherwise it opens its own target, the section list. */
     var backLink = document.querySelector("main .back-link");
     if (backLink) {
-      var backLabel = { ko: "뒤로 가기", ja: "戻る" }[lang] || "Go back";
-      back = document.createElement("button");
-      back.type = "button";
-      back.className = "to-top to-back is-shown notranslate";
-      back.setAttribute("aria-label", backLabel);
-      back.title = backLabel;
-      back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      back.addEventListener("click", function () {
+      backLink.addEventListener("click", function (e) {
         var sameSite = false;
-        try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
-        if (sameSite && history.length > 1) history.back();
-        else location.href = backLink.href;
+        try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
+        if (sameSite && history.length > 1) { e.preventDefault(); history.back(); }
       });
-      document.body.appendChild(back);
     }
     /* The button sits in the middle of the empty margin right of the content, when that margin is wide enough (user request, 2026-12-11).
      * A narrow screen keeps the 32px corner set in styles.css. */
@@ -439,7 +428,6 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       var m = document.querySelector("main");
       var gap = m ? document.documentElement.clientWidth - m.getBoundingClientRect().right : 0;
       b.style.right = gap >= b.offsetWidth + 64 ? Math.round((gap - b.offsetWidth) / 2) + "px" : "";
-      if (back) back.style.right = b.style.right;
     }
     window.addEventListener("resize", place);
     place();
