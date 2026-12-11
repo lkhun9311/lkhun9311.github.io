@@ -2138,19 +2138,10 @@
           groups[name].forEach(function (t) { visible[t] = 1; });
         });
         tagList.forEach(function (t) { if (!placed[t]) visible[t] = 1; });
-        /* Each group now shows under its own heading, in the declared order (user decision, 2026-12-11, replacing the flat line of 2026-12-10).
-           A tag no group names goes to a last group, Other.
-           With a single group shown, as on Notes, the heading is left out. */
-        var named = shown.map(function (name) {
-          return [name, groups[name].filter(function (t) { return tagList.indexOf(t) !== -1; }).sort(byName)];
-        });
-        var rest = tagList.filter(function (t) { return !placed[t]; }).sort(byName);
-        if (rest.length) named.push(["Other", rest]);
-        named = named.filter(function (g) { return g[1].length; });
-        html += named.map(function (g) {
-          return '<div class="facet-group">' + (named.length > 1 ? '<p class="facet-group-label notranslate">' + esc(g[0]) + "</p>" : "") +
-            g[1].map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
-        }).join("");
+        /* The rail lists every shown tag in one run, sorted by name, with no group headings (user request, 2026-12-11, replacing the grouped rail of the same day). */
+        html += '<div class="facet-group">' +
+          Object.keys(visible).filter(function (t) { return tagList.indexOf(t) !== -1; }).sort(byName)
+            .map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
       } else {
         html += '<div class="facet-group">' +
                 tagList.slice().sort(byName)
