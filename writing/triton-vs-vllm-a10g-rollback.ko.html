@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.ko.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.ko.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함 | Kwanghun Lee" />
+  <meta property="og:description" content="Gateway 뒤에 둘 LLM 서버를 고르려고 EKS의 A10G 1장씩에서 Triton 26.10과 vLLM 0.31.0을 같은 조건으로 비교했습니다. 36개 Cell이 모두 200건을 완료했고 Triton의 출력 처리량은 1.80~1.85% 낮았으며 추가 시간의 대부분은 첫 token 뒤에 쌓였습니다. CPU 점검에서는 OpenAI frontend가 새로 load한 버전을 서빙하지 않는 결함을 찾아 upstream에 보고했습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.ko.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함 | Kwanghun Lee" />
+  <meta name="twitter:description" content="Gateway 뒤에 둘 LLM 서버를 고르려고 EKS의 A10G 1장씩에서 Triton 26.10과 vLLM 0.31.0을 같은 조건으로 비교했습니다. 36개 Cell이 모두 200건을 완료했고 Triton의 출력 처리량은 1.80~1.85% 낮았으며 추가 시간의 대부분은 첫 token 뒤에 쌓였습니다. CPU 점검에서는 OpenAI frontend가 새로 load한 버전을 서빙하지 않는 결함을 찾아 upstream에 보고했습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="Gateway 뒤에 둘 LLM 서버를 고르려고 EKS의 A10G 1장씩에서 Triton 26.10과 vLLM 0.31.0을 같은 조건으로 비교했습니다. 36개 Cell이 모두 200건을 완료했고 Triton의 출력 처리량은 1.80~1.85% 낮았으며 추가 시간의 대부분은 첫 token 뒤에 쌓였습니다. CPU 점검에서는 OpenAI frontend가 새로 load한 버전을 서빙하지 않는 결함을 찾아 upstream에 보고했습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=a2de4cb55e" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"ko": "triton-vs-vllm-a10g-rollback.ko.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html" class="active">Writing</a>
+        <a href="../notes/index.html">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag side notranslate">개인 프로젝트</span><a class="project-tag notranslate" href="../writing/index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
+      </div>
+              <section class="page-hero">
+          <h1>Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함</h1>
+          <p class="article-date">2026년 12월</p>
+        </section>
+    <section class="summary-panel" aria-label="요약">
+      <div class="sp-head"><span class="sp-title">요약</span></div>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>Gateway 뒤에 둘 LLM 서빙 서버<ul><li>Triton 26.10의 OpenAI 호환 Frontend와 vLLM Backend</li><li>vLLM 0.31.0 자체 OpenAI Server</li></ul></li><li>ap-northeast-2 EKS의 g5.2xlarge Spot 2대<ul><li>Node마다 A10G 1장</li><li>모델 <code>Qwen/Qwen2.5-3B-Instruct</code> 1개</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>2026-12-08 첫 측정에서 Triton 출력 처리량 0.8~1.0% 감소</li><li>첫 측정의 제약 3가지<ul><li>Triton의 Sampling 설정 미확인</li><li>두 라운드 모두 vLLM이 먼저 실행</li><li>Cell마다 1회 측정</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>동시성 1에서 요청당 평균 차이 약 39ms<ul><li><span class="em-hot hl-key">평균 TPOT 차이 0.29ms에 첫 Token 뒤 127개 간격을 곱한 약 37ms</span></li><li>나머지는 평균 TTFT 차이</li></ul></li><li>두 컨테이너의 vLLM Build 차이<ul><li>Frontend, Backend, Build 중 어디의 비용인지는 분리하지 않음</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>재측정 조건<ul><li>두 서버 모두 Greedy Decoding과 vLLM 기본값</li><li>라운드 사이에 Node 교체</li><li>Sweep마다 실행 순서 교대</li><li>Sweep 6번으로 구간 추정</li></ul></li><li>유료 롤백 실험 전 CPU에서 Triton model control을 $0으로 점검</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>36개 Cell 모두 200건 중 200건 완료</li><li>Triton 출력 처리량 <span class="em-hot hl-bad">1.80~1.85% 감소</span><ul><li>첫 측정보다 큰 차이</li></ul></li><li>CPU 점검 7개 Gate 중 G4 실패<ul><li>CPU의 Python Backend 대역 모델<ul><li><span class="em-hot hl-bad">버전 2가 READY가 된 뒤에도 OpenAI Frontend 요청 3건 모두 버전 1이 응답</span></li><li>버전 2 load와 버전 미지정 KServe 요청은 성공</li></ul></li><li>upstream에 triton-inference-server/server#9108로 보고</li><li>유료 GPU 롤백 실험 보류</li></ul></li></ul></dd></div></dl>
+    </section>
+
+        <aside class="article-aside" data-aside="writing" data-slug="triton-vs-vllm-a10g-rollback"></aside>
+
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul class="toc-tree">
+            <li><a href="#첫-측정" title="현상: 조건이 달랐던 첫 측정의 0.8~1.0% 차이">현상</a></li>
+            <li><a href="#재측정" title="측정: Sampling과 실행 순서를 맞추고 반복을 늘린 2026-12-09 재측정">측정</a>
+              <ul>
+                <li><a href="#비교-구조" title="비교 구조">비교 구조</a></li>
+                <li><a href="#측정-환경" title="측정 환경">측정 환경</a></li>
+                <li><a href="#요청-차이" title="요청에 남은 2가지 차이">요청에 남은 차이</a></li>
+              </ul></li>
+            <li><a href="#처리량-분석" title="분석: 출력 처리량 1.8% 감소와 첫 Token 뒤에 쌓인 추가 시간">분석</a>
+              <ul>
+                <li><a href="#처리량" title="동시성별 처리량과 지연">처리량과 지연</a></li>
+                <li><a href="#첫-token-뒤" title="첫 Token 뒤에 쌓인 시간">첫 Token 뒤 시간</a></li>
+                <li><a href="#순서와-tail" title="실행 순서와 Tail 지연">실행 순서와 Tail</a></li>
+              </ul></li>
+            <li><a href="#build" title="분석: 두 컨테이너의 vLLM은 같은 Build가 아님">분석</a>
+              <ul>
+                <li><a href="#생성-텍스트" title="생성 텍스트 비교">생성 텍스트 비교</a></li>
+                <li><a href="#시작-시간" title="시작 시간과 Image 크기">시작 시간과 Image</a></li>
+              </ul></li>
+            <li><a href="#cpu-점검" title="측정: CPU 롤백 절차 점검에서 7개 Gate 중 G4 실패">측정</a></li>
+            <li><a href="#frontend-결함" title="분석: CPU G4에서 버전 2가 READY가 된 뒤에도 OpenAI Frontend는 버전 1로 응답">분석</a>
+              <ul>
+                <li><a href="#upstream" title="upstream 보고">upstream 보고</a></li>
+              </ul></li>
+            <li><a href="#다른-사실" title="분석: 롤백 절차에서 확인한 다른 두 사실">분석</a>
+              <ul>
+                <li><a href="#관계없는-파일" title="관계없는 파일로 시작된 새 모델 Instance">관계없는 파일</a></li>
+                <li><a href="#진행-중-stream" title="진행 중 Stream을 끊지 않은 unload">진행 중 Stream</a></li>
+              </ul></li>
+            <li><a href="#점검-결함" title="개선: 점검 도구에서 먼저 고친 결함 5가지">개선</a></li>
+            <li><a href="#결과-판단" title="결과: 유료 롤백 실험 보류와 서버 선택에 쓸 측정값">결과</a></li>
+            <li><a href="#한계" title="남은 문제와 한계">남은 문제와 한계</a></li>
+          </ul>
+        </nav>
+
+        <article class="article-body" data-article-type="performance">
+
+        <p>LLM 서빙 Platform은 Gateway 뒤에 어떤 서버를 둘지 정해야 합니다.
+        NVIDIA Triton Inference Server는 vLLM을 Backend로 붙이고 OpenAI 호환 Frontend를 함께 제공합니다.
+        vLLM은 자체 OpenAI Server로 바로 서빙합니다.
+        Triton은 서버를 내리지 않고 모델 버전을 관리할 수 있습니다.
+        이 글은 Triton 구성과 vLLM 단독 서버의 출력 처리량과 지연을 비교합니다.</p>
+
+        <p>2026-12-09에 ap-northeast-2의 EKS에서 g5.2xlarge Spot Instance 2대를 띄우고 A10G 1장마다 서버 하나를 올렸습니다.
+        두 서버에 같은 모델 <code>Qwen/Qwen2.5-3B-Instruct</code>를 올리고 동시성 1, 4, 16에서 Cell마다 요청 200건을 보냈습니다.
+        36개 Cell이 모두 200건을 완료했고 Triton의 출력 처리량은 <span class="em-hot hl-bad">vLLM보다 1.80~1.85% 낮았습니다</span>.
+        늘어난 시간의 대부분은 <span class="em-hot hl-key">첫 Token 뒤에 쌓였습니다</span>.</p>
+
+        <p>다음 단계로 Triton 안에서 잘못된 버전을 롤백하는 시간을 GPU에서 재려고 했습니다.
+        그 전에 같은 Triton Image로 Workstation CPU에서 절차를 $0으로 점검했고 Python Backend 대역 모델에서 <span class="em-hot hl-bad">버전 2가 READY가 된 뒤에도 OpenAI Frontend 요청은 모두 버전 1이 답하는 것</span>을 찾았습니다.
+        이 동작을 CPU 재현 절차와 함께 upstream에 <a href="https://github.com/triton-inference-server/server/issues/9108">triton-inference-server/server#9108</a>로 보고했고 유료 롤백 실험은 보류했습니다.</p>
+
+        <h2 id="첫-측정">현상: 조건이 달랐던 첫 측정의 0.8~1.0% 차이<a class="anchor" href="#첫-측정" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>2026-12-08 첫 비교에서 Triton의 출력 처리량은 vLLM보다 0.8~1.0% 낮았습니다.
+        결과를 다시 보면서 이 비교의 제약을 3가지 찾았습니다.</p>
+
+        <ul>
+          <li>Sampling<ul><li>vLLM은 모델 설정 파일의 temperature 0.7 사용</li><li>Triton의 Sampling 설정은 확인하지 못함</li></ul></li>
+          <li>실행 순서<ul><li>두 라운드 모두 vLLM이 먼저 실행</li></ul></li>
+          <li>반복<ul><li>Cell마다 1번만 실행해 구간을 낼 수 없음</li></ul></li>
+        </ul>
+
+        <p>두 서버의 Sampling이 같았는지 모르고 순서가 한쪽으로 고정되었으며 구간도 없었습니다.
+        그래서 0.8~1.0%는 결론으로 쓰지 않고 다시 측정했습니다.</p>
+
+        <h2 id="재측정">측정: Sampling과 실행 순서를 맞추고 반복을 늘린 2026-12-09 재측정<a class="anchor" href="#재측정" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>2026-12-09 재측정은 첫 측정의 제약 3가지를 다음처럼 바꿨습니다.
+        두 서버 모두 temperature 0의 Greedy Decoding으로 돌렸고 모델의 <code>generation_config.json</code> 대신 vLLM 자체 기본값(<code>generation_config=vllm</code>)을 쓰게 했습니다.
+        라운드 2개에서 Sweep을 3번씩 돌렸고 두 라운드 사이에 두 서버의 Node를 맞바꿨습니다.
+        먼저 도는 서버는 Sweep마다 바꿔서 두 서버가 6번 중 3번씩 먼저 돌았습니다.
+        Sweep 1번은 동시성 3개와 서버 2개를 조합한 6개 Cell이고 Sweep 6번에서 모두 36개 Cell입니다.</p>
+
+        <h3 id="비교-구조">비교 구조</h3>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="스크롤 가능한 도해">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 344" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="st-t st-d"><title id="st-t">Triton과 vLLM 비교 구조</title><desc id="st-d">ap-northeast-2 EKS의 g5.2xlarge Spot Node 2대에 A10G가 1장씩 있습니다. 한 Node는 vLLM 0.31.0 자체 OpenAI Server를, 다른 Node는 Triton 26.10을 돌립니다. Triton 쪽 요청은 OpenAI 호환 Frontend와 vLLM Backend를 지나 Triton이 품은 vLLM Build v0.31.0+88641915.dev에 닿습니다. 두 서버를 같은 부하 조건으로 비교했고 라운드 사이에 두 서버의 Node를 맞바꿨습니다.</desc><rect width="720" height="344" fill="#fffdfa"/><defs><marker id="st-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#6b4a94"/></marker></defs><rect x="150" y="16" width="556" height="316" rx="12" fill="#faf7fd" stroke="#c9b8e8" stroke-dasharray="5 4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRWxhc3RpYy1LdWJlcm5ldGVzLVNlcnZpY2VfNDg8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUVsYXN0aWMtS3ViZXJuZXRlcy1TZXJ2aWNlXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUtQkcvNDgvQ29tcHV0ZSIgZmlsbD0iI0VENzEwMCI+CiAgICAgICAgICAgIDxyZWN0IGlkPSJSZWN0YW5nbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCI+PC9yZWN0PgogICAgICAgIDwvZz4KICAgICAgICA8cGF0aCBkPSJNMzcuNzA4LDI1LjAwMDQwNTggTDMyLjY1LDMxLjM0MDMxNzEgTDM3Ljk2NywzOC4wMjEyMjM2IEwzNS43NTIsMzguMDIxMjIzNiBMMzEsMzIuMDAwMzA3OSBMMzEsMzguMDAwMjIzOSBMMjksMzguMDAwMjIzOSBMMjksMjUuMDAwNDA1OCBMMzEsMjUuMDAwNDA1OCBMMzEsMzAuMjQxMzMyNSBMMzUuNDYzLDI1LjAwMDQwNTggTDM3LjcwOCwyNS4wMDA0MDU4IFogTTUwLDM2LjM4MjI0NjYgTDQ0LDMzLjM4MjI4ODUgTDQ0LDI1LjAwMDQwNTggQzQ0LDI0LjYzNzQxMDkgNDMuODAzLDI0LjMwMjQxNTYgNDMuNDg1LDI0LjEyNjQxODEgTDM1LDE5LjQxMjQ4NCBMMzUsMTIuNzQ5NTc3MyBMNTAsMjEuNTcyNDUzOCBMNTAsMzYuMzgyMjQ2NiBaIE01MS41MDcsMjAuMTM4NDczOSBMMzQuNTA3LDEwLjEzODYxMzggQzM0LjE5OSw5Ljk1NzYxNjM3IDMzLjgxNSw5Ljk1NDYxNjQxIDMzLjUwNCwxMC4xMzI2MTM5IEMzMy4xOTIsMTAuMzEwNjExNCAzMywxMC42NDE2MDY4IDMzLDExLjAwMDYwMTggTDMzLDIwLjAwMDQ3NTggQzMzLDIwLjM2MzQ3MDcgMzMuMTk3LDIwLjY5ODQ2NjEgMzMuNTE1LDIwLjg3NDQ2MzYgTDQyLDI1LjU4ODM5NzYgTDQyLDM0LjAwMDI3OTkgQzQyLDM0LjM3OTI3NDYgNDIuMjE0LDM0LjcyNTI2OTcgNDIuNTUzLDM0Ljg5NTI2NzQgTDUwLjU1MywzOC44OTUyMTE0IEM1MC42OTQsMzguOTY1MjEwNCA1MC44NDcsMzkuMDAwMjA5OSA1MSwzOS4wMDAyMDk5IEM1MS4xODMsMzkuMDAwMjA5OSA1MS4zNjUsMzguOTUwMjEwNiA1MS41MjUsMzguODUxMjEyIEM1MS44MiwzOC42NjgyMTQ2IDUyLDM4LjM0NzIxOTEgNTIsMzguMDAwMjIzOSBMNTIsMjEuMDAwNDYxOCBDNTIsMjAuNjQ2NDY2OCA1MS44MTIsMjAuMzE4NDcxNCA1MS41MDcsMjAuMTM4NDczOSBMNTEuNTA3LDIwLjEzODQ3MzkgWiBNMzIsNTEuODI4MDMwNCBMMTUsNDEuNDM5MTc1OCBMMTUsMjEuNTU0NDU0MSBMMjksMTIuODA0NTc2NSBMMjksMTkuNDQ2NDgzNiBMMjEuNDcsMjQuMTUyNDE3NyBDMjEuMTc4LDI0LjMzNTQxNTIgMjEsMjQuNjU1NDEwNyAyMSwyNS4wMDA0MDU4IEwyMSwzOC4wMDAyMjM5IEMyMSwzOC4zNTEyMTkgMjEuMTg1LDM4LjY3NzIxNDQgMjEuNDg1LDM4Ljg1NzIxMTkgTDMxLjQ4NSw0NC44NTcxMjggQzMxLjc4OSw0NS4wNDAxMjU0IDMyLjE2Nyw0NS4wNDgxMjUzIDMyLjQ3OSw0NC44NzgxMjc3IEw0Mi45ODgsMzkuMTQ2MjA3OSBMNDguMDM1LDQyLjAyOTE2NzUgTDMyLDUxLjgyODAzMDQgWiBNNTAuNDk2LDQxLjEzMjE4MDEgTDQzLjQ5NiwzNy4xMzIyMzYxIEM0My4xOTQsMzYuOTU5MjM4NSA0Mi44MjUsMzYuOTU2MjM4NSA0Mi41MjEsMzcuMTIyMjM2MiBMMzIuMDIzLDQyLjg0ODE1NjEgTDIzLDM3LjQzNDIzMTggTDIzLDI1LjU1NDM5ODEgTDMwLjUzLDIwLjg0ODQ2NCBDMzAuODIyLDIwLjY2NTQ2NjUgMzEsMjAuMzQ1NDcxIDMxLDIwLjAwMDQ3NTggTDMxLDExLjAwMDYwMTggQzMxLDEwLjYzNjYwNjkgMzAuODAzLDEwLjMwMjYxMTUgMzAuNDg0LDEwLjEyNTYxNCBDMzAuMTY4LDkuOTQ4NjE2NSAyOS43NzgsOS45NTk2MTYzNCAyOS40NywxMC4xNTI2MTM2IEwxMy40NywyMC4xNTI0NzM3IEMxMy4xNzgsMjAuMzM1NDcxMSAxMywyMC42NTU0NjY3IDEzLDIxLjAwMDQ2MTggTDEzLDQyLjAwMDE2NzkgQzEzLDQyLjM0ODE2MzEgMTMuMTgyLDQyLjY3MTE1ODUgMTMuNDc5LDQyLjg1NDE1NiBMMzEuNDc5LDUzLjg1NDAwMiBDMzEuNjM5LDUzLjk1MTAwMDcgMzEuODE5LDU0IDMyLDU0IEMzMi4xODEsNTQgMzIuMzYxLDUzLjk1MTAwMDcgMzIuNTIxLDUzLjg1NDAwMiBMNTAuNTIxLDQyLjg1NDE1NiBDNTAuODIzLDQyLjY2OTE1ODYgNTEuMDA1LDQyLjMzOTE2MzIgNTEuMDAwMTAwNCw0MS45ODUxNjgxIEM1MC45OTUsNDEuNjMyMTczMSA1MC44MDMsNDEuMzA3MTc3NiA1MC40OTYsNDEuMTMyMTgwMSBMNTAuNDk2LDQxLjEzMjE4MDEgWiIgaWQ9IkFtYXpvbi1FbGFzdGljLUt1YmVybmV0ZXMtU2VydmljZV9JY29uXzQ4X1NxdWlkIiBmaWxsPSIjRkZGRkZGIj48L3BhdGg+CiAgICA8L2c+Cjwvc3ZnPg==" x="162" y="24" width="26" height="26"/><text x="196.0" y="42.0" font-size="13" text-anchor="start" fill="#7d5fa3">ap-northeast-2 EKS</text><text x="16.0" y="150.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">요청 200건</text><text x="16.0" y="168.0" font-size="12" text-anchor="start" fill="#7d5fa3">동시성 1, 4, 16</text><text x="16.0" y="184.0" font-size="12" text-anchor="start" fill="#7d5fa3">vllm bench serve</text><rect x="166" y="62" width="524" height="108" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.3"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRUMyXzQ4PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS80OC9BcmNoX0FtYXpvbi1FQzJfNDgiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy80OC9Db21wdXRlIiBmaWxsPSIjRUQ3MTAwIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0yMiw0MSBMNDEsNDEgTDQxLDIzIEwyMiwyMyBMMjIsNDEgWiBNNDMsMjMgTDQ2LDIzIEw0NiwyNSBMNDMsMjUgTDQzLDI3IEw0NiwyNyBMNDYsMjkgTDQzLDI5IEw0MywzMSBMNDYsMzEgTDQ2LDMzIEw0MywzMyBMNDMsMzYgTDQ2LDM2IEw0NiwzOCBMNDMsMzggTDQzLDQwIEw0Niw0MCBMNDYsNDIgTDQyLjg2Myw0MiBDNDIuNjA4LDQyLjU4NyA0Mi4wMjMsNDMgNDEuMzQ0LDQzIEw0MSw0MyBMNDEsNDYgTDM5LDQ2IEwzOSw0MyBMMzcsNDMgTDM3LDQ2IEwzNSw0NiBMMzUsNDMgTDMzLDQzIEwzMyw0NiBMMzEsNDYgTDMxLDQzIEwyOSw0MyBMMjksNDYgTDI3LDQ2IEwyNyw0MyBMMjQsNDMgTDI0LDQ2IEwyMiw0NiBMMjIsNDMgTDIxLjY1Niw0MyBDMjAuOTc3LDQzIDIwLjM5Miw0Mi41ODcgMjAuMTM3LDQyIEwxOCw0MiBMMTgsNDAgTDIwLDQwIEwyMCwzOCBMMTgsMzggTDE4LDM2IEwyMCwzNiBMMjAsMzMgTDE4LDMzIEwxOCwzMSBMMjAsMzEgTDIwLDI5IEwxOCwyOSBMMTgsMjcgTDIwLDI3IEwyMCwyNSBMMTgsMjUgTDE4LDIzIEwyMCwyMyBMMjAsMjIuNjU2IEMyMCwyMS43NDMgMjAuNzQzLDIxIDIxLjY1NiwyMSBMMjIsMjEgTDIyLDE4IEwyNCwxOCBMMjQsMjEgTDI3LDIxIEwyNywxOCBMMjksMTggTDI5LDIxIEwzMSwyMSBMMzEsMTggTDMzLDE4IEwzMywyMSBMMzUsMjEgTDM1LDE4IEwzNywxOCBMMzcsMjEgTDM5LDIxIEwzOSwxOCBMNDEsMTggTDQxLDIxIEw0MS4zNDQsMjEgQzQyLjI1NywyMSA0MywyMS43NDMgNDMsMjIuNjU2IEw0MywyMyBaIE0zMiw1MiBMMTIsNTIgTDEyLDMyIEwxNiwzMiBMMTYsMzAgTDExLjg0MywzMCBDMTAuODI2LDMwIDEwLDMwLjgyNyAxMCwzMS44NDMgTDEwLDUyLjE1NyBDMTAsNTMuMTczIDEwLjgyNiw1NCAxMS44NDMsNTQgTDMyLjE1Nyw1NCBDMzMuMTc0LDU0IDM0LDUzLjE3MyAzNCw1Mi4xNTcgTDM0LDQ4IEwzMiw0OCBMMzIsNTIgWiBNNTQsMTEuODQzIEw1NCwzMi4xNTcgQzU0LDMzLjE3MyA1My4xNzQsMzQgNTIuMTU3LDM0IEw0OCwzNCBMNDgsMzIgTDUyLDMyIEw1MiwxMiBMMzIsMTIgTDMyLDE2IEwzMCwxNiBMMzAsMTEuODQzIEMzMCwxMC44MjcgMzAuODI2LDEwIDMxLjg0MywxMCBMNTIuMTU3LDEwIEM1My4xNzQsMTAgNTQsMTAuODI3IDU0LDExLjg0MyBMNTQsMTEuODQzIFoiIGlkPSJBbWF6b24tRUMyX0ljb25fNDhfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="178" y="72" width="24" height="24"/><text x="210.0" y="89.0" font-size="12" text-anchor="start" fill="#7d5fa3">g5.2xlarge Spot</text><image href="data:image/svg+xml;base64,PCEtLSEKU1BEWC1GaWxlQ29weXJpZ2h0VGV4dDogQ29weXJpZ2h0IChjKSAyMDI2IE5WSURJQSBDT1JQT1JBVElPTiAmIEFGRklMSUFURVMuIEFsbCByaWdodHMgcmVzZXJ2ZWQuClNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBDQy1CWS00LjAKLS0+Cjxzdmcgdmlld0JveD0iMCAwIDE2IDE2IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5HUFUgQ2FyZDwvdGl0bGU+PHN5bWJvbCBpZD0iZ3B1LWNhcmQtbGluZSIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0yIDVIMVY0aDJ2MWgxMXY2SDl2MUg0di0xSDN2MUgyWm0xIDF2NGgydjFoM3YtMWg1VjZabTYuNSAyYTEuNSAxLjUgMCAxIDEgMy4wMDEuMDAxQTEuNSAxLjUgMCAwIDEgOS41IDhtMS41LS41YS41LjUgMCAxIDAgMCAxIC41LjUgMCAwIDAgMC0xIi8+PC9zeW1ib2w+PHVzZSBocmVmPSIjZ3B1LWNhcmQtbGluZSIvPjwvc3ZnPg==" x="178" y="124" width="28" height="28"/><text x="212.0" y="144.0" font-size="12" text-anchor="start" fill="#7d5fa3">A10G 1장</text><text x="322.0" y="89.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">vLLM 0.31.0</text><rect x="322.0" y="106" width="174.0" height="50" rx="8" fill="#ef99ad"/><text x="409.0" y="131.0" font-size="12" text-anchor="middle" fill="#18121d">자체 OpenAI Server</text><rect x="504.0" y="106" width="174.0" height="50" rx="8" fill="#ef99ad"/><text x="591.0" y="123.5" font-size="12" text-anchor="middle" fill="#18121d">vLLM Engine</text><text x="591.0" y="138.5" font-size="12" text-anchor="middle" fill="#18121d">0.31.0</text><line x1="120" y1="131.1" x2="164" y2="116" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#st-a)"/><rect x="166" y="188" width="524" height="108" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.3"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRUMyXzQ4PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS80OC9BcmNoX0FtYXpvbi1FQzJfNDgiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy80OC9Db21wdXRlIiBmaWxsPSIjRUQ3MTAwIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0yMiw0MSBMNDEsNDEgTDQxLDIzIEwyMiwyMyBMMjIsNDEgWiBNNDMsMjMgTDQ2LDIzIEw0NiwyNSBMNDMsMjUgTDQzLDI3IEw0NiwyNyBMNDYsMjkgTDQzLDI5IEw0MywzMSBMNDYsMzEgTDQ2LDMzIEw0MywzMyBMNDMsMzYgTDQ2LDM2IEw0NiwzOCBMNDMsMzggTDQzLDQwIEw0Niw0MCBMNDYsNDIgTDQyLjg2Myw0MiBDNDIuNjA4LDQyLjU4NyA0Mi4wMjMsNDMgNDEuMzQ0LDQzIEw0MSw0MyBMNDEsNDYgTDM5LDQ2IEwzOSw0MyBMMzcsNDMgTDM3LDQ2IEwzNSw0NiBMMzUsNDMgTDMzLDQzIEwzMyw0NiBMMzEsNDYgTDMxLDQzIEwyOSw0MyBMMjksNDYgTDI3LDQ2IEwyNyw0MyBMMjQsNDMgTDI0LDQ2IEwyMiw0NiBMMjIsNDMgTDIxLjY1Niw0MyBDMjAuOTc3LDQzIDIwLjM5Miw0Mi41ODcgMjAuMTM3LDQyIEwxOCw0MiBMMTgsNDAgTDIwLDQwIEwyMCwzOCBMMTgsMzggTDE4LDM2IEwyMCwzNiBMMjAsMzMgTDE4LDMzIEwxOCwzMSBMMjAsMzEgTDIwLDI5IEwxOCwyOSBMMTgsMjcgTDIwLDI3IEwyMCwyNSBMMTgsMjUgTDE4LDIzIEwyMCwyMyBMMjAsMjIuNjU2IEMyMCwyMS43NDMgMjAuNzQzLDIxIDIxLjY1NiwyMSBMMjIsMjEgTDIyLDE4IEwyNCwxOCBMMjQsMjEgTDI3LDIxIEwyNywxOCBMMjksMTggTDI5LDIxIEwzMSwyMSBMMzEsMTggTDMzLDE4IEwzMywyMSBMMzUsMjEgTDM1LDE4IEwzNywxOCBMMzcsMjEgTDM5LDIxIEwzOSwxOCBMNDEsMTggTDQxLDIxIEw0MS4zNDQsMjEgQzQyLjI1NywyMSA0MywyMS43NDMgNDMsMjIuNjU2IEw0MywyMyBaIE0zMiw1MiBMMTIsNTIgTDEyLDMyIEwxNiwzMiBMMTYsMzAgTDExLjg0MywzMCBDMTAuODI2LDMwIDEwLDMwLjgyNyAxMCwzMS44NDMgTDEwLDUyLjE1NyBDMTAsNTMuMTczIDEwLjgyNiw1NCAxMS44NDMsNTQgTDMyLjE1Nyw1NCBDMzMuMTc0LDU0IDM0LDUzLjE3MyAzNCw1Mi4xNTcgTDM0LDQ4IEwzMiw0OCBMMzIsNTIgWiBNNTQsMTEuODQzIEw1NCwzMi4xNTcgQzU0LDMzLjE3MyA1My4xNzQsMzQgNTIuMTU3LDM0IEw0OCwzNCBMNDgsMzIgTDUyLDMyIEw1MiwxMiBMMzIsMTIgTDMyLDE2IEwzMCwxNiBMMzAsMTEuODQzIEMzMCwxMC44MjcgMzAuODI2LDEwIDMxLjg0MywxMCBMNTIuMTU3LDEwIEM1My4xNzQsMTAgNTQsMTAuODI3IDU0LDExLjg0MyBMNTQsMTEuODQzIFoiIGlkPSJBbWF6b24tRUMyX0ljb25fNDhfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="178" y="198" width="24" height="24"/><text x="210.0" y="215.0" font-size="12" text-anchor="start" fill="#7d5fa3">g5.2xlarge Spot</text><image href="data:image/svg+xml;base64,PCEtLSEKU1BEWC1GaWxlQ29weXJpZ2h0VGV4dDogQ29weXJpZ2h0IChjKSAyMDI2IE5WSURJQSBDT1JQT1JBVElPTiAmIEFGRklMSUFURVMuIEFsbCByaWdodHMgcmVzZXJ2ZWQuClNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBDQy1CWS00LjAKLS0+Cjxzdmcgdmlld0JveD0iMCAwIDE2IDE2IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5HUFUgQ2FyZDwvdGl0bGU+PHN5bWJvbCBpZD0iZ3B1LWNhcmQtbGluZSIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0yIDVIMVY0aDJ2MWgxMXY2SDl2MUg0di0xSDN2MUgyWm0xIDF2NGgydjFoM3YtMWg1VjZabTYuNSAyYTEuNSAxLjUgMCAxIDEgMy4wMDEuMDAxQTEuNSAxLjUgMCAwIDEgOS41IDhtMS41LS41YS41LjUgMCAxIDAgMCAxIC41LjUgMCAwIDAgMC0xIi8+PC9zeW1ib2w+PHVzZSBocmVmPSIjZ3B1LWNhcmQtbGluZSIvPjwvc3ZnPg==" x="178" y="250" width="28" height="28"/><text x="212.0" y="270.0" font-size="12" text-anchor="start" fill="#7d5fa3">A10G 1장</text><text x="322.0" y="215.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">Triton 26.10 (Server 2.74.0)</text><rect x="322.0" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="378.7" y="249.5" font-size="12" text-anchor="middle" fill="#fff">OpenAI 호환</text><text x="378.7" y="264.5" font-size="12" text-anchor="middle" fill="#fff">Frontend</text><rect x="443.3" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="500.0" y="257.0" font-size="12" text-anchor="middle" fill="#fff">vLLM Backend</text><rect x="564.7" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="621.3" y="242.0" font-size="12" text-anchor="middle" fill="#fff">vLLM Build</text><text x="621.3" y="257.0" font-size="12" text-anchor="middle" fill="#fff">0.31.0+</text><text x="621.3" y="272.0" font-size="12" text-anchor="middle" fill="#fff">88641915.dev</text><line x1="120" y1="168.9" x2="164" y2="242" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#st-a)"/><text x="428.0" y="320.0" font-size="12" text-anchor="middle" fill="#7d5fa3">라운드마다 두 서버의 Node를 맞바꾸고 먼저 도는 서버를 Sweep마다 교대</text></svg>
+  </div>
+  <figcaption>Triton과 vLLM 비교 구조.<span class="fig-credit">Icon: AWS Architecture Icons. "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h3 id="측정-환경">측정 환경</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="측정"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">2026-12-09 GPU 비교 환경</span></summary><dl><dt>환경</dt><dd><ul><li>ap-northeast-2의 EKS</li><li>g5.2xlarge Spot Instance 2대<ul><li>Instance마다 A10G 1장</li><li>서버 하나가 Node 하나 사용</li></ul></li></ul></dd><dt>서버</dt><dd><ul><li>vLLM 0.31.0 자체 OpenAI Server<ul><li><code>vllm/vllm-openai</code> Image</li></ul></li><li>Triton 26.10<ul><li>Server 2.74.0</li><li>vLLM Backend와 OpenAI 호환 Frontend</li></ul></li><li>두 Image 모두 digest로 고정</li></ul></dd><dt>모델</dt><dd><ul><li><code>Qwen/Qwen2.5-3B-Instruct</code> 1개</li><li>Prefix caching 미사용</li></ul></dd><dt>부하</dt><dd><ul><li><code>vllm bench serve</code></li><li>Cell마다 요청 200건</li><li>요청한 입력 1,024 Token</li><li>출력 128 Token<ul><li><code>ignore_eos</code>로 길이 고정</li></ul></li><li>동시성 1, 4, 16</li></ul></dd><dt>반복</dt><dd><ul><li>라운드 2개에서 Sweep 3번씩<ul><li>모두 36개 Cell</li></ul></li><li>두 라운드 사이에 두 서버의 Node 교체</li><li>먼저 도는 서버를 Sweep마다 교대</li></ul></dd><dt>Sampling</dt><dd><ul><li>두 서버 모두 temperature 0의 Greedy Decoding</li><li>vLLM 자체 기본값 사용<ul><li><code>generation_config=vllm</code></li></ul></li></ul></dd></dl></details>
+
+        <h3 id="요청-차이">요청에 남은 2가지 차이</h3>
+
+        <p><code>vllm bench serve</code>의 기본 Client는 <code>repetition_penalty</code>를 보내는데 Triton Frontend는 이 필드를 HTTP 422로 거부했습니다.
+        그래서 Triton으로 가는 요청에서만 이 필드를 지웠습니다.</p>
+
+        <p>Triton에 보낸 18개 Cell에서 Client는 모두 <code>/tokenize unavailable, skipping alignment</code>를 남겼습니다.
+        입력 1,024 Token은 Client가 요청한 길이입니다.
+        Triton이 vLLM과 같은 Token 열로 나눴는지는 확인하지 못했습니다.</p>
+
+        <h2 id="처리량-분석">분석: 출력 처리량 1.8% 감소와 첫 Token 뒤에 쌓인 추가 시간<a class="anchor" href="#처리량-분석" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>36개 Cell이 모두 200건 중 200건을 완료했고 실패한 요청은 없었습니다.
+        아래 값은 Run이 출력한 표를 옮기지 않고 Cell별 결과 파일에서 다시 계산했습니다.</p>
+
+        <h3 id="처리량">동시성별 처리량과 지연</h3>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">동시성별 출력 처리량과 평균 TTFT 및 TPOT의 차이.</caption>
+          <thead><tr><th>동시성</th><th class="n">vLLM 출력 tok/s</th><th class="n">Triton 출력 tok/s</th><th class="n">vLLM 대비 Triton</th><th class="n">Sweep별 차이 범위</th><th class="n">평균 TTFT 차이<br>(95% t 구간, Sweep 6번)</th><th class="n">평균 TPOT 차이</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="n">60.14</td><td class="n">59.05</td><td class="n"><span class="dn">−1.80%</span></td><td class="n">−1.91~−1.67%</td><td class="n">+2.55ms (+2.32~+2.78)</td><td class="n">+0.29ms</td></tr>
+            <tr><td>4</td><td class="n">197.11</td><td class="n">193.47</td><td class="n"><span class="dn">−1.85%</span></td><td class="n">−1.97~−1.71%</td><td class="n">+3.14ms (+3.00~+3.29)</td><td class="n">+0.36ms</td></tr>
+            <tr><td>16</td><td class="n">495.17</td><td class="n">485.99</td><td class="n"><span class="dn">−1.85%</span></td><td class="n">−2.00~−1.69%</td><td class="n">+6.63ms (+6.19~+7.07)</td><td class="n">+0.55ms</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">TTFT는 요청을 보낸 뒤 첫 Token을 받기까지의 시간이고 TPOT는 첫 Token 뒤 Token 하나마다 걸린 평균 시간입니다. 차이는 Triton에서 vLLM을 뺀 값입니다.</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="스크롤 가능한 도해">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 330" width="640" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="tp-t tp-d"><title id="tp-t">동시성별 출력 처리량 vLLM과 Triton</title><desc id="tp-d">A10G 1장씩, 6회 Sweep 평균입니다. 동시성 1에서 vLLM 60.14, Triton 59.05 tok/s로 1.80% 낮습니다. 동시성 4에서 197.11과 193.47로 1.85% 낮습니다. 동시성 16에서 495.17과 485.99로 1.85% 낮습니다.</desc><rect width="640" height="330" fill="#fffdfa"/><rect x="90" y="14" width="20" height="14" fill="#ef99ad"/><text x="118.0" y="26.0" font-size="13" text-anchor="start" fill="#18121d">vLLM 0.31.0 자체 OpenAI Server</text><rect x="350" y="14" width="20" height="14" fill="#7266bc"/><text x="378.0" y="26.0" font-size="13" text-anchor="start" fill="#18121d">Triton 26.10 (vLLM Backend)</text><line x1="90" y1="262.0" x2="610" y2="262.0" stroke="#ece3f7"/><text x="82.0" y="266.5" font-size="12" text-anchor="end" fill="#7d5fa3">0</text><line x1="90" y1="227.7" x2="610" y2="227.7" stroke="#ece3f7"/><text x="82.0" y="232.2" font-size="12" text-anchor="end" fill="#7d5fa3">100</text><line x1="90" y1="193.3" x2="610" y2="193.3" stroke="#ece3f7"/><text x="82.0" y="197.8" font-size="12" text-anchor="end" fill="#7d5fa3">200</text><line x1="90" y1="159.0" x2="610" y2="159.0" stroke="#ece3f7"/><text x="82.0" y="163.5" font-size="12" text-anchor="end" fill="#7d5fa3">300</text><line x1="90" y1="124.7" x2="610" y2="124.7" stroke="#ece3f7"/><text x="82.0" y="129.2" font-size="12" text-anchor="end" fill="#7d5fa3">400</text><line x1="90" y1="90.3" x2="610" y2="90.3" stroke="#ece3f7"/><text x="82.0" y="94.8" font-size="12" text-anchor="end" fill="#7d5fa3">500</text><line x1="90" y1="56.0" x2="610" y2="56.0" stroke="#ece3f7"/><text x="82.0" y="60.5" font-size="12" text-anchor="end" fill="#7d5fa3">600</text><text transform="translate(26,159.0) rotate(-90)" text-anchor="middle" font-size="12" fill="#7d5fa3">출력 tok/s</text><path d="M121.7,262 V245.4 Q121.7,241.4 125.7,241.4 H171.7 Q175.7,241.4 175.7,245.4 V262 Z" fill="#ef99ad"/><text x="148.7" y="235.4" font-size="12" text-anchor="middle" fill="#18121d">60.14</text><path d="M177.7,262 V245.7 Q177.7,241.7 181.7,241.7 H227.7 Q231.7,241.7 231.7,245.7 V262 Z" fill="#7266bc"/><text x="204.7" y="235.7" font-size="12" text-anchor="middle" fill="#18121d">59.05</text><text x="176.7" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">동시성 1</text><text x="176.7" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.80%</text><path d="M295.0,262 V198.3 Q295.0,194.3 299.0,194.3 H345.0 Q349.0,194.3 349.0,198.3 V262 Z" fill="#ef99ad"/><text x="322.0" y="188.3" font-size="12" text-anchor="middle" fill="#18121d">197.11</text><path d="M351.0,262 V199.6 Q351.0,195.6 355.0,195.6 H401.0 Q405.0,195.6 405.0,199.6 V262 Z" fill="#7266bc"/><text x="378.0" y="189.6" font-size="12" text-anchor="middle" fill="#18121d">193.47</text><text x="350.0" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">동시성 4</text><text x="350.0" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.85%</text><path d="M468.3,262 V96.0 Q468.3,92.0 472.3,92.0 H518.3 Q522.3,92.0 522.3,96.0 V262 Z" fill="#ef99ad"/><text x="495.3" y="86.0" font-size="12" text-anchor="middle" fill="#18121d">495.17</text><path d="M524.3,262 V99.1 Q524.3,95.1 528.3,95.1 H574.3 Q578.3,95.1 578.3,99.1 V262 Z" fill="#7266bc"/><text x="551.3" y="89.1" font-size="12" text-anchor="middle" fill="#18121d">485.99</text><text x="523.3" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">동시성 16</text><text x="523.3" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.85%</text><line x1="90" y1="262" x2="610" y2="262" stroke="#6b4a94"/></svg>
+  </div>
+  <figcaption>동시성별 출력 처리량(Sweep 6번 평균).</figcaption>
+</figure>
+
+        <p>세 동시성 모두 Triton의 출력 처리량이 낮았고 Sweep 6번 각각에서도 차이는 −1.67%에서 −2.00% 사이였습니다.
+        조건을 맞춘 뒤의 차이는 첫 측정의 0.8~1.0%보다 <span class="em-hot hl-bad">커졌습니다</span>.</p>
+
+        <h3 id="첫-token-뒤">첫 Token 뒤에 쌓인 시간</h3>
+
+        <p>동시성 1에서 vLLM의 평균 TPOT는 15.73ms이었고 평균 TPOT 차이는 +0.29ms이었습니다.
+        0.29ms는 15.73ms의 1.8%로 처리량이 줄어든 비율과 같습니다.
+        이 평균 차이에 첫 Token 뒤 127개 간격을 곱하면 약 37ms입니다.
+        평균 TTFT 차이를 더한 요청당 평균 차이는 약 39ms이므로 <span class="em-hot hl-key">차이의 대부분이 첫 Token 뒤</span>에 있습니다.</p>
+
+        <p>모든 응답이 128 Token이었습니다.
+        그래서 이 차이가 출력 길이에 비례하는 비용인지 Streaming 중 1번 내는 고정 비용인지는 이 측정으로 구분할 수 없습니다.</p>
+
+        <h3 id="순서와-tail">실행 순서와 Tail 지연</h3>
+
+        <p>어느 서버를 먼저 실행해도 평균 TTFT는 Triton 쪽이 높았습니다.
+        먼저 돈 서버별로 Sweep 3번씩 나눠 본 평균 TTFT 차이는 다음과 같습니다.</p>
+
+        <ul>
+          <li>vLLM이 먼저 돈 Sweep 3번<ul><li>동시성 1, 4, 16에서 +2.63ms, +3.17ms, +6.83ms</li></ul></li>
+          <li>Triton이 먼저 돈 Sweep 3번<ul><li>동시성 1, 4, 16에서 +2.47ms, +3.12ms, +6.43ms</li></ul></li>
+        </ul>
+
+        <p>TTFT p99도 평균과 같은 방향으로 움직였습니다.
+        Sweep 6번 평균은 다음과 같습니다.</p>
+
+        <ul>
+          <li>동시성 1<ul><li>vLLM 132.5ms</li><li>Triton 134.9ms</li></ul></li>
+          <li>동시성 4<ul><li>vLLM 315.4ms</li><li>Triton 322.8ms</li></ul></li>
+          <li>동시성 16<ul><li>vLLM 1,871.1ms</li><li>Triton 1,893.3ms</li></ul></li>
+        </ul>
+
+        <h2 id="build">분석: 두 컨테이너의 vLLM은 같은 Build가 아님<a class="anchor" href="#build" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Triton 26.10은 자체 vLLM Build를 품고 있습니다.
+        Triton의 Engine log는 <code>v0.31.0+88641915.dev</code>를 남겼고 vLLM Image는 <code>version 0.31.0</code>을 남겼습니다.</p>
+
+        <h3 id="생성-텍스트">생성 텍스트 비교</h3>
+
+        <p>동시성 1에서 두 서버의 응답을 1,200쌍 비교했고 1,158쌍의 생성 텍스트가 같았습니다.
+        다른 42건은 Sweep 6번 모두 같은 Prompt 7개이었습니다.
+        각 서버는 그 Prompt마다 Sweep 6번 모두 같은 텍스트를 냈습니다.</p>
+
+        <p>동시성 4와 16에서 두 서버의 응답이 달랐던 Prompt는 Sweep마다 각각 9개와 8개이었고 불일치 위치의 집합은 동시성 1과 달랐습니다.
+        Sweep에 따라 응답이 바뀐 사례는 동시성 16에서 Triton의 Prompt 8 하나였고 텍스트가 2가지이었습니다.
+        나머지 Prompt와 모든 동시성의 vLLM은 Prompt마다 텍스트가 하나였습니다.</p>
+
+        <p>불일치가 같은 위치에서 반복되므로 Sampling 잡음으로 보지 않습니다.
+        동시성에 따라 위치가 바뀌는 이유는 이 측정이 말하지 않습니다.
+        Build 차이가 원인일 수 있고 Client가 Triton에서 확인하지 못한 Token 분할 차이도 원인일 수 있습니다.
+        이 측정은 둘 중 어느 것도 분리하지 않았습니다.
+        그래서 1.8%는 Triton Frontend만의 비용으로 읽을 수 없습니다.
+        Frontend, Backend, Build가 함께 다른 두 서빙 구성 사이에서 관측한 차이입니다.</p>
+
+        <h3 id="시작-시간">시작 시간과 Image 크기</h3>
+
+        <p>Pod 생성부터 Ready까지 Triton은 481s와 478s 걸렸고 vLLM은 348s와 135s 걸렸습니다.
+        Ready 시간에는 Image 받기와 모델 load가 함께 들어 있습니다.
+        vLLM의 두 번째 시작이 왜 빨랐는지는 이 기록으로 알 수 없습니다.
+        Image 크기는 Triton이 11,572,845,589바이트이고 vLLM이 9,035,266,183바이트입니다.</p>
+
+        <h2 id="cpu-점검">측정: CPU 롤백 절차 점검에서 7개 Gate 중 G4 실패<a class="anchor" href="#cpu-점검" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Triton의 explicit model control에서 Release는 서빙 중인 버전 옆에 새 버전을 넣고 load하는 일입니다.
+        롤백은 새 버전을 빼고 다시 load하는 일입니다.
+        다음 유료 실험은 A10G 1장에서 잘못된 Release를 낸 뒤 live Traffic이 오답을 보는 시간을 Triton model control과 Kubernetes Rollout으로 비교하려 했습니다.
+        GPU 비용을 쓰기 전에 그 절차가 실험에 필요한 대로 동작하는지 2026-12-09에 Workstation CPU에서 $0으로 점검했습니다.</p>
+
+        <p>Docker Container 하나를 Host CPU 32개 중 16개에 묶어 띄웠고 GPU와 Kubernetes와 Cloud 자원은 쓰지 않았습니다.
+        서버는 GPU 비교에 쓴 것과 같은 digest의 Triton 2.74.0 Image입니다.
+        OpenAI 호환 Frontend와 <code>--model-control-mode explicit</code>와 KServe Frontend를 함께 켰습니다.
+        모델은 vLLM이 아닌 Python Backend 대역입니다.
+        버전 1은 Prompt가 요구한 code를 그대로 답하고 버전 2는 뒤섞은 code를 답하므로 답을 보면 어느 버전이 냈는지 알 수 있습니다.
+        각 버전은 <code>initialize</code>와 <code>finalize</code>를 Process id와 함께 기록합니다.
+        Release와 롤백은 실험 본체의 code를 그대로 썼습니다.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">CPU 점검 Gate G1부터 G7까지의 판정과 근거.</caption>
+          <thead><tr><th>Gate</th><th>판정</th><th>본 것</th></tr></thead>
+          <tbody>
+            <tr><td>G1 OpenAI Frontend의 explicit model control</td><td>통과</td><td>Frontend의 <code>load</code>가 이미 load된 모델을 HTTP 400으로 거부했고 이 응답은 explicit mode 분기에서만 나옴</td></tr>
+            <tr><td>G2 OpenAI Port 옆의 Repository API</td><td>통과</td><td>KServe Repository index가 HTTP 200과 버전 1 READY로 응답</td></tr>
+            <tr><td>G3 Python Backend 모델의 OpenAI Streaming</td><td>통과</td><td>Streaming 응답이 끝까지 왔고 버전 1의 답이었음</td></tr>
+            <tr><td>G4 load한 버전을 서빙하는가</td><td><span class="up">실패</span></td><td>버전 2 load는 HTTP 200으로 7.15s 걸렸고 버전을 지정하지 않은 KServe 요청 2건은 버전 2가 답했지만 OpenAI Frontend 요청 3건은 모두 버전 1이 답함</td></tr>
+            <tr><td>G5 롤백이 버전 1을 다시 초기화하지 않고 돌려놓는가</td><td>통과</td><td>버전 1만 READY로 남았고 첫 Instance(Process 73)를 유지했으며 두 API 모두 3건 중 3건을 버전 1이 답함</td></tr>
+            <tr><td>G6 unload 순간 버전 2에서 진행 중인 Stream</td><td>통과(기록)</td><td>Stream 4개 모두 롤백 호출 뒤 4.01s에 버전 2의 전체 답으로 끝남</td></tr>
+            <tr><td>G7 서빙 중인 버전을 다시 초기화하는 것</td><td>통과(기록)</td><td>Probe 2개 각각이 버전 1의 새 Instance를 띄움(Process 396과 470)</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">점검은 1번 돌았고 Gate마다 관찰 1번입니다. G4가 실패해 점검은 0이 아닌 종료 코드로 끝났고 점검 동안 Container는 재시작하지 않았습니다.</p>
+
+        <h2 id="frontend-결함">분석: CPU G4에서 버전 2가 READY가 된 뒤에도 OpenAI Frontend는 버전 1로 응답<a class="anchor" href="#frontend-결함" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>버전 2를 load하자 HTTP 200이 7.15s 만에 돌아왔고 버전 1과 2가 모두 READY가 되었습니다.
+        Triton의 KServe <code>generate_stream</code>은 버전을 지정하지 않은 요청 2건을 모두 버전 2로 보냈습니다.
+        가장 새로운 READY 버전을 먼저 쓰는 Triton의 버전 정책대로입니다.
+        같은 요청을 OpenAI Frontend로 보내자 <span class="em-hot hl-bad">완료된 응답 3건이 모두 버전 1의 답</span>이었습니다.
+        버전 2의 초기화가 끝나기 전에 완료된 OpenAI Frontend 요청 17건도 모두 버전 1이 답했습니다.</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="스크롤 가능한 도해">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="ver-t ver-d"><title id="ver-t">버전 2 load 뒤 API별로 응답한 버전</title><desc id="ver-d">CPU 위 Triton 2.74.0, Python Backend 대역 모델입니다. 버전 2 load는 HTTP 200으로 7.15 s 걸렸고 버전 1과 2가 모두 READY였습니다. 버전을 지정하지 않은 KServe 요청 2건은 모두 버전 2가 응답했고 OpenAI Frontend 요청 3건은 모두 버전 1이 응답했습니다.</desc><rect width="720" height="300" fill="#fffdfa"/><rect x="20" y="40" width="190" height="64" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="115.0" y="66.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">OpenAI Frontend</text><text x="115.0" y="88.0" font-size="12" text-anchor="middle" fill="#7d5fa3">/v1/completions 3건</text><rect x="20" y="196" width="190" height="64" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="115.0" y="222.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">KServe generate_stream</text><text x="115.0" y="244.0" font-size="12" text-anchor="middle" fill="#7d5fa3">버전 지정 없음 2건</text><rect x="290" y="20" width="410" height="260" rx="12" fill="#faf7fd" stroke="#c9b8e8" stroke-dasharray="5 4"/><text x="495.0" y="44.0" font-size="13" text-anchor="middle" fill="#7d5fa3">Triton 모델 qwen: 버전 1과 2 모두 READY</text><rect x="470" y="60" width="200" height="64" rx="10" fill="#ef99ad"/><text x="570.0" y="88.0" font-size="15" text-anchor="middle" fill="#18121d" font-weight="bold">버전 1</text><text x="570.0" y="109.0" font-size="12" text-anchor="middle" fill="#18121d">load 전부터 서빙</text><rect x="470" y="186" width="200" height="64" rx="10" fill="#7266bc"/><text x="570.0" y="214.0" font-size="15" text-anchor="middle" fill="#fff" font-weight="bold">버전 2</text><text x="570.0" y="235.0" font-size="12" text-anchor="middle" fill="#fff">새로 load (HTTP 200, 7.15 s)</text><defs><marker id="ver-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#6b4a94"/></marker></defs><line x1="212" y1="72" x2="466" y2="90" stroke="#6b4a94" stroke-width="2" marker-end="url(#ver-a)"/><text x="330.0" y="64.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">3건 모두 버전 1</text><line x1="212" y1="228" x2="466" y2="218" stroke="#6b4a94" stroke-width="2" marker-end="url(#ver-a)"/><text x="330.0" y="214.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">2건 모두 버전 2</text><line x1="212" y1="80" x2="466" y2="210" stroke="#6b4a94" stroke-width="1.4" stroke-dasharray="5 5"/><text x="262.0" y="150.0" font-size="12" text-anchor="middle" fill="#7d5fa3">기대한 경로</text><text x="262.0" y="166.0" font-size="12" text-anchor="middle" fill="#7d5fa3">(newest READY 우선)</text></svg>
+  </div>
+  <figcaption>버전 2 load 뒤 API별로 응답한 버전(CPU 점검 G4).</figcaption>
+</figure>
+
+        <p>원인은 Triton core의 Python API에 있습니다.
+        응답이 오면 그 요청에 답한 버전을 호출자가 재사용하는 model Handle에 써 넣고 OpenAI Frontend는 그 Handle을 계속 씁니다.
+        그래서 Frontend는 첫 요청에 답한 버전을 계속 찾습니다.
+        G4에서는 두 버전이 모두 READY인 동안 OpenAI Frontend 요청에 버전 1이 답했습니다.
+        GPU 비교 기록의 결함 설명에 따르면 기본 버전 정책으로 버전 1이 내려간 경우 <code>/v1/completions</code>는 <code>version 1 is not at ready state</code>로 실패했고 버전을 지정하지 않은 KServe 요청은 새 버전에 닿았습니다.</p>
+
+        <p>Frontend가 그 Handle을 계속 재사용하는 이유와 재시작 뒤 버전 2를 고르는지는 확인하지 못했습니다.
+        CPU 점검이 보여 주는 것은 이 조건에서 OpenAI Frontend의 Client에게 Release가 보이지 않았다는 점입니다.</p>
+
+        <h3 id="upstream">upstream 보고</h3>
+
+        <p>저는 2026-12-09에 이 동작을 CPU 재현 절차와 함께 <a href="https://github.com/triton-inference-server/server/issues/9108">triton-inference-server/server#9108</a>로 보고했습니다.
+        제목은 Python API의 응답이 재사용되는 model Handle의 버전 선택값을 덮어쓴다는 내용입니다.
+        2026-12-12 현재 이 이슈는 열려 있고 댓글은 없습니다.</p>
+
+        <h2 id="다른-사실">분석: 롤백 절차에서 확인한 다른 두 사실<a class="anchor" href="#다른-사실" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <h3 id="관계없는-파일">관계없는 파일로 시작된 새 모델 Instance</h3>
+
+        <p>Triton은 READY 버전을 다시 load할 때 그 자리에서 갱신하지 않고 새 Instance를 띄우는 경우가 있습니다.
+        버전 Directory 아래의 가장 최근 수정 시각이 직전 load 때의 값보다 새로우면 그렇습니다.
+        <code>config.pbtxt</code>를 뺀 model Directory의 숫자 아닌 항목의 수정 시각도 같습니다.
+        이 규칙은 Triton core의 <code>ModelLifeCycle::AsyncLoad</code>와 <code>ModelTimestamp::IsModelVersionModified</code>에 있고 고정한 Image의 Release branch가 아닌 main branch에서 읽었습니다.</p>
+
+        <p>G7은 롤백으로 버전 1이 Process 73에서 서빙하는 상태에서 이 규칙의 두 조건을 하나씩 시험했습니다.
+        Probe마다 앞에 아무것도 바꾸지 않은 대조 load를 두었고 두 Probe 모두 대조 load에서는 새 Instance가 뜨지 않았습니다.</p>
+
+        <ul>
+          <li><code>config.pbtxt</code> 옆에 편집기 Swap 파일 <code>.config.pbtxt.swp</code>를 두고 load<ul><li>버전 1의 새 Instance 시작(Process 396)</li><li>파일을 지운 뒤 load에서는 새 Instance 없음</li></ul></li>
+          <li>버전 1 Directory 안에 <code>1/probe.txt</code>를 두고 load<ul><li>버전 1의 새 Instance 시작(Process 470)</li><li>파일을 지운 뒤 load에서도 새 Instance 시작(Process 544)</li></ul></li>
+        </ul>
+
+        <p>두 Probe 모두 모델이나 설정을 바꾸지 않았습니다.
+        버전 Directory에서 파일을 지울 때도 재시작이 일어난 것은 삭제가 Directory 자체의 수정 시각을 바꾸기 때문으로 추정합니다.
+        첫 Probe에서는 Process 396이 초기화를 마친 뒤에야 Process 73이 정리되어 그동안 두 Instance가 함께 있었습니다.
+        GPU의 vLLM Backend라면 Instance 하나가 vLLM Engine 하나입니다.
+        그래서 model Repository에 실수로 들어간 파일 하나가 서빙 중인 버전의 Weight와 KV Cache를 GPU에 한 벌 더 요구할 수 있다고 추정합니다. 이 비용은 재지 않았습니다.</p>
+
+        <p>반대로 G5에서는 두 load 모두 model Directory에 추가 산출물이 남아 있지 않았고 Release와 롤백 뒤에도 버전 1은 첫 Instance인 Process 73을 유지했습니다.</p>
+
+        <h3 id="진행-중-stream">진행 중 Stream을 끊지 않은 unload</h3>
+
+        <p>롤백 load는 호출 뒤 0.001s 만에 돌아왔고 그때 버전 2에서 Stream 4개가 진행 중이었습니다.
+        Stub은 첫 Chunk 뒤에 4.0s의 일이 남아 있었으므로 각 Stream은 호출 뒤 약 4s 더 열려 있어야 했습니다.
+        4개 모두 호출 뒤 4.01s에 버전 2의 전체 답으로 끝났습니다.
+        버전 2의 Instance는 호출 뒤 5.01s에 정리되었고 정리를 시작할 때 진행 중인 요청이 없다고 기록했습니다.
+        Triton의 model management 문서가 말하는 것처럼 지운 버전의 진행 중 요청이 끝까지 처리되었습니다.</p>
+
+        <p>Stub의 짧은 Stream 4개를 1번 본 결과입니다.
+        unload가 길이에 상관없이 Stream을 기다리는지와 Triton이 vLLM Engine을 정리할 때 Engine의 Queue가 어떻게 되는지는 말하지 않습니다.</p>
+
+        <h2 id="점검-결함">개선: 점검 도구에서 먼저 고친 결함 5가지<a class="anchor" href="#점검-결함" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>위 결과를 얻기 전 같은 점검의 앞선 실행은 점검 자신의 결함 때문에 틀린 답을 냈습니다.
+        이번 실행 전에 5가지를 고쳤습니다.</p>
+
+        <ul>
+          <li>G6이 아무것도 보지 않고 통과<ul><li>처음에는 Stream이 OpenAI Frontend를 거쳐 버전 1로 가서 롤백 전에 끝남</li><li>그다음에는 load 반환 뒤에도 열린 Stream만 집계<ul><li>바로 끊긴 Stream이나 load 반환 전에 끝난 Stream을 측정 없음으로 분류할 수 있던 조건</li></ul></li><li>현재 판정<ul><li>버전 2를 이름으로 지정해 열고 첫 Chunk를 기다림</li><li>롤백 호출 전에 끝난 Stream은 집계에서 제외</li><li>호출 시점에 진행 중인 Stream은 Stub의 남은 일로 집계 여부를 먼저 정함</li><li>각 Stream을 끊김, load 반환 전 정상 완료, load 반환 뒤 정상 완료 중 하나로 기록</li></ul></li></ul></li>
+          <li>G7의 두 번째 Probe가 격리되지 않음<ul><li>두 Probe load 사이에서 첫 파일 삭제와 둘째 파일 작성을 함께 해 원인 후보가 둘</li><li>지금은 Probe마다 대조 load와 정리 load 사이에 두고 버전 1이 서빙 중인지 먼저 확인</li></ul></li>
+          <li>G4가 보지 않은 것을 Triton core 탓으로 판정<ul><li>KServe Port의 연결 거부를 잘못된 버전 선택으로 읽음</li><li>OpenAI Frontend에서만 본 실패를 <code>[triton]</code>으로 표시</li><li>지금은 각각 <code>[no-measurement]</code>와 <code>[openai-frontend]</code>로 표시</li></ul></li>
+          <li>Python bytecode가 Release로 집계<ul><li>Python Backend가 버전 1 Directory에 <code>__pycache__</code>를 써서 이후 load마다 버전 1이 다시 시작</li><li>G5가 롤백 대신 점검 도구를 잰 상태</li><li>지금은 <code>PYTHONDONTWRITEBYTECODE=1</code>로 실행</li><li>load 때 model Directory에 <code>__pycache__</code>나 보관한 버전 2 같은 추가 산출물이 있으면 G5를 <code>[harness]</code>로 실패 처리</li></ul></li>
+          <li>롤백이 버전 2를 model Directory 안에 보관<ul><li>숫자 아닌 항목이라 위 재시작 규칙의 다른 조건에 해당</li><li>실험 본체의 롤백도 같은 방식</li><li>지금은 둘 다 Repository root의 별도 Directory에서 준비하고 보관</li></ul></li>
+        </ul>
+
+        <p>지금은 Gate마다 무엇이 판정을 정했는지 꼬리표를 붙입니다.
+        Triton core, upstream 결함, OpenAI Frontend, 측정 없음, 점검 도구 5가지입니다.
+        판정 로직은 단위 테스트로 묶어 Repository의 Python CI에서 돌립니다.</p>
+
+        <h2 id="결과-판단">결과: 유료 롤백 실험 보류와 서버 선택에 쓸 측정값<a class="anchor" href="#결과-판단" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <div class="cf-panel cf-panel--decision" aria-label="결정"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">롤백 실험과 서버 선택</p><dl><dt>유료 GPU 롤백 실험</dt><dd><ul><li>보류</li><li>실험 Traffic은 OpenAI Frontend로 들어가는 설계<ul><li>CPU 점검 결과로 보면 Triton 쪽에서는 잘못된 버전 2의 오답이 노출되지 않을 것으로 판단</li><li>그 경우 감지기가 작동하지 않아 실험 규칙상 Triton 쪽 시도가 모두 무효</li></ul></li><li>Triton 쪽만 KServe API로 바꾸는 안<ul><li>두 비교군의 protocol이 달라지는 설계 변경</li><li>설계 변경은 아직 승인되지 않음</li></ul></li><li>재개 조건<ul><li>Frontend가 reload를 따라가게 된 뒤</li></ul></li></ul></dd><dt>서버 선택에 쓰는 측정값</dt><dd><ul><li>Triton 구성의 출력 처리량 1.80~1.85% 감소<ul><li>3B 모델, A10G 1장, 입력과 출력 길이 한 조합</li></ul></li><li>Pod 생성부터 Ready까지<ul><li>Triton 481s와 478s</li><li>vLLM 348s와 135s</li></ul></li><li>Image 크기<ul><li>Triton 11,572,845,589바이트</li><li>vLLM 9,035,266,183바이트</li></ul></li></ul></dd><dt>OpenAI Frontend 경로의 버전 전환 제약</dt><dd><ul><li>CPU의 Python Backend 대역 모델에서 버전 2가 READY가 된 뒤<ul><li>버전 미지정 KServe 요청 2건은 버전 2가 응답</li><li>OpenAI Frontend 요청 3건은 버전 1이 응답</li></ul></li></ul></dd><dt>재지 않은 입력</dt><dd><ul><li>잘못된 Release 뒤 오답이 노출되는 시간</li><li>TensorRT-LLM, 더 큰 모델, tensor parallelism에서의 차이</li></ul></dd></dl></div>
+
+        <p>이 조건에서 Triton 구성의 출력 처리량은 vLLM 단독 서버보다 1.80~1.85% 낮았고 이 값은 두 서빙 구성 사이에서 관측한 차이입니다.
+        CPU의 Python Backend 대역 모델에서는 버전 2가 READY가 된 뒤 버전 미지정 KServe 요청 2건은 버전 2가 답했고 OpenAI Frontend 요청 3건은 버전 1이 답했습니다.
+        OpenAI Frontend가 reload 뒤 새 버전을 서빙할 수 있을 때까지 GPU 롤백 시간 비교를 보류합니다.</p>
+
+        <h2 id="한계">남은 문제와 한계<a class="anchor" href="#한계" aria-label="이 절로 가는 링크">#</a></h2>
+        <div class="cf-panel cf-panel--warning" aria-label="주의"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">이 측정으로 말할 수 없는 것</p><ul><li>다른 모델과 Hardware<ul><li>3B 모델 1개와 A10G 한 종류</li><li>입력과 출력 길이 한 조합</li><li>Prefix caching 미사용</li><li>TensorRT-LLM, 더 큰 모델, tensor parallelism으로 일반화 불가</li></ul></li><li>1.8%의 분해<ul><li>Triton Frontend, vLLM Backend, vLLM Build로 나누지 않음</li></ul></li><li>실제 운영 조건<ul><li>Production이나 실제 Traffic 구성에서 돌리지 않음</li></ul></li><li>CPU 점검의 범위<ul><li>vLLM과 GPU 없이 Python Stub으로 실행</li><li>Stub은 초기화에 버전 1이 2s, 버전 2가 5s를 쉼<ul><li>모델 load 시간과 메모리 수치로 쓸 수 없음</li></ul></li><li>모든 Gate가 관찰 1번</li></ul></li><li>롤백 실험 자체<ul><li>실행하지 않음</li></ul></li></ul></div>
+
+</article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=2ef43aa737"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

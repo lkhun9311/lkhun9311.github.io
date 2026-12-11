@@ -1202,6 +1202,16 @@
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
+          title: "How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream",
+          title_ko: "Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함",
+          url: "writing/triton-vs-vllm-a10g-rollback.ko.html",
+          source: "side", sourceLabel: "Personal Project",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "Triton 26.10 with its vLLM backend against vLLM 0.31.0's own server on one A10G each on EKS, after fixing three differences in a first run. All 36 cells completed 200 of 200 requests and Triton's output throughput was 1.80 to 1.85% lower, most of the extra time after the first token. A CPU check of Triton's model control found that the OpenAI frontend never serves a newly loaded version, reported upstream as server#9108.",
+          desc_ko: "EKS의 A10G 1장씩에서 Triton 26.10과 vLLM 0.31.0을 첫 측정의 조건 차이 세 가지를 없애고 다시 비교했습니다. 36개 Cell이 모두 200건을 완료했고 Triton의 출력 처리량은 1.80~1.85% 낮았으며 추가 시간의 대부분은 첫 token 뒤였습니다. CPU에서 model control을 점검하다 OpenAI frontend가 새로 load한 버전을 서빙하지 않는 결함을 찾아 server#9108로 보고했습니다.",
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "LLM Serving", "AWS", "Performance", "Verification"]
+        },
+        {
           title: "Can Distributed Training Carry On After a Fault? All Eight Faults Resumed From the Checkpoint",
           title_ko: "분산 학습 중 장애가 나도 이어서 학습할 수 있을까: 장애 8건 모두 Checkpoint에서 재개",
           url: "writing/eks-distributed-training-restart.ko.html",
