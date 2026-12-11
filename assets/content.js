@@ -179,9 +179,9 @@
         { date: "2024-05-27",
           links: [["Innogrid", "https://www.innogrid.com"]],
           status: ["current"],
-          text: "Innogrid Cloud Platform Backend Engineer",
-          text_ko: "Innogrid Cloud Platform Backend Engineer",
-          text_ja: "Innogrid Cloud Platform Backend Engineer",
+          text: "Innogrid Cloud Platform Software Engineer",
+          text_ko: "Innogrid Cloud Platform Software Engineer",
+          text_ja: "Innogrid Cloud Platform Software Engineer",
           /* Probation-period work on the multi-cloud CMP; source career/resume/innogrid/06-멀티클라우드-CMP.md in storage.
              The project name and the internal service name are left generic. */
           points: [["Infra Platform", [
@@ -218,15 +218,15 @@
         { date: "2023-03-03",
           links: [["I2MAX", "https://www.i2max.co.kr"]],
           status: ["leave"],
-          text: "I2MAX Salesforce Commerce Cloud Backend Engineer",
-          text_ko: "I2MAX Salesforce Commerce Cloud Backend Engineer",
-          text_ja: "I2MAX Salesforce Commerce Cloud Backend Engineer" },
+          text: "I2MAX Salesforce Commerce Cloud Software Engineer",
+          text_ko: "I2MAX Salesforce Commerce Cloud Software Engineer",
+          text_ja: "I2MAX Salesforce Commerce Cloud Software Engineer" },
         { date: "2022-11-21",
           links: [["I2MAX", "https://www.i2max.co.kr"]],
           status: ["join"],
-          text: "I2MAX Salesforce Commerce Cloud Backend Engineer",
-          text_ko: "I2MAX Salesforce Commerce Cloud Backend Engineer",
-          text_ja: "I2MAX Salesforce Commerce Cloud Backend Engineer",
+          text: "I2MAX Salesforce Commerce Cloud Software Engineer",
+          text_ko: "I2MAX Salesforce Commerce Cloud Software Engineer",
+          text_ja: "I2MAX Salesforce Commerce Cloud Software Engineer",
           /* New-hire OJT tasks; source career/resume/i2max/README.md in storage. */
           points: [["SFCC Extension", [{"ko": "신입 OJT 과제로 상품명 클릭을 기록하는 Custom Object와 Service 정의", "en": "Custom Object and Service that record product name clicks, built as a new-hire OJT task", "ja": "新人 OJT 課題として、商品名のクリックを記録する Custom Object と Service の定義"}, {"ko": "SFRA 기본 Cartridge를 덮어쓰는 별도 Cartridge 구성", "en": "Separate cartridge that overrides the base SFRA cartridge", "ja": "SFRA の基本 Cartridge を上書きする別 Cartridge の構成"}, {"ko": "ISML, Controller, Service 계층으로 상품 클릭 이력 기능 구현", "en": "Product click history built through ISML, controller and service layers", "ja": "ISML、Controller、Service の各層による商品クリック履歴機能の実装"}, {"ko": "Business Manager Attribute와 코드 요청의 `c_` 접두어 차이 발견", "en": "Finding that code requests need the `c_` prefix that Business Manager attributes omit", "ja": "Business Manager の Attribute とコードのリクエストにおける `c_` 接頭辞の違いの発見"}, {"ko": "Postman과 Business Manager로 저장 결과 검증", "en": "Stored results verified with Postman and Business Manager", "ja": "Postman と Business Manager による保存結果の検証"}]], ["Board REST API", [{"ko": "Node.js, Express 서버의 Account Manager Token 발급과 OCAPI Data API 연동", "en": "Account Manager token issuance and OCAPI Data API calls from a Node.js Express server", "ja": "Node.js、Express サーバーの Account Manager Token 発行と OCAPI Data API 連携"}, {"ko": "게시글 생성, 수정, 삭제 Route 구현과 Business Manager 확인", "en": "Create, update and delete routes for posts, checked in Business Manager", "ja": "投稿の作成、更新、削除 Route の実装と Business Manager での確認"}, {"ko": "제목 대신 UUID를 Key로 써야 하는 한계 기록", "en": "Limitation noted: records should be keyed by UUID, not title", "ja": "タイトルの代わりに UUID を Key にすべきという限界の記録"}, {"ko": "개발 환경 구성 절차 문서화", "en": "Development environment setup documented", "ja": "開発環境の構成手順の文書化"}]], ["Demo", [{"ko": "SFCC Demo Site 설계 참여", "en": "Contribution to the SFCC demo site design", "ja": "SFCC Demo Site の設計への参加"}]]] }
       ]
