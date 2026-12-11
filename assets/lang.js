@@ -431,6 +431,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       var root = document.documentElement.style;
       root.setProperty("--back-left", Math.round(logo.getBoundingClientRect().left) + "px");
       root.setProperty("--back-top", Math.round(bar.offsetHeight + 16) + "px");
+      /* CSS keeps the button hidden until its place is known, so it never shows at a stand-in spot and then slides over. */
+      document.documentElement.classList.add("back-placed");
     }
     window.addEventListener("resize", pinBack);
     pinBack();
