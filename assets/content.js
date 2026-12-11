@@ -2178,6 +2178,17 @@
         if (ranked.length) items = ranked;
       }
       if (limit > 0) items = items.slice(0, limit);
+      /* On a list page the +N beside the title counts what the filter and the search leave (user report, 2026-12-11).
+         It used to keep the full total, so a filtered list looked unfiltered. */
+      if (tagRowEl) {
+        var headCount = document.querySelector(".page-hero h1 .count");
+        if (headCount) {
+          headCount.textContent = items.length;
+          headCount.setAttribute("data-live", items.length);
+          // Some list pages write the full total right after this first draw, so the latest filtered count is written again once they are done.
+          setTimeout(function () { headCount.textContent = headCount.getAttribute("data-live"); }, 0);
+        }
+      }
       /* The News page groups All under large pink year headings, without a count beside them (user decisions, 2026-12-11).
          A year chip already shows one year, so the headings appear only under All. */
       if (opts.card === "news" && tagRowEl && tag === allLabel && items.length) {
@@ -2416,6 +2427,8 @@
 
   /* Sets a "+N" count element's text from a section's item count. */
   window.setCount = function (el, key) {
+    // A list page's own count already follows its filter, so the page script's total must not overwrite it.
+    if (el && el.getAttribute("data-live")) return;
     if (el && DATA[key]) el.textContent = DATA[key].items.length;
   };
 })();
