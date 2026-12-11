@@ -1712,7 +1712,8 @@
     var from = 0;
     (links || []).forEach(function (l) {
       var label = esc(l[0]), url = /^https?:/.test(l[1]) ? l[1] : BASE + l[1];
-      var ext = /^https?:/.test(l[1]) ? ' target="_blank" rel="noopener noreferrer"' : "";
+      /* An outside page or a certificate image opens in a new tab (user request, 2026-12-11). */
+      var ext = /^https?:/.test(l[1]) || /\.(png|jpe?g|pdf)$/i.test(l[1]) ? ' target="_blank" rel="noopener noreferrer"' : "";
       var i = html.indexOf(label, from);
       if (i < 0) return;
       var a = '<a href="' + esc(url) + '"' + ext + ">" + label + "</a>";
