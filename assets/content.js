@@ -484,7 +484,7 @@
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
         /* Open source case studies moved to the Open Source section (user decision, 2026-12-08). */
         "Project": ["GPUaaS Platform Control Plane", "Product Retrieval Studio", "Driving Data Studio"],
-        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane", "Data Platform"],
+        "Area": ["GPU", "Kubernetes", "LLM Serving", "AWS", "Backend", "IaaS", "Control Plane", "Data Platform"],
         "Perspective": ["Observability", "Reliability", "Performance", "Concurrency", "Verification",
                 "Security", "Design", "Cost", "Operations"]
       },
@@ -1200,6 +1200,26 @@
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "With the cache held fixed going parallel took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent and the six-configuration test that made it visible. Part five of Slow Screens. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Performance"]
+        },
+        {
+          title: "Can Distributed Training Carry On After a Fault? All Eight Faults Resumed From the Checkpoint",
+          title_ko: "분산 학습 중 장애가 나도 이어서 학습할 수 있을까: 장애 8건 모두 Checkpoint에서 재개",
+          url: "writing/eks-distributed-training-restart.ko.html",
+          source: "side", sourceLabel: "Personal Project",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "A two-rank training job on EKS with a three-node A10G group (two at the start of the replacement-wait cases) met four kinds of fault twice each: a rank kill, an injected DCGM GPU fault and an instance termination with a spare or waiting for a replacement. All eight resumed from an EFS checkpoint with every final parameter within 1e-6 of a run without faults, losing at most one step.",
+          desc_ko: "EKS의 A10G Node 기본 3대(교체 대기 사례는 2대에서 시작)에서 2 Rank 학습 Job에 장애 4종을 2건씩 냈습니다. 8건 모두 EFS Checkpoint에서 재개했고 최종 Parameter는 장애 없는 기준 실행과 성분마다 1e-6 이내였으며 잃은 Step은 0~1이었습니다. Instance 종료 복구는 대부분 EC2 종료 보고를 기다린 시간이었습니다.",
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Reliability", "Design"]
+        },
+        {
+          title: "Can Premium's First Token Stay Fast When a Neighbour Sends Long Prompts? Gateway Hold and a Prefill Cap Put TTFT p99 at 0.28 to 0.31 of Off",
+          title_ko: "옆 Tenant가 긴 prompt를 보내도 premium 첫 응답은 빨리 받을 수 있을까: Gateway 대기와 prefill 상한으로 TTFT p99 Off 대비 0.28~0.31배",
+          url: "writing/shared-gpu-holdcap-admission.ko.html",
+          source: "side", sourceLabel: "Personal Project",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "On one shared A10G the premium tenant's TTFT p99 rose to 23.0 times its solo value. On EKS a Gateway hold plus an engine prefill cap brought premium TTFT p99 to 0.280 to 0.313 of Off in the two sessions that reached a verdict, while the contender's median completion delay rose 0.76 to 1.92 s.",
+          desc_ko: "A10G 1장을 두 Tenant가 나눠 쓰자 premium TTFT p99가 단독의 23.0배로 늘었습니다. EKS에서 Gateway hold와 Engine prefill 상한을 묶어 판정이 난 두 세션에서 premium TTFT p99를 Off의 0.280~0.313배로 줄였고 contender 완료 지연 중앙값은 0.76~1.92s 늘었습니다.",
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "LLM Serving", "AWS", "Performance", "Design"]
         },
         {
           title: "Reclaim Admitted the Owner in 120 ms. The Device Came 10 Seconds Later.",
