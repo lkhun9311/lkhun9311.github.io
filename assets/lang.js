@@ -495,6 +495,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
    A finger already slides it natively, so only mouse pointers are handled here.
    A drag longer than a few pixels swallows the click that ends it, so dragging does not also pick a chip. */
 (function () {
+  if (typeof document === "undefined") return;  // tools/test-lang.js loads this file in Node.
   var SEL = ".topbar nav, .facets, .oss-kinds";
   var row = null, startX = 0, startLeft = 0, moved = false;
   document.addEventListener("pointerdown", function (e) {
