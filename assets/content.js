@@ -1856,10 +1856,8 @@
     if (!el || !DATA.ossall || !list) return;
     var cur = "";
     /* The home kind links open this page as ?kind=Merged, so the list starts on that kind. */
-    try {
-      var wantKind = decodeURIComponent((/[?&]kind=([^&]+)/.exec(location.search) || [])[1] || "");
-      if (OSS_PARTS.some(function (p) { return p[1] === wantKind; })) cur = wantKind;
-    } catch (e) { /* 잘못 인코딩된 주소는 무시한다 */ }
+    var wantKind = urlParam("kind");
+    if (OSS_PARTS.some(function (p) { return p[1] === wantKind; })) cur = wantKind;
     /* An All button leads the row, so a reader who opened one kind can return to every row (user request, 2026-12-11). */
     var allOn = !cur;
     el.innerHTML = '<button type="button" class="facet oss-kind' + (allOn ? " active" : "") + '" data-kind="" aria-pressed="' + allOn + '">' +
@@ -1965,6 +1963,18 @@
     for (var i = 0; i < SEARCH.tokens.length; i++) if (h.indexOf(SEARCH.tokens[i]) === -1) return false;
     return true;
   }
+
+  /* Reads one query parameter from the address, or "" when it is missing or badly encoded. */
+  function urlParam(name) {
+    try {
+      var m = new RegExp("[?&]" + name + "=([^&]+)").exec(location.search);
+      return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "";
+    } catch (e) { return ""; }
+  }
+  window.urlParam = urlParam;
+
+  /* Escapes a value for use inside a quoted CSS attribute selector. */
+  function cssEsc(v) { return String(v).replace(/["\\]/g, "\\$&"); }
 
   function emptyNote() { return '<p class="search-empty">' + esc(SEARCH_L.none) + "</p>"; }
 
@@ -2078,10 +2088,8 @@
 
     /* 기사에서 `?tag=Performance` 로 넘어오면 그 태그를 켠 채로 연다. 링크를 눌렀는데 전체
        목록이 나오면 "누른 것이 안 먹었나"를 다시 확인하게 된다. 없는 태그면 무시한다. */
-    try {
-      var wanted = decodeURIComponent((/[?&]tag=([^&]+)/.exec(location.search) || [])[1] || "");
-      if (wanted && tagList.indexOf(wanted) !== -1) initial = wanted;
-    } catch (e) { /* 잘못 인코딩된 주소는 그냥 무시한다 */ }
+    var wanted = urlParam("tag");
+    if (wanted && tagList.indexOf(wanted) !== -1) initial = wanted;
 
     /* 태그는 **제목 아래 버튼 줄**로 그린다(사용자 지시, 2026-09-12).
        가로로 밀지 않고 폭이 차면 다음 줄로 넘긴다.
@@ -2241,28 +2249,58 @@
       tagRowEl.addEventListener("click", function (e) {
         var btn = e.target.closest("[data-tag]");
         if (!btn) return;
-        var bs = tagRowEl.querySelectorAll(".facet");
-        for (var i = 0; i < bs.length; i++) bs[i].classList.remove("active");
-        btn.classList.add("active");
-        if (opts.railGroups) {
+        selectTag(btn.getAttribute("data-tag"), { scroll: true, syncUrl: true });
+      });
+    }
+
+    /* The one method every way of choosing a tag goes through (user request, 2026-12-11).
+       A rail click, a ?tag= link from an article, and a page restored by the browser's back button all call it.
+       It marks the rail, opens the chip's group, redraws the list, and so updates the title count and any onDraw listener. */
+    function selectTag(tag, how) {
+      how = how || {};
+      if (!tag || (tagRowEl && !tagRowEl.querySelector('[data-tag="' + cssEsc(tag) + '"]'))) tag = initial;
+      var btn = null;
+      if (tagRowEl) {
+        var bs = tagRowEl.querySelectorAll(".facet[data-tag]");
+        for (var i = 0; i < bs.length; i++) {
+          var on = bs[i].getAttribute("data-tag") === tag;
+          bs[i].classList.toggle("active", on);
+          if (on) btn = bs[i];
+        }
+        if (opts.railGroups && btn) {
           var gs = tagRowEl.querySelectorAll(".rail-group");
           var mine = btn.closest(".rail-group");
           for (var g = 0; g < gs.length; g++) gs[g].classList.toggle("open", gs[g] === mine);
         }
-        /* 누른 칩이 줄 밖으로 반쯤 걸쳐 있으면 안으로 끌어 온다. 어느 것을 눌렀는지 안 보이면
-           방금 한 일이 지워진다. */
-        if (btn.scrollIntoView) btn.scrollIntoView({ inline: "nearest", block: "nearest" });
-        draw(btn.getAttribute("data-tag"));
-      });
+        /* 누른 칩이 줄 밖으로 반쯤 걸쳐 있으면 안으로 끌어 온다. */
+        if (how.scroll && btn && btn.scrollIntoView) btn.scrollIntoView({ inline: "nearest", block: "nearest" });
+      }
+      if (SEARCH.q && tagRowEl) { curTag = tag; applySearch(); } else draw(tag);
+      // The address keeps the chosen tag, so a reload or a shared link opens the same list.
+      if (how.syncUrl && tagRowEl && window.history && history.replaceState) {
+        try {
+          var u = new URL(location.href);
+          if (tag && tag !== allLabel) u.searchParams.set("tag", tag); else u.searchParams.delete("tag");
+          history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        } catch (e) { /* 주소를 못 고쳐도 목록은 바뀐다 */ }
+      }
     }
 
-    draw(initial);
-    if (tagRowEl && SEARCH.q) applySearch();
+    selectTag(initial);
+
+    /* A list page the browser restores from its back-forward cache keeps its old state, so it is chosen again from the address. */
+    if (tagRowEl) {
+      window.addEventListener("pageshow", function (e) {
+        if (e.persisted) selectTag(urlParam("tag") || initial);
+      });
+    }
 
     /* Redraw after preFilter changed: the tag counts follow the narrowed items, then the list. */
     return {
       /* The tag chosen in the rail, or an empty string when All is on. */
       currentTag: function () { return curTag === allLabel ? "" : (curTag || ""); },
+      /* Chooses a tag from outside the list, the same way a rail click does. */
+      selectTag: function (tag) { selectTag(tag, { scroll: true, syncUrl: true }); },
       /* Calls fn after every redraw, so a control can keep its own counts in step with the list. */
       onDraw: function (fn) { drawListeners.push(fn); },
       redraw: function () {
