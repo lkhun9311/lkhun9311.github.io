@@ -436,3 +436,57 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+/* An Email link opens a small window with the address, a copy button and a mail-app button (user request, 2026-12-11).
+ * A bare mailto link does nothing for a reader who has no mail app set up, which is common with web mail. */
+(function () {
+  if (typeof document === "undefined") return;
+  var L = {
+    ko: { title: "이메일", copy: "복사", copied: "복사됨", open: "메일 앱으로 열기", close: "닫기" },
+    ja: { title: "メール", copy: "コピー", copied: "コピーしました", open: "メールアプリで開く", close: "閉じる" },
+    en: { title: "Email", copy: "Copy", copied: "Copied", open: "Open in mail app", close: "Close" }
+  };
+  var dlg = null;
+  function t() {
+    var lang = (document.documentElement.getAttribute("lang") || "en").toLowerCase().slice(0, 2);
+    return L[lang] || L.en;
+  }
+  function open(addr) {
+    var l = t();
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.className = "mail-dialog notranslate";
+      document.body.appendChild(dlg);
+      // A click on the backdrop, outside the box, closes it.
+      dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+    }
+    dlg.innerHTML =
+      '<button type="button" class="mail-close" aria-label="' + l.close + '">×</button>' +
+      '<p class="mail-title">' + l.title + "</p>" +
+      '<p class="mail-addr"></p>' +
+      '<div class="mail-actions"><button type="button" class="mail-copy">' + l.copy + "</button>" +
+      '<a class="mail-open" href="">' + l.open + "</a></div>";
+    dlg.querySelector(".mail-addr").textContent = addr;
+    dlg.querySelector(".mail-open").setAttribute("href", "mailto:" + addr);
+    dlg.querySelector(".mail-close").addEventListener("click", function () { dlg.close(); });
+    var copy = dlg.querySelector(".mail-copy");
+    copy.addEventListener("click", function () {
+      function done() { copy.textContent = l.copied; copy.classList.add("is-done"); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).then(done, function () {});
+      else {
+        var r = document.createRange();
+        r.selectNodeContents(dlg.querySelector(".mail-addr"));
+        var s = window.getSelection();
+        s.removeAllRanges(); s.addRange(r);
+        try { if (document.execCommand("copy")) done(); } catch (e) { /* 선택된 채로 두어 손으로 복사할 수 있다 */ }
+      }
+    });
+    if (dlg.showModal) dlg.showModal(); else window.location.href = "mailto:" + addr;
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="mailto:"]');
+    if (!a || a.classList.contains("mail-open")) return;
+    e.preventDefault();
+    open(a.getAttribute("href").slice(7).split("?")[0]);
+  });
+})();
