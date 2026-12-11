@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why did llm-d's precise prefix cache subscribe to no pods in pull mode? | Kwanghun Lee" />
-  <meta property="og:description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
+  <meta property="og:description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on. So two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -23,11 +23,11 @@
   <meta property="og:locale" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why did llm-d's precise prefix cache subscribe to no pods in pull mode? | Kwanghun Lee" />
-  <meta name="twitter:description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
+  <meta name="twitter:description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on. So two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on, so two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
+  <meta name="description" content="llm-d/llm-d-router #4258, merged on 18 November 2026. In pull mode the precise prefix cache producer never declared the endpoint-notification source it depends on. So two configurations started with no KV-event subscribers and no diagnostic about the missing subscriptions. The fix registers that source with a default." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -128,48 +128,40 @@
 
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p>Pull mode means <code>kvEventsConfig.discoverPods</code> is enabled, which is the default,
-        a pod-discovery config is present, and no global <code>zmqEndpoint</code> is set. In that mode
+        <p>Pull mode means <code>kvEventsConfig.discoverPods</code> is enabled (the default) and a pod-discovery config is present and no global <code>zmqEndpoint</code> is set. In that mode
         two configurations started with no subscribers:</p>
 
         <ul>
           <li>no <code>endpoint-notification-source</code> in the config at all;</li>
-          <li>the source declared under <code>dataLayer.sources</code>, but without
+          <li>the source declared under <code>dataLayer.sources</code> but without
           <code>precise-prefix-cache-producer</code> in its <code>extractors</code> list.</li>
         </ul>
 
         <p>I reproduced both on kind (node image <code>kindest/node:v1.31.12</code>, kind v0.24.0, CPU
-        only) with three llm-d-inference-sim v1.2.0 pods publishing KV events on port 5557, at main
+        only) with three llm-d-inference-sim v1.2.0 pods publishing KV events on port 5557 at main
         <code>93d930f5</code>. Both configurations gave the same result:</p>
 
         <ul>
-          <li>the producer's plugin state reported <code>"subscribers": []</code>; in the run with no
-          source at all, the startup log also reported <code>endpointSources: 0</code>;</li>
+          <li>the producer's plugin state reported <code>"subscribers": []</code>; the startup log also reported <code>endpointSources: 0</code> in the run with no source at all;</li>
           <li>the index took no admissions;</li>
           <li>a prefix warmed directly on one pod and then sent through the gateway was scored above 0
           on that pod in 0 of 3 requests;</li>
           <li>the log said nothing about the missing subscriptions.</li>
         </ul>
 
-        <p>The simulators had bound their publishers. In an earlier run at <code>3d0b21d5</code>, the
-        same kind setup with the wiring from the repository's own e2e config,
-        <code>test/e2e/artifacts/config/epp-precise-prefix-cache-config.yaml</code>, held one
-        subscriber per pod. That pointed at the wiring rather than the pods, and the code explained
-        why.</p>
+        <p>The simulators had bound their publishers. An earlier run at <code>3d0b21d5</code> on the same kind setup with the wiring from the repository's own e2e config (<code>test/e2e/artifacts/config/epp-precise-prefix-cache-config.yaml</code>) held one subscriber per pod. That pointed at the wiring rather than the pods and the code explained why.</p>
 
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p><code>precise-prefix-cache-producer</code> opens a pod's subscription from its
-        <code>Extract</code> method, and only an endpoint-notification source calls
+        <code>Extract</code> method and only an endpoint-notification source calls
         <code>Extract</code>. So the producer depends on that source being
         present and on being listed as one of its extractors.</p>
 
         <p>The producer did not declare that dependency. It did not implement
-        <code>datalayer.Registrant</code>, the interface a plugin uses to ask the runtime for the data
-        source it needs. Other endpoint extractors in the same repository already do. For example,
-        <code>approx-prefix-cache-producer</code> and <code>lora-residency</code> both register the
-        endpoint-notification source with a default. Without that registration nothing called
-        <code>Extract</code>, nothing subscribed, and nothing reported the gap.</p>
+        <code>datalayer.Registrant</code>. That is the interface a plugin uses to ask the runtime for the data
+        source it needs. Other endpoint extractors in the same repository already do. For example <code>approx-prefix-cache-producer</code> and <code>lora-residency</code> both register the
+        endpoint-notification source with a default. Without that registration nothing called <code>Extract</code> and nothing subscribed and nothing reported the gap.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 230" role="img" aria-labelledby="kv-t kv-d" class="figure-svg">
@@ -201,35 +193,27 @@
               </marker>
             </defs>
           </svg>
-          <figcaption>The producer only subscribes from <code>Extract</code>, and only the endpoint-notification source calls it. The change makes the producer ask for that source in pull mode instead of relying on the config to provide it.</figcaption>
+          <figcaption>The producer only subscribes from <code>Extract</code> and only the endpoint-notification source calls it. The change makes the producer ask for that source in pull mode instead of relying on the config to provide it.</figcaption>
         </figure>
 
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>Refuse the config at startup.</strong> In the issue I listed this as the other
         acceptable outcome and offered to switch the PR to it if maintainers preferred that direction.
-        It would have made the missing wiring visible, but configurations that omitted it would still
-        have had to add it by hand. Two sibling plugins already register the same source for
-        themselves, so I followed them instead. The public thread has no maintainer comment on this choice. The PR was approved
+        It would have made the missing wiring visible but configurations that omitted it would still
+        have had to add it by hand. Two sibling plugins already register the same source for themselves. So I followed them instead. The public thread has no maintainer comment on this choice. The PR was approved
         as a registration.</p>
 
-        <p><strong>Register the source in every mode.</strong> My first local version did this. With a
-        global <code>zmqEndpoint</code>, <code>discoverPods</code> keeps its default of
-        <code>true</code>, for example in <code>test/e2e/artifacts/config/sim-epp-kvcache-config.yaml</code>.
+        <p><strong>Register the source in every mode.</strong> My first local version did this. With a global <code>zmqEndpoint</code> <code>discoverPods</code> keeps its default of <code>true</code> as in <code>test/e2e/artifacts/config/sim-epp-kvcache-config.yaml</code>.
         Registering there would add per-pod subscriptions next to the single bound socket that mode is
-        meant to use. The merged version skips the registration when <code>zmqEndpoint</code> is set. A
-        test checks that, with a global socket and the source configured only for other plugins, the
-        producer subscribes nothing.</p>
+        meant to use. The merged version skips the registration when <code>zmqEndpoint</code> is set. A test checks that the producer subscribes nothing with a global socket and the source configured only for other plugins.</p>
 
         <p>Make the runtime prefer an extractor's existing explicit wiring over its code registration.
-        That would be a runtime change for every plugin that registers this way, not a fix to one
-        producer, so I left it for a separate issue.</p>
+        That would be a runtime change for every plugin that registers this way and not a fix to one producer. So I left it for a separate issue.</p>
 
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
-        <p>The producer now implements <code>RegisterDependencies</code>. When pod discovery is on, a
-        pod-discovery config exists and no global <code>zmqEndpoint</code> is set, it registers the
-        endpoint-notification source with a default instance. Otherwise it registers nothing.</p>
+        <p>The producer now implements <code>RegisterDependencies</code>. It registers the endpoint-notification source with a default instance when pod discovery is on and a pod-discovery config exists and no global <code>zmqEndpoint</code> is set. Otherwise it registers nothing.</p>
 
         <pre><code class="language-go">func (p *Producer) RegisterDependencies(r fwkdl.Registrar) error {
 	kc := p.kvEventsConfig
@@ -282,27 +266,22 @@
               </marker>
             </defs>
           </svg>
-          <figcaption>Only pull mode registers the source. A global <code>zmqEndpoint</code> leaves <code>discoverPods</code> at its default of <code>true</code>, so the third check is what keeps the registration out of global-socket mode.</figcaption>
+          <figcaption>Only pull mode registers the source. A global <code>zmqEndpoint</code> leaves <code>discoverPods</code> at its default of <code>true</code>. So the third check is what keeps the registration out of global-socket mode.</figcaption>
         </figure>
 
-        <p>One registration covers both failing configurations. When the source is absent, the runtime
-        creates the default. When the source exists without the producer, the runtime attaches the
-        producer to it. A config that already wires the producer explicitly keeps one subscription per
-        pod, because on the source it resolves, the runtime yields a code registration to a configured
+        <p>One registration covers both failing configurations. The runtime creates the default when the source is absent. The runtime attaches the producer to the source when it exists without the producer. A config that already wires the producer explicitly keeps one subscription per pod because on the source it resolves the runtime yields a code registration to a configured
         extractor of the same type.</p>
 
         <p>The change reuses a mechanism the runtime already has and that
         <code>approx-prefix-cache-producer</code> and <code>lora-residency</code> already use. It does not
-        change the runtime, so it carries the same limits those plugins have. The PR lists them:</p>
+        change the runtime. So it carries the same limits those plugins have. The PR lists them:</p>
 
         <ul>
-          <li>the runtime resolves the registration by source type, and yields to explicit wiring by
-          extractor type, not by producer instance;</li>
+          <li>the runtime resolves the registration by source type and yields to explicit wiring by extractor type and not by producer instance;</li>
           <li>a producer wired only to a custom endpoint source of another type still gets the default
-          source too, and receives events from both;</li>
-          <li>with two endpoint-notification sources, the runtime may attach the producer to the one it
-          was not wired to;</li>
-          <li>with two producer instances, wiring one explicitly on the resolved source leaves the other
+          source too and receives events from both;</li>
+          <li>the runtime may attach the producer to the one it was not wired to with two endpoint-notification sources;</li>
+          <li>wiring one of two producer instances explicitly on the resolved source leaves the other
           unattached there;</li>
           <li>a custom source of another type named <code>endpoint-notification-source</code> is replaced
           by the default when no source of that type is configured.</li>
@@ -319,12 +298,10 @@
         <ul>
           <li>pull mode with no source subscribes the endpoint once;</li>
           <li>pull mode with the source declared but not wired subscribes it once;</li>
-          <li>explicit wiring subscribes it once, and removing the runtime's yield makes it twice, so the
-          test can see a duplicate;</li>
+          <li>explicit wiring subscribes it once and removing the runtime's yield makes it twice so the test can see a duplicate;</li>
           <li>a global <code>zmqEndpoint</code> with the source configured for other plugins subscribes
           nothing;</li>
-          <li>a global <code>zmqEndpoint</code> with the producer wired explicitly still subscribes once,
-          as on main;</li>
+          <li>a global <code>zmqEndpoint</code> with the producer wired explicitly still subscribes once as on main;</li>
           <li>discovery enabled without a pod-discovery config registers nothing.</li>
         </ul>
 
@@ -353,12 +330,12 @@
               <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">kind run, three simulator pods, CPU only</text>
             </g>
           </svg>
-          <figcaption>The unit tests check the wiring and count subscriptions. Only the kind run reaches ZMQ, the index and the score, and it uses simulators, not GPUs.</figcaption>
+          <figcaption>The unit tests check the wiring and count subscriptions. Only the kind run reaches ZMQ, the index and the score and it uses simulators and not GPUs.</figcaption>
         </figure>
 
         <p>These tests stop at the subscriber manager. ZMQ connectivity, KV-event ingestion and scoring
         I checked separately on the same kind setup as the reproduction: three llm-d-inference-sim
-        v1.2.0 pods, CPU only. The fix revision there is <code>75040b24</code>; later commits in the PR
+        v1.2.0 pods on CPU only. The fix revision there is <code>75040b24</code>; later commits in the PR
         change only the comment and the tests. "Predicted" means the picker scored the pod holding a
         warmed prefix above 0, over 3 requests.</p>
 
@@ -366,21 +343,20 @@
 <p class="table-scroll-hint">scroll sideways for the rest</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
         <table>
-          <caption class="sr-only">Subscribers and predictions on kind with three simulator pods, before and after the fix.</caption>
+          <caption class="sr-only">Subscribers and predictions on kind with three simulator pods before and after the fix.</caption>
           <thead><tr><th scope="col">mode and config</th><th scope="col">main <code>93d930f5</code></th><th scope="col">fix <code>75040b24</code></th></tr></thead>
           <tbody>
-            <tr><td>pull, no endpoint-notification source</td><td>0 subscribers, <code>endpointSources: 0</code>, predicted 0/3</td><td>3 subscribers, <code>endpointSources: 1</code>, 3/3</td></tr>
-            <tr><td>pull, source declared, producer not in <code>extractors</code></td><td>0 subscribers, 0/3</td><td>3 subscribers, 3/3</td></tr>
-            <tr><td>pull, producer wired explicitly (e2e config)</td><td>not run</td><td>3 subscribers, one per pod, 3/3</td></tr>
-            <tr><td>push, <code>zmqEndpoint</code> set (e2e sim config)</td><td>1 subscriber (the bound socket), 3/3</td><td>same, no per-pod subscriber</td></tr>
+            <tr><td>pull with no endpoint-notification source</td><td>0 subscribers, <code>endpointSources: 0</code>, predicted 0/3</td><td>3 subscribers, <code>endpointSources: 1</code>, 3/3</td></tr>
+            <tr><td>pull with source declared and producer not in <code>extractors</code></td><td>0 subscribers, 0/3</td><td>3 subscribers, 3/3</td></tr>
+            <tr><td>pull with producer wired explicitly (e2e config)</td><td>not run</td><td>3 subscribers, one per pod, 3/3</td></tr>
+            <tr><td>push with <code>zmqEndpoint</code> set (e2e sim config)</td><td>1 subscriber (the bound socket), 3/3</td><td>same with no per-pod subscriber</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>The last row is the control: with the e2e simulator config, global-socket mode behaved the same before and after. In the
-        repository, <code>make lint</code> and <code>make test-unit-epp</code> passed. <code>make
-        presubmit</code> passed except <code>verify-review-playbook</code>, which failed the same way on
+        <p>The last row is the control: global-socket mode behaved the same before and after with the e2e simulator config. In the repository <code>make lint</code> and <code>make test-unit-epp</code> passed. <code>make
+        presubmit</code> passed except <code>verify-review-playbook</code>. It failed the same way on
         unmodified main.</p>
 
         <p>ahg-g approved the PR on 18 November 2026 and merged it the same day as
@@ -395,23 +371,20 @@
           CPU-only kind cluster. The unit-test counts come from a fake subscriber manager. 0/3 and 3/3 say whether the picker
           saw the warmed prefix at all. They are not a cache hit rate, a latency or a throughput
           result.</li>
-          <li>Each 0/3 or 3/3 counts 3 requests in a single run, not a distribution.</li>
+          <li>Each 0/3 or 3/3 counts 3 requests in a single run and not a distribution.</li>
           <li>The corner cases in the list above are described from how the runtime resolves a
           registration. Neither the PR nor this post reports a kind run for any of them.</li>
           <li>The decision to register rather than refuse the config is mine as the PR author. The
-          public record shows the maintainer's approval, not a stated preference between the two.</li>
+          public record shows the maintainer's approval and not a stated preference between the two.</li>
         </ul>
 
         <div class="wrapup">
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li>The producer depended on a source that only the config provided, so a missing line in the
-          config produced a picker with no subscriptions and no error.</li>
-          <li>The fix declares that dependency in code, the way two sibling plugins already did, and
-          only in the mode that needs it.</li>
-          <li>The runtime tests count subscriber calls for one new endpoint per case, and the
-          explicit-wiring case fails if that endpoint is subscribed twice.</li>
+          <li>The producer depended on a source that only the config provided. So a missing line in the config produced a picker with no subscriptions and no error.</li>
+          <li>The fix declares that dependency in code the way two sibling plugins already did and only in the mode that needs it.</li>
+          <li>The runtime tests count subscriber calls for one new endpoint per case and the explicit-wiring case fails if that endpoint is subscribed twice.</li>
         </ul>
 
         <p>A dependency that lives only in example configs is one that a new config can leave out
@@ -429,9 +402,9 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

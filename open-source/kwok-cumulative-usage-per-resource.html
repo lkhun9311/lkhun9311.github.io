@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why did KWOK's node GPU counter grow at the CPU rate? | Kwanghun Lee" />
-  <meta property="og:description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters, and a pre-fix kwokctl binary run on one simulated node from the issue, no GPU hardware." />
+  <meta property="og:description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone. So with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters and a pre-fix kwokctl binary run on one simulated node from the issue with no GPU hardware." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -23,11 +23,11 @@
   <meta property="og:locale" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why did KWOK's node GPU counter grow at the CPU rate? | Kwanghun Lee" />
-  <meta name="twitter:description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters, and a pre-fix kwokctl binary run on one simulated node from the issue, no GPU hardware." />
+  <meta name="twitter:description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone. So with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters and a pre-fix kwokctl binary run on one simulated node from the issue with no GPU hardware." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone, so with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters, and a pre-fix kwokctl binary run on one simulated node from the issue, no GPU hardware." />
+  <meta name="description" content="kubernetes-sigs/kwok #1816, merged on 19 November 2026. KWOK kept one running total per node under the node name alone. So with CPU and GPU usage configured the node's GPU counter grew at the CPU rate while the pod's grew at the GPU rate. The fix keys node totals by resource and node. A unit test with fake getters and a pre-fix kwokctl binary run on one simulated node from the issue with no GPU hardware." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -106,20 +106,19 @@
         </div>
 
         <p>KWOK simulates Kubernetes nodes and pods without running their workloads. Its metrics
-        endpoint can serve a running total of resource usage, such as CPU-seconds, for each node, pod
+        endpoint can serve a running total of resource usage such as CPU-seconds for each node, pod
         and container. A <code>Metric</code> object asks for that total with
         <code>node.CumulativeUsage("cpu")</code> or the pod and container forms.</p>
 
-        <p>I was adding a GPU-seconds counter next to the CPU one for a simulated GPU node, and the
-        node's GPU counter grew at the CPU rate. The pod's GPU counter beside it grew at the
+        <p>I was adding a GPU-seconds counter next to the CPU one for a simulated GPU node and the node's GPU counter grew at the CPU rate. The pod's GPU counter beside it grew at the
         configured GPU rate. The reproduction ran on one Linux x86_64 machine with the
         <code>kwokctl</code> binary runtime. The GPU was a node whose capacity says
-        <code>nvidia.com/gpu: "8"</code>, so no GPU hardware and no real workload was involved.</p>
+        <code>nvidia.com/gpu: "8"</code>. So no GPU hardware and no real workload was involved.</p>
 
         <p>This post follows the bug from the scrape to the merged fix: a separate running total per
-        resource for each node, in a struct-keyed map suggested by a maintainer. It also covers what the
+        resource for each node in a struct-keyed map suggested by a maintainer. It also covers what the
         review changed and what the test does and does not show. The PR adds 155 lines and removes 13
-        across three files, and 125 of the added lines are the new test.</p>
+        across three files and 125 of the added lines are the new test.</p>
 
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
 
@@ -131,24 +130,21 @@
 
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p>When one <code>Metric</code> calls <code>node.CumulativeUsage</code> for two resources on the
-        same node, both calls add to one shared total. Which value each series ends up with depends on
+        <p>Both calls add to one shared total when one <code>Metric</code> calls <code>node.CumulativeUsage</code> for two resources on the same node. Which value each series ends up with depends on
         the order of evaluation. In my run the second resource followed the first.</p>
 
-        <p>I reproduced it with <code>kwokctl</code> built from main at <code>40ebe25c</code>, binary
-        runtime, with the <code>Metric</code>, <code>ClusterResourceUsage</code> and
+        <p>I reproduced it with <code>kwokctl</code> built from main at <code>40ebe25c</code> with the binary runtime and with the <code>Metric</code>, <code>ClusterResourceUsage</code> and
         <code>ResourceUsage</code> CRDs enabled. One <code>ClusterResourceUsage</code> gave every
         container <code>cpu: 1</code> and <code>nvidia.com/gpu: 100</code>. One fake node had
-        <code>nvidia.com/gpu: "8"</code> in capacity and allocatable, and one pod with a single
-        container was bound to it. A <code>Metric</code> exposed the CPU and GPU totals at both node and
-        pod level, and I scraped the endpoint every 5 seconds. The numbers below are copied from
+        <code>nvidia.com/gpu: "8"</code> in capacity and allocatable and one pod with a single
+        container was bound to it. A <code>Metric</code> exposed the CPU and GPU totals at both node and pod level and I scraped the endpoint every 5 seconds. The numbers below are copied from
         <a href="https://github.com/kubernetes-sigs/kwok/issues/1815">issue #1815</a>.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
         <table>
-          <caption class="sr-only">Two scrapes five seconds apart on main, binary runtime, one fake node with one pod.</caption>
+          <caption class="sr-only">Two scrapes five seconds apart on main with the binary runtime and one fake node with one pod.</caption>
           <thead><tr><th scope="col">series</th><th scope="col">first scrape</th><th scope="col">second scrape</th><th scope="col">increase</th></tr></thead>
           <tbody>
             <tr><td><code>node_cpu_usage_seconds_total</code></td><td>10.06</td><td>15.07</td><td>about 5</td></tr>
@@ -176,23 +172,21 @@
               <text x="710" y="180" font-size="10.5" fill="#8a8a8a" text-anchor="end">500 per 5 seconds</text>
             </g>
           </svg>
-          <figcaption>Increase between the two scrapes on main in issue #1815. The node's GPU counter moved like its CPU counter, not like the pod's GPU counter on the same node.</figcaption>
+          <figcaption>Increase between the two scrapes on main in issue #1815. The node's GPU counter moved like its CPU counter and not like the pod's GPU counter on the same node.</figcaption>
         </figure>
 
-        <p>The node was the only one in the cluster and held one pod, so its GPU counter should have
+        <p>The node was the only one in the cluster and held one pod. So its GPU counter should have
         grown by about 500 per 5 seconds like the pod's. It grew by about 5. The node series start one
-        scrape earlier than the pod series, so the table compares increases, not absolute values.</p>
+        scrape earlier than the pod series. So the table compares increases and not absolute values.</p>
 
         <p>The bundled <code>metrics-resource.yaml</code> only uses
-        <code>node.CumulativeUsage("cpu")</code>, so the default setup is not affected. The bug shows up
+        <code>node.CumulativeUsage("cpu")</code>. So the default setup is not affected. The bug shows up
         as soon as a second resource is added at node level.</p>
 
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
-        <p><code>nodeResourceCumulativeUsage</code> keeps a running total in a map on the server and, when an
-        entry already exists, adds <code>elapsed seconds * current usage</code> to it on each call. The container-level key
-        was <code>resource/namespace/pod/container</code>, and the pod-level value is the sum of the
-        container values, so those levels already kept one total per resource. The node-level key was
+        <p><code>nodeResourceCumulativeUsage</code> keeps a running total in a map on the server and adds <code>elapsed seconds * current usage</code> to it on each call when an entry already exists. The container-level key
+        was <code>resource/namespace/pod/container</code>. The pod-level value is the sum of the container values. So those levels already kept one total per resource. The node-level key was
         the node name alone:</p>
 
         <pre><code class="language-go">now := time.Now()
@@ -204,8 +198,7 @@ if ok {
 	c.value += now.Sub(c.time).Seconds() * sum
 }</code></pre>
 
-        <p>Two resources of one node therefore read and wrote the same entry, and the entry also
-        carried one shared timestamp. Only the node level was affected.</p>
+        <p>Two resources of one node therefore read and wrote the same entry and the entry also carried one shared timestamp. Only the node level was affected.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 230" role="img" aria-labelledby="kw-t kw-d" class="figure-svg">
@@ -237,21 +230,20 @@ if ok {
               </marker>
             </defs>
           </svg>
-          <figcaption>Before the change a node had one running total for every resource. After it, each resource of a node has its own entry.</figcaption>
+          <figcaption>Before the change a node had one running total for every resource. After it each resource of a node has its own entry.</figcaption>
         </figure>
 
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>A formatted string key.</strong> In the issue I proposed
         <code>fmt.Sprintf("%s/%s", resourceName, nodeName)</code> and offered a PR. wzshiming replied
-        that this was a bug and the PR was welcome, and suggested a
+        that this was a bug and the PR was welcome and suggested a
         <code>struct {resource, node string}</code> key instead. I used the struct. The PR text gives
-        one consequence: node totals live in their own map, so node keys cannot collide with container
-        keys. The thread does not state a further reason for the struct, and I do not add one.</p>
+        one consequence: node totals live in their own map and so node keys cannot collide with container
+        keys. The thread does not state a further reason for the struct and I do not add one.</p>
 
         <p><strong>A bigger cleanup.</strong> In the issue I named two related things in the same file
-        and left them alone: entries are never removed when a pod or node goes away, and the keys use
-        names rather than UIDs, so a pod recreated under the same name continues the old total. Both
+        and left them alone: entries are never removed when a pod or node goes away and the keys use names rather than UIDs so a pod recreated under the same name continues the old total. Both
         are outside this fix and the PR does not touch them.</p>
 
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
@@ -272,12 +264,11 @@ type nodeCumulativeKey struct {
 }</code></pre>
 
         <p>The node path now reads and writes <code>s.nodeCumulatives[nodeCumulativeKey{resource:
-        resourceName, node: nodeName}]</code> under <code>nodeCumulativesMut</code>, and the container
+        resourceName, node: nodeName}]</code> under <code>nodeCumulativesMut</code> and the container
         path does the same with its own map and lock. The container change replaces a formatted string
-        with a struct of the same four parts, so it changes the key type and the lock, not which
-        container shares which total.</p>
+        with a struct of the same four parts. So it changes the key type and the lock and not which container shares which total.</p>
 
-        <p>A third commit, <code>c2370b9</code>, applies <code>go fix</code> to the test. GitHub squashed
+        <p>A third commit (<code>c2370b9</code>) applies <code>go fix</code> to the test. GitHub squashed
         the three commits into one on merge.</p>
 
         <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
@@ -285,7 +276,7 @@ type nodeCumulativeKey struct {
         <p>The regression test is <code>TestNodeResourceCumulativeUsagePerResource</code>. It builds a
         server with one <code>ClusterResourceUsage</code> of <code>cpu: 1</code> and
         <code>nvidia.com/gpu: 100</code>, fake getters and a fake data source holding one node and one
-        pod. It calls the node function once for each resource, which only records the start time.
+        pod. It calls the node function once for each resource. This only records the start time.
         Then it moves every recorded start time one second into the past, calls again, and checks the
         two totals:</p>
 
@@ -297,8 +288,7 @@ type nodeCumulativeKey struct {
 
         <p>The PR description reports the test failing on main with <code>nvidia.com/gpu: want between
         100 and 200, got 1.0001</code>, passing with the change, and failing again when
-        <code>resource</code> is dropped from the key. Moving the start times back, instead of
-        sleeping, keeps the test from waiting a real second.</p>
+        <code>resource</code> is dropped from the key. Moving the start times back instead of sleeping keeps the test from waiting a real second.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 200" role="img" aria-labelledby="kw2-t kw2-d" class="figure-svg">
@@ -323,39 +313,36 @@ type nodeCumulativeKey struct {
               <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">kwokctl binary run, one fake GPU node (issue #1815)</text>
             </g>
           </svg>
-          <figcaption>The unit test covers the function and the map. Only the run in the issue reaches the scraped endpoint, and it uses a simulated node, not a GPU.</figcaption>
+          <figcaption>The unit test covers the function and the map. Only the run in the issue reaches the scraped endpoint and it uses a simulated node and not a GPU.</figcaption>
         </figure>
 
         <p>The issue also records the same setup with the resource added to the key. That variant was
-        the string key I first proposed, not the struct key that was merged. Its scrape showed
+        the string key I first proposed and not the struct key that was merged. Its scrape showed
         <code>node_cpu_usage_seconds_total</code> at 10.02 and <code>node_gpu_usage_seconds_total</code>
-        at 1001.68, so the node's GPU total was about 100 times its CPU total, matching
+        at 1001.68. So the node's GPU total was about 100 times its CPU total and this matches
         <code>cpu: 1</code> and <code>nvidia.com/gpu: 100</code>. I did not repeat the endpoint run with the merged struct key.</p>
 
-        <p>wzshiming requested changes on 19 November 2026 with two comments, I pushed
-        <code>6795efd</code> the same day, and wzshiming then commented <code>/ok-to-test</code>. I ran
-        <code>/retest</code> twice. wzshiming commented <code>/approve</code> and <code>/lgtm</code>, and
-        the merge bot merged the PR at 09:16 UTC as
+        <p>wzshiming requested changes on 19 November 2026 with two comments. I pushed <code>6795efd</code> the same day and wzshiming then commented <code>/ok-to-test</code>. I ran
+        <code>/retest</code> twice. wzshiming commented <code>/approve</code> and <code>/lgtm</code> and the merge bot merged the PR at 09:16 UTC as
         <a href="https://github.com/kubernetes-sigs/kwok/commit/00884199a588d5dee530cc456312a63fc5780f53"><code>0088419</code></a>.
-        The PR page lists 23 checks, all successful.</p>
+        The PR page lists 23 checks and all were successful.</p>
 
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li><strong>No GPU was involved.</strong> The GPU is a number in a fake node's capacity and in a
-          <code>ClusterResourceUsage</code>. KWOK does not sample real utilization, and this change
+          <code>ClusterResourceUsage</code>. KWOK does not sample real utilization and this change
           does not make a simulated counter measure anything. It makes the counter honor the value
           that was configured for each resource.</li>
-          <li>The pre-fix endpoint numbers come from one run of two scrapes on one machine, taken from the
-          public issue. They show the size of the effect, not a distribution.</li>
-          <li>The endpoint run after the fix used the string key, not the merged struct key. The merged
-          code is covered by the unit test, and the PR page lists 23 successful checks. The count alone says
+          <li>The pre-fix endpoint numbers come from one run of two scrapes on one machine and were taken from the public issue. They show the size of the effect and not a distribution.</li>
+          <li>The endpoint run after the fix used the string key and not the merged struct key. The merged
+          code is covered by the unit test and the PR page lists 23 successful checks. The count alone says
           nothing about what each check covers.</li>
           <li>The unit test uses fake getters and rewinds recorded times. It does not run a real
           cluster or a real scrape loop.</li>
           <li>Nothing here shows a speedup, a cost saving or an effect on any production cluster. The
           bundled <code>metrics-resource.yaml</code> does not use the node path with a second resource.</li>
-          <li>The choice of a struct key is wzshiming's suggestion, and the extra container and lock
+          <li>The choice of a struct key is wzshiming's suggestion and the extra container and lock
           changes are their review request. The public record does not give their reasoning beyond
           what the thread and the PR text say.</li>
         </ul>
@@ -364,17 +351,14 @@ type nodeCumulativeKey struct {
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li>The node's running total was keyed by node name alone, so a second resource at node level
-          shared the first one's total, and only the node level was affected.</li>
-          <li>The fix keys node totals by resource and node in their own map, using the struct key a
-          maintainer suggested, and the review extended the same shape to container totals with a lock for each
+          <li>The node's running total was keyed by node name alone. So a second resource at node level shared the first one's total and only the node level was affected.</li>
+          <li>The fix keys node totals by resource and node in their own map using the struct key a maintainer suggested and the review extended the same shape to container totals with a lock for each
           map.</li>
-          <li>The unit test pins the per-resource totals without waiting a real second, and the endpoint
-          evidence comes from a simulated GPU node, not a GPU.</li>
+          <li>The unit test pins the per-resource totals without waiting a real second and the endpoint evidence comes from a simulated GPU node and not a GPU.</li>
         </ul>
 
         <p>A key that leaves out one dimension raises no error and returns plausible numbers. It looked
-        correct until a second resource appeared, so the check that finds it has to ask for two
+        correct until a second resource appeared. So the check that finds it has to ask for two
         resources on the same node.</p>
 
         <p>Thank you for reading.</p>
@@ -388,9 +372,9 @@ type nodeCumulativeKey struct {
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

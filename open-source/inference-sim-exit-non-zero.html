@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="llm-d/llm-d-inference-sim #920, merged on 17 November 2026. The simulator and its dataset tool logged a startup error and returned from main, so the process exited 0, and with data parallelism one failed rank left the others serving. The fix exits 1 on those errors and keeps a requested stop at 0. Checked with subprocess tests of the built binaries and unit tests of the rank logic, CPU only, no GPU and no cluster." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -96,18 +96,21 @@
           <tbody>
             <tr><th scope="row">Repository</th><td><a href="https://github.com/llm-d/llm-d-inference-sim">llm-d/llm-d-inference-sim</a></td></tr>
             <tr><th scope="row">Pull request</th><td><a href="https://github.com/llm-d/llm-d-inference-sim/pull/920">#920</a>, Exit non-zero when the simulator or dataset tool fails to start</td></tr>
-            <tr><th scope="row">Issue</th><td><a href="https://github.com/llm-d/llm-d-inference-sim/issues/919">#919</a>, which I filed</td></tr>
+            <tr><th scope="row">Issue</th><td><a href="https://github.com/llm-d/llm-d-inference-sim/issues/919">#919</a> filed by me</td></tr>
             <tr><th scope="row">Merged</th><td>2026-11-17, by irar2</td></tr>
             <tr><th scope="row">Merge commit</th><td><a href="https://github.com/llm-d/llm-d-inference-sim/commit/0981d7857528660b69d586326452f44a58aa2de0"><code>0981d78</code></a></td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p>llm-d-inference-sim is a simulator that exposes vLLM's HTTP API and metrics without a GPU,
+        <p>llm-d-inference-sim is a simulator that exposes vLLM's HTTP API and metrics without a GPU
         and it can run as a pod in a test cluster. A process that fails to start should say so in its exit
-        status, because that is what Kubernetes and scripts that check the status read.</p>
-        <p>Issue #919 is that the simulator did not. Each startup error path logged the error and then <code>main</code> returned, so the process exited 0. The merged change makes those errors exit 1, makes one failed data-parallel rank stop the others so the process can exit at all, and, in the simulator, keeps a stop requested by a signal at 0. It was checked with subprocess tests that run the built binaries and with unit tests of the rank logic, locally. The issue states a local, CPU-only environment. No GPU, no model server and no Kubernetes cluster was involved.</p>
-        <p>The change is 420 added and 14 removed lines across four files, 375 of them in two new test files, in nine commits. I reproduced the exit status 0 with the published v1.2.0 image and with a binary built from main, and the review shaped the shape of the tests and of the exit helper.</p>
+        status because that is what Kubernetes and scripts that check the status read.</p>
+        <p>Issue #919 is that the simulator did not. Each startup error path logged the error and then <code>main</code> returned.
+        So the process exited 0. The merged change makes those errors exit 1, makes one failed data-parallel rank stop the others so the process can exit at all and keeps a stop requested by a signal at 0 in the simulator. It was checked with subprocess tests that run the built binaries and with unit tests of the rank logic locally. The issue states a local CPU-only environment. No GPU, no model server and no Kubernetes cluster was involved.</p>
+        <p>The change is 420 added and 14 removed lines across four files in nine commits.
+        375 of them are in two new test files. I reproduced the exit status 0 with the published v1.2.0 image and with a binary built from main.
+        The review shaped the shape of the tests and of the exit helper.</p>
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
         <ul class="callout">
           <li>You run a simulator or a mock server in CI or in a cluster and need a startup failure to look like a failure to the supervisor</li>
@@ -115,16 +118,21 @@
           <li>You read open source pull requests to judge how someone scopes a fix, answers a review and says what a test does not reach</li>
         </ul>
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
-        <p>The reproduction in #919 passes one flag value that cannot be parsed, so the simulator must refuse to start.</p>
+        <p>The reproduction in #919 passes one flag value that cannot be parsed.
+        So the simulator must refuse to start.</p>
         <p>An abbreviated transcript of the reproduction in #919:</p>
         <pre><code class="language-text">$ docker run --rm ghcr.io/llm-d/llm-d-inference-sim:v1.2.0 --model=test-model "--kv-cache-size=256 --enable-request-id-headers"; echo "exit status $?"
 E... "failed to read configuration" err="invalid argument ..."
 exit status 0</code></pre>
-        <p>The issue says the same happens with a binary built from main <code>0e16daa</code>, on a local CPU-only machine. It lists the paths that behave this way: an invalid flag, an unknown engine, a configuration file that cannot be read, simulator initialization failing, and the HTTP or gRPC listener failing. <code>cmd/dataset-tool</code> did the same.</p>
-        <p>The issue describes the consequence for Kubernetes: the pod shows <code>Completed</code> and only <code>CrashLoopBackOff</code> follows, instead of <code>Error</code>, and a script that checks the status sees success. I did not run this in a cluster, so that part is the issue's description and not a measurement. The exit status 0 itself is what I ran.</p>
+        <p>The issue says the same happens with a binary built from main <code>0e16daa</code> on a local CPU-only machine. It lists the paths that behave this way: an invalid flag, an unknown engine, a configuration file that cannot be read, simulator initialization failing and the HTTP or gRPC listener failing. <code>cmd/dataset-tool</code> did the same.</p>
+        <p>The issue describes the consequence for Kubernetes: the pod shows <code>Completed</code> and only <code>CrashLoopBackOff</code> follows instead of <code>Error</code>.
+        A script that checks the status sees success. I did not run this in a cluster.
+        So that part is the issue's description and not a measurement. The exit status 0 itself is what I ran.</p>
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
         <p>Each error path in <code>main</code> logged the error and executed <code>return</code>. In Go, returning from <code>main</code> exits with status 0. Nothing marked the return as a failure.</p>
-        <p>Data parallelism added a second problem. Each rank ran in an <code>errgroup.Group</code>, and <code>Wait</code> returns only after every goroutine has returned. When one rank's listener or server failed, the other ranks kept serving, so <code>Wait</code> never returned and the process stayed half up. The PR text says exactly this: the process never exited.</p>
+        <p>Data parallelism added a second problem. Each rank ran in an <code>errgroup.Group</code>.
+        <code>Wait</code> returns only after every goroutine has returned. When one rank's listener or server failed, the other ranks kept serving.
+        So <code>Wait</code> never returned and the process stayed half up. The PR text says exactly this: the process never exited.</p>
         <figure class="diagram">
           <svg viewBox="0 0 720 230" role="img" aria-labelledby="ex-t ex-d" class="figure-svg">
             <title id="ex-t">Exit path of a startup error, before and after</title>
@@ -201,12 +209,19 @@ exit status 0</code></pre>
           <figcaption>The same failing rank in both rows. Only the group that supervises the ranks differs.</figcaption>
         </figure>
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
-        <p><strong>Exit 1 on every error, signal or not.</strong> A pod that receives SIGTERM during a slow start is being stopped on purpose, and reporting that as a crash would be a new wrong status. That is my reasoning, not a quoted maintainer position. The simulator therefore decides the status from whether a stop signal had already arrived when the error was observed. An initialization error seen after the signal exits 0. A rank failure seen before the signal stays a failure even if the signal arrives while the other ranks drain.</p>
-        <p>Giving the dataset tool the simulator's exemption for a requested stop: it has none. The tool exits 1 even when a signal interrupts a run, because the batch did not complete. The PR text offers to change it to 0, and irar2 wrote in the review that exiting 1 when dataset-tool is stopped by a signal sounds right to them.</p>
-        <p><strong>Let the exit helper read the context.</strong> irar2 suggested that <code>exitAfterError</code> take the context and compute <code>stopped := ctx.Err() != nil</code> itself. I kept a boolean parameter. The rank path has to pass the value <code>runRanks</code> returns, because a rank that failed before the signal must stay a failure even when the context is already cancelled by the time <code>runRanks</code> returns. I said so in the PR thread, offered two helpers if preferred, and the review ended in approval without a reply on that point.</p>
-        <p>Tying the dataset download to the signal context: the PR text names a limit and leaves it out. The dataset downloader's <code>http.Get</code> is not tied to the signal context, so a stalled download can still delay shutdown. The PR offers to file it separately.</p>
+        <p><strong>Exit 1 on every error, signal or not.</strong> A pod that receives SIGTERM during a slow start is being stopped on purpose.
+        Reporting that as a crash would be a new wrong status. That is my reasoning and not a quoted maintainer position. The simulator therefore decides the status from whether a stop signal had already arrived when the error was observed. An initialization error seen after the signal exits 0. A rank failure seen before the signal stays a failure even if the signal arrives while the other ranks drain.</p>
+        <p>Giving the dataset tool the simulator's exemption for a requested stop: it has none. The tool exits 1 even when a signal interrupts a run because the batch did not complete.
+        The PR text offers to change it to 0.
+        irar2 wrote in the review that exiting 1 when dataset-tool is stopped by a signal sounds right to them.</p>
+        <p><strong>Let the exit helper read the context.</strong> irar2 suggested that <code>exitAfterError</code> take the context and compute <code>stopped := ctx.Err() != nil</code> itself. I kept a boolean parameter. The rank path has to pass the value <code>runRanks</code> returns because a rank that failed before the signal must stay a failure even when the context is already cancelled by the time <code>runRanks</code> returns. I said so in the PR thread and offered two helpers if preferred.
+        The review ended in approval without a reply on that point.</p>
+        <p>Tying the dataset download to the signal context: the PR text names a limit and leaves it out. The dataset downloader's <code>http.Get</code> is not tied to the signal context.
+        So a stalled download can still delay shutdown. The PR offers to file it separately.</p>
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
-        <p>Errors before <code>simulator.Start</code> now call <code>klog.FlushAndExit(klog.ExitFlushTimeout, 1)</code>, so the flush of the final log line is bounded, as the PR text puts it, and the status is 1. A review comment from irar2 said that a stop signal cannot realistically cause these four errors, so they exit 1 directly, as dataset-tool does. The errors that can follow a signal go through one helper:</p>
+        <p>Errors before <code>simulator.Start</code> now call <code>klog.FlushAndExit(klog.ExitFlushTimeout, 1)</code>.
+        The flush of the final log line is bounded as the PR text puts it and the status is 1. A review comment from irar2 said that a stop signal cannot realistically cause these four errors.
+        So they exit 1 directly as dataset-tool does. The errors that can follow a signal go through one helper:</p>
         <pre><code class="language-go">// exitAfterError ends the process after an error from simulator start-up or a rank.
 // stopRequested reports whether a stop signal arrived before that error: the process then exits 0, as a graceful
 // shutdown does; otherwise it exits 1.
@@ -217,7 +232,8 @@ func exitAfterError(stopRequested bool) {
 	}
 	klog.FlushAndExit(klog.ExitFlushTimeout, code)
 }</code></pre>
-        <p>Ranks run through a new <code>runRanks</code>, which uses <code>errgroup.WithContext</code> so a failed rank cancels the others, and records whether any rank failed while the signal context was still live:</p>
+        <p>Ranks run through a new <code>runRanks</code>.
+        It uses <code>errgroup.WithContext</code> so a failed rank cancels the others and records whether any rank failed while the signal context was still live:</p>
         <pre><code class="language-go">func runRanks(ctx context.Context, starts []func(context.Context) error) (stopped bool, err error) {
 	var failedBeforeStop atomic.Bool
 	g, rankCtx := errgroup.WithContext(ctx)
@@ -267,56 +283,65 @@ func exitAfterError(stopRequested bool) {
               </marker>
             </defs>
           </svg>
-          <figcaption>The same two events in a different order give different exit statuses, which is why the tests drive the order with fake ranks.</figcaption>
+          <figcaption>The same two events in a different order give different exit statuses. That is why the tests drive the order with fake ranks.</figcaption>
         </figure>
         <p>The status then follows from what happened and in which order:</p>
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
         <table>
-          <caption class="sr-only">Exit status of the simulator by situation, as stated in the PR text.</caption>
+          <caption class="sr-only">Exit status of the simulator by situation as stated in the PR text.</caption>
           <thead><tr><th scope="col">Situation</th><th scope="col">Exit status</th></tr></thead>
           <tbody>
             <tr><td>Engine, configuration or show-configuration error</td><td>1</td></tr>
-            <tr><td>Simulator initialization error, no stop signal before it</td><td>1</td></tr>
-            <tr><td>Simulator initialization error observed after a stop signal</td><td>0, as a requested stop</td></tr>
-            <tr><td>A rank fails before any signal, the others shut down</td><td>1, even if the signal arrives during the shutdown</td></tr>
-            <tr><td>Graceful shutdown, normal return, <code>--help</code> alone</td><td>0, as before</td></tr>
+            <tr><td>Simulator initialization error with no stop signal before it</td><td>1</td></tr>
+            <tr><td>Simulator initialization error observed after a stop signal</td><td>0 as a requested stop</td></tr>
+            <tr><td>A rank fails before any signal and the others shut down</td><td>1 even if the signal arrives during the shutdown</td></tr>
+            <tr><td>Graceful shutdown or normal return or <code>--help</code> alone</td><td>0 as before</td></tr>
             <tr><td>dataset-tool configuration, construction or run error, including a run interrupted by a signal</td><td>1</td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p>The PR text also says that <code>--help</code> given with an invalid engine reports the engine error first, as on main, and now exits 1.</p>
+        <p>The PR text also says that <code>--help</code> given with an invalid engine reports the engine error first as on main and now exits 1.</p>
         <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
-        <p>The tests need no GPU and no cluster. The issue states a local, CPU-only environment, and the PR does not name the host that ran them. In <code>cmd/llm-d-inference-sim/main_test.go</code> and <code>cmd/dataset-tool/main_test.go</code>, a <code>TestMain</code> builds the binary once, in its own process group so a build that times out is stopped with its compiler processes. The PR lists the tests it keeps:</p>
+        <p>The tests need no GPU and no cluster. The issue states a local CPU-only environment.
+        The PR does not name the host that ran them. In <code>cmd/llm-d-inference-sim/main_test.go</code> and <code>cmd/dataset-tool/main_test.go</code> a <code>TestMain</code> builds the binary once in its own process group so a build that times out is stopped with its compiler processes. The PR lists the tests it keeps:</p>
         <ul>
           <li>an invalid flag, <code>--kv-cache-size=abc</code>, exits 1 and prints the diagnostic;</li>
           <li>with data parallelism, the second rank's port already taken exits 1 with the listener error;</li>
           <li>SIGTERM after <code>/health</code> reports ready exits 0;</li>
           <li>dataset-tool without <code>--model</code> exits 1 with the missing-model message;</li>
-          <li><code>runRanks</code>, driven by fake ranks synchronized through channels: a rank failure followed by a stop signal during the other rank's shutdown is reported as a failure; a stop before the error, including an unrelated error such as a bind failure, and every rank stopping cleanly are reported as requested stops.</li>
+          <li><code>runRanks</code>, driven by fake ranks synchronized through channels: a rank failure followed by a stop signal during the other rank's shutdown is reported as a failure; a stop before the error (including an unrelated error such as a bind failure) and every rank stopping cleanly are reported as requested stops.</li>
         </ul>
-        <p>These tests are the shape the review asked for. The version under review carried more subprocess tests, and irar2 wrote that the tests were about 500 lines for a roughly 40-line change and that both packages built the binary in <code>TestMain</code> on every run. They asked to keep a few that cover distinct exit paths. I removed the dataset download failure test, SIGTERM during the download, and the dataset-tool run and render tests in <code>c65a510</code>. The follow-up <code>8baa64b</code> only scoped the comment on the exit helper. In the PR thread I said what the removal left uncovered.</p>
+        <p>These tests are the shape the review asked for. The version under review carried more subprocess tests.
+        irar2 wrote that the tests were about 500 lines for a roughly 40-line change and that both packages built the binary in <code>TestMain</code> on every run. They asked to keep a few that cover distinct exit paths. I removed the dataset download failure test, SIGTERM during the download and the dataset-tool run and render tests in <code>c65a510</code>. The follow-up <code>8baa64b</code> only scoped the comment on the exit helper. In the PR thread I said what the removal left uncovered.</p>
         <p>One gap the thread names is still there. No remaining test reaches the branch where an initialization error observed after a stop signal exits 0. The removed SIGTERM-during-download test was the one that did, and I offered to restore it. The public thread has no reply, and the PR was approved without it.</p>
-        <p>The PR reports that <code>make test</code>, <code>make lint</code> and <code>make presubmit</code> pass, and notes that presubmit does not run the tests, so <code>make test</code> was run separately. Its "Manual testing performed" box is unchecked. It gives no test counts and I add none.</p>
+        <p>The PR reports that <code>make test</code>, <code>make lint</code> and <code>make presubmit</code> pass and notes that presubmit does not run the tests.
+        So <code>make test</code> was run separately. Its "Manual testing performed" box is unchecked. It gives no test counts and I add none.</p>
         <p>irar2 reviewed on 16 November 2026, approved on 17 November at 07:08 UTC and merged the PR about ten seconds later as <a href="https://github.com/llm-d/llm-d-inference-sim/commit/0981d7857528660b69d586326452f44a58aa2de0"><code>0981d78</code></a>.</p>
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
         <ul>
-          <li><strong>No GPU, no real model server and no cluster were involved.</strong> The test results above come from running the built simulator and dataset-tool binaries and from unit tests. I did not run either image in Kubernetes, so what a pod shows for the old or the fixed binary is the issue's description or an expectation, not something I observed.</li>
-          <li>The change says nothing about how often startups fail in any deployment, and it does not reduce failures. What it changes is how a failure is reported and that a failed rank stops the others.</li>
-          <li>It does not fix slow shutdown. A stalled dataset download can still delay it, as the PR says.</li>
-          <li>The branch where an initialization error after a stop signal exits 0 has no test, as the PR thread says.</li>
-          <li>The design is mine as the PR author. The public record shows irar2's review comments and approval, not a stated preference between the alternatives above.</li>
+          <li><strong>No GPU, no real model server and no cluster were involved.</strong> The test results above come from running the built simulator and dataset-tool binaries and from unit tests. I did not run either image in Kubernetes.
+          So what a pod shows for the old or the fixed binary is the issue's description or an expectation and not something I observed.</li>
+          <li>The change says nothing about how often startups fail in any deployment.
+          It does not reduce failures. What it changes is how a failure is reported and that a failed rank stops the others.</li>
+          <li>It does not fix slow shutdown. A stalled dataset download can still delay it as the PR says.</li>
+          <li>The branch where an initialization error after a stop signal exits 0 has no test as the PR thread says.</li>
+          <li>The design is mine as the PR author. The public record shows irar2's review comments and approval and not a stated preference between the alternatives above.</li>
         </ul>
         <div class="wrapup">
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
         <ul>
-          <li>Returning from <code>main</code> after logging an error exits 0, so every startup failure of the simulator and its dataset tool looked like success to a supervisor.</li>
-          <li>The fix exits 1 on those errors, stops the other ranks when one fails, and keeps a stop requested by a signal at 0 by recording the order of the signal and the error.</li>
-          <li>The tests run the built binaries for four exit paths and drive the rank logic with fake ranks, and the branch the PR thread names is left untested.</li>
+          <li>Returning from <code>main</code> after logging an error exits 0.
+          So every startup failure of the simulator and its dataset tool looked like success to a supervisor.</li>
+          <li>The fix exits 1 on those errors, stops the other ranks when one fails and keeps a stop requested by a signal at 0 by recording the order of the signal and the error.</li>
+          <li>The tests run the built binaries for four exit paths and drive the rank logic with fake ranks.
+          The branch the PR thread names is left untested.</li>
         </ul>
-        <p>An exit status is part of a program's interface. In the simulator's signal-aware paths, a failure and a requested stop can both end the process, and the order in which the error and the signal are observed decides the status, which is worth a test of its own.</p>
+        <p>An exit status is part of a program's interface. In the simulator's signal-aware paths a failure and a requested stop can both end the process.
+        The order in which the error and the signal are observed decides the status.
+        That is worth a test of its own.</p>
         <p>Thank you for reading.</p>
         </div>
       </article>
@@ -328,9 +353,9 @@ func exitAfterError(stopRequested bool) {
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

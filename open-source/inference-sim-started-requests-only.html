@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="llm-d/llm-d-inference-sim #915, merged on 17 November 2026. The simulator announced a request as started before tokenizing and validating it, so a 400 for an over-long prompt entered the running gauge and both latency histograms, although vLLM rejects such a request before its engine. The fix moves the start after validation. Checked with unit tests and a manual run of the binary, no GPU." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -104,12 +104,14 @@
         </div>
         </div>
         <p>llm-d-inference-sim is a simulator that exposes vLLM's HTTP API and Prometheus metrics
-        without a GPU, so routers and dashboards can be tested against it. That only works if its
+        without a GPU so routers and dashboards can be tested against it. That only works if its
         metrics move the way vLLM's do.</p>
         <p>Issue #896 showed one place where they did not. A prompt longer than
-        <code>--max-model-len</code> got a 400, as it should, but the simulator still counted it in
-        the end-to-end latency histogram and the inference-time histogram. vLLM rejects such a request before its engine, and the reporter's run on vLLM 0.33.0 showed neither count move. The core of my fix moves the start event after the checks. The simulator side was checked with unit tests and a manual run of the simulator binary, with no GPU and no real model server.</p>
-        <p>The change is 271 added and 39 removed lines across 12 files, and moving the start also touched the LoRA accounting, which is why the PR has two commits.</p>
+        <code>--max-model-len</code> got a 400 as it should but the simulator still counted it in
+        the end-to-end latency histogram and the inference-time histogram. vLLM rejects such a request before its engine.
+        The reporter's run on vLLM 0.33.0 showed neither count move. The core of my fix moves the start event after the checks. The simulator side was checked with unit tests and a manual run of the simulator binary with no GPU and no real model server.</p>
+        <p>The change is 271 added and 39 removed lines across 12 files.
+        Moving the start also touched the LoRA accounting and that is why the PR has two commits.</p>
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
         <ul class="callout">
           <li>You test routers, autoscalers or dashboards against a simulator and need its metrics to mean what vLLM's mean</li>
@@ -118,25 +120,28 @@
         </ul>
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
         <p>The reporter's steps in #896, run against main <code>e60c4ab</code> with
-        <code>--model test-model --max-model-len 2048</code>: send a prompt of 2,058 token ids twice,
-        get 400 twice, and read <code>/metrics</code>:</p>
+        <code>--model test-model --max-model-len 2048</code>: send a prompt of 2,058 token ids twice
+        get 400 twice and read <code>/metrics</code>:</p>
         <ul>
           <li><code>vllm:e2e_request_latency_seconds_count</code> was 2;</li>
           <li><code>vllm:request_inference_time_seconds_count</code> was 2.</li>
         </ul>
-        <p>The reporter set that against deltas their own script had saved from vLLM 0.33.0 on a B200,
-        where both counts moved by 0. That is the reporter's reference measurement, not one I made.</p>
+        <p>The reporter set that against deltas their own script had saved from vLLM 0.33.0 on a B200
+        where both counts moved by 0.
+        That is the reporter's reference measurement and not one I made.</p>
         <p>The issue reports the two histograms. The PR text adds that the rejected request also passed
         through <code>vllm:num_requests_running</code>, and that a <code>min_tokens</code> above the
-        output limit, like an over-long prompt, is rejected at the same step.</p>
+        output limit is rejected at the same step like an over-long prompt.</p>
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
-        <p>Metrics in the simulator are driven by events on a bus. In the request handler, the start
-        event was sent first, and tokenizing and checking the token counts came after it. When one of
-        those steps failed, the worker reported the request as failed. A failure event observes both
+        <p>Metrics in the simulator are driven by events on a bus. The start
+        event was sent first in the request handler.
+        Tokenizing and checking the token counts came after it. When one of
+        those steps failed the worker reported the request as failed. A failure event observes both
         latency histograms and takes the request out of the running gauge.</p>
-        <p>So a rejected request produced a running event followed by a failed event, and the failed
-        event is the one that writes the histograms. The Decision API handler, which handles the
-        simulator's decision requests, had the same order.</p>
+        <p>So a rejected request produced a running event followed by a failed event.
+        The failed
+        event is the one that writes the histograms. The Decision API handler handles the
+        simulator's decision requests and had the same order.</p>
         <figure class="diagram">
           <svg viewBox="0 0 720 230" role="img" aria-labelledby="st-t st-d" class="figure-svg">
             <title id="st-t">Order of the start event and the checks, before and after</title>
@@ -173,14 +178,18 @@
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
         <p><strong>Mark rejections on the error type.</strong> A flag on <code>api.Error</code> would
         put internal state on a type that is also what goes out on the wire. A return value would have
-        changed every call site. The request context already holds per-request state, so a
+        changed every call site. The request context already holds per-request state.
+        So a
         <code>started</code> field there covers every request type.</p>
         <p><strong>Validate before the request enters the queue.</strong> This would also stop a
-        rejected request from showing up in <code>vllm:num_requests_waiting</code>, which, as the PR text puts it, vLLM would not do either. I offered it in the issue comment and left it out of the PR as a larger change.
-        The PR text says so. A rejected request that waits for a free worker is therefore still
+        rejected request from showing up in <code>vllm:num_requests_waiting</code>.
+        As the PR text puts it vLLM would not do that either. I offered it in the issue comment and left it out of the PR as a larger change.
+        The PR text says so.
+        A rejected request that waits for a free worker is therefore still
         counted as waiting and in <code>vllm:request_queue_time_seconds</code> for that time.</p>
-        <p>These are my reasons for the design. The public thread does not discuss them and has no maintainer comment on these choices. irar2 pointed the PR out to
-        mayabar as related to the failing-request metrics in #776, and mayabar approved it.</p>
+        <p>These are my reasons for the design. The public thread does not discuss them and has no maintainer comment on these choices.
+        irar2 pointed the PR out to
+        mayabar as related to the failing-request metrics in #776 and mayabar approved it.</p>
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
         <p>The base request context now records the start only after tokenization and validation have
         passed:</p>
@@ -190,21 +199,22 @@ func (b *baseRequestContext) start() {
 	b.runtime.RequestStarted(b.Request(), b.queued)
 	b.started = true
 }</code></pre>
-        <p>Both <code>HandleRequest</code> implementations, the shared one and the Decision API one,
+        <p>Both <code>HandleRequest</code> implementations (the shared one and the Decision API one)
         call <code>start()</code> after the checks instead of calling <code>RequestStarted</code>
         before them. Every error from those steps is covered, including tokenizer and render failures
-        that return 500 and not only invalid input. A failure after the start, for example KV cache
-        capacity, is reported as failed as before.</p>
+        that return 500 and not only invalid input. A failure after the start such as KV cache
+        capacity is reported as failed as before.</p>
         <p>The worker needed one matching change. When <code>HandleRequest</code> returns an error and
-        the request never started, the worker sends the same error response, releases its LoRA waiting
-        reference if it queued, and returns without sending a failed event. A request that failed
+        the request never started the worker sends the same error response and releases its LoRA waiting
+        reference if it queued and returns without sending a failed event. A request that failed
         after it started goes through the old path.</p>
-        <p>Moving the start also touched the LoRA accounting next to it, which is the second commit.
-        Two LoRA events decremented an adapter's waiting count for every request, but only a request
+        <p>Moving the start also touched the LoRA accounting next to it and that is the second commit.
+        Two LoRA events decremented an adapter's waiting count for every request but only a request
         that went through the waiting queue had added a reference. A request a free worker took
         directly could therefore remove the reference of a request that was still queued on the same
-        adapter. That window already existed on main, and the PR notes that starting after tokenization would have made it as long as tokenization.</p>
-        <p>The request context now records whether the request was queued, and the LoRA event carries
+        adapter. That window already existed on main.
+        The PR notes that starting after tokenization would have made it as long as tokenization.</p>
+        <p>The request context now records whether the request was queued and the LoRA event carries
         it:</p>
         <pre><code class="language-go">case LoRARunning:
 	if ev.Queued {
@@ -251,17 +261,17 @@ case LoRADropped:
               </marker>
             </defs>
           </svg>
-          <figcaption>Only a request that queued added a waiting reference, so only a queued request may remove one.</figcaption>
+          <figcaption>Only a request that queued added a waiting reference and so only a queued request may remove one.</figcaption>
         </figure>
         <p>The PR also states the limits of the change:</p>
         <ul>
-          <li>accounting stays per sub-request, so in a multi-prompt completion or a multi-question
+          <li>accounting stays per sub-request so in a multi-prompt completion or a multi-question
           Decision request a sibling that already started can still be observed when another one is
           rejected;</li>
           <li>the shared events also stop moving <code>sglang:num_running_reqs</code> for these
-          requests, and <code>nRunningReqs</code>, which feeds the simulated load, no longer counts a
+          requests. <code>nRunningReqs</code> feeds the simulated load and no longer counts a
           request while it is being tokenized;</li>
-          <li>for requests that start, latency measurements keep their existing boundaries, including
+          <li>for requests that start latency measurements keep their existing boundaries, including
           tokenization time.</li>
         </ul>
         <p><code>docs/metrics.md</code> gained a paragraph saying how a rejected request is counted.</p>
@@ -289,26 +299,28 @@ case LoRADropped:
               <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">a manual run of the binary</text>
             </g>
           </svg>
-          <figcaption>Nothing in this figure involves a GPU or a real model server, and none of it compares the simulator with a live vLLM run.</figcaption>
+          <figcaption>Nothing in this figure involves a GPU or a real model server and none of it compares the simulator with a live vLLM run.</figcaption>
         </figure>
         <p>The tests run in process against the simulator's own handler and metrics bus, with no cluster. The last one below is an integration test that sends HTTP requests to the simulator and reads its metrics endpoint. In <code>pkg/simulator/handle_request_test.go</code>:</p>
         <ul>
           <li>an over-long prompt on completions and on the Decision API, and a
-          <code>min_tokens</code> above <code>max_tokens</code>, get a 400 and emit no running or
+          <code>min_tokens</code> above <code>max_tokens</code> get a 400 and emit no running or
           failed event;</li>
           <li>a queued LoRA request that is rejected releases its own waiting reference;</li>
-          <li>a LoRA request a free worker took directly emits no LoRA event when rejected, and starts
+          <li>a LoRA request a free worker took directly emits no LoRA event when rejected and starts
           without releasing a waiting reference;</li>
           <li>a KV cache capacity failure after the start still gets one running and one failed event.</li>
         </ul>
-        <p>In <code>pkg/metrics/metrics_bus_test.go</code>, with one request waiting on an adapter,
+        <p>In <code>pkg/metrics/metrics_bus_test.go</code> with one request waiting on an adapter
         another request that never queued starting or being dropped on the same adapter leaves that
-        adapter waiting. In <code>pkg/tests/metrics_test.go</code>, the streaming entry of the rejected
+        adapter waiting. In <code>pkg/tests/metrics_test.go</code> the streaming entry of the rejected
         LoRA test now sends a streamed request; it had sent a non-streamed one. It checks over a window
-        that lora1 never shows up as running or waiting, and it fails against main, where the rejected
+        that lora1 never shows up as running or waiting.
+        It fails against main where the rejected
         request leaves a retained <code>lora_requests_info</code> sample with lora1 in the running
-        label. The version of that test on main expected exactly that sample, a rejected request
-        shown as running, so the test had been pinning the old behaviour.</p>
+        label. The version of that test on main expected exactly that sample (a rejected request
+        shown as running).
+        So the test had been pinning the old behaviour.</p>
         <p>Reverting each part of the LoRA fix fails a test: ignoring <code>Queued</code> on the bus,
         dropping without checking it in the worker, and passing it as always true from the request
         context.</p>
@@ -328,7 +340,7 @@ case LoRADropped:
         </div>
         </div>
         <p>The PR also reports that <code>make test</code> and <code>make lint</code> pass and that
-        <code>./scripts/check-commits.sh</code> passes on the signed commits. It gives no test counts,
+        <code>./scripts/check-commits.sh</code> passes on the signed commits. It gives no test counts.
         and I do not add any here.</p>
         <p>mayabar approved the PR on 17 November 2026 with the comment "Thanks for the PR!" and merged
         it the same day as
@@ -336,28 +348,30 @@ case LoRADropped:
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
         <ul>
           <li><strong>No GPU and no real model server were involved.</strong> Everything about the simulator above comes from unit tests and a manual run of the simulator binary. I did not run vLLM for this
-          change. The only vLLM figures in this post, zero movement of both counts, are the issue
-          reporter's own, from vLLM 0.33.0 on a B200.</li>
+          change. The only vLLM figures in this post (zero movement of both counts) are the issue
+          reporter's own from vLLM 0.33.0 on a B200.</li>
           <li>The change is about how the simulator counts a request. It says nothing about latency,
           throughput or any other performance of a real engine.</li>
           <li>Only the two histograms, the running and waiting gauges, the LoRA accounting and <code>nRunningReqs</code> were examined. I make no claim that the simulator's other metrics match vLLM's.</li>
-          <li>A rejected request that has to wait for a worker is still counted as waiting, as the
+          <li>A rejected request that has to wait for a worker is still counted as waiting as the
           PR says.</li>
           <li>The design is mine as the PR
-          author. The public record shows the approval, not a stated preference.</li>
+          author. The public record shows the approval and not a stated preference.</li>
         </ul>
         <div class="wrapup">
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
         <ul>
-          <li>The simulator announced a request as started before it checked it, so a rejection looked
+          <li>The simulator announced a request as started before it checked it.
+          So a rejection looked
           like a started request that failed and wrote both latency histograms.</li>
-          <li>The fix sends the start event only after tokenization and validation, in the shared
+          <li>The fix sends the start event only after tokenization and validation in the shared
           handler and in the Decision API handler.</li>
-          <li>Moving the start would have lengthened an existing LoRA accounting window, so the waiting
+          <li>Moving the start would have lengthened an existing LoRA accounting window.
+          So the waiting
           reference is now released only by a request that actually queued.</li>
         </ul>
-        <p>When one event both changes a gauge and decides what a later failure observes, the place
-        where it is emitted is part of the metric. Here the fix was to emit it later.</p>
+        <p>The place where an event is emitted is part of the metric
+        when it both changes a gauge and decides what a later failure observes. Here the fix was to emit it later.</p>
         <p>Thank you for reading.</p>
         </div>
       </article>
@@ -369,9 +383,9 @@ case LoRADropped:
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

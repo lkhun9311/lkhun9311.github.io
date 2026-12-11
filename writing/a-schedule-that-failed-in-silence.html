@@ -31,7 +31,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="A full project snapshot quota made the scheduler fail every run while the screen said STARTED. And in that exact situation the code was deleting the previous backup first." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -93,16 +93,12 @@
       <article class="article-body">
 
         <p>I took over the snapshot scheduler on an OpenStack-based private cloud portal. It takes
-        snapshots of volumes and instances at scheduled times. When a project's snapshot quota is full,
-        every one of those creates is rejected with a 413.</p>
+        snapshots of volumes and instances at scheduled times. Every one of those creates is rejected with a 413 when a project's snapshot quota is full.</p>
 
-        <p><strong>The schedule state stayed STARTED.</strong> Not one snapshot was being made, and the
-        screen looked healthy. The reason lived only in the batch log. The FAILED state turned out to
-        exist already in the enum, and nothing anywhere wrote it.</p>
+        <p><strong>The schedule state stayed STARTED.</strong> Not one snapshot was being made and the screen looked healthy. The reason lived only in the batch log. The FAILED state turned out to
+        exist already in the enum and nothing anywhere wrote it.</p>
 
-        <p>Chasing the cause turned up something larger. In exactly the situation where a create fails
-        for lack of quota, the code was <strong>deleting the previous snapshot first</strong> and
-        creating the new one after.</p>
+        <p>Chasing the cause turned up something larger. The code was <strong>deleting the previous snapshot first</strong> and creating the new one after in exactly the situation where a create fails for lack of quota.</p>
 
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
 
@@ -140,17 +136,17 @@
               </marker>
             </defs>
           </svg>
-          <figcaption>The failure ended in the batch log. With nothing to set the state, the screen has no way to know.</figcaption>
+          <figcaption>The failure ended in the batch log. The screen has no way to know with nothing to set the state.</figcaption>
         </figure>
 
         <h2 id="never-reached">The failure never reached the screen<a class="anchor" href="#never-reached" aria-label="Link to this section">#</a></h2>
 
-        <p>The batch calls create, and on an exception it logs and rethrows. That is all. Nothing above
+        <p>The batch calls create and on an exception it logs and rethrows. That is all. Nothing above
         it catches that exception and changes the state. So the run fails and the state stays.</p>
 
         <p>I got this wrong once. My first write-up said <em>“a FAILED state has to be added”</em>.
-        Opening the code, the value was already there. What was missing was the logic that sets it.
-        They sound alike and they are different repairs: one edits an enum, the other connects a failure
+        The value was already there when I opened the code. What was missing was the logic that sets it.
+        They sound alike and they are different repairs: one edits an enum and the other connects a failure
         path.</p>
 
         <p>There was a second failure path. An instance with no volume attached returns
@@ -182,11 +178,9 @@
 
         <p>Registering a schedule ran a quota check. That check was reading two wrong things.</p>
 
-        <p>One was the limit. It read the quota class default rather than the per-project limit, so a
-        limit the project had raised was ignored.</p>
+        <p>One was the limit. It read the quota class default rather than the per-project limit. So a limit the project had raised was ignored.</p>
 
-        <p>The other was the usage. It listed snapshots without passing the target project, which
-        returns the list for the scope the client authenticated as. The check was comparing
+        <p>The other was the usage. It listed snapshots without passing the target project. That returns the list for the scope the client authenticated as. The check was comparing
         <strong>someone else's snapshot count against someone else's default limit</strong>.</p>
 
         <p>Wrong in both directions at once. Plenty of snapshots in the scoped project and a valid
@@ -216,10 +210,9 @@
 
         <h2 id="worst-moment">A full quota was the most dangerous moment<a class="anchor" href="#worst-moment" aria-label="Link to this section">#</a></h2>
 
-        <p>There is a retention policy: keep N copies and delete the oldest beyond that. On the path for
-        an instance with volumes attached, that delete ran <strong>before</strong> the create.</p>
+        <p>There is a retention policy: keep N copies and delete the oldest beyond that. That delete ran <strong>before</strong> the create on the path for an instance with volumes attached.</p>
 
-        <p>If the create succeeds, nothing is wrong. If it fails, the last backup is gone too. And a
+        <p>Nothing is wrong if the create succeeds. The last backup is gone too if it fails. And a
         create is most likely to fail when the quota is full. The exact situation this ticket set out
         to fix was the condition that wiped the backups.</p>
 
@@ -228,13 +221,12 @@
         ordering.</p>
 
         <p>So the rule became code: do not delete the last copy until the new one is confirmed active.
-        The wait function now returns whether it reached active, and anything short of that returns
+        The wait function now returns whether it reached active and anything short of that returns
         before reaching any delete.</p>
 
         <p>Review found one more hole here. Returning on a failed confirmation leaves an image behind
-        with no database row, and the retention policy counts rows, so nothing reclaims it. That was a
-        leak the fix itself created. Unconfirmed images are now deleted on every failure path, which
-        settles the invariant at “either a complete new snapshot or nothing”.</p>
+        with no database row and the retention policy counts rows. So nothing reclaims it. That was a
+        leak the fix itself created. Unconfirmed images are now deleted on every failure path and that settles the invariant at “either a complete new snapshot or nothing”.</p>
 
         <h2 id="three-points">Registration, run and screen as one set<a class="anchor" href="#three-points" aria-label="Link to this section">#</a></h2>
 
@@ -242,38 +234,33 @@
 
         <ul class="callout">
           <li>Registration and edit: check against the target project's real usage. Warn when short but
-          allow it through; block only when not even one snapshot can be made. If the lookup itself
-          fails, fail open. Blocking a registration because the check could not run turns a check
+          allow it through; block only when not even one snapshot can be made. Fail open if the lookup itself fails. Blocking a registration because the check could not run turns a check
           outage into a feature outage.</li>
-          <li>Run: check the quota once more immediately before the create. When short, fail without
-          creating or deleting anything.</li>
-          <li>Screen: show FAILED in the list and the detail, and return to STARTED when the next run
+          <li>Run: check the quota once more immediately before the create. Fail without creating or deleting anything when the quota is short.</li>
+          <li>Screen: show FAILED in the list and the detail and return to STARTED when the next run
           succeeds.</li>
         </ul>
 
         <p>The failure reason and time were deliberately kept out of the schedule row. One row holds
-        only the last failure, so everything before it still lives in the log. The reason belongs to a
-        per-run history, which went to a follow-up ticket.</p>
+        only the last failure. So everything before it still lives in the log. The reason belongs to a
+        per-run history and that went to a follow-up ticket.</p>
 
         <h2 id="neutral-dropped">Treating TIMEOUT as neutral was dropped<a class="anchor" href="#neutral-dropped" aria-label="Link to this section">#</a></h2>
 
-        <p>The first design tried not to punish a timeout. It might still be under construction, so do
-        not call it a failure.</p>
+        <p>The first design tried not to punish a timeout. It might still be under construction. So do not call it a failure.</p>
 
-        <p>Review raised two things. One was mistaking it for success: left neutral, the screen looks
-        healthy while the snapshot is unconfirmed, the exact shape this article set out to fix. The
+        <p>Review raised two things. One was mistaking it for success. Left neutral the screen looks healthy while the snapshot is unconfirmed and that is the exact shape this article set out to fix. The
         other was orphans: leave an unconfirmed object alone and nothing owns reclaiming it.</p>
 
         <p>So anything unconfirmed is now cleaned up and propagated as a failure. In exchange the wait
-        scales with size, and that value is read at runtime from a settings table. Being able to adjust
+        scales with size and that value is read at runtime from a settings table. Being able to adjust
         it without a restart is what makes “it only needed a little longer but it was marked failed”
         fixable in operations.</p>
 
         <h2 id="what-this-does-not-claim">What this article does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul class="callout">
-          <li>No product name, version, customer, ticket number or server address. Code is described by
-          behaviour, without class names.</li>
+          <li>No product name, version, customer, ticket number or server address. Code is described by behaviour without class names.</li>
           <li>Whether this defect ever actually destroyed a backup in production is unknown. What was
           confirmed is that the code path allows it; no incident record was consulted.</li>
           <li>“Every run fails with 413, for every type” was an overstatement. An instance's own
@@ -301,8 +288,7 @@
           cannot be told apart is not there.</li>
         </ul>
 
-        <p>Scheduled jobs run when nobody is watching. Unless how far a failure travels is written down
-        in code, the failure ends inside a log file.</p>
+        <p>Scheduled jobs run when nobody is watching. The failure ends inside a log file unless how far a failure travels is written down in code.</p>
 
         <p>Thank you for reading.</p>
         </div>
@@ -316,9 +302,9 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

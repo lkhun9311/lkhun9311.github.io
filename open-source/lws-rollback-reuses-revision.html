@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision? | Kwanghun Lee" />
-  <meta property="og:description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix, with no GPU." />
+  <meta property="og:description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest and on kind against an earlier version of the fix with no GPU." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -23,11 +23,11 @@
   <meta property="og:locale" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision? | Kwanghun Lee" />
-  <meta name="twitter:description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix, with no GPU." />
+  <meta name="twitter:description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest and on kind against an earlier version of the fix with no GPU." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest, and on kind against an earlier version of the fix, with no GPU." />
+  <meta name="description" content="kubernetes-sigs/lws #1341, merged on 23 November 2026. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The fix reuses the existing revision. Checked with unit tests and envtest and on kind against an earlier version of the fix with no GPU." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -104,18 +104,14 @@
         </div>
         </div>
 
-        <p>LeaderWorkerSet (LWS) is a Kubernetes API for running a model server as groups of pods, one
-        leader and its workers per group. The controller stores each template it applies as a
-        ControllerRevision, and a rolling update moves the groups from one revision to the next.</p>
+        <p>LeaderWorkerSet (LWS) is a Kubernetes API for running a model server as groups of pods with one leader and its workers per group. The controller stores each template it applies as a ControllerRevision and a rolling update moves the groups from one revision to the next.</p>
 
-        <p>On a kind cluster, with no GPU and a <code>pause</code> container as the workload, I found
+        <p>On a kind cluster with no GPU and a <code>pause</code> container as the workload I found
         that reverting a LeaderWorkerSet to its previous template before a rolling update finished made
-        the controller create a second ControllerRevision for the same template. After that, the
-        manager logged the same ERROR line on every reconcile that looked the revision up. I found no
+        the controller create a second ControllerRevision for the same template. After that the manager logged the same ERROR line on every reconcile that looked the revision up. I found no
         effect on the workload itself.</p>
 
-        <p>The fix reuses the existing revision when a rollback produces a template that already has one,
-        instead of creating a new one.</p>
+        <p>The fix reuses the existing revision when a rollback produces a template that already has one instead of creating a new one.</p>
 
         <p>This post follows that bug from the reproduction to the merged change, the cases the fix
         handles differently, and what the tests and the kind runs do and do not show. The merged diff
@@ -131,54 +127,47 @@
 
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p>Take a LeaderWorkerSet on template A and update it to template B. Before the rolling update
-        finishes, revert it to A. The controller created a new ControllerRevision for A even though A's
-        revision still existed, because revisions are truncated only when an update completes.</p>
+        <p>Take a LeaderWorkerSet on template A and update it to template B. Revert it to A before the rolling update finishes. The controller created a new ControllerRevision for A even though A's
+        revision still existed because revisions are truncated only when an update completes.</p>
 
-        <p>When the rollback completed, truncation deleted B's revision and kept both copies of A, since
-        it deletes only revisions under a different key. From then on every <code>GetRevision</code>
-        for A's key found two revisions and logged at ERROR level, with a nil error:</p>
+        <p>When the rollback completed truncation deleted B's revision and kept both copies of A. It deletes only revisions under a different key. From then on every <code>GetRevision</code>
+        for A's key found two revisions and logged at ERROR level with a nil error:</p>
 
         <pre><code>ERROR  More than one revision exists for the given template hash; returning the latest revision</code></pre>
 
-        <p>I reproduced it on kind v0.33.0 with Kubernetes v1.37.0, LWS built from main at
-        <code>b869a69</code> and installed from <code>config/default</code>, which runs two manager
-        replicas with leader election. The script in the issue waits until B's revision exists and the
-        leader StatefulSet carries B's hash before it reverts, so the controller has applied B to the leader workload. The
-        workload is <code>registry.k8s.io/pause</code>, and B is an image tag that never starts, which
-        keeps the rollout in progress. Results from that run:</p>
+        <p>I reproduced it on kind v0.33.0 with Kubernetes v1.37.0 and LWS built from main at <code>b869a69</code> and installed from <code>config/default</code>. That setup runs two manager replicas with leader election. The script in the issue waits until B's revision exists and the
+        leader StatefulSet carries B's hash before it reverts. So the controller has applied B to the leader workload. The workload is <code>registry.k8s.io/pause</code>. B is an image tag that never starts and that keeps the rollout in progress. Results from that run:</p>
 
         <ul>
           <li>after the rollback the LWS owned <code>rb-5d46b5b8df-1</code> and
-          <code>rb-5d46b5b8df-3</code>, both for template A, and the events showed A's key being
+          <code>rb-5d46b5b8df-3</code> both for template A and the events showed A's key being
           created twice;</li>
           <li>only the manager holding the lease logged the error: 22 lines when the rollback finished
-          and 25 after a later label change, of which 18 came from the leaderworkerset controller and
-          7 from the pod controller;</li>
-          <li>the standby manager logged none, so <code>kubectl logs deploy/lws-controller-manager</code>
+          and 25 after a later label change (18 came from the leaderworkerset controller and 7 from the pod controller);</li>
+          <li>the standby manager logged none and so <code>kubectl logs deploy/lws-controller-manager</code>
           can show 0 if it picks the standby;</li>
           <li><code>groupIdentity: Hash</code> behaved the same and ended with
-          <code>rbh-5d46b5b8df-1</code> and <code>rbh-5d46b5b8df-3</code>, with 25 such lines for
+          <code>rbh-5d46b5b8df-1</code> and <code>rbh-5d46b5b8df-3</code> and 25 such lines for
           <code>rbh</code>.</li>
         </ul>
 
         <p>In that run I found no impact on the workload. Both copies hold the same data and <code>GetRevision</code>
-        returns the higher one, so groups keep the right template, size and restart policy. The visible
+        returns the higher one. So groups keep the right template, size and restart policy. The visible
         effects are the extra ControllerRevision objects and the recurring log lines. Each further
-        interrupted rollback adds another copy, and the duplicates last until an update to a different
+        interrupted rollback adds another copy and the duplicates last until an update to a different
         template completes.</p>
 
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The cause is in <code>Reconcile</code> for the default Ordinal identity and in
         <code>reconcileHash</code> for Hash. The controller reads the current revision through the key
-        on the leader workload, which is B's key during the rollback. <code>getUpdatedRevision</code>
-        compares the new spec only with B. Because A differs from B, the controller always called
+        on the leader workload. That is B's key during the rollback. <code>getUpdatedRevision</code>
+        compares the new spec only with B. A differs from B. So the controller always called
         <code>revisionutils.CreateRevision</code> and never asked whether a revision with A's key
         already existed.</p>
 
         <p>The StatefulSet controller reuses an equal revision in the same situation. In the reproduction
-        the leader StatefulSet's own revision for A, <code>rb-5865cd9d64</code>, was reused and
+        the leader StatefulSet's own revision for A (<code>rb-5865cd9d64</code>) was reused and
         bumped to revision 3, while the LWS-owned revision for A was duplicated.</p>
 
         <figure class="diagram">
@@ -208,34 +197,30 @@
               <text x="615" y="187" font-size="11.5" fill="#4f5bd5" text-anchor="middle">the rollback reuses -1</text>
             </g>
           </svg>
-          <figcaption>Revision names are from the reproduction on kind. B is truncated once the rollback completes, which leaves two revisions under A's key before the change and one after it.</figcaption>
+          <figcaption>Revision names are from the reproduction on kind. B is truncated once the rollback completes. That leaves two revisions under A's key before the change and one after it.</figcaption>
         </figure>
 
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>Change how a rollback is planned.</strong> The change leaves <code>lwsUpdated</code>
-        alone, so a rollback still goes through rollout planning as an update. The issue notes that
-        KEP-238 lists rollback support as a non-goal, which may explain why the update path never looked
+        alone. So a rollback still goes through rollout planning as an update. The issue notes that
+        KEP-238 lists rollback support as a non-goal and that may explain why the update path never looked
         up an existing revision. I changed only which revision the update path ends up with.</p>
 
         <p><strong>Clean up duplicates that already exist.</strong> The PR says revisions that already
-        have a duplicate are not cleaned up there. As before, they are removed once an update to a
-        different revision key completes. <code>TestGetRevisionAndTruncate</code> still expects
-        truncation to keep every revision under the current key, and I did not alter that.</p>
+        have a duplicate are not cleaned up there. They are removed as before once an update to a different revision key completes. <code>TestGetRevisionAndTruncate</code> still expects
+        truncation to keep every revision under the current key and I did not alter that.</p>
 
         <p>Reuse any revision with equal data. In the issue I proposed reusing a revision
-        only when its data is equal and it records placement, and leaving older revisions to the current
-        path, because <code>recordPlacementInRevision</code> handles those separately. That left a gap,
-        which review found.</p>
+        only when its data is equal and it records placement and leaving older revisions to the current path because <code>recordPlacementInRevision</code> handles those separately. That left a gap and review found it.</p>
 
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
         <p>Both <code>Reconcile</code> and <code>reconcileHash</code> now call
         <code>createUpdatedRevision</code>. The production change is 41 added and 4 removed lines in two
         files. It looks up a revision under the updated revision's key and returns it when the data is
-        equal and it records placement. Otherwise it creates one as before. The one exception, an equal revision without the marker, is described below. The
-        <code>CreatingRevision</code> event is now recorded only when a revision is actually created,
-        and a reuse is logged at V(2).</p>
+        equal and it records placement. Otherwise it creates one as before. The one exception is an equal revision without the marker and is described below. The
+        <code>CreatingRevision</code> event is now recorded only when a revision is actually created and a reuse is logged at V(2).</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 230" role="img" aria-labelledby="lw2-t lw2-d" class="figure-svg">
@@ -275,36 +260,31 @@
           <figcaption>The red branch applies only when the data under the key is equal and carries no placement marker. The other forms create a revision as before.</figcaption>
         </figure>
 
-        <p>Review changed the fallback. On 23 November anneheartrecord, who had read <code>c69df9e</code>
-        against main, ran four mutations. Two of them stayed green, and a throwaway test showed a third gap. Together they showed that three behaviours were not pinned by tests:</p>
+        <p>Review changed the fallback. On 23 November anneheartrecord ran four mutations after reading <code>c69df9e</code> against main. Two of them stayed green and a throwaway test showed a third gap. Together they showed that three behaviours were not pinned by tests:</p>
 
         <ul>
           <li>dropping the <code>EqualRevision</code> check kept the controller and revision unit tests green;</li>
-          <li>putting <code>CreateRevision</code> back in <code>reconcileHash</code> kept the unit tests and the whole integration suite green, so the Hash call site was covered only by the kind run in the PR description;</li>
-          <li>a throwaway test with an unmarked A, then B, then a rollback to A ended with <code>-1</code> (no marker) and <code>-3</code> (marker) under A's key, and truncation kept both.</li>
+          <li>putting <code>CreateRevision</code> back in <code>reconcileHash</code> kept the unit tests and the whole integration suite green. So the Hash call site was covered only by the kind run in the PR description;</li>
+          <li>a throwaway test with an unmarked A then B then a rollback to A ended with <code>-1</code> (no marker) and <code>-3</code> (marker) under A's key and truncation kept both.</li>
         </ul>
 
-        <p>The reviewer's point was that revisions written by a released controller have no marker, so
-        an LWS without exclusive placement that is mid-rollout when the controller is upgraded and then
+        <p>The reviewer's point was that revisions written by a released controller have no marker. So an LWS without exclusive placement that is mid-rollout when the controller is upgraded and then
         rolled back would take that path and log the error on every reconcile until a later update
         completes. They asked whether the fallback could delete the old revision the way
         <code>recordPlacementInRevision</code> does.</p>
 
-        <p>I agreed there was no reason to keep it. The fallback now creates the new revision first, then
-        deletes the unmarked one, and ignores NotFound. It does this only when the revision under the key
-        has equal data and no marker. <code>GetRevision</code> already returned the new one, and equal
-        data means there is no <code>placementPolicy</code>, so marking it changes no placement. If the
-        delete fails, the error is returned and the next reconcile reuses the marked revision. That
-        went in as <code>d9f4099</code>, and <code>6ead8ef8</code> added the Hash rollback test.
+        <p>I agreed there was no reason to keep it. The fallback now creates the new revision first then deletes the unmarked one and ignores NotFound. It does this only when the revision under the key
+        has equal data and no marker. <code>GetRevision</code> already returned the new one and equal data means there is no <code>placementPolicy</code>. So marking it changes no placement. The error is returned and the next reconcile reuses the marked revision if the delete fails. That
+        went in as <code>d9f4099</code> and <code>6ead8ef8</code> added the Hash rollback test.
         The earlier <code>c69df9e</code> had added the event check that a review comment on 20 November
         asked for.</p>
 
         <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
-        <p>The checks live at three levels, and each one answers a different question:</p>
+        <p>The checks live at three levels and each one answers a different question:</p>
 
         <ul>
-          <li>Unit tests. <code>TestCreateUpdatedRevisionOnRollback</code> covers reuse, and the fallback
+          <li>Unit tests. <code>TestCreateUpdatedRevisionOnRollback</code> covers reuse and the fallback
           for a revision without the placement marker. <code>TestCreateUpdatedRevisionDeleteFailure</code>
           covers the delete failing. The event test asserts one <code>CreatingRevision</code> when a
           revision is created and none when one is reused. A new <code>TestReconcileHash</code> subtest
@@ -312,7 +292,7 @@
           <li>Integration test on envtest 1.37.0. The new entry rolls a 4-replica LWS from A to B,
           updates group 3 to B, reverts to A and finishes the rollout. On main it fails at the revert
           step with <code>expected 2 revisions, got 3 instead</code>. With the change it passes.</li>
-          <li>kind. I reran the issue's scripts, Ordinal and Hash, with the change on a new cluster.</li>
+          <li>kind. I reran the issue's scripts Ordinal and Hash with the change on a new cluster.</li>
         </ul>
 
         <figure class="diagram">
@@ -339,78 +319,70 @@
               <text x="360" y="228" font-size="11.5" fill="#d62976" text-anchor="middle">kind run, first local commit of the fix, pause container, no GPU</text>
             </g>
           </svg>
-          <figcaption>The unit tests and the envtest suite cover the final code. Only the kind runs show the log lines and the two manager replicas, and they predate the last two commits.</figcaption>
+          <figcaption>The unit tests and the envtest suite cover the final code. Only the kind runs show the log lines and the two manager replicas and they predate the last two commits.</figcaption>
         </figure>
 
         <p>Before the PR I checked the new integration entry against main's controller files and then
-        against the fix, which gave the failure above and then a pass. The two later review commits
+        against the fix. That gave the failure above and then a pass. The two later review commits
         changed the fallback and added tests. The PR body lists
         <code>go test ./pkg/... ./cmd/... -count=1</code> and
-        <code>go test ./test/integration/controllers/ -count=1</code> as its validation, and says E2E tests
+        <code>go test ./test/integration/controllers/ -count=1</code> as its validation and says E2E tests
         were not run locally. In the review reply I reported that <code>./pkg/...</code> and the
-        integration suite passed after the two later commits, and that the Hash test fails with
+        integration suite passed after the two later commits and that the Hash test fails with
         <code>revisions under key 7bdcf6cbd6 = [test-sample-7bdcf6cbd6-1 test-sample-7bdcf6cbd6-3], want only the first revision</code>
         when <code>CreateRevision</code> is put back.</p>
 
         <p>The kind runs used the same cluster setup as the reproduction: kind v0.33.0, Kubernetes
-        v1.37.0, two manager replicas, the <code>pause</code> workload. Counts are of the ERROR line on
-        each manager pod, and the run with the change was made on my local commit of the fix before the
+        v1.37.0, two manager replicas, the <code>pause</code> workload. Counts are of the ERROR line on each manager pod and the run with the change was made on my local commit of the fix before the
         PR was pushed:</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
         <table>
-          <caption class="sr-only">Revisions and error lines on kind after an A to B to A rollback, main versus the fix.</caption>
+          <caption class="sr-only">Revisions and error lines on kind after an A to B to A rollback with main versus the fix.</caption>
           <thead><tr><th scope="col">run on kind</th><th scope="col">main <code>b869a69</code></th><th scope="col">with the fix</th></tr></thead>
           <tbody>
-            <tr><td>Ordinal, LWS-owned revisions for A</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1 (<code>-1</code>)</td></tr>
-            <tr><td>Ordinal, <code>CreatingRevision</code> events</td><td>3 (A at creation, B, A again)</td><td>2 (A at creation, B)</td></tr>
-            <tr><td>Ordinal, error lines on the lease holder, after rollback and after a label change</td><td>22, then 25 (standby 0)</td><td>0, then 0 (both pods)</td></tr>
-            <tr><td>Hash, LWS-owned revisions for A</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1</td></tr>
-            <tr><td>Hash, error lines for <code>rbh</code> on the lease holder</td><td>25</td><td>0</td></tr>
+            <tr><td>LWS-owned revisions for A (Ordinal)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1 (<code>-1</code>)</td></tr>
+            <tr><td><code>CreatingRevision</code> events (Ordinal)</td><td>3 (A at creation, B, A again)</td><td>2 (A at creation, B)</td></tr>
+            <tr><td>Error lines on the lease holder after rollback and after a label change (Ordinal)</td><td>22 then 25 (standby 0)</td><td>0 then 0 (both pods)</td></tr>
+            <tr><td>LWS-owned revisions for A (Hash)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1</td></tr>
+            <tr><td>Error lines for <code>rbh</code> on the lease holder (Hash)</td><td>25</td><td>0</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>The with-fix run used the same scripts and the same cluster setup as the main run, on another new cluster.</p>
+        <p>The with-fix run used the same scripts and the same cluster setup as the main run but on another new cluster.</p>
 
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li><strong>No GPU and no real model server were involved.</strong> The kind runs used a
-          <code>pause</code> container, and B was an image that never starts. They show how many
+          <code>pause</code> container and B was an image that never starts. They show how many
           revisions exist and how many error lines were logged. They say nothing about serving
           latency, throughput or rollout speed.</li>
           <li><strong>The kind runs do not cover the final code.</strong> They ran against my first local
-          commit of the fix. The delete-the-unmarked-revision fallback and the extra tests were added
-          afterwards and are checked by unit tests, and the envtest suite passed on the final code, but there was no new kind
-          run.</li>
-          <li>The numbers in the table are from one run each on one cluster. They are counts, not a
-          distribution.</li>
+          commit of the fix. The delete-the-unmarked-revision fallback and the extra tests were added afterwards and are checked by unit tests. The envtest suite passed on the final code but there was no new kind run.</li>
+          <li>The numbers in the table are from one run each on one cluster. They are counts and not a distribution.</li>
           <li>The change does not clean up duplicates that already exist. They are still removed only
           when an update to a different revision key completes.</li>
-          <li>The unmarked-revision scenario is the reviewer's analysis of released controller behaviour,
-          confirmed by their throwaway test and by the unit test I added for it. I did not upgrade a
+          <li>The unmarked-revision scenario is the reviewer's analysis of released controller behaviour and was confirmed by their throwaway test and by the unit test I added for it. I did not upgrade a
           released controller mid-rollout on a cluster.</li>
-          <li>E2E tests were not run locally, as the PR says.</li>
+          <li>E2E tests were not run locally as the PR says.</li>
           <li>ahg-g approved the PR and wrote that it is a real bug. The public thread shows no further
-          maintainer comment on the design. The design, the call sites and the scope of the first
-          version were mine, and review changed the fallback.</li>
+          maintainer comment on the design. The design, the call sites and the scope of the first version were mine and review changed the fallback.</li>
         </ul>
 
         <div class="wrapup">
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li>An interrupted rollback created a second ControllerRevision for the same template, and
-          every later lookup of that revision logged an ERROR until an update to a different template completed. The workload kept the right
+          <li>An interrupted rollback created a second ControllerRevision for the same template and every later lookup of that revision logged an ERROR until an update to a different template completed. The workload kept the right
           template.</li>
           <li>The fix looks for a revision under the target key first and reuses it when its data is equal
-          and it records placement, in both the Ordinal and the Hash path.</li>
-          <li>Review found that unmarked revisions from released controllers still ended in a duplicate,
-          so that fallback now replaces the old revision, and the behaviours that no test pinned now
+          and it records placement in both the Ordinal and the Hash path.</li>
+          <li>Review found that unmarked revisions from released controllers still ended in a duplicate. So that fallback now replaces the old revision and the behaviours that no test pinned now
           have one.</li>
         </ul>
 
@@ -429,9 +401,9 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

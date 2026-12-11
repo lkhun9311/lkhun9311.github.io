@@ -27,7 +27,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="llm-d/llm-d-router #4259, merged on 18 November 2026. kubectl kustomize v5.8.1 renders the VLLM_EXTRA_ARGS placeholders without quotes, so the script's quoted-item splitter never ran and a two-flag value reached the simulator as one argument. The fix adds one narrow awk step that splits plain flag lists and leaves other values unchanged." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -97,7 +97,7 @@
           <tbody>
             <tr><th scope="row">Repository</th><td><a href="https://github.com/llm-d/llm-d-router">llm-d/llm-d-router</a></td></tr>
             <tr><th scope="row">Pull request</th><td><a href="https://github.com/llm-d/llm-d-router/pull/4259">#4259</a>, scripts: split unquoted VLLM_EXTRA_ARGS_* items into separate args</td></tr>
-            <tr><th scope="row">Issue</th><td><a href="https://github.com/llm-d/llm-d-router/issues/4257">#4257</a>, which I filed. The PR is marked "Part of" it, and the issue is still open</td></tr>
+            <tr><th scope="row">Issue</th><td><a href="https://github.com/llm-d/llm-d-router/issues/4257">#4257</a> filed by me. The PR is marked "Part of" it and the issue is still open</td></tr>
             <tr><th scope="row">Merged</th><td>2026-11-18, after an approval by ahg-g</td></tr>
             <tr><th scope="row">Merge commit</th><td><a href="https://github.com/llm-d/llm-d-router/commit/7690aacb251175c6504b91f65b728cddd6e08d64"><code>7690aac</code></a></td></tr>
           </tbody>
@@ -105,15 +105,15 @@
         </div>
         </div>
 
-        <p><code>make env-dev-kind</code> in llm-d-router starts a local kind cluster, with simulator pods by default.
-        Extra flags for the model servers come in through three environment variables,
-        <code>VLLM_EXTRA_ARGS_E</code>, <code>_P</code> and <code>_D</code>, one per role.
+        <p><code>make env-dev-kind</code> in llm-d-router starts a local kind cluster with simulator pods by default.
+        Extra flags for the model servers come in through three environment variables
+        <code>VLLM_EXTRA_ARGS_E</code>, <code>_P</code> and <code>_D</code> with one per role.
         The project's own <code>make bench-tokenizer</code> prints a two-flag value for one of them as its
         setup step.</p>
 
-        <p>I ran a two-flag value of the same shape, <code>--kv-cache-size=256 --enable-request-id-headers</code>,
+        <p>I ran a two-flag value of the same shape (<code>--kv-cache-size=256 --enable-request-id-headers</code>)
         and the decode simulator exited at startup with <code>failed to read configuration</code>.
-        That was a local kind cluster, CPU only, with simulator pods and no GPU.
+        That was a CPU-only local kind cluster with simulator pods and no GPU.
         Both flags had reached it as a single argument.</p>
 
         <p>This post follows that from the symptom to the awk step that was merged, the broader fix I
@@ -131,28 +131,30 @@
 
         <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p>With two flags in <code>VLLM_EXTRA_ARGS_D</code>, <code>make env-dev-kind</code> started the
-        decode simulator with both flags in one argv element. The simulator rejected it:</p>
+        <p><code>make env-dev-kind</code> started the
+        decode simulator with both flags in one argv element when <code>VLLM_EXTRA_ARGS_D</code> held two flags. The simulator rejected it:</p>
 
         <pre><code>"failed to read configuration" err="invalid argument \"256 --enable-request-id-headers\" for \"--kv-cache-size\" flag: strconv.ParseInt: ..."</code></pre>
 
-        <p>The environment for the first report in issue #4257 was a local kind cluster, CPU only, with
-        the simulator image <code>ghcr.io/llm-d/llm-d-inference-sim:v1.2.0</code>, at router commit
-        <code>3d0b21d5</code>. I then reproduced the argv without a cluster, at <code>93d930f5</code>,
+        <p>The environment for the first report in issue #4257 was a CPU-only local kind cluster with
+        the simulator image <code>ghcr.io/llm-d/llm-d-inference-sim:v1.2.0</code> at router commit
+        <code>3d0b21d5</code>. I then reproduced the argv without a cluster at <code>93d930f5</code>
         by rendering the dev overlay with kustomize v5.8.1 (bundled in kubectl v1.36.3), GNU gettext
         0.23.2 <code>envsubst</code> and mawk 1.3.4. Running the simulator image by hand with the
-        resulting argument gave the same error, and the container exited with status 0 after it.</p>
+        resulting argument gave the same error.
+        The container exited with status 0 after it.</p>
 
         <p>Every placeholder in the dev overlays was affected: D in <code>epd</code>; P and D in
         <code>p-d</code>; E and D in <code>e-pd</code>; E, P and D in <code>e-p-d</code> and
-        <code>coordinator-epd</code>. A one-flag value worked, because the unquoted line is still one
+        <code>coordinator-epd</code>. A one-flag value worked because the unquoted line is still one
         valid YAML string. An empty value rendered a <code>null</code> item at the end of the args
         list. That second symptom is in the issue and is not part of this fix.</p>
 
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The manifests write the placeholder as a quoted list item, <code>- "${VLLM_EXTRA_ARGS_D}"</code>.
-        The script already had an awk step to split such an item on <code>--</code>, but its pattern
+        The script already had an awk step to split such an item on <code>--</code>.
+        Its pattern
         required the quotes: <code>/^[[:space:]]*-[[:space:]]+".*"[[:space:]]*$/</code>.</p>
 
         <p>kustomize v5.8.1 renders that item without them:</p>
@@ -161,10 +163,12 @@
 31:        - ${VLLM_EXTRA_ARGS_D}</code></pre>
 
         <p>After <code>envsubst</code> the line is <code>- --kv-cache-size=256 --enable-request-id-headers</code>.
-        The awk pattern does not match it, so it is applied as written and Kubernetes receives one
+        The awk pattern does not match it.
+        So it is applied as written and Kubernetes receives one
         string. For these placeholders the splitter was never reached.</p>
 
-        <p>I only checked kustomize v5.8.1. Older versions were not tried, so I do not know whether one
+        <p>I only checked kustomize v5.8.1. Older versions were not tried.
+        So I do not know whether one
         of them keeps the quotes.</p>
 
         <figure class="diagram">
@@ -209,10 +213,11 @@
         <p><strong>A general splitter.</strong> My first commit on the PR changed the existing awk step to
         match items with or without quotes and to split a value with several <code>--</code> separated flags
         into one item per flag. The second commit
-        replaced it, and its message says why: a step before the existing one splits a plain
-        flag list, and any other value is substituted unchanged, as <code>envsubst</code> would. A value
-        with JSON, quotes or a backslash in it needs real shell or YAML quoting to split correctly, and
-        text matching in awk does not do that. The PR description says so directly: the step does no
+        replaced it.
+        Its message says why: a step before the existing one splits a plain
+        flag list and any other value is substituted unchanged as <code>envsubst</code> would. A value
+        with JSON, quotes or a backslash in it needs real shell or YAML quoting to split correctly.
+        Text matching in awk does not do that. The PR description says so directly: the step does no
         general shell quoting or JSON parsing.</p>
 
         <p><strong>Fixing the empty-value <code>null</code> item in the same PR.</strong> The issue
@@ -226,7 +231,8 @@
 
         <p>The merged step reads the variable from the environment and acts only when the value is two or
         more plain <code>--</code> tokens on one line. Otherwise it substitutes the value as
-        <code>envsubst</code> did, so the cases in the test that already matched main still do.
+        <code>envsubst</code> did.
+        So the cases in the test that already matched main still do.
         The three variables are removed from the <code>envsubst</code> list for that reason.</p>
 
         <pre><code class="language-awk">/^[[:space:]]*-[[:space:]]+"?[$][{]VLLM_EXTRA_ARGS_[EPD][}]"?[[:space:]]*$/ {
@@ -246,12 +252,12 @@
 
         <ul>
           <li>"Plain" means letters, digits and <code>_=.,/:+@%-</code>. A colon followed by whitespace is
-          excluded, because YAML would read that as a mapping.</li>
+          excluded because YAML would read that as a mapping.</li>
           <li>A JSON value, a quoted value, a backslash, a comment, the multi-line list form and a single
           flag all take the unchanged path.</li>
-          <li>The pattern also accepts the quoted placeholder form, <code>- "${VLLM_EXTRA_ARGS_D}"</code>,
-          in case a kustomize version keeps the quotes. There, tabs and repeated or surrounding spaces
-          split into clean arguments, as the PR reports. Main left the whitespace inside the arguments.</li>
+          <li>The pattern also accepts the quoted placeholder form <code>- "${VLLM_EXTRA_ARGS_D}"</code>
+          in case a kustomize version keeps the quotes. There tabs and repeated or surrounding spaces
+          split into clean arguments as the PR reports. Main left the whitespace inside the arguments.</li>
         </ul>
 
         <figure class="diagram">
@@ -295,23 +301,24 @@
         </figure>
 
         <p>The limit is written down in <code>DEVELOPMENT.md</code> in the same PR: whitespace-separated
-        plain flags work, and a value that contains JSON or quotes is passed as one argument, so it
-        cannot be combined with other flags in the same variable. In the test, a JSON flag together with another
-        flag stays one list item under the unquoted placeholder, as on main.</p>
+        plain flags work and a value that contains JSON or quotes is passed as one argument.
+        So it
+        cannot be combined with other flags in the same variable. In the test a JSON flag together with another
+        flag stays one list item under the unquoted placeholder as on main.</p>
 
         <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
         <p>The committed test is <code>scripts/kind_dev_env_test.go</code>. It reads the
         <code>envsubst</code> variable list and the awk programs out of <code>kind-dev-env.sh</code>
         itself and runs those awk programs, not a copy. It does not call <code>envsubst</code> or
-        kustomize. It replaces the variables in a hand-written decode Deployment fixture, in the form
-        kustomize emits it, and compares the full argument list. There are 16 cases, each run for E, P
-        and D. As the PR states, the unquoted split cases fail against main's script. The cases cover:</p>
+        kustomize. It replaces the variables in a hand-written decode Deployment fixture in the form
+        kustomize emits it and compares the full argument list. There are 16 cases and each is run for E, P
+        and D. The unquoted split cases fail against main's script as the PR states. The cases cover:</p>
 
         <ul>
           <li>two flags, three flags with surrounding and repeated whitespace, and tab-separated flags,
           which split;</li>
-          <li>an empty value, which keeps its <code>null</code> item;</li>
+          <li>an empty value that keeps its <code>null</code> item;</li>
           <li>one flag, a JSON value, JSON with another flag, a quoted value with another flag, a
           backslash with another flag, the multi-line list form and a multi-line continuation, which
           match main;</li>
@@ -345,7 +352,7 @@
           <figcaption>No row here reaches simulator startup after the fix. The simulator error in the Problem section comes from the run before it.</figcaption>
         </figure>
 
-        <p>Checked separately, outside the committed test, as the PR reports: the real
+        <p>Checked separately outside the committed test as the PR reports: the real
         <code>kubectl kustomize</code> output (kustomize v5.8.1) of all five dev overlays, under mawk
         1.3.4 and under BusyBox awk 1.37.0.</p>
 
@@ -355,8 +362,9 @@
           main's output or main's single argument split at the space.</li>
         </ul>
 
-        <p>In the repository, <code>make lint</code> and <code>make test-unit-epp</code> passed.
-        <code>make presubmit</code> passed except <code>verify-review-playbook</code>, which fails the
+        <p>In the repository <code>make lint</code> and <code>make test-unit-epp</code> passed.
+        <code>make presubmit</code> passed except <code>verify-review-playbook</code>.
+        It fails the
         same way on unmodified main because
         <code>pkg/epp/framework/plugins/requesthandling/forwardtokens/plugin.go</code> is unrouted.</p>
 
@@ -371,23 +379,27 @@
           concern the argument list that a shell pipeline renders for a CPU-only kind environment with
           simulator pods. Nothing here is a latency, throughput or cache result.</li>
           <li>This post reports no kind run after the fix. The checks after the fix are the committed
-          test on a rendered Deployment fixture and the separate render comparison, and the simulator
+          test on a rendered Deployment fixture and the separate render comparison.
+          The simulator
           error in the Problem section is from before it.</li>
-          <li>It is not a general quoting or JSON parser. In the committed test, a value that mixes a JSON or quoted flag
-          with another flag stays one list item under the unquoted placeholder, as on main. No run with a model server covers it.</li>
-          <li>It does not fix the empty-value <code>null</code> item, and issue #4257 is still open.</li>
+          <li>It is not a general quoting or JSON parser. In the committed test a value that mixes a JSON or quoted flag
+          with another flag stays one list item under the unquoted placeholder as on main. No run with a model server covers it.</li>
+          <li>It does not fix the empty-value <code>null</code> item.
+          Issue #4257 is still open.</li>
           <li>Only kustomize v5.8.1, mawk 1.3.4 and BusyBox awk 1.37.0 were exercised.</li>
-          <li>I wrote both versions, and the second commit message gives the reason for the replacement.
-          The public record shows the maintainer's approval, not a stated preference.</li>
+          <li>I wrote both versions.
+          The second commit message gives the reason for the replacement.
+          The public record shows the maintainer's approval and not a stated preference.</li>
         </ul>
 
         <div class="wrapup">
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li>The splitter for multi-flag values existed, but its pattern needed quotes that kustomize v5.8.1 does
-          not emit, so it did not match the placeholder lines in the five dev overlays.</li>
-          <li>The fix handles only the form that renders, a plain multi-flag value, and sends every other
+          <li>The splitter for multi-flag values existed but its pattern needed quotes that kustomize v5.8.1 does
+          not emit.
+          So it did not match the placeholder lines in the five dev overlays.</li>
+          <li>The fix handles only the form that renders and sends every other
           value down the path it took before.</li>
           <li>The test runs the script's own awk programs on a fixture and fails on main for the unquoted split cases. The limit of
           the fix is written in the docs next to the variables.</li>
@@ -408,9 +420,9 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

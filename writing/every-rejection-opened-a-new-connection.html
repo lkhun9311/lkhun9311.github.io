@@ -17,7 +17,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why the Go Benchmark Harness Could Not Reuse a Connection" />
-  <meta property="og:description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body, so the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
+  <meta property="og:description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body. So the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -27,11 +27,11 @@
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why the Go Benchmark Harness Could Not Reuse a Connection" />
-  <meta name="twitter:description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body, so the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
+  <meta name="twitter:description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body. So the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body, so the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
+  <meta name="description" content="The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body. So the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -83,7 +83,7 @@
             <li><a href="#who-this-is-for">Who this is for</a></li>
             <li><a href="#service">The setup</a></li>
             <li><a href="#assumed">I thought the connection pool was already verified</a></li>
-            <li><a href="#result">The result, up front</a></li>
+            <li><a href="#result">The result up front</a></li>
             <li><a href="#body">A body closed unread does not return its connection to the pool</a></li>
             <li><a href="#main-path">Rejection is not the exception but this harness's busiest path</a></li>
             <li><a href="#drain-only">Why <code>drain-only</code> exists</a></li>
@@ -95,12 +95,11 @@
         </nav>
       <article class="article-body">
 
-        <p>On 15 August 2026 I pushed a branch, the push hook ran automated reviews, and ten findings came back. Two of them
+        <p>On 15 August 2026 I pushed a branch. The push hook ran automated reviews and ten findings came back. Two of them
         were defects in the measuring instrument itself. This post is about one of those.</p>
 
         <p>The finding was short: the benchmark harness's <code>Send</code> returned without reading the body of a non-200 response.
-        A comment in the same file cited a measurement, <code>431 → 6</code>, as evidence that the connection pool worked. I opened
-        that evidence, and the trace it had measured contained not a single rejection.</p>
+        A comment in the same file cited the measurement <code>431 → 6</code> as evidence that the connection pool worked. I opened that evidence and the trace it had measured contained not a single rejection.</p>
 
         <p>One caveat first. What this post measured is <strong>the number of TCP connections the server accepted</strong>. How much the
         new handshakes inflated the latency the harness reports was not measured. The rest of the caveats are gathered under
@@ -114,11 +113,10 @@
         </ul>
 
         <h2 id="service">The setup</h2>
-        <p>The GPUaaS platform I am building as a personal project has a gateway that takes LLM requests, and inside it an admission
-        guard. The guard reads the request body, picks a backend, and stands in front of the proxy to vLLM. The guard
+        <p>The GPUaaS platform I am building as a personal project has a gateway that takes LLM requests and inside it an admission guard. The guard reads the request body, picks a backend, and stands in front of the proxy to vLLM. The guard
         <strong>protects capacity by rejecting.</strong> A request the guard declines comes back as a 429.</p>
         <p>The benchmark harness replays one request trace identically against the guard switched off, a fixed cap that ignores
-        load, and a guard that watches KV cache pressure, and compares the premium requests' TTFT p99.</p>
+        load, and a guard that watches KV cache pressure and compares the premium requests' TTFT p99.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 200" role="img" aria-labelledby="rej1-t rej1-d" class="figure-svg">
@@ -161,17 +159,15 @@
           <figcaption>The latency the harness measures includes the time spent opening a new connection.</figcaption>
         </figure>
 
-        <p>The connection counts in this post were taken with <code>ConnState</code> on the server the harness connects to, not at
-        the guard.</p>
+        <p>The connection counts in this post were taken with <code>ConnState</code> on the server the harness connects to and not at the guard.</p>
 
         <h2 id="assumed">I thought the connection pool was already verified</h2>
         <p>The comment in the same file as <code>Send</code> stated the pool's effect as a number: counting accepted connections with
-        <code>ConnState</code> on the server side gave 431 before the pool and 6 after. It was measured on 8 August on kind, with the
-        harness connected directly to a stub server without the gateway, replaying an 884-request trace in <code>legacy</code> and
+        <code>ConnState</code> on the server side gave 431 before the pool and 6 after. It was measured on 8 August on kind with the harness connected directly to a stub server without the gateway and replaying an 884-request trace in <code>legacy</code> and
         <code>pooled</code> (<code>hack/m5b-gateway-path-evidence.log</code>). The tests were passing too. There was a number, a method
-        and green tests, so I read it as verified.</p>
-        <p>When I opened the record behind that number, <strong>every arm had zero 429s</strong>. <code>done == total</code>: every request
-        sent was completed. <code>431 → 6</code> was measured on a trace with no rejections at all, and it had never covered the path
+        and green tests. So I read it as verified.</p>
+        <p>I opened the record behind that number and <strong>every arm had zero 429s</strong>. <code>done == total</code>: every request
+        sent was completed. <code>431 → 6</code> was measured on a trace with no rejections at all and it had never covered the path
         the review pointed at.</p>
 
         <figure class="diagram">
@@ -195,12 +191,11 @@
           <figcaption>The evidence measured only the 200 path and the defect was on the 429 path. The two cells never overlapped.</figcaption>
         </figure>
 
-        <h2 id="result">The result, up front</h2>
-        <p>With the same method (counting <code>ConnState</code> on the server side), I measured again on a trace where all 884 requests
-        are rejected, at concurrency 20. The request count matches the <code>431 → 6</code> trace, but the commit message records them
+        <h2 id="result">The result up front</h2>
+        <p>I measured again with the same method (counting <code>ConnState</code> on the server side) on a trace where all 884 requests are rejected at concurrency 20. The request count matches the <code>431 → 6</code> trace but the commit message records them
         as different traces.</p>
         <table>
-          <caption class="sr-only">Connections accepted by the server per mode on a trace where all 884 requests are rejected, before and after the fix.</caption>
+          <caption class="sr-only">Connections accepted by the server per mode on a trace where all 884 requests are rejected before and after the fix.</caption>
           <thead><tr><th scope="col">mode</th><th scope="col">before fix</th><th scope="col">after fix</th></tr></thead>
           <tbody>
             <tr><td><code>legacy</code></td><td>884</td><td>884</td></tr>
@@ -208,31 +203,26 @@
             <tr><td><code>pooled</code> (the mode real runs use)</td><td>884</td><td><strong>22</strong></td></tr>
           </tbody>
         </table>
-        <p>The <code>pooled</code> mode real runs use was opening <strong>one connection per request</strong>. With the pool on, it could
-        not be told apart from <code>legacy</code>. It was even higher than the "before" value of 431 on the rejection-free trace.
-        After changing the code to read and drain the body of non-200 responses, it became 22, a fortyfold difference from before
-        the fix.</p>
+        <p>The <code>pooled</code> mode real runs use was opening <strong>one connection per request</strong>. It could not be told apart from <code>legacy</code> with the pool on. It was even higher than the "before" value of 431 on the rejection-free trace.
+        It became 22 after changing the code to read and drain the body of non-200 responses. That is a fortyfold difference from before the fix.</p>
         <p>The measurement conditions go alongside.</p>
         <table>
           <caption class="sr-only">Conditions of the rejection-trace measurement.</caption>
           <thead><tr><th scope="col">item</th><th scope="col">value</th></tr></thead>
           <tbody>
-            <tr><td>trace</td><td>884 requests, all rejected</td></tr>
+            <tr><td>trace</td><td>884 requests with all of them rejected</td></tr>
             <tr><td>concurrency</td><td>20</td></tr>
             <tr><td>counted</td><td>connections accepted by the server (<code>ConnState</code>)</td></tr>
             <tr><td>repetitions</td><td>the record gives no repetition count</td></tr>
           </tbody>
         </table>
-        <p>That all 884 were rejections comes from the fix commit <code>d450877</code>: its message, and the code comment the same
-        commit added, describe this trace as "an 884-rejection trace".</p>
-        <p>The mode names predate this fix. The three modes were created on 8 August in commit <code>651140c</code>, and the log that
-        measured <code>431 → 6</code> already ran under those three names. Before the fix, the only place that drained a body was
-        <code>readStream</code>, which reads 200 responses, and non-200 responses were returned undrained. So on a rejection-only
+        <p>That all 884 were rejections comes from the fix commit <code>d450877</code>: its message and the code comment the same commit added describe this trace as "an 884-rejection trace".</p>
+        <p>The mode names predate this fix. The three modes were created on 8 August in commit <code>651140c</code> and the log that
+        measured <code>431 → 6</code> already ran under those three names. Before the fix the only place that drained a body was <code>readStream</code>. That reads 200 responses and non-200 responses were returned undrained. So on a rejection-only
         trace <code>drain-only</code> had no response to drain either and came out at the same 884 as <code>legacy</code>.</p>
 
         <h2 id="body">A body closed unread does not return its connection to the pool</h2>
-        <p>If <code>Close()</code> is called before a response body has been read to the end, Go's HTTP transport cannot reuse that
-        connection. The next request then starts again from the TCP handshake.</p>
+        <p>Go's HTTP transport cannot reuse that connection if <code>Close()</code> is called before a response body has been read to the end. The next request then starts again from the TCP handshake.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 170" role="img" aria-labelledby="rej3-t rej3-d" class="figure-svg">
@@ -281,9 +271,8 @@
           <figcaption>The fix makes non-200 responses also read and drain the body to the end before closing.</figcaption>
         </figure>
 
-        <p>These are the parts of <code>Send</code> that handle non-200 responses, before and after the fix. Both are the code from that
-        day's commits, with the comments removed from the "after" side. In both, <code>resp.Body.Close()</code> is already deferred
-        earlier in the function.</p>
+        <p>These are the parts of <code>Send</code> that handle non-200 responses before and after the fix. Both are the code from that
+        day's commits with the comments removed from the "after" side. <code>resp.Body.Close()</code> is already deferred earlier in the function in both.</p>
 <pre data-lang="go"><code>// before: d450877^
 if resp.StatusCode != http.StatusOK {
 	kind := "http"
@@ -305,47 +294,42 @@ if resp.StatusCode != http.StatusOK {
 	return SendResult{HTTPStatus: resp.StatusCode, ErrorKind: kind}
 }
 </code></pre>
-        <p><code>drainForReuse</code> reads and discards up to 8 KB of the body. If it does not reach the end within that, only that one
-        connection gives up on reuse.</p>
-        <p>The problem is that this handshake cost arises <strong>on the instrument's side, not the side being measured</strong>, and it
+        <p><code>drainForReuse</code> reads and discards up to 8 KB of the body. Only that one connection gives up on reuse if it does not reach the end within that.</p>
+        <p>The problem is that this handshake cost arises <strong>on the instrument's side and not the side being measured</strong> and it
         lands inside the latency the harness reports. Even the latency of a request the guard rejected carries the time the instrument
         spent opening a new connection.</p>
 
         <h2 id="main-path">Rejection is not the exception but this harness's busiest path</h2>
-        <p>In this harness a 429 is not an exceptional case. The admission guard protects capacity by rejecting, and <strong>a run that
+        <p>In this harness a 429 is not an exceptional case. The admission guard protects capacity by rejecting and <strong>a run that
         actually exercises the guard sends most of its requests down this path.</strong></p>
-        <p>So the more a run's guard rejects, the more requests this defect touches. Conversely, the evidence that showed the pool
+        <p>So this defect touches more requests the more a run's guard rejects. By contrast the evidence that showed the pool
         working came from a trace in which the guard never rejected anything.</p>
 
         <h2 id="drain-only">Why <code>drain-only</code> exists</h2>
-        <p>In the table <code>drain-only</code> is 357. This mode exists to separate the body-draining fix from the pool settings, so
-        each one's effect on the connection count can be seen. Writing only "884 → 22" as one lump leaves no record of which side
+        <p>In the table <code>drain-only</code> is 357. This mode exists to separate the body-draining fix from the pool settings so each one's effect on the connection count can be seen. Writing only "884 → 22" as one lump leaves no record of which side
         removed how much.</p>
         <p>The three modes are defined in <code>SenderConnForMode</code> in <code>internal/bench/httpsender.go</code>. <code>legacy</code>
-        sets no transport of its own, so it uses Go's defaults (two idle connections per host), and does not drain bodies.
+        sets no transport of its own. So it uses Go's defaults (two idle connections per host) and does not drain bodies.
         <code>drain-only</code> turns on body draining on the same default transport. <code>pooled</code> derives the per-host idle
         connection cap from the trace (arrival rate × request timeout, no more than the trace length and no less than 2), removes the
         overall idle cap, and turns on body draining.</p>
         <p>So <code>drain-only</code> and <code>pooled</code> drain bodies the same way and differ only in the idle connection cap. The
-        record does not say what <code>pooled</code>'s cap was on this trace or how many times it was measured, so I do not attribute
-        the gap between 357 and 22 to the cap item by item.</p>
+        record does not say what <code>pooled</code>'s cap was on this trace or how many times it was measured. So I do not attribute the gap between 357 and 22 to the cap item by item.</p>
 
         <h2 id="comment">I wrote the evidence's scope into the comment</h2>
-        <p>Correcting the number alone lets the same thing happen again, because someone may quote <code>431 → 6</code> next time. So I
+        <p>Correcting the number alone lets the same thing happen again because someone may quote <code>431 → 6</code> next time. So I
         put this sentence into the comment on <code>drainForReuse</code> (commit <code>d450877</code>).</p>
         <blockquote><p><code>Read that trace's scope before quoting those numbers: every arm in it recorded ZERO rejections, so they describe the all-200 path only.</code></p></blockquote>
         <p><code>431 → 6</code> was evidence I had written. I did not re-measure that number itself this time. The problem was reading it
         <strong>as evidence for a different path</strong>.</p>
-        <p><code>431 → 6</code> also appears outside the code comment. The evidence document <code>hack/m5b-gateway-path.md</code>, committed
-        on 8 August, says "431 connections down to 6, a factor of 72". The 15 August fix did not touch that document and it has not
-        changed since, so the only places that state the scope are the code comment and the commit message. The published site
+        <p><code>431 → 6</code> also appears outside the code comment. The evidence document <code>hack/m5b-gateway-path.md</code> committed on 8 August says "431 connections down to 6, a factor of 72". The 15 August fix did not touch that document and it has not changed since. So the only places that state the scope are the code comment and the commit message. The published site
         (<code>lkhun9311.github.io</code>) does not carry this number.</p>
 
         <h2 id="same-shape">Four defects found that day had the same shape</h2>
         <p>Lay the four defects found that day side by side and they reduce to one sentence: <strong>the evidence did not cover the path
         it was meant to measure.</strong></p>
         <table>
-          <caption class="sr-only">The four defects found the same day, with what each piece of evidence covered and did not cover.</caption>
+          <caption class="sr-only">The four defects found the same day with what each piece of evidence covered and did not cover.</caption>
           <thead><tr><th scope="col">defect</th><th scope="col">what the evidence covered</th><th scope="col">what it did not</th></tr></thead>
           <tbody>
             <tr><td><code>watchstream</code> had no caller</td><td>component unit tests</td><td>production wiring</td></tr>
@@ -354,30 +338,28 @@ if resp.StatusCode != http.StatusOK {
             <tr><td>HTTP send did not read non-200 responses</td><td>200 trace 431 → 6</td><td>429 path (884 → 884)</td></tr>
           </tbody>
         </table>
-        <p>All four defects had tests, and the tests were passing. What was missing was not a test but <strong>the habit of checking
+        <p>All four defects had tests and the tests were passing. What was missing was not a test but <strong>the habit of checking
         that the scope a test covers matches the scope it claims</strong>.</p>
-        <p>A short note on the third row. Even when the read-back rejected the record, <code>reportRun</code> printed the whole result and
+        <p>A short note on the third row. Even when the read-back rejected the record <code>reportRun</code> printed the whole result and
         ledger to stdout and then wrote "do not quote the above" to stderr. It was asking the reader to unsee what a shell redirect
-        had already captured. I changed it so that, instead of printing and then disowning, a failed validation sends everything to
-        stderr. On a run that failed validation, stdout became 929 bytes with 0 event lines and stderr 2,696 bytes with 13 event
+        had already captured. I changed it so that a failed validation sends everything to stderr instead of printing and then disowning. On a run that failed validation stdout became 929 bytes with 0 event lines and stderr 2,696 bytes with 13 event
         lines.</p>
         <p>The first row came from earlier work the same day. <code>watchstream.go</code> had code and tests that take a baseline List
-        and continue a watch from its resourceVersion, but nothing in production code called that function
-        (<code>startWatchStream</code>). What actually ran was <code>collector.watch</code>, which starts a watch from "now" with no
+        and continue a watch from its resourceVersion but nothing in production code called that function
+        (<code>startWatchStream</code>). What actually ran was <code>collector.watch</code>. It starts a watch from "now" with no
         baseline List.</p>
 
         <h2 id="limits">What this does not claim</h2>
         <ul>
           <li><strong>How much latency was inflated.</strong> That the handshake lands inside the reported latency is a prediction from
-          how the mechanism works, and latency before and after the fix was not measured side by side.</li>
-          <li><strong>A repetition count.</strong> The message of commit <code>d450877</code> holds a single set of before and after values
-          per mode, and neither the code comment from the same commit nor the two journals give a repetition count. The raw log of
+          how the mechanism works and latency before and after the fix was not measured side by side.</li>
+          <li><strong>A repetition count.</strong> The message of commit <code>d450877</code> holds a single set of before and after values per mode and neither the code comment from the same commit nor the two journals give a repetition count. The raw log of
           that run is not in the repository and no session record survives.</li>
           <li>That latency numbers already reported are wrong. This post's evidence does not say which of the numbers produced while
           this defect existed came from rejection-heavy runs.</li>
-          <li>That 22 is the right value. It is a count under one condition, concurrency 20. Other concurrency levels and other
+          <li>That 22 is the right value. It is a count under one condition (concurrency 20). Other concurrency levels and other
           rejection ratios were not measured.</li>
-          <li>Raw data from the rejection-trace run. That all 884 were rejections, and the six values in the table, come from the commit
+          <li>Raw data from the rejection-trace run. That all 884 were rejections and the six values in the table come from the commit
           message and the code comment. The raw log of that run, the trace file and the configuration of the server that returned the
           rejections are not in the repository.</li>
           <li>That this is independent of the Go version. The transport's reuse conditions were not checked per Go version.</li>
@@ -388,14 +370,11 @@ if resp.StatusCode != http.StatusOK {
         <ul>
           <li><strong>A trace with only 200 responses cannot measure connection reuse on the rejection path.</strong> <code>431 → 6</code> was
           measured on a trace with zero rejections.</li>
-          <li><strong>A Go client reuses a connection only if it reads a non-200 response body to the end before closing.</strong> Unread,
-          the <code>pooled</code> mode opened 884 connections for 884 requests. After the fix to read them, it opened 22.</li>
-          <li>For an instrument that measures an admission guard, rejection is the main path. The more a run's guard rejects, the
-          more requests the instrument's defect touches.</li>
-          <li>When you write a number down as evidence, write the scope of the trace that measured it next to it.</li>
+          <li><strong>A Go client reuses a connection only if it reads a non-200 response body to the end before closing.</strong> The <code>pooled</code> mode opened 884 connections for 884 requests when the body was left unread. After the fix to read them it opened 22.</li>
+          <li>Rejection is the main path for an instrument that measures an admission guard. The instrument's defect touches more requests as a run's guard rejects more.</li>
+          <li>Write the scope of the trace that measured it next to a number you write down as evidence.</li>
         </ul>
-        <p>If you have written evidence numbers into a measurement tool, open them once and check whether the input that produced
-        them contained the path you are measuring now. Passing tests and a correct number can still never have looked at the same
+        <p>Open the evidence numbers you have written into a measurement tool once and check whether the input that produced them contained the path you are measuring now. Passing tests and a correct number can still never have looked at the same
         path.</p>
         <p>Thank you for reading.</p>
 
@@ -410,9 +389,9 @@ if resp.StatusCode != http.StatusOK {
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

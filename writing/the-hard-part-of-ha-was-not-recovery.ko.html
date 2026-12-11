@@ -31,7 +31,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="L2/L3 Switch 장애로 Controller끼리만 끊겼는데 살아 있는 Compute를 죽었다고 판정해 Nova Evacuate가 대량 실행됐습니다. 네트워크 4종이 서로 다른 상태가 되는 구조와 관측자의 고립을 대상의 장애로 오인한 경로를 정리했습니다." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -96,11 +96,11 @@
         <p>사내 제품의 Instance HA는 Compute Host가 죽으면 그 위의 VM을 살아 있는 다른 Host로
         대피(evacuate)시켜 다시 띄우는 자동 복구 기능입니다. 이 기능이 가장 위험해지는 순간은
         <strong>죽지 않은 Host를 죽었다고 판정할 때</strong>입니다. 이때 시스템은 멀쩡히 돌고 있는 VM을
-        강제로 옮기고, 운이 나쁘면 데이터까지 깨뜨립니다.</p>
+        강제로 옮기고 운이 나쁘면 데이터까지 깨뜨립니다.</p>
 
         <p>2026년 3월에 그 일이 실제로 일어났습니다. L2/L3 Switch가 죽었습니다. 그런데 끊긴 것은 Compute가 아니라 Controller끼리의 통신이었습니다. 그 상태에서 Leader Controller가 살아 있는 Compute를 장애로 판정해 Nova Evacuate를 대량으로 실행했습니다. 저는 사고를 직접 조사하지 않았습니다. 정리된 사실을 전달받아 재발을 막을 판정 체계를 설계했습니다.</p>
 
-        <p>이 글은 그 설계를 나눠 쓰는 연작의 첫 편이고 ①편은 원인까지만 다룹니다. 네 갈래의 네트워크가 어떻게 서로 다른 상태가 됐는지, 왜 Controller가 자기 고립을 대상의 죽음으로 읽었는지, 잘못 실행된 복구가 어디까지 갈 수 있었는지를 다룹니다. 신호에 등급을 매기는 이야기와 Phase를
+        <p>이 글은 그 설계를 나눠 쓰는 연작의 첫 편이고 ①편은 원인까지만 다룹니다. 네 갈래의 네트워크가 어떻게 서로 다른 상태가 됐는지와 왜 Controller가 자기 고립을 대상의 죽음으로 읽었는지와 잘못 실행된 복구가 어디까지 갈 수 있었는지를 다룹니다. 신호에 등급을 매기는 이야기와 Phase를
         가르는 이야기는 다음 편들에 있습니다.</p>
 
         <h2 id="예상-독자">이 글의 예상 독자<a class="anchor" href="#예상-독자" aria-label="이 절로 가는 링크">#</a></h2>
@@ -123,7 +123,7 @@
           <table>
             <caption class="sr-only">사건 요약: 상황과 결과와 영향과 잠재 위험.</caption>
             <thead><tr><th>항목</th><th>내용</th></tr></thead>
-            <tbody><tr><td>상황</td><td>L2/L3 Switch 장애 때 Leader Controller가 Compute를 장애로 잘못 판단</td></tr><tr><td>결과</td><td>불필요한 Instance HA 실행, 곧 Nova Evacuate</td></tr><tr><td>영향</td><td>살아 있는 Compute를 향해 불필요한 Evacuate가 동시에 다발로 실행</td></tr><tr><td>잠재 위험</td><td>False Positive HA가 Split-Brain을 거쳐 Storage 손상까지</td></tr></tbody>
+            <tbody><tr><td>상황</td><td>L2/L3 Switch 장애 때 Leader Controller가 Compute를 장애로 잘못 판단</td></tr><tr><td>결과</td><td>불필요한 Instance HA 실행인 Nova Evacuate</td></tr><tr><td>영향</td><td>살아 있는 Compute를 향해 불필요한 Evacuate가 동시에 다발로 실행</td></tr><tr><td>잠재 위험</td><td>False Positive HA가 Split-Brain을 거쳐 Storage 손상까지</td></tr></tbody>
           </table>
           </div>
         </div>
@@ -134,7 +134,7 @@
         <h2 id="네트워크">Switch 하나에 네 갈래가 매달려 있었습니다<a class="anchor" href="#네트워크" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>Switch가 죽으면 <strong>네트워크마다 상태가 달라집니다.</strong> 하나가 끊겼다고 전부 끊긴 것은
-        아닙니다. 이 팜에는 MGMT·DATA·Controller·BMC 네 갈래가 있었는데, 장애 때 실제로 상태가 갈린 것은
+        아닙니다. 이 팜에는 MGMT, DATA, Controller, BMC 네 갈래가 있었는데 장애 때 실제로 상태가 갈린 것은
         앞의 세 갈래였습니다. BMC 경로는 처음부터 깔려 있지 않았습니다.</p>
 
         <figure class="diagram">
@@ -172,13 +172,13 @@
         </div>
 
         <p>Controller끼리의 통신이 끊기면 서로의 상태에 합의할 수 없습니다. 정족수(Quorum)를 잃고 고립된
-        Controller는 판단을 멈춰야 하지만, 이때는 고립된 Controller가 멈추지 않고 단독으로 장애를 판정했습니다.
-        반면 MGMT는 살아 있어서, 장애로 지목된 그 Compute의 Agent HeartBeat는 정상적으로 수신되고
+        Controller는 판단을 멈춰야 하지만 이때는 고립된 Controller가 멈추지 않고 단독으로 장애를 판정했습니다.
+        반면 MGMT는 살아 있어서 장애로 지목된 그 Compute의 Agent HeartBeat는 정상적으로 수신되고
         있었습니다. 죽었다고 판정된 Node가 사실은 자기 상태를 정상적으로 보고하고 있었던 것입니다.</p>
 
         <h2 id="오판">닿지 못한 것과 죽은 것을 가르지 못했습니다<a class="anchor" href="#오판" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>「내가 저 Node에 닿지 못한다」는 두 가지를 뜻할 수 있습니다. 저 Node가 죽었을 수도 있고,
+        <p>「내가 저 Node에 닿지 못한다」는 두 가지를 뜻할 수 있습니다. 저 Node가 죽었을 수도 있고
         <strong>나와 저 Node 사이의 네트워크 경로만 끊겼을</strong> 수도 있습니다. 원인은 전혀 다르지만
         관측자에게는 둘 다 똑같은 통신 실패로 보입니다.</p>
 
@@ -207,13 +207,13 @@
         </figure>
 
         <p>사고의 뿌리는 <strong>관측자의 고립을 대상의 장애로 오인</strong>한 것이었습니다. 판정이 관측자
-        자신의 네트워크 건전성을 입력으로 쓰지 않았기 때문에, 원격 Node의 죽음과 관측 경로의 단절을 끝내
+        자신의 네트워크 건전성을 입력으로 쓰지 않았기 때문에 원격 Node의 죽음과 관측 경로의 단절을 끝내
         구분하지 못했습니다. 무엇을 더 정교하게 볼 것인가가 아니라 누구의 말을 믿을 것인가의 문제였습니다.</p>
 
         <h2 id="두-번째-사건">같은 구조의 사건이 하나 더 있었습니다<a class="anchor" href="#두-번째-사건" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>이 사고만 있었던 것이 아닙니다. Controller를 셋으로 두는 구성에서 그중 일부가 장애나 단절을
-        겪었을 때, <strong>장애가 난 그 Node가 Leader로 뽑혀</strong> 복구가 전체 Node와 VM으로 번진 건이
+        겪었을 때 <strong>장애가 난 그 Node가 Leader로 뽑혀</strong> 복구가 전체 Node와 VM으로 번진 건이
         따로 있었습니다.</p>
 
         <figure class="diagram">
@@ -255,7 +255,7 @@
         Controller끼리의 통신이 끊겼습니다. 그런데 <strong>관측자가 본 화면은 같았고 실제 Compute도
         양쪽 다 살아 있었습니다.</strong></p>
 
-        <p>그래서 둘을 한 문장으로 묶을 수 있습니다. Compute 자체의 장애가 아니라 관측 지점의 장애인데,
+        <p>그래서 둘을 한 문장으로 묶을 수 있습니다. Compute 자체의 장애가 아니라 관측 지점의 장애인데
         그 관측 지점이 자기 상태를 판정에 넣지 않은 것입니다. 여기서 이 연작의 첫 원칙이 나옵니다.
         스스로 판단할 수 있는 상태인지를 먼저 보고 그것이 깨졌으면 복구를 수행하지 않습니다.</p>
 
@@ -275,7 +275,7 @@
         </div>
 
         <p class="table-note">그래서 이 설계는 「빨리 복구한다」가 아니라 「확신할 수 없으면 멈춘다」를
-        기본값으로 잡습니다. 잘못 실행한 복구는 되돌리기 어렵고, 그 비대칭이 기본값을 정했습니다.</p>
+        기본값으로 잡습니다. 잘못 실행한 복구는 되돌리기 어렵고 그 비대칭이 기본값을 정했습니다.</p>
 
         <h2 id="복구-대상">무엇을 복구할지는 이미 두 겹으로 정해져 있었습니다<a class="anchor" href="#복구-대상" aria-label="이 절로 가는 링크">#</a></h2>
 
@@ -308,7 +308,7 @@
 
         <p>Host 속성이 <code>HA_Enabled</code>면 메타데이터에 <code>HA_Enabled</code> 표시가 붙은
         Instance만 대상이 되고 <code>HA_Disabled</code>면 반대로 <code>HA_Disabled</code> 표시가 붙지
-        않은 것이 전부 대상이 되며(메타데이터가 아예 없는 Instance도 대상에 포함됩니다), <code>NONE</code>이면
+        않은 것이 전부 대상이 되며(메타데이터가 아예 없는 Instance도 대상에 포함됩니다) <code>NONE</code>이면
         메타데이터와 무관하게 전부 대상이 됩니다. 곧 opt-in과 opt-out과 전체를 Host 단위로 고를 수
         있는 구조입니다.</p>
 
@@ -346,9 +346,9 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

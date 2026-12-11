@@ -49,10 +49,10 @@ var I18N = (function () {
     ja: {
       "a11y.email": "メール",
       "a11y.filterTag": "タグで絞り込む",
-      "a11y.home": "イ・グァンフン ホーム",
+      "a11y.home": "イ グァンフン ホーム",
       "a11y.lang": "言語を選ぶ",
       "a11y.nav": "メインメニュー",
-      "home.about1": "GPU のリソース管理から LLM Inference まで、AI Workload が速く安定して動く AI Infrastructure を開発しています。",
+      "home.about1": "GPU のリソース管理から LLM Inference まで AI Workload が速く安定して動く AI Infrastructure を開発しています。",
       "home.highlights": "いま取り組んでいること",
       "home.hl1": "Kubernetes ネイティブな GPUaaS コントロールプレーンを作っています。",
       "home.hl2": "GPU スケジューリングと推論サービングのノートを書いています。",

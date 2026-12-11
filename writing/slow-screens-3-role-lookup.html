@@ -31,7 +31,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="The role list on a user page took over a second. The eight rows that resolved cost 0 ms each, and the six that did not add up to 1,409 ms — the whole span the timer recorded. Every unresolved project id was pulling the entire project list again, and those six ids were never in it." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -101,15 +101,17 @@
         bottom shows which projects they belong to and in what role. That table was spinning for over a
         second.</p>
 
-        <p>The roles are in our own database, but the project names live on the OpenStack side, in
-        Keystone, which owns users and projects. So every role row needs one project lookup, and that
-        lookup already had a cache in front of it: the same CacheManager from part one, with a ten-minute
+        <p>The roles are in our own database but the project names live on the OpenStack side in
+        Keystone. Keystone owns users and projects. So every role row needs one project lookup.
+        That
+        lookup already had a cache in front of it: the same CacheManager from part one with a ten-minute
         retention. <strong>So this article is not “we added a cache and it got faster”. There was a
-        cache, and the cache was why it was slow.</strong></p>
+        cache and the cache was why it was slow.</strong></p>
 
         <p>Hit-or-miss and elapsed time were already being logged for every lookup. Opening the log of a
-        pre-fix run: of 14 role rows, eight were 0 ms and the remaining six were around 230 ms each.
-        Adding those six gives 1,409 ms, exactly the total the timer recorded for that run. That changed
+        pre-fix run showed that eight of 14 role rows were 0 ms and the remaining six were around 230 ms each.
+        Adding those six gives 1,409 ms.
+        That is exactly the total the timer recorded for that run. That changed
         the question. Not “why is the cache not helping” but “why does one miss cost 235 ms”.</p>
 
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
@@ -124,7 +126,8 @@
 
         <p>Open one user and the lower half shows a table of <strong>which role they hold in which
         project.</strong> The roles live in our own database; the project names live on the OpenStack
-        side, specifically in Keystone, the service that owns users and projects
+        side, specifically in Keystone.
+        It is the service that owns users and projects
         there. So every role row has to resolve a project.</p>
 
         <p>There was a cache at that resolving step. Hand-rolled (the same <code>CacheManager</code> that
@@ -172,7 +175,8 @@
               </defs>
             </svg>
           </div>
-          <figcaption>The role table is read once. The pink stretch is the part that repeats per row, and it is
+          <figcaption>The role table is read once. The pink stretch is the part that repeats per row.
+          It is
           also the only part the timer covers.</figcaption>
         </figure>
 
@@ -220,14 +224,14 @@
               </defs>
             </svg>
           </div>
-          <figcaption>Asking by one id against taking the list and filtering, with the condition that attaches
+          <figcaption>Asking by one id against taking the list and filtering with the condition that attaches
           an external call placed side by side.</figcaption>
         </figure>
 
         <h2 id="the-log">The log had already recorded where the time went<a class="anchor" href="#the-log" aria-label="Link to this section">#</a></h2>
 
         <p>Every lookup was already logging whether it resolved and how long it took. One run from before the
-        fix, transcribed, looks like this.</p>
+        fix looks like this when transcribed.</p>
 
 <pre data-lang="text"><code>[Miss] projectId=project-A   elapsed  247 ms
 [Miss] projectId=project-B   elapsed  235 ms
@@ -251,9 +255,10 @@
         The six unresolved rows sum to the total for this run. The eight resolved rows were
         0 ms.</p></blockquote>
 
-        <p>This is one run at millisecond resolution, so “the rest is exactly zero” is more than it
-        supports. Building, filtering and sorting the DTOs happens outside each row's own span, and
-        anything under a millisecond looks like this. What it does support is that
+        <p>This is one run at millisecond resolution.
+        So “the rest is exactly zero” is more than it
+        supports. Building, filtering and sorting the DTOs happens outside each row's own span.
+        Anything under a millisecond looks like this. What it does support is that
         at this resolution the six recorded spans summed to the total.</p>
 
         <p>It still settles where to look. The question is not “why isn't the cache helping” but
@@ -311,7 +316,8 @@
 }</code></pre>
 
         <p>It reads reasonably. <strong>If it is not there, fill the cache and look again.</strong> It is the
-        shape a cache naturally takes the first time you write one, and <strong>for the first call it is
+        shape a cache naturally takes the first time you write one.
+        <strong>For the first call it is
         right.</strong></p>
 
         <p>The problem is a key that filling the cache will never produce.</p>
@@ -327,15 +333,15 @@
         <ol>
           <li>look in the cache → not there</li>
           <li>fetch the whole list again → <strong>235 ms</strong></li>
-          <li>look again → still not there, because the project is gone</li>
+          <li>look again → still not there because the project is gone</li>
           <li>the next row hits another missing id → <strong>back to step 1</strong></li>
         </ol>
 
         <blockquote><p>Every missing id fetched the entire project list afresh.
-        And since those six ids are not in the list however fresh it is, the next row fetches it again.</p></blockquote>
+        The next row fetches it again since those six ids are not in the list however fresh it is.</p></blockquote>
 
         <p>The six unresolved rows were the same six ids in all three runs I have: one before
-        the fix and two after, a day apart. That does not look like a cache that happened to be cold; it looks
+        the fix and two after a day apart. That does not look like a cache that happened to be cold; it looks
         like positions that cannot be filled.
         Three runs is three runs. I did not run it more than that.</p>
 
@@ -354,14 +360,17 @@ var project = CacheBox.projects().stream()
         <p><code>projects()</code> can call the external API too. What differs is that
         “this id is absent” is no longer the condition that triggers the call.</p>
 
-        <p>Precisely: <code>projects()</code> takes the list from the cache, and while doing so it
+        <p>Precisely: <code>projects()</code> takes the list from the cache.
+        While doing so it
         drops expired entries one by one. Only when what remains is
         completely empty does it call the external API.</p>
 
-        <p>There is a trap in that. Partial expiry does not trigger it. If even one entry
-        survives, the incomplete list is returned as it is, and a project that fell out in between is reported
+        <p>There is a trap in that. Partial expiry does not trigger it. The incomplete list is returned as it is if even one entry
+        survives.
+        A project that fell out in between is reported
         unresolved despite existing. In these runs the entries were filled together and expired
-        together, so it did not show. Not showing is not the same as not being there.</p>
+        together.
+        So it did not show. Not showing is not the same as not being there.</p>
 
         <p>The log shows it directly. One run with the cache expired:</p>
 
@@ -383,8 +392,8 @@ var project = CacheBox.projects().stream()
           <thead><tr><th>State</th><th>Role rows</th><th>Unresolved</th><th>Cost of one unresolved</th><th>Span total</th></tr></thead>
           <tbody>
             <tr><td>before the fix</td><td>14</td><td>6</td><td>228–247 ms</td><td><strong>1,409 ms</strong></td></tr>
-            <tr><td>after · cache expired</td><td>14</td><td>6</td><td>246 ms for the first only</td><td>250 ms</td></tr>
-            <tr><td>after · cache valid</td><td>14</td><td>6</td><td>0 ms</td><td>1 ms</td></tr>
+            <tr><td>after with cache expired</td><td>14</td><td>6</td><td>246 ms for the first only</td><td>250 ms</td></tr>
+            <tr><td>after with cache valid</td><td>14</td><td>6</td><td>0 ms</td><td>1 ms</td></tr>
           </tbody>
         </table>
         </div>
@@ -395,22 +404,25 @@ var project = CacheBox.projects().stream()
 
         <h2 id="what-it-cost">What it cost: new projects show up late<a class="anchor" href="#what-it-cost" aria-label="Link to this section">#</a></h2>
 
-        <p>The old code had <strong>a use nobody was counting on.</strong> Meeting an unknown id, it refetched
-        the list, so a project created moments ago showed up immediately. It was slow, and it
+        <p>The old code had <strong>a use nobody was counting on.</strong> It refetched
+        the list on meeting an unknown id.
+        So a project created moments ago showed up immediately. It was slow and it
         was current.</p>
 
         <p>After the fix an unknown id does nothing at all. So a new project
         does not appear until the cache is refilled.</p>
 
         <p>And “until the cache is refilled” <strong>is not something I can Pin at 10 minutes.</strong>
-        Retention hangs on the write time recorded per entry, not on the list as a whole. And
-        <code>project()</code> is still there, so one call to it from another screen refills every
-        entry at once. That can push the timestamps forward and make a new project appear later, or
-        land at just the right moment and make it appear sooner. What I can say is that
-        absent any other refill, it shows up on the first lookup after the last entry expires.</p>
+        Retention hangs on the write time recorded per entry and not on the list as a whole. And
+        <code>project()</code> is still there.
+        So one call to it from another screen refills every
+        entry at once. That can push the timestamps forward and make a new project appear later.
+        It can also land at just the right moment and make it appear sooner. What I can say is that
+        it shows up on the first lookup after the last entry expires absent any other refill.</p>
 
         <blockquote><p>The latency was not removed. It was traded against freshness.
-        This screen is a list a person reads, so ten minutes was acceptable.
+        This screen is a list a person reads.
+        So ten minutes was acceptable.
         Not every screen can make that trade.</p></blockquote>
 
         <h2 id="still-there">And the data condition is still there<a class="anchor" href="#still-there" aria-label="Link to this section">#</a></h2>
@@ -421,7 +433,8 @@ var project = CacheBox.projects().stream()
 
         <p>I fixed the first one. The second is still there. Those rows are
         merely no longer expensive; they have not gone away. Making our role table clean itself up when a
-        project is deleted on the OpenStack side is the actual job, and it was not part of this work.</p>
+        project is deleted on the OpenStack side is the actual job.
+        It was not part of this work.</p>
 
         <h2 id="limits">Limits: what this article does not claim<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
 
@@ -431,22 +444,25 @@ var project = CacheBox.projects().stream()
           <li>The measurement is <code>System.currentTimeMillis()</code> plus <code>log.info</code>.
           <code>currentTimeMillis()</code> is not a monotonic clock; change the system time and the value moves.
           One log call sits inside each row's span while the one after it falls outside.
-          <strong>0 ms means “under a millisecond”,</strong> not “free”. Doing this properly means
+          <strong>0 ms means “under a millisecond”</strong> and not “free”. Doing this properly means
           <code>System.nanoTime()</code> or a timer metric, and counting external API calls separately.</li>
-          <li>These are single runs. One log per state, with no repetition and no distribution.
+          <li>These are single runs. One log per state with no repetition and no distribution.
           The 235 ms is just the average of those six.</li>
           <li><strong>Why one list call costs 235 ms is not something I dug into.</strong> Network, Keystone-side
           processing, the number of projects. None of those were separated.</li>
           <li>The record does not say how many projects there were. So whether the list was slow
-          because it was large, or because the call itself is expensive, is not something this log settles.</li>
+          because it was large or because the call itself is expensive is not something this log settles.</li>
           <li>The fixed code is not finished either. It calls <code>projects()</code> once per role
-          row. While the cache is warm that is 0 ms and invisible, but with many rows
+          row. While the cache is warm that is 0 ms and invisible.
+          With many rows
           the cost of scanning the list repeatedly remains. Hoisting it out of the loop would
           be better.</li>
           <li>This cache still carries part one's problem. <code>projects()</code> takes no
-          lock, so if several requests arrive the moment the cache empties, each of them calls the
-          external API. ⚠️ That comes from reading the code, not from this log. These runs opened one
-          user, so there were no concurrent requests.</li>
+          lock.
+          So each of them calls the
+          external API if several requests arrive the moment the cache empties. ⚠️ That comes from reading the code and not from this log. These runs opened one
+          user.
+          So there were no concurrent requests.</li>
           <li>Not production statistics. These are logs from opening one user in a test
           environment.</li>
         </ul>
@@ -460,13 +476,13 @@ var project = CacheBox.projects().stream()
           <li><strong>What you do on a failed lookup is half of cache design.</strong> “If it is absent, refetch
           everything” is right for the first call and the worst possible choice in front of an id that
           refilling will never produce.</li>
-          <li>There are two things you can reduce: how often a lookup fails,
+          <li>There are two things you can reduce: how often a lookup fails
           and what a failure costs. This work reduced the second and left the first alone.</li>
           <li>Write down what the speed cost you. Here it cost ten minutes of freshness.</li>
         </ul>
 
         <p>It only needed adding up a log that was already being written.
-        Until I added those six rows up, I was staring at “why isn't the cache helping”.</p>
+        I was staring at “why isn't the cache helping” until I added those six rows up.</p>
 
         <p>Thank you for reading.</p>
         </div>
@@ -480,9 +496,9 @@ var project = CacheBox.projects().stream()
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>

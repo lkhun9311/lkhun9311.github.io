@@ -17,7 +17,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Fixing Only REST or Only SSE Left the Screen Where It Was | Kwanghun Lee" />
-  <meta property="og:description" content="The virtual resources screen had two independently starting paths, so fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised, a review caught that an empty list accepted as success overwrites the value with zero, and speeding up SSE exposed a hidden ordering dependency." />
+  <meta property="og:description" content="The virtual resources screen had two independently starting paths. So fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised and a review caught that an empty list accepted as success overwrites the value with zero and speeding up SSE exposed a hidden ordering dependency." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -27,11 +27,11 @@
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Fixing Only REST or Only SSE Left the Screen Where It Was | Kwanghun Lee" />
-  <meta name="twitter:description" content="The virtual resources screen had two independently starting paths, so fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised, a review caught that an empty list accepted as success overwrites the value with zero, and speeding up SSE exposed a hidden ordering dependency." />
+  <meta name="twitter:description" content="The virtual resources screen had two independently starting paths. So fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised and a review caught that an empty list accepted as success overwrites the value with zero and speeding up SSE exposed a hidden ordering dependency." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="The virtual resources screen had two independently starting paths, so fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised, a review caught that an empty list accepted as success overwrites the value with zero, and speeding up SSE exposed a hidden ordering dependency." />
+  <meta name="description" content="The virtual resources screen had two independently starting paths. So fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised and a review caught that an empty list accepted as success overwrites the value with zero and speeding up SSE exposed a hidden ordering dependency." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=acd7d66f0f" />
+  <link rel="stylesheet" href="../assets/styles.css?v=8154c6ac1c" />
 </head>
 <body>
   <div class="topbar">
@@ -84,8 +84,8 @@
           <ul>
             <li><a href="#who-this-is-for">Who this is for</a></li>
             <li><a href="#the-formula">I wrote the completion condition as a formula</a></li>
-            <li><a href="#first-gate">The first gate, one call per project</a></li>
-            <li><a href="#second-gate">The second gate, and what speed exposed</a></li>
+            <li><a href="#first-gate">The first gate and its one call per project</a></li>
+            <li><a href="#second-gate">The second gate and what speed exposed</a></li>
             <li><a href="#the-result">The result</a></li>
             <li><a href="#limits-left">Limits the review left standing</a></li>
             <li><a href="#what-this-does-not-claim">What this article does not claim</a></li>
@@ -96,12 +96,12 @@
         <article class="article-body">
 
         <p>I build the backend of an internal cloud admin console. Two screens were done by part three.
-        The third one, virtual resources, was different from the other two.</p>
+        The third one was virtual resources and it was different from the other two.</p>
 
         <p>This screen had two data paths that start independently. REST builds the per-project quota and
         usage; SSE pushes the virtual machine metrics. Before the change REST was about 2.6 seconds and
         SSE first data about 1.4 seconds. So fixing one of them does not make the screen faster by that much.
-        <strong>The screen finishes not at the sum of the two but at whichever finishes last</strong>, so fix REST and SSE's 1.4 seconds becomes the floor.
+        <strong>The screen finishes not at the sum of the two but at whichever finishes last</strong>. So once REST is fixed SSE's 1.4 seconds becomes the floor.
         I wrote that expression down before starting.</p>
 
         <p>After the fix something that had been hiding came out. Once SSE dropped to 24 ms it arrived
@@ -153,19 +153,18 @@
               </marker>
             </defs>
           </svg>
-          <figcaption>In a performance report, <strong>summing</strong> independent requests overstates what the
+          <figcaption><strong>Summing</strong> independent requests in a performance report overstates what the
           user waited. Quoting only the fastest hides the other gate.</figcaption>
         </figure>
 
-        <h2 id="first-gate">The first gate, one call per project<a class="anchor" href="#first-gate" aria-label="Link to this section">#</a></h2>
+        <h2 id="first-gate">The first gate and its one call per project<a class="anchor" href="#first-gate" aria-label="Link to this section">#</a></h2>
 
         <p>The REST path walked the project list and fetched each project's compute and network or storage quota
-        in turn. With N projects that is <strong>about 2N external calls.</strong> If the client factory
-        authenticates on every call, the cost is higher still.</p>
+        in turn. With N projects that is <strong>about 2N external calls.</strong> The cost is higher still if the client factory authenticates on every call.</p>
 
         <p>The first idea is parallelism. But unbounded parallel calls push a burst at the
         authentication service, the external API and the application thread pool at once. The median falls
-        while p99 and the error rate can worsen, and under load
+        while p99 and the error rate can worsen and under load
         the same fan-out is duplicated per user.</p>
 
         <p>What I chose was taking the fan-out off the user request.</p>
@@ -226,19 +225,15 @@ REST request
           breaking the synchronous coupling between the user request and those N calls.</figcaption>
         </figure>
 
-        <p>A review caught one thing here. When the structure cache degraded and returned
-        an empty project list, the loader taking that as a successful result
-        stored <code>0/0</code> usage as the new healthy value. The same shape as part three.</p>
+        <p>A review caught one thing here. The loader took an empty project list returned by a degraded structure cache as a successful result and stored <code>0/0</code> usage as the new healthy value. The same shape as part three.</p>
 
         <p>The fix was throwing when the structure information is missing.
-        A failure preserves the existing value, while
-        a successful empty list overwrites it with zero. Under serve-stale, a failure has to be
-        expressed exactly as a failure for the cache to keep the last good value.</p>
+        A failure preserves the existing value while a successful empty list overwrites it with zero. A failure has to be expressed exactly as a failure under serve-stale for the cache to keep the last good value.</p>
 
-        <p>The REST median went from about 2,627 ms to <strong>5 to 12 ms</strong>, and p99 from about 3,005 ms
+        <p>The REST median went from about 2,627 ms to <strong>5 to 12 ms</strong> and p99 from about 3,005 ms
         into the 10 to 20 ms range.</p>
 
-        <h2 id="second-gate">The second gate, and what speed exposed<a class="anchor" href="#second-gate" aria-label="Link to this section">#</a></h2>
+        <h2 id="second-gate">The second gate and what speed exposed<a class="anchor" href="#second-gate" aria-label="Link to this section">#</a></h2>
 
         <p>The SSE side matched the other two screens: it collected metrics at connection time and sent first
         data. A 15 second worker now builds it ahead and the connection replays it at once. The median went from
@@ -247,8 +242,7 @@ REST request
         <p>And here a regression candidate appeared.</p>
 
         <p>The existing screen leaned on an implicit assumption that REST arrives first.
-        If the previous state was empty, the SSE merge function returned early, and
-        the slow REST happened to fill that state first. Once SSE dropped to tens of
+        The SSE merge function returned early if the previous state was empty and the slow REST happened to fill that state first. Once SSE dropped to tens of
         milliseconds the order flipped and <strong>the screen stayed blank until the next 15 second broadcast.</strong></p>
 
         <figure class="diagram">
@@ -284,10 +278,7 @@ REST request
           The slow path had been keeping the order by accident.</figcaption>
         </figure>
 
-        <p>So three guards went in. Connection replies and periodic broadcasts can invert, so
-        frames older by creation time are dropped; a process restart can move the time base
-        backwards, so the client rebaselines and accepts the new stream; and if SSE arrives
-        before REST, the first frame initialises the project and VM lists.</p>
+        <p>So three guards went in. Connection replies and periodic broadcasts can invert so frames older by creation time are dropped; a process restart can move the time base backwards so the client rebaselines and accepts the new stream; and the first frame initialises the project and VM lists if SSE arrives before REST.</p>
 
         <h2 id="the-result">The result<a class="anchor" href="#the-result" aria-label="Link to this section">#</a></h2>
 
@@ -305,20 +296,17 @@ REST request
         </table>
         </div>
         </div>
-        <p class="table-note">Before, REST was the maximum. After,
-        SSE is the maximum. The dominating side changed.</p>
+        <p class="table-note">REST was the maximum before. SSE is the maximum after. The dominating side changed.</p>
 
         <h2 id="limits-left">Limits the review left standing<a class="anchor" href="#limits-left" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li>Each screen's cache still <strong>shared a mutable structure DTO with the other screens.</strong>
-          If one screen updates it in place while another serialises, generations can mix.</li>
+          Generations can mix if one screen updates it in place while another serialises.</li>
           <li>The problem of <strong>SSE publishing an empty snapshot as healthy</strong> when the
           infrastructure degrades was common to all three screens. Handling it on one screen
           only means the same source is interpreted differently per screen.</li>
-          <li>There was no contract for a changing project set. If the front end merges only
-          metrics into existing projects, a project added later stays invisible until a refresh and a deleted
-          one lingers.</li>
+          <li>There was no contract for a changing project set. A project added later stays invisible until a refresh and a deleted one lingers if the front end merges only metrics into existing projects.</li>
         </ul>
 
         <p>The first two went to the shared cache work in the next part.</p>
@@ -327,10 +315,9 @@ REST request
 
         <ul>
           <li><strong>These are not production statistics.</strong> Sequential single-user measurements.</li>
-          <li>I am not saying parallelism is bad. I chose not to use unbounded parallelism, and
-          <strong>I did not measure what p99 would have done if I had.</strong></li>
+          <li>I am not saying parallelism is bad. I chose not to use unbounded parallelism and <strong>I did not measure what p99 would have done if I had.</strong></li>
           <li>I do not claim the ordering dependency broke in production. It was found during
-          the change and blocked, and there is no record of a user seeing a blank screen.</li>
+          the change and blocked and there is no record of a user seeing a blank screen.</li>
           <li>The project set contract still does not exist. It is written down as remaining work.</li>
         </ul>
 
@@ -339,15 +326,14 @@ REST request
 
           <ul>
             <li><strong>Screen performance is not the time of the most visible API.</strong>
-            Among parallel paths, the gate that has to finish last sets the user's delay.</li>
+            The gate that has to finish last sets the user's delay among parallel paths.</li>
             <li><strong>The best outcome of an N+1 fix is not finishing N calls faster.</strong>
             It is breaking the synchronous coupling between the user request and those N calls.</li>
             <li>The slow thing may have been holding the order for you.
             Speed removes that accident.</li>
           </ul>
 
-          <p>Measure each path separately and write down the whole completion formula next to them, or you
-          will mistake half a fix for a finished one.</p>
+          <p>Measure each path separately and write down the whole completion formula next to them or you will mistake half a fix for a finished one.</p>
 
           <p>The next part is the last. Merging the three screens' caches into one turned
           things that separation had been protecting by accident into contracts.
@@ -364,9 +350,9 @@ REST request
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=decbc8667b"></script>
-  <script src="../assets/content.js?v=f0d0d7bb9b"></script>
-  <script src="../assets/lang.js?v=5a1385e121"></script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=302ae6ad22"></script>
+  <script src="../assets/lang.js?v=c328b13626"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
   <script defer src="../assets/article.js?v=154c42893e"></script>
