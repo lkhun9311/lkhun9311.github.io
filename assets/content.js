@@ -384,7 +384,7 @@
         {
           title: "Why did a Volcano subgroup policy with only a labelSelector never schedule its pods?",
           title_ko: "labelSelector만 지정한 Volcano Subgroup 정책에서 Pod가 배치되지 않은 이유",
-          title_ja: "labelSelector だけを指定した Volcano の Subgroup ポリシーでは、なぜ Pod が配置されなかったのか？",
+          title_ja: "なぜ labelSelector だけを指定した Volcano の Subgroup ポリシーでは Pod が配置されなかったのか？",
           url: "open-source/volcano-subgroup-policy-without-match-labels.html",
           source: "oss", sourceLabel: "Open Source", project: "Volcano",
           github: "https://github.com/volcano-sh/volcano/pull/6364",
@@ -395,7 +395,7 @@
         {
           title: "Why did a KV offload cache reset read sliding-window blocks the scheduler had already freed?",
           title_ko: "KV Offload Cache를 초기화하자 Scheduler가 이미 해제한 Sliding Window Block을 읽은 이유",
-          title_ja: "KV Offload の Cache をリセットすると、なぜ Scheduler が解放済みの Sliding Window Block を読んだのか？",
+          title_ja: "なぜ KV Offload の Cache をリセットすると Scheduler が解放済みの Sliding Window Block を読んだのか？",
           url: "open-source/vllm-offload-swa-reset-block-ids.html",
           source: "oss", sourceLabel: "Open Source", project: "vLLM",
           github: "https://github.com/vllm-project/vllm/pull/72220",
@@ -406,7 +406,7 @@
         {
           title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
           title_ko: "업데이트 도중 LeaderWorkerSet을 롤백하자 2번째 ControllerRevision이 생긴 이유",
-          title_ja: "更新中の LeaderWorkerSet をロールバックすると、なぜ2つ目の ControllerRevision が作られたのか？",
+          title_ja: "なぜ更新中の LeaderWorkerSet をロールバックすると2つ目の ControllerRevision が作られたのか？",
           url: "open-source/lws-rollback-reuses-revision.html",
           source: "oss", sourceLabel: "Open Source", project: "LWS",
           github: "https://github.com/kubernetes-sigs/lws/pull/1341",
@@ -513,7 +513,7 @@
         */
         /* archived 2026-11-23: product-retrieval-07-noisy-corrections.ko
         {
-          title: "Product Retrieval 07. With 20% of simulated corrections wrong, R@5 fell from 0.857 to 0.299",
+          title: "Product Retrieval 07. R@5 fell from 0.857 to 0.299 when 20% of simulated corrections were wrong",
           url: "writing/product-retrieval-07-noisy-corrections.ko.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
@@ -579,7 +579,7 @@
         */
         /* archived 2026-11-23: product-retrieval-01-reorder-not-retrain.ko
         {
-          title: "Product Retrieval 01. If 98% of answers are already in the top 100, what should change",
+          title: "Product Retrieval 01. What should change if 98% of answers are already in the top 100",
           url: "writing/product-retrieval-01-reorder-not-retrain.ko.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
@@ -726,7 +726,7 @@
         {
           title: "Instance HA 8. Recovery Succeeded and It Still Was Not Over",
           title_ko: "Instance HA 8. 복구는 성공했지만 아직 끝나지 않았습니다",
-          title_ja: "Instance HA 8. 復旧は成功しても、まだ終わっていなかった",
+          title_ja: "Instance HA 8. 復旧は成功してもまだ終わっていなかった",
           url: "writing/what-recovery-leaves-behind.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
@@ -798,7 +798,7 @@
         {
           title: "Instance HA 4. The Design Asked for Fencing and the Build Kills Processes",
           title_ko: "Instance HA 4. 설계는 Fencing을 요구했고 구현은 Process를 종료합니다",
-          title_ja: "Instance HA 4. 設計は Fencing を求め、実装は Process を終了する",
+          title_ja: "Instance HA 4. 設計は Fencing を求めるが実装は Process を終了する",
           url: "writing/instance-ha-4-no-fencing-no-recovery.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
@@ -869,7 +869,7 @@
         {
           title: "Which Volume Is Root When Both Are Bootable?",
           title_ko: "두 Volume 모두 부팅할 수 있을 때 Root를 가리는 법",
-          title_ja: "両方の Volume が起動可能なら、どちらが Root なのか？",
+          title_ja: "両方の Volume が起動可能ならどちらが Root なのか？",
           url: "writing/snapshot-root-volume-identity.ko.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-16", dateLabel: "Sep 16, 2026",
@@ -902,7 +902,7 @@
         {
           title: "Logging Out When Validation Fails Evicts Only the Busiest Users",
           title_ko: "검증 실패 시 로그아웃하면 가장 활발한 사용자만 쫓겨납니다",
-          title_ja: "検証に失敗したらログアウトさせると、最も活発なユーザーだけが追い出される",
+          title_ja: "検証の失敗でログアウトさせると最も活発なユーザーだけが追い出される",
           url: "writing/validation-failed-is-not-invalid.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-13", dateLabel: "Sep 13, 2026",
@@ -926,7 +926,7 @@
         {
           title: "A Snapshot Schedule Failed Every Run and the Screen Said STARTED",
           title_ko: "Snapshot Schedule은 실행할 때마다 실패했지만 화면에는 STARTED가 표시되었습니다",
-          title_ja: "Snapshot Schedule は毎回失敗していたのに、画面は STARTED と表示していた",
+          title_ja: "Snapshot Schedule は毎回失敗していたのに画面は STARTED と表示していた",
           url: "writing/a-schedule-that-failed-in-silence.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "할당량 부족으로 Snapshot 생성이 거절됐지만 실패가 화면에 전달되지 않아 Scheduler 장애로 오인됐습니다. 실패 경로와 이전 백업을 먼저 지우던 보관 순서를 바로잡았습니다.",
@@ -962,7 +962,7 @@
         {
           title: "Splitting One Card Meets a Latency Target the Shared Engine Never Does",
           title_ko: "공유 엔진이 한 번도 맞추지 못한 지연 목표를 카드 1장 분할로 달성했습니다",
-          title_ja: "共有エンジンでは一度も満たせなかった遅延目標を、カード1枚の分割で達成した",
+          title_ja: "共有エンジンでは一度も満たせなかった遅延目標をカード1枚の分割で達成した",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
           source: "side", sourceLabel: "Personal Project",
@@ -1011,7 +1011,7 @@
         {
           title: "A 2,255-Commit Migration Made Three Runbooks Wrong",
           title_ko: "2,255 Commit을 건너뛴 이관으로 Runbook 3편이 틀렸음이 드러났습니다",
-          title_ja: "2,255 Commit をまたぐ移行で、Runbook 3本が誤っていたと分かった",
+          title_ja: "2,255 Commit をまたぐ移行で Runbook 3本が誤っていたと分かった",
           url: "writing/three-documents-on-a-false-premise.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "2,255 Commit을 건너뛰는 버전 이관. 문서 추론으로는 어디서 깨질지 알 수 없어 격리 환경에 옛 버전을 세우고 한 번 깨뜨려 봤습니다. 그러자 제 앞선 문서 세 편의 전제가 틀렸다는 게 나왔습니다.",
@@ -1021,7 +1021,7 @@
           tags: ["IaaS", "Backend", "Operations"]
         },
         {
-          title: "Instance HA 3. Of Eight Failures, Only One Should Recover",
+          title: "Instance HA 3. Only One of Eight Failures Should Recover",
           title_ko: "Instance HA 3. 장애 8건 중 1건만 복구해야 합니다",
           title_ja: "Instance HA 3. 障害8件のうち復旧すべきなのは1件だけ",
           url: "writing/seven-of-eight-should-not-recover.html",
@@ -1047,7 +1047,7 @@
         {
           title: "Merging Three Monitoring Caches Made Them Erase Each Other",
           title_ko: "모니터링 Cache 3개를 합치자 서로의 값이 지워졌습니다",
-          title_ja: "モニタリング用の Cache 3つをまとめたら、互いの値を消すようになった",
+          title_ja: "モニタリング用の Cache 3つをまとめたら互いの値を消すようになった",
           url: "writing/monitoring-one-shared-cache.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "세 화면이 같은 원천을 따로 수집하고 있어 Cache 셋을 하나로 합쳤습니다. 합치자마자 한 화면만 열어 두면 다른 화면의 마지막 값이 사라지는 회귀가 나왔습니다. 분리된 Cache가 암묵적으로 지키던 규칙이 사라진 것이고 아무도 그것을 적어 둔 적이 없었습니다. 연작 ‘통합 모니터링’ ⑤ 마지막 편.",
@@ -1071,7 +1071,7 @@
         {
           title: "An Empty List Could Mean Zero Nodes or a Failed Query",
           title_ko: "빈 목록은 Node가 0대거나 조회가 실패했다는 뜻일 수 있습니다",
-          title_ja: "空の一覧は Node が0台でも、照会に失敗しても返る",
+          title_ja: "空の一覧は Node が0台でも照会に失敗しても返る",
           url: "writing/monitoring-empty-is-not-zero.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "물리 Node 화면에 같은 serve-stale 패턴을 옮기다가 ‘빈 결과를 0대로 발행해도 되는가’에서 멈췄습니다. 대상이 없어서 빈 것과 못 가져와서 빈 것이 같은 모양으로 옵니다. 빈 결과를 다섯 갈래로 갈라 둘만 새 값으로 발행하고 나머지는 마지막 정상값을 유지하도록 했습니다. 연작 ‘통합 모니터링’ ③.",
@@ -1226,9 +1226,9 @@
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Observability"]
         },
         {
-          title: "Thirteen Write-Ups, and Two Results That Came Out Backwards",
+          title: "Thirteen Write-Ups and Two Results That Came Out Backwards",
           title_ko: "글 13편과 예상과 반대로 나온 결과 2건",
-          title_ja: "13本の記事と、予想とは逆に出た2つの結果",
+          title_ja: "予想とは逆に出た2つの結果と13本の記事",
           url: "writing/iaas-backend-performance.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09", dateLabel: "Sep 2026",
