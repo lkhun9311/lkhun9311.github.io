@@ -2194,7 +2194,14 @@
       SEARCH.lists.push(function () { return draw(curTag); });
       // On a list page with a right rail the search box heads the rail (user decision, 2026-12-10).
       if (SEARCH.box && tagRowEl.closest(".rail-browse")) {
-        tagRowEl.insertBefore(SEARCH.box, tagRowEl.firstChild);
+        /* Below 1120px the rail becomes a chip row that slides sideways on a phone, so the box sits just above that row instead of inside it (user request, 2026-12-11). */
+        var wide = window.matchMedia ? window.matchMedia("(min-width: 1120px)") : null;
+        var placeSearch = function () {
+          if (!wide || wide.matches) tagRowEl.insertBefore(SEARCH.box, tagRowEl.firstChild);
+          else tagRowEl.parentNode.insertBefore(SEARCH.box, tagRowEl);
+        };
+        placeSearch();
+        if (wide && wide.addEventListener) wide.addEventListener("change", placeSearch);
         var hero = document.querySelector(".page-hero.has-search");
         if (hero) hero.classList.remove("has-search");
       }
