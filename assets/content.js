@@ -1855,7 +1855,11 @@
       var wantKind = decodeURIComponent((/[?&]kind=([^&]+)/.exec(location.search) || [])[1] || "");
       if (OSS_PARTS.some(function (p) { return p[1] === wantKind; })) cur = wantKind;
     } catch (e) { /* 잘못 인코딩된 주소는 무시한다 */ }
-    el.innerHTML = OSS_PARTS.map(function (p) {
+    /* An All button leads the row, so a reader who opened one kind can return to every row (user request, 2026-12-11). */
+    var allOn = !cur;
+    el.innerHTML = '<button type="button" class="facet oss-kind' + (allOn ? " active" : "") + '" data-kind="" aria-pressed="' + allOn + '">' +
+      '<span class="facet-label">All</span><span class="n">+' + DATA.ossall.items.length + "</span></button>" +
+      OSS_PARTS.map(function (p) {
       var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
       var on = p[1] === cur;
       return n ? '<button type="button" class="facet oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
@@ -1865,7 +1869,7 @@
       var b = e.target.closest("[data-kind]");
       if (!b) return;
       var k = b.getAttribute("data-kind");
-      cur = cur === k ? "" : k;
+      cur = k && cur !== k ? k : "";
       var bs = el.querySelectorAll("[data-kind]");
       for (var i = 0; i < bs.length; i++) {
         var on = bs[i].getAttribute("data-kind") === cur;
