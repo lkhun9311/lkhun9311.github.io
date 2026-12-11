@@ -442,8 +442,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
 (function () {
   if (typeof document === "undefined") return;
   var L = {
-    ko: { title: "이메일", copy: "복사", copied: "복사됨", open: "메일 앱으로 열기", close: "닫기" },
-    ja: { title: "メール", copy: "コピー", copied: "コピーしました", open: "メールアプリで開く", close: "閉じる" },
+    ko: { title: "Email", copy: "복사", copied: "복사됨", open: "메일 앱으로 열기", close: "닫기" },
+    ja: { title: "Email", copy: "コピー", copied: "コピーしました", open: "メールアプリで開く", close: "閉じる" },
     en: { title: "Email", copy: "Copy", copied: "Copied", open: "Open in mail app", close: "Close" }
   };
   var dlg = null;
