@@ -490,3 +490,42 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     open(a.getAttribute("href").slice(7).split("?")[0]);
   });
 })();
+
+/* A row that slides sideways on a narrow screen (the menu and the filter chips) can also be dragged with a mouse (user request, 2026-12-11).
+   A finger already slides it natively, so only mouse pointers are handled here.
+   A drag longer than a few pixels swallows the click that ends it, so dragging does not also pick a chip. */
+(function () {
+  var SEL = ".topbar nav, .facets, .oss-kinds";
+  var row = null, startX = 0, startLeft = 0, moved = false;
+  document.addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    var r = e.target.closest && e.target.closest(SEL);
+    if (!r || r.scrollWidth <= r.clientWidth + 1) return;
+    row = r; startX = e.clientX; startLeft = r.scrollLeft; moved = false;
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!row) return;
+    var dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) < 5) return;
+    moved = true;
+    row.scrollLeft = startLeft - dx;
+    row.style.cursor = "grabbing";
+    e.preventDefault();
+  });
+  function end() {
+    if (!row) return;
+    row.style.cursor = "";
+    if (moved) {
+      var swallow = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
+      document.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(function () { document.removeEventListener("click", swallow, true); }, 0);
+    }
+    row = null;
+  }
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  /* Links and chips are not dragged as images or text while sliding. */
+  document.addEventListener("dragstart", function (e) {
+    if (e.target.closest && e.target.closest(SEL)) e.preventDefault();
+  });
+})();
