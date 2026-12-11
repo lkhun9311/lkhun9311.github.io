@@ -433,7 +433,7 @@
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
         /* Open source case studies moved to the Open Source section (user decision, 2026-12-08). */
-        "Project": ["GPUaaS Control Plane"],
+        "Project": ["GPUaaS Platform Control Plane"],
         "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
         "Perspective": ["Method", "Observability", "Reliability", "Performance",
                 "Security", "Cost", "Operations", "Migration"]
@@ -548,7 +548,7 @@
           desc: "The CRD declares input length in tokens and the trace generator takes characters. The ceil(chars/4) estimate that joined them puts 50 tokens against a measured 68 at 200 characters and 10,000 against 7,695 at 40,000, so the direction flips, and the characters-to-tokens curve is not monotone either. Measured inside the serving image, 256 tokens is 1,174 characters and 8,192 is 42,579.",
           desc_ko: "CRD는 입력 길이를 토큰으로 선언하고 트레이스 생성기는 문자 수를 받습니다. 둘을 잇는 ceil(chars/4) 어림은 200자에서 50토큰을 추정했는데 실측이 68이고 40,000자에서 10,000을 추정했는데 실측이 7,695여서 방향이 뒤집혔고 문자에서 토큰으로 가는 곡선은 단조도 아니었습니다. 서빙 이미지 안에서 재서 256토큰은 1,174자, 8,192토큰은 42,579자로 고정했습니다.",
           desc_ja: "CRD は入力長をトークンで宣言し、トレース生成器は文字数を受け取ります。両者をつなぐ ceil(chars/4) の目安は 200 文字で 50 トークンと見積もったのに実測は 68 で、40,000 文字で 10,000 と見積もったのに実測は 7,695 でした。方向が逆転します。文字からトークンへの曲線は単調でもありません。Serving Image の中で測り、256 トークンは 1,174 文字、8,192 トークンは 42,579 文字に固定しました。",
-          tags: ["GPUaaS Control Plane", "GPU", "Method", "Observability"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Method", "Observability"]
         },
         /* archived 2026-11-23: autonomy-9-no-optimistic-approve.ko
         {
@@ -706,7 +706,7 @@
           desc: "This harness exists to compare a workload that honours the termination signal against one that ignores it. Twenty-three recorded runs had piled up and every one was the no-preemption condition. After firing the refusal paths for real I ran all three side by side, then five times each. Owner wait separated into 23.40, 2.79 and 19.42 seconds, and the 19 turned out to be computed rather than measured.",
           desc_ko: "선점을 존중하는 작업과 무시하는 작업을 비교하려고 만든 도구인데 쌓인 실측 23건이 전부 선점 없는 조건이었습니다. 거부 경로를 실물로 행사한 뒤 세 조건을 처음 나란히 돌리고 다섯 번씩 반복했습니다. 소유자 대기가 23.40초와 2.79초와 19.42초로 갈렸고 그 19초는 재는 값이 아니라 계산되는 값이었습니다.",
           desc_ja: "終了信号を尊重する作業と無視する作業を比べるために作った道具なのに、溜まった実測23件はすべて先取りのない条件でした。拒否経路を実物で行使したあと三つの条件を初めて並べ、五回ずつ繰り返しました。所有者の待ちは23.40秒と2.79秒と19.42秒に分かれ、その19秒は測る値ではなく計算される値でした。",
-          tags: ["GPUaaS Control Plane", "Method", "Observability", "Reliability"]
+          tags: ["GPUaaS Platform Control Plane", "Method", "Observability", "Reliability"]
         },
         {
           title: "I Fired Every Refusal Path in a GPU Experiment Harness for Real",
@@ -718,7 +718,7 @@
           desc: "Numbers from an experiment harness are worth something only when the cluster is proven clean at the start and at the end. Four gates went up, and each refusal path was fired for real by cutting one verb from a role and injecting a defect into a file. Fixing observation continuity showed the old collector's 4.8 seconds had been measurement error, with an unmoved row inside the same run as the control.",
           desc_ko: "실험 Harness가 내놓는 숫자는 클러스터가 시작할 때 깨끗했고 끝날 때도 깨끗함이 증명될 때만 값어치가 있습니다. 게이트 넷을 세우고 권한을 한 동사만 잘라 내거나 파일에 결함을 넣어 거부 경로를 실제로 발화시켰습니다. 관측 연속성을 고치자 구 컬렉터가 재던 4.8초가 측정 오차였음이 드러났고 같은 실행 안의 움직이지 않는 행이 대조군이 됐습니다.",
           desc_ja: "実験 Harness が出す数字は、クラスタが始まるときに綺麗で終わるときにも綺麗だと証明できるときにだけ価値があります。ゲートを四つ立て、権限を一つの動詞だけ削ったりファイルに欠陥を入れたりして拒否経路を実際に発火させました。観測の連続性を直すと、旧コレクタが測っていた4.8秒は測定誤差だったと分かりました。",
-          tags: ["GPUaaS Control Plane", "Method", "Observability", "Reliability"]
+          tags: ["GPUaaS Platform Control Plane", "Method", "Observability", "Reliability"]
         },
         {
           title: "Instance HA 6. Recovery Time Would Not Fit in One Number",
@@ -777,7 +777,7 @@
           desc: "A nightly AWS Teardown always reported [No Remnants] as success. But some of that output was an empty value that AWS was never even queried for, because the VPC was already gone — [Not Queried], not [Empty].",
           desc_ko: "밤마다 도는 AWS Teardown이 늘 [잔여 없음]으로 성공했습니다. 그러나 출력 일부는 VPC가 이미 없어 AWS에 조회조차 하지 않은 빈 값이었습니다 — [Empty]가 아니라 [Not Queried]이었습니다.",
           desc_ja: "毎晩走る AWS Teardown はいつも [残存なし] で成功していました。しかし出力の一部は、VPC がすでに無いため AWS に照会すらしていない空値でした — [Empty] ではなく [Not Queried] でした。",
-          tags: ["GPUaaS Control Plane", "Operations", "Cost", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Operations", "Cost", "Method"]
         },
         */
         {
@@ -894,7 +894,7 @@
           desc_ja: "pooled モードの Go Benchmark Harness が要求ごとに新しい Connection を開いていました。429 Response の Body を読まずに閉じたため、Connection が Pool へ戻らなかったからです。Pool の効果を示した 431 → 6 は、拒否が 0 件の Trace で測った数字でした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body, so the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "Performance", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Performance", "Method"]
         },
         {
           title: "An Operator Green in Every Test Crashed Six Times on EKS",
@@ -906,7 +906,7 @@
           desc_ja: "Kueue CRD をテスト環境の3つはそれぞれ入れていて、GitOps のデプロイ経路だけが入れていませんでした。そのため Operator の起動失敗の分岐はテストで一度も実行されませんでした。CRD を手で入れて原因は確かめましたが、GitOps で直した経路は確かめていません。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Three test environments each installed the Kueue CRDs and the GitOps deployment path was the only one that did not, so the operator's start-up failure branch never ran in a test. Installing the CRDs by hand confirmed the cause; the GitOps fix was not confirmed. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "Kubernetes", "Reliability", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability", "Method"]
         },
         {
           title: "Splitting One Card Meets a Latency Target the Shared Engine Never Does",
@@ -918,7 +918,7 @@
           desc_ja: "A10G 1 枚を 2 テナントで分け合うとき、テナントごとにエンジンを与えると 1.16 と 2.31 req/s で 139 ms の目標を満たします。共有構成は測ったどの負荷でも満たしません。それを知る前に、答えがすでに決まっていた梯子にお金を使いました。誤っていたのは基準でも判定でもなく探索の向きでした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Two tenants on one A10G. An engine each meets a 139 ms premium tail target at 1.16 and 2.31 requests per second, where one shared engine misses it at every rate measured. Before finding that out I paid for a ladder whose answer was already decided: the criterion and the readings were right, the search direction was not. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "GPU", "Performance", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Performance", "Method"]
         },
         {
           title: "Four GPU Quota Defences Broke the Same Way",
@@ -930,7 +930,7 @@
           desc_ja: "同じやり方で破られた防御が 4 件。すべて読んで見つけたのではなく攻撃して見つけた。検査は自分が読んだものについては正しく、誤っていたのはテナントが書く値をテナントについての証拠として読んだ側だった。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Four quota defences broken the same way, each found by attacking it. Forged ownerReferences, a self-granted exemption, a grace period the victim sets, and a reservation for Pods that can never exist. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "Kubernetes", "Security", "GPU"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Security", "GPU"]
         },
         /* unlisted 2026-11-23: the-only-control-that-caught-something
         {
@@ -941,7 +941,7 @@
           desc_ja: "個人の GPU ラボアカウントにおけるコストとアカウント運用の記録。手で作った予算アラート 1 つが、私の見積りから丸ごと抜けていた項目を見つけた。そして Terraform がそのアラートを静かに消すところだった。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Several layers of cost control on a GPU lab account, and the one that caught an error in the cost itself was a hand-made budget alert Terraform nearly deleted. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "Cost", "Operations", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Cost", "Operations", "Method"]
         },
         */
         /* unlisted 2026-11-23: it-deleted-the-tenant
@@ -953,7 +953,7 @@
           desc_ja: "GPU 1 枚の 4-arm 実験で、p99 を守ったとされた Admission Control Arm が、実際には要求 1,788 件を 413 で捨てていました。Report が 429 だけを集計して 413 を除いたため、有料の実験 4 回のあいだ表に出ませんでした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "On a single-GPU four-arm experiment, the Admission Control Arm that supposedly protected p99 had in fact dropped 1,788 requests with 413. The Report counted only 429 and left 413 out, so it stayed hidden across four paid experiments. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "GPU", "Method", "Observability"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Method", "Observability"]
         },
         */
         {
@@ -989,7 +989,7 @@
           desc_ja: "はじめてお金を払って GPU を借りる直前に、完了と報告したガード 4 件がコードではその姿ではありませんでした。3 つは課金が続くのを止める装置です。リポジトリに聞くと 4 つとも私のコミットではじめて入っていましたが、git は失った編集と書かなかった編集を分けられません。残りを数えるスクリプトを書いたら、今度は判定式が誤っていました。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Right before renting a GPU with real money for the first time, four guards I had reported complete did not look that way in the code. Three of them stop billing from continuing. The repository says all four first appear in my own commits, though git cannot tell a lost edit from one never made. Then I wrote a script to count the rest, and its own test was wrong. Also in Korean and Japanese.",
-          tags: ["GPUaaS Control Plane", "Verification", "Method", "GPU"]
+          tags: ["GPUaaS Platform Control Plane", "Verification", "Method", "GPU"]
         },
         */
         {
@@ -1157,7 +1157,7 @@
           desc_ko: "테넌트 예산을 한 번 선언하고 일의 종류마다 다른 엔진이 집행합니다. Kueue의 회수 손잡이를 같은 원장에서 양방향으로 쟀더니, 끄면 낭비 0에 소유자 10.1s 대기, 켜면 120 ms 입장에 39.3 GPU-초 폐기였습니다. 그 두 번째 숫자에 대한 첫 발표가 「왜」를 틀렸고 적대적 리뷰가 만든 대조 실험이 그것을 고쳤습니다. 숫자는 살아남고 메커니즘은 죽었습니다.",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "A tenant GPU budget declared once and enforced where the work is admitted. Kueue reclaim measured both ways on one ledger: 0 wasted GPU-seconds against 39.3, and what the admission figure turned out not to mean.",
-          tags: ["GPUaaS Control Plane", "Kubernetes", "GPU", "Design"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Design"]
         },
         {
           title: "A Stopped Kubelet Quarantined the Node in 46 Seconds",
@@ -1168,7 +1168,7 @@
           desc_ko: "GPU Node의 「Ready」가 무엇에 대한 주장이어야 하는지를 CRD로 명시했습니다. 관측을 먼저 집행을 나중에 두 단계로 만들었고 cordon·유예 기간·결함 신호 트리거·자동 drain 네 가지는 미룬 것이 아니라 거절했습니다. kind 워커의 kubelet을 멈추자 Ready → Quarantine → Ready가 0s·46s·48초에 나왔고 그 46초가 컨트롤러가 아니라는 것은 측정이 아니라 설계에서 읽은 것이라고 적었습니다.",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Node readiness as an explicit CRD phase rather than an operational assumption. Observation first, then one taint, and four things declined on purpose.",
-          tags: ["GPUaaS Control Plane", "Kubernetes", "GPU", "Observability"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Observability"]
         },
         {
           title: "Thirteen Write-Ups, and Two Results That Came Out Backwards",
@@ -1189,7 +1189,7 @@
           desc_ko: "Multi-tenant GPU Scheduling Kubernetes Operator와 Gateway를 일주일 검증하며 결함 10건을 찾았지만, 어느 것도 Test를 실패시키지 않았습니다. Test의 Oracle이 Spec이 아니라 코드의 현재 Implementation이었기 때문입니다.",
           date: "2026-08", dateLabel: "Aug 2026",
           desc: "A week of verifying a multi-tenant GPU Scheduling Kubernetes Operator and Gateway turned up ten defects, yet none of them failed a Test. The Test's Oracle was the code's current Implementation, not the Spec.",
-          tags: ["GPUaaS Control Plane", "Kubernetes", "Observability", "GPU"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Observability", "GPU"]
         }
       ]
     },
