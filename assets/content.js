@@ -2076,7 +2076,7 @@
       return (
         '<button type="button" class="facet' + (active ? " active" : "") + (t === allLabel ? " facet-all" : "") + '" data-tag="' + esc(t) + '">' +
         '<span class="facet-label">' + esc(label || t) + "</span>" +
-        '<span class="n">' + countOf(t) + "</span></button>"
+        '<span class="n">+' + countOf(t) + "</span></button>"
       );
     }
 
@@ -2224,7 +2224,7 @@
           for (var i = 0; i < bs.length; i++) {
             var n = bs[i].querySelector(".n");
             var c = countOf(bs[i].getAttribute("data-tag"));
-            if (n) n.textContent = c;
+            if (n) n.textContent = "+" + c;
             // A tag with no row under the chosen kind cannot be picked, so it never opens an empty list.
             bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
           }
