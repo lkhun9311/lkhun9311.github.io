@@ -434,7 +434,25 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       if (!backLink || !logo || !bar) return;
       var root = document.documentElement.style;
       root.setProperty("--back-left", Math.round(logo.getBoundingClientRect().left) + "px");
-      root.setProperty("--back-top", Math.round(bar.offsetHeight + 16) + "px");
+      /* On an article the button sits midway between the top bar and the top of the tag rail, and the rails stick exactly where they start,
+       * so neither the button nor the tags move while the page scrolls (user request, 2026-12-11). */
+      var barH = bar.offsetHeight;
+      var rail = null;
+      document.querySelectorAll(".container.reading main > .article-rail, .container.reading main > .article-toc").forEach(function (r) {
+        if (!rail && r.getClientRects().length) rail = r;
+      });
+      var top = barH + 16;
+      if (rail && window.innerWidth > 720) {
+        var keep = rail.style.position;
+        rail.style.position = "static";
+        var railTop = rail.getBoundingClientRect().top + window.scrollY;
+        rail.style.position = keep;
+        top = barH + Math.max(8, Math.round((railTop - barH - backLink.offsetHeight) / 2));
+        root.setProperty("--stick-top", Math.round(railTop) + "px");
+      } else {
+        root.removeProperty("--stick-top");
+      }
+      root.setProperty("--back-top", Math.round(top) + "px");
       /* CSS keeps the button hidden until its place is known, so it never shows at a stand-in spot and then slides over. */
       /* Two frames later, so the hidden state is painted first and the fade-in actually plays (user request, 2026-12-11). */
       if (!document.documentElement.classList.contains("back-placed")) {
