@@ -483,10 +483,10 @@
         /* 프로젝트를 맨 위에 둔다 — 「어느 시스템 이야기인가」가 독자의 첫 질문이다.
            글 머리의 #태그 버튼이 여기로 걸러 들어온다. */
         /* Open source case studies moved to the Open Source section (user decision, 2026-12-08). */
-        "Project": ["GPUaaS Platform Control Plane"],
-        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
-        "Perspective": ["Method", "Observability", "Reliability", "Performance",
-                "Security", "Cost", "Operations", "Migration"]
+        "Project": ["GPUaaS Platform Control Plane", "Product Retrieval Studio", "Driving Data Studio"],
+        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane", "Data Platform"],
+        "Perspective": ["Observability", "Reliability", "Performance", "Concurrency", "Verification",
+                "Security", "Design", "Cost", "Operations"]
       },
       items: [
         /* archived 2026-11-23: product-retrieval-09-crop-before-search.ko
@@ -497,7 +497,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "On 205 IKEA room photos, searching the whole photo put 11.8% of each room's products in the top 10. Detecting objects, searching each crop and merging by rank raised that to 24.8% (+0.1295, 95% interval +0.1116 to +0.1475). The settings were chosen after seeing aggregate numbers, so this is exploratory. Korean only.",
           desc_ko: "IKEA 방 사진 205장을 통째로 검색하면 상위 10개에 방에 있는 상품의 11.8%가 들어왔습니다. 검출기로 잘라 검색하고 순위로 합치자 24.8%였습니다. 설정을 결과를 본 뒤에 골라 탐색 결과로만 보고합니다.",
-          tags: ["Product Retrieval Studio", "Method"]
+          tags: ["Product Retrieval Studio"]
         },
         */
         /* archived 2026-11-23: product-retrieval-08-graded-labels.ko
@@ -508,7 +508,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Industry datasets collect graded relevance, but people disagree at the boundaries. Simulated corrections cannot produce a similar label and the preregistered target is same-product R@5, so M1 keeps two levels. A 200-pair pilot and its pass criteria are fixed in advance. Korean only.",
           desc_ko: "업계는 판단을 여러 단계로 받지만 경계에서 의견이 갈립니다. 모의 교정은 유사를 만들 수 없고 사전등록 기준과도 맞지 않아 M1은 두 단계로 두었습니다. 200쌍 시험과 통과 기준을 먼저 정했습니다.",
-          tags: ["Product Retrieval Studio", "Method", "Design"]
+          tags: ["Product Retrieval Studio", "Design"]
         },
         */
         /* archived 2026-11-23: product-retrieval-07-noisy-corrections.ko
@@ -519,7 +519,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Flipping 20% of simulated answers dropped one seed to R@5 0.2985 at 100 labels, and the 3,000-label mean stayed below baseline. Because positives are rare, a 20% flip makes about 80% of positive labels fake by calculation. A deployment gate on R@5, positive-label rate and R@1 is designed but not built. Korean only.",
           desc_ko: "모의 교정의 20%를 뒤집자 라벨 100개에서 R@5가 0.2985까지 떨어진 seed가 있었습니다. 정답이 드물어서 뒤집기 20%가 정답 라벨에서는 계산상 80%의 오염이 됩니다. R@5, 정답 라벨 비율, R@1을 확인하는 배포 게이트를 설계했고 아직 구현하지 않았습니다.",
-          tags: ["Product Retrieval Studio", "Method", "Operations"]
+          tags: ["Product Retrieval Studio", "Operations"]
         },
         */
         /* archived 2026-11-23: product-retrieval-06-learning-curve.ko
@@ -530,7 +530,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "All 108 preregistered runs completed. No seed reached validation R@5 0.887 within 3,000 labels, and the one-time test check came in at +0.0096 over baseline, 0.0204 short of the success line. The small gain reproduced on both splits; the +0.03 target did not. Korean only.",
           desc_ko: "사전등록한 108개 조건을 모두 실행했습니다. 어느 seed도 라벨 3,000개까지 목표 R@5 0.887에 도달하지 못했습니다. 한 번 연 시험셋에서도 기준선보다 0.0096 높아 성공 기준에 0.0204 모자랐습니다.",
-          tags: ["Product Retrieval Studio", "Method"]
+          tags: ["Product Retrieval Studio"]
         },
         */
         /* archived 2026-11-23: product-retrieval-05-reranker-features.ko
@@ -541,7 +541,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Rerankers fed score features and image statistics stayed at R@5 0.858 even with 33 times the label budget, because every feature came from the cosine similarity the search had already used. Feeding the vector components directly (v2) was the first model that improved as labels grew. Korean only.",
           desc_ko: "점수와 이미지 통계를 넣은 재정렬 모델은 라벨을 예산의 33배로 늘려도 R@5가 0.858에 머물렀습니다. 특징이 모두 검색이 이미 쓴 코사인 유사도에서 나왔기 때문입니다. 벡터 성분을 직접 넣은 v2에서 처음으로 라벨이 늘수록 R@5가 올랐습니다.",
-          tags: ["Product Retrieval Studio", "Method", "Design"]
+          tags: ["Product Retrieval Studio", "Design"]
         },
         */
         /* archived 2026-11-23: product-retrieval-04-event-labels.ko
@@ -552,7 +552,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Only match and not-match become labels; skips and no-response do not. When judgements on the same candidate disagree, the last one within a session wins and sessions vote, with the winning share kept as a weight. Simulated corrections produced no conflicts. Korean only.",
           desc_ko: "\"맞다\"와 \"아니다\"만 라벨이 됩니다. 건너뛰기와 무반응은 라벨을 만들지 않습니다. 같은 후보에 판단이 엇갈리면 세션 안에서는 고친 판단을, 세션 사이에서는 다수결을 씁니다. 모의 교정에서는 충돌이 없었습니다.",
-          tags: ["Product Retrieval Studio", "Method", "Design"]
+          tags: ["Product Retrieval Studio", "Design"]
         },
         */
         /* archived 2026-11-23: product-retrieval-03-preregistration.ko
@@ -563,7 +563,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Before the experiment, a contract fixed how candidates are picked for labels (alternating across three rank bands), nine measurement points from 100 to 3,000, and the target of validation R@5 0.887. Same seed, same labels and same answers. Korean only.",
           desc_ko: "실험 전에 계약으로 라벨 고르는 방법, 측정 지점, 성공 기준을 고정했습니다. 후보는 순위 구간 세 층에서 번갈아 고릅니다. 목표는 검증셋 R@5 0.887입니다. 같은 seed면 같은 후보와 같은 답이 나옵니다.",
-          tags: ["Product Retrieval Studio", "Method"]
+          tags: ["Product Retrieval Studio"]
         },
         */
         /* archived 2026-11-23: product-retrieval-02-query-id-leak.ko
@@ -574,7 +574,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Every one of the 53,882 training query IDs carried its answer product ID, so any code could read the answer by splitting a string. Found in a contract review before any experiment; the ID became a hash and the old format is now refused. Korean only.",
           desc_ko: "학습셋 질의 53,882개 전부의 ID에 정답 상품 ID가 그대로 들어 있었습니다. 문자열을 나누기만 하면 정답을 읽을 수 있었습니다. 실험 전 계약 검토에서 찾아 ID를 Hash로 바꿨습니다. 옛 형식이 다시 들어오면 실행을 거부하게 했습니다.",
-          tags: ["Product Retrieval Studio", "Method"]
+          tags: ["Product Retrieval Studio"]
         },
         */
         /* archived 2026-11-23: product-retrieval-01-reorder-not-retrain.ko
@@ -585,7 +585,7 @@
           date: "2026-10-09", dateLabel: "Oct 9, 2026",
           desc: "Changing the embedding model means re-embedding the whole gallery. On 3,243 validation products, product-level R@100 was 98.1% and R@5 was 85.7%, so I fixed the embedding and decided to change only the order of candidates. The code is split into three layers to match. Korean only.",
           desc_ko: "임베딩 모델을 바꾸면 갤러리 전체를 다시 임베딩해야 합니다. 검증셋 상품 3,243개에서 상품 단위 R@100은 98.1%, R@5는 85.7%였습니다. 임베딩은 고정한 채 후보의 순서만 고치기로 했습니다. 그 결정에 맞춰 코드를 세 층으로 나눈 방식도 다룹니다.",
-          tags: ["Product Retrieval Studio", "Method", "Design"]
+          tags: ["Product Retrieval Studio", "Design"]
         },
         */
         {
@@ -599,7 +599,7 @@
           desc: "The CRD declares input length in tokens and the trace generator takes characters. The ceil(chars/4) estimate that joined them puts 50 tokens against a measured 68 at 200 characters and 10,000 against 7,695 at 40,000, so the direction flips, and the characters-to-tokens curve is not monotone either. Measured inside the serving image, 256 tokens is 1,174 characters and 8,192 is 42,579.",
           desc_ko: "CRD는 입력 길이를 토큰으로 선언하고 트레이스 생성기는 문자 수를 받습니다. 둘을 잇는 ceil(chars/4) 어림은 200자에서 50토큰을 추정했는데 실측이 68이고 40,000자에서 10,000을 추정했는데 실측이 7,695여서 방향이 뒤집혔고 문자에서 토큰으로 가는 곡선은 단조도 아니었습니다. 서빙 이미지 안에서 재서 256토큰은 1,174자, 8,192토큰은 42,579자로 고정했습니다.",
           desc_ja: "CRD は入力長をトークンで宣言し、トレース生成器は文字数を受け取ります。両者をつなぐ ceil(chars/4) の目安は 200 文字で 50 トークンと見積もったのに実測は 68 で、40,000 文字で 10,000 と見積もったのに実測は 7,695 でした。方向が逆転します。文字からトークンへの曲線は単調でもありません。Serving Image の中で測り、256 トークンは 1,174 文字、8,192 トークンは 42,579 文字に固定しました。",
-          tags: ["GPUaaS Platform Control Plane", "GPU", "Method", "Observability"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Observability", "Kubernetes"]
         },
         /* archived 2026-11-23: autonomy-9-no-optimistic-approve.ko
         {
@@ -609,7 +609,7 @@
           date: "2026-10-06", dateLabel: "Oct 6, 2026",
           desc: "The operator console changes a release badge only after the event arrives, borrows AWS console and CI/CD grammar, and keeps one name in three languages.",
           desc_ko: "승인을 눌러도 결과 이벤트가 오기 전에는 「승인됨」을 띄우지 않습니다. AWS 콘솔과 CI/CD 도구의 화면 문법을 빌린 운영 콘솔 설계입니다.",
-          tags: ["Driving Data Studio", "Data Platform", "Method"]
+          tags: ["Driving Data Studio", "Data Platform"]
         },
         */
         /* archived 2026-11-23: autonomy-8-borrowed-instruments.ko
@@ -642,7 +642,7 @@
           date: "2026-10-06", dateLabel: "Oct 6, 2026",
           desc: "Two README claims were retracted: sensor rates do not reorder events by themselves, and equal final tables do not prove exactly-once.",
           desc_ko: "센서 주기가 순서를 뒤섞는다는 문장과 결과가 같으면 exactly-once라는 문장을 폐기하고 주장을 출고된 테이블의 다중집합 비교로 좁혔습니다.",
-          tags: ["Driving Data Studio", "Data Platform", "Method"]
+          tags: ["Driving Data Studio", "Data Platform"]
         },
         */
         /* archived 2026-11-23: autonomy-5-outbox-defaults.ko
@@ -664,7 +664,7 @@
           date: "2026-10-06", dateLabel: "Oct 6, 2026",
           desc: "Kafka was placed seven times in a month; the M1 data path never used it, and why that changed from \"static data\" to \"batch is the oracle\".",
           desc_ko: "Kafka의 자리는 한 달 사이 일곱 번 정해졌습니다. M1 데이터 경로에는 한 번도 들어가지 않았고 그 이유가 정적 데이터에서 비교 기준으로 바뀐 기록입니다.",
-          tags: ["Driving Data Studio", "Data Platform", "Method"]
+          tags: ["Driving Data Studio", "Data Platform"]
         },
         */
         /* archived 2026-11-23: autonomy-3-snapshots-do-not-guard-blobs.ko
@@ -697,7 +697,7 @@
           date: "2026-10-06", dateLabel: "Oct 6, 2026",
           desc: "Measuring the machine first, finding the AWS path, and narrowing twelve planned directories to one data platform with a release contract.",
           desc_ko: "로컬 GPU가 없다는 이유로 범위를 줄이려던 첫 판정이 틀렸습니다. 제약을 시간과 예산으로 다시 적고 Iceberg가 해 주는 일과 직접 만들 일을 가른 과정입니다.",
-          tags: ["Driving Data Studio", "Data Platform", "Method"]
+          tags: ["Driving Data Studio", "Data Platform"]
         },
         */
         {
@@ -709,7 +709,7 @@
           date: "2026-09-22", dateLabel: "Sep 22, 2026",
           desc: "A shared-cache refactor that made partial failures robust created a cold-start state where node was filled but instance was empty; the front end read that empty half as the source for project boxes, and the REST fallback that should have saved it had been a self-assignment no-op for years.",
           desc_ko: "부분 실패에 강하게 만든 공유 Cache 리팩터가 cold에서 node는 채우고 instance는 비운 반쪽 상태를 만들었고, 프론트가 그 빈 목록을 프로젝트 박스 소스로 읽었습니다. 살렸어야 할 REST Fallback은 자기대입 no-op으로 죽어 있었고, 결정론적 재현으로 단일 소스 수정을 검증했습니다.",
-          tags: ["IaaS", "Backend", "Frontend", "Observability", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
           title: "Why a Quota Equal to Retention Stops Snapshot Rotation",
@@ -721,7 +721,7 @@
           desc: "When a project's snapshot hard quota equals the retention count, rotation that creates before it deletes is refused at the create step and every run fails. A design review of the cause, how three clouds avoid it, five options and the order chosen. Not implemented yet.",
           desc_ja: "スナップショットのハードクォータが保持数と等しいと、新しいものを作ってから古いものを消すローテーションが作成の段階で止まり、毎回失敗します。原因、クラウド3社の方式、5つの設計案と選んだ順序をまとめた設計レビューです。まだ実装していません。",
           desc_ko: "Snapshot 하드 Quota가 보관 개수와 같으면, 새것을 만든 뒤 옛것을 지우는 회전이 생성 단계에서 막혀 매 실행이 실패합니다. 원인과 클라우드 3사의 방식, 설계안 다섯 가지와 고른 순서를 정리한 설계 검토입니다. 아직 구현하지 않았습니다.",
-          tags: ["IaaS", "Backend", "Reliability", "Design", "Method"]
+          tags: ["IaaS", "Backend", "Reliability", "Design"]
         },
         {
           title: "Instance HA 8. Recovery Succeeded and It Still Was Not Over",
@@ -733,7 +733,7 @@
           desc: "Part 8 of the Instance HA design series. A successful move makes recovery look finished, but an allocation stays where the instance left, the failed node's compute service is still off, a shared state file can be overwritten, and the agent may not come back. The next recovery is the one that fails for it.",
           desc_ko: "Instance HA 설계 8편. 옮기는 데 성공하면 끝난 것처럼 보이지만 떠난 자리에 자원 할당이 남고 장애 Node의 Compute 서비스는 꺼진 채이며 공유된 상태 파일이 덮어써지기도 하고 Agent가 돌아오지 않기도 합니다. 그 대가는 다음 복구가 치릅니다.",
           desc_ja: "Instance HA 設計の第8編。移すのに成功すると終わったように見えますが、去った場所に資源の割り当てが残り、障害ノードの Compute サービスは切れたままで、共有された状態ファイルが上書きされ、Agent が戻らないこともあります。その代償は次の復旧が払います。",
-          tags: ["IaaS", "Backend", "Reliability", "Operations", "Method"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
           title: "Instance HA 7. A GPU Instance Only Goes to a Host That Has the Device",
@@ -745,7 +745,7 @@
           desc: "Part 7 of the Instance HA design series. Recovery evacuation names its target host outright, so no scheduler picks a suitable one. Required resources and traits are read from the flavor and matched against what each host actually holds across its provider tree. Two quiet defects in that logic are written up with what each one did.",
           desc_ko: "Instance HA 설계 7편. 복구의 evacuate는 타깃 Host를 강제로 지정해 Scheduler가 끼어들지 않습니다. flavor에서 요구 자원과 필수 특성을 읽고 Host가 공급자 트리에 실제로 가진 것과 맞춰 봅니다. 그 로직에서 조용히 틀린 두 곳도 증상과 함께 적었습니다.",
           desc_ja: "Instance HA 設計の第7編。復旧の evacuate は対象ホストを強制で指定するため、スケジューラが入りません。flavor から要求資源と必須の特性を読み、ホストが提供者ツリーに実際に持つものと突き合わせます。その処理で静かに間違えた二箇所も症状とともに書きました。",
-          tags: ["IaaS", "Backend", "Reliability", "GPU", "Method"]
+          tags: ["IaaS", "Backend", "Reliability", "GPU", "Control Plane"]
         },
         {
           title: "All Twenty-Three Recorded Runs Used the Same Condition",
@@ -757,7 +757,7 @@
           desc: "This harness exists to compare a workload that honours the termination signal against one that ignores it. Twenty-three recorded runs had piled up and every one was the no-preemption condition. After firing the refusal paths for real I ran all three side by side, then five times each. Owner wait separated into 23.40, 2.79 and 19.42 seconds, and the 19 turned out to be computed rather than measured.",
           desc_ko: "선점을 존중하는 작업과 무시하는 작업을 비교하려고 만든 도구인데 쌓인 실측 23건이 전부 선점 없는 조건이었습니다. 거부 경로를 실물로 행사한 뒤 세 조건을 처음 나란히 돌리고 다섯 번씩 반복했습니다. 소유자 대기가 23.40초와 2.79초와 19.42초로 갈렸고 그 19초는 재는 값이 아니라 계산되는 값이었습니다.",
           desc_ja: "終了信号を尊重する作業と無視する作業を比べるために作った道具なのに、溜まった実測23件はすべて先取りのない条件でした。拒否経路を実物で行使したあと三つの条件を初めて並べ、五回ずつ繰り返しました。所有者の待ちは23.40秒と2.79秒と19.42秒に分かれ、その19秒は測る値ではなく計算される値でした。",
-          tags: ["GPUaaS Platform Control Plane", "Method", "Observability", "Reliability"]
+          tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
           title: "I Fired Every Refusal Path in a GPU Experiment Harness for Real",
@@ -769,7 +769,7 @@
           desc: "Numbers from an experiment harness are worth something only when the cluster is proven clean at the start and at the end. Four gates went up, and each refusal path was fired for real by cutting one verb from a role and injecting a defect into a file. Fixing observation continuity showed the old collector's 4.8 seconds had been measurement error, with an unmoved row inside the same run as the control.",
           desc_ko: "실험 Harness가 내놓는 숫자는 클러스터가 시작할 때 깨끗했고 끝날 때도 깨끗함이 증명될 때만 값어치가 있습니다. 게이트 넷을 세우고 권한을 한 동사만 잘라 내거나 파일에 결함을 넣어 거부 경로를 실제로 발화시켰습니다. 관측 연속성을 고치자 구 컬렉터가 재던 4.8초가 측정 오차였음이 드러났고 같은 실행 안의 움직이지 않는 행이 대조군이 됐습니다.",
           desc_ja: "実験 Harness が出す数字は、クラスタが始まるときに綺麗で終わるときにも綺麗だと証明できるときにだけ価値があります。ゲートを四つ立て、権限を一つの動詞だけ削ったりファイルに欠陥を入れたりして拒否経路を実際に発火させました。観測の連続性を直すと、旧コレクタが測っていた4.8秒は測定誤差だったと分かりました。",
-          tags: ["GPUaaS Platform Control Plane", "Method", "Observability", "Reliability"]
+          tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
           title: "Instance HA 6. Recovery Time Would Not Fit in One Number",
@@ -781,7 +781,7 @@
           desc: "Final part of the Instance HA design series. Recovery time broken into detection, fencing, and evacuation, coming to roughly 100 to 160 seconds, then split across stateless, database backed, and NFV services. An estimate, not a measurement, and the design marks it as needing team agreement. The shortened option is written down with its cost.",
           desc_ko: "Instance HA 설계 마지막 편. 복구 시간을 감지와 Fencing과 Evacuate 세 단계로 나눠 약 100~160초로 산정하고 Stateless와 DB와 NFV로 허용 기준을 갈랐습니다. 실측이 아니라 산정치이며 팀 합의가 필요한 값입니다. 단축안은 대가와 함께 적었습니다.",
           desc_ja: "Instance HA 設計の最終編。復旧時間を検知と Fencing と Evacuate の三段階に分けて約100〜160秒と試算し、Stateless と DB と NFV で許容基準を分けました。実測ではなく試算値で、チームの合意が要る値です。短縮案は代償と一緒に書きました。",
-          tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations"]
         },
         {
           title: "Instance HA 5. Quorum Cannot Cut the Power",
@@ -793,7 +793,7 @@
           desc: "Part 5 of the Instance HA design series. Three architectures compared on one yardstick. The original table lined them up under a single row called consensus mechanism, which hid the real difference; split into four layers, only the bottom one is empty. Galera has its own quorum, so what a DB lock fails to prevent is not split brain but a double attachment.",
           desc_ko: "Instance HA 설계 5편. 세 아키텍처를 같은 기준으로 비교했습니다. 「합의 방식」 한 줄이 차이를 가리고 있어 Membership과 Quorum 판정과 실행 Lock과 Fencing 네 층으로 갈랐더니 비어 있는 칸은 맨 아래 하나뿐이었습니다. Galera에도 자체 Quorum이 있으므로 DB Lock이 못 막는 것은 Split-Brain이 아니라 이중 접속입니다.",
           desc_ja: "Instance HA 設計の第5編。三つのアーキテクチャを同じ物差しで比べました。「合意方式」という一行が違いを隠していたため、Membership と Quorum 判定と実行 Lock と Fencing の四層に分けたところ、空いている枠は一番下の一つだけでした。Galera にも自前の Quorum があるので、DB Lock が防げないのは Split-Brain ではなく二重接続です。",
-          tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
           title: "Instance HA 4. The Design Asked for Fencing and the Build Kills Processes",
@@ -805,7 +805,7 @@
           desc: "Part 4 of the Instance HA design series. The design required cutting power and confirming it went down before moving anything. The shipped build has no such confirmation, and in its place a node that decides it has failed kills the VM processes running on itself, with an exempt list for anything being moved.",
           desc_ko: "Instance HA 설계 4편. 설계는 전원을 내리고 내려갔는지 확인한 뒤에만 옮기라고 요구했습니다. 그런데 현재 구현에는 그 확인이 없고 대신 Node가 스스로 장애를 확정하면 자기 위의 VM Process를 종료합니다. 이주 중인 VM은 종료 제외 목록으로 따로 둡니다.",
           desc_ja: "Instance HA 設計の第4編。設計は電源を落として落ちたと確認できてから移すよう求めました。ところが現在の実装にはその確認がなく、代わりにノードが自分で障害を確定すると自分の上の VM プロセスを終了します。移動中の VM は除外リストで別に扱います。",
-          tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
           title: "Instance HA 2. Each Signal Can See Something Different",
@@ -817,7 +817,7 @@
           desc: "Part 2 of the Instance HA design series. When the observer is isolated, no amount of extra precision makes its observation trustworthy. So instead of sharpening detection we decided what each signal can actually see, putting the Agent HeartBeat highest and the EXT Probe lowest. Each of the six EXT Probe parameters carries the reason for the value it holds. Also in Korean and Japanese.",
           desc_ko: "Instance HA 설계 2편. 관측자가 고립되면 정확도를 아무리 올려도 그 관측을 믿을 수 없습니다. 그래서 감지를 정교하게 만드는 대신 신호마다 볼 수 있는 범위를 정했고 Agent HeartBeat를 Highest로 EXT Probe를 Low로 두었습니다. EXT Probe 파라미터 여섯 개에는 각각 무엇을 구별하려는 값인지 근거를 붙였습니다.",
           desc_ja: "Instance HA 設計の第2編。観測者が孤立していれば精度をいくら上げてもその観測を信じられません。そこで検知を精緻にする代わりに信号ごとに見えている範囲を決め、Agent HeartBeat を Highest に、EXT Probe を Low に置きました。EXT Probe のパラメータ六つにはそれぞれ何を区別するための値かという根拠を付けました。",
-          tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         /* unlisted 2026-11-23: two-lines-that-asked-nothing
         {
@@ -828,7 +828,7 @@
           desc: "A nightly AWS Teardown always reported [No Remnants] as success. But some of that output was an empty value that AWS was never even queried for, because the VPC was already gone — [Not Queried], not [Empty].",
           desc_ko: "밤마다 도는 AWS Teardown이 늘 [잔여 없음]으로 성공했습니다. 그러나 출력 일부는 VPC가 이미 없어 AWS에 조회조차 하지 않은 빈 값이었습니다 — [Empty]가 아니라 [Not Queried]이었습니다.",
           desc_ja: "毎晩走る AWS Teardown はいつも [残存なし] で成功していました。しかし出力の一部は、VPC がすでに無いため AWS に照会すらしていない空値でした — [Empty] ではなく [Not Queried] でした。",
-          tags: ["GPUaaS Platform Control Plane", "Operations", "Cost", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Operations", "Cost", "Kubernetes"]
         },
         */
         {
@@ -841,7 +841,7 @@
           desc: "Part 1 of the Instance HA design series. An L2/L3 switch failure cut the controllers from each other rather than the compute nodes, and in that state a leader controller judged a live Compute dead and fired Nova Evacuate at scale. This part covers how four network strands ended up in different states and how an observer's isolation was read as the target's failure. Also in Korean and Japanese.",
           desc_ko: "Instance HA 설계 1편. L2/L3 Switch가 죽었는데 끊긴 것은 Compute가 아니라 Controller끼리의 통신이었고 그 상태에서 Leader Controller가 살아 있는 Compute를 죽었다고 판정해 Nova Evacuate가 대량 실행됐습니다. 네트워크 네 갈래가 서로 다른 상태가 되는 구조와 관측자의 고립을 대상의 장애로 읽은 경로를 정리했습니다.",
           desc_ja: "Instance HA 設計の第1編。L2/L3 スイッチが死んだとき切れたのは Compute ではなく Controller 同士の通信で、その状態で Leader Controller が生きている Compute を死んだと判定して Nova Evacuate が大量に実行されました。四本のネットワークが別々の状態になる構造と、観測者の孤立を対象の障害として読んだ経路をまとめました。",
-          tags: ["IaaS", "Backend", "Reliability", "Method", "Operations"]
+          tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
           title: "I Thought 40 GiB Was Moving. The Real Data Was 1.8 GiB.",
@@ -853,7 +853,7 @@
           desc: "A snapshot was said to take three hours, so I wrote the cause down first — then measured two real snapshots and watched the 40 GiB model fall apart: the bytes tracked the real ~1.8 GiB and it finished in minutes. Instead of guessing why 'three hours' was real, I filled a disk on purpose and timed snapshots at 1.8, 5.7, and 11 GiB — 11 GiB alone took 30 minutes. Also in Korean and Japanese.",
           desc_ko: "느린 Snapshot의 원인을 문서로 먼저 적었다가, 실제 Snapshot 두 건을 재보며 40 GiB 모델을 지웠습니다. 바이트는 실데이터(약 1.8 GiB)를 따라갔고 실행은 몇 분에 끝났습니다. '세 시간'을 추측으로 메우는 대신 디스크를 직접 채워 1.8·5.7·11 GiB에서 Snapshot을 쟀고 11 GiB만으로 30분이 걸렸습니다. 영어·일본어로도 볼 수 있습니다.",
           desc_ja: "遅いスナップショットの原因を先に書きましたが、実際のスナップショット2件を測って 40 GiB モデルを消しました。バイトは実データ（約 1.8 GiB）に沿い、実行は数分で終わりました。「3時間」を推測で埋める代わりにディスクを直接埋めて 1.8・5.7・11 GiB でスナップショットを測り、11 GiB だけで 30 分かかりました。韓国語・英語でも読めます。",
-          tags: ["IaaS", "Backend", "Method", "Performance", "Reliability"]
+          tags: ["IaaS", "Backend", "Performance", "Reliability"]
         },
         {
           title: "Did the Snapshot Scheduler Run? Making Invisible Automation Trustworthy",
@@ -875,7 +875,7 @@
           date: "2026-09-16", dateLabel: "Sep 16, 2026",
           desc: "The third article in a Korean series on Snapshot Scheduler run history follows root-volume identity through Nova microversions and an SDK's ThreadLocal session context.",
           desc_ko: "실행 이력 설계 상세 3편. OpenStack4j에 Nova root_device_name을 직접 확장하고 microversion과 ThreadLocal session 경계까지 바로잡아 Root 오분류를 해결했습니다.",
-          tags: ["IaaS", "Backend", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Reliability"]
         },
         {
           title: "Run History Should Outlive Its Schedule",
@@ -909,7 +909,7 @@
           desc: "An upstream identity portal returned 500 while pushing a session-expired notice, and users were thrown out in silence. The prescription that followed, log out when validation fails, would have evicted only the users still working: the browser drives the polling, so it stops exactly when the risk is real.",
           desc_ko: "상위 인증 Portal이 500을 내면서 Session 만료를 밀어 보냈고 사용자가 조용히 튕겼습니다. 뒤이어 나온 처방 「검증이 안 되면 로그아웃」은 계속 쓰고 있는 사용자만 쫓아냅니다. Polling을 브라우저가 돌리므로 위험이 진짜인 순간에 오히려 멈추기 때문입니다.",
           desc_ja: "上位の認証ポータルが 500 を返しながらセッション満了を押し出し、ユーザーが静かに弾き出されました。続いて出た処方「検証できなければログアウト」は、使い続けている人だけを追い出します。ポーリングを回すのはブラウザなので、危険が本物になる瞬間にこそ止まるからです。",
-          tags: ["IaaS", "Backend", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Reliability"]
         },
         {
           title: "The Run History Tab Had a Path That Left No History",
@@ -921,7 +921,7 @@
           desc_ja: "スナップショットスケジューラの実行履歴を画面に付けたのに、対象が消えて停止した実行は履歴が一行も残りませんでした。照会の失敗を対象無しと読み、一時的な障害が永久停止になっていました。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "A run history was attached to the scheduler, and a run stopped by a deleted target left no row at all. A failed lookup was read as absent, turning a transient error into a permanent stop. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Observability", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
           title: "A Snapshot Schedule Failed Every Run and the Screen Said STARTED",
@@ -933,7 +933,7 @@
           desc_ja: "プロジェクトのスナップショットクォータが満杯だとスケジューラが毎回失敗するのに画面は STARTED でした。FAILED という状態値はすでにあり、それを書くコードがありませんでした。そしてその瞬間にコードは前のバックアップを先に消していました。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "A full snapshot quota made every run fail while the screen stayed healthy. The FAILED state already existed and nothing wrote it, and the code was deleting the previous backup first. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Reliability", "Control Plane"]
         },
         {
           title: "Why the Go Benchmark Harness Could Not Reuse a Connection",
@@ -945,7 +945,7 @@
           desc_ja: "pooled モードの Go Benchmark Harness が要求ごとに新しい Connection を開いていました。429 Response の Body を読まずに閉じたため、Connection が Pool へ戻らなかったからです。Pool の効果を示した 431 → 6 は、拒否が 0 件の Trace で測った数字でした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The Go Benchmark Harness ran in pooled mode yet opened a new Connection for every request. It closed each 429 Response without reading the Body, so the Connection never returned to the Pool. The 431 → 6 figure that showed the Pool working had been measured on a Trace with zero rejections. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "Performance", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Performance"]
         },
         {
           title: "An Operator Green in Every Test Crashed Six Times on EKS",
@@ -957,7 +957,7 @@
           desc_ja: "Kueue CRD をテスト環境の3つはそれぞれ入れていて、GitOps のデプロイ経路だけが入れていませんでした。そのため Operator の起動失敗の分岐はテストで一度も実行されませんでした。CRD を手で入れて原因は確かめましたが、GitOps で直した経路は確かめていません。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Three test environments each installed the Kueue CRDs and the GitOps deployment path was the only one that did not, so the operator's start-up failure branch never ran in a test. Installing the CRDs by hand confirmed the cause; the GitOps fix was not confirmed. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability"]
         },
         {
           title: "Splitting One Card Meets a Latency Target the Shared Engine Never Does",
@@ -970,7 +970,7 @@
           desc_ja: "A10G 1 枚を 2 テナントで分け合うとき、テナントごとにエンジンを与えると 1.16 と 2.31 req/s で 139 ms の目標を満たします。共有構成は測ったどの負荷でも満たしません。それを知る前に、答えがすでに決まっていた梯子にお金を使いました。誤っていたのは基準でも判定でもなく探索の向きでした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Two tenants on one A10G. An engine each meets a 139 ms premium tail target at 1.16 and 2.31 requests per second, where one shared engine misses it at every rate measured. Before finding that out I paid for a ladder whose answer was already decided: the criterion and the readings were right, the search direction was not. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "GPU", "Performance", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Performance"]
         },
         {
           title: "Four GPU Quota Defences Broke the Same Way",
@@ -993,7 +993,7 @@
           desc_ja: "個人の GPU ラボアカウントにおけるコストとアカウント運用の記録。手で作った予算アラート 1 つが、私の見積りから丸ごと抜けていた項目を見つけた。そして Terraform がそのアラートを静かに消すところだった。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Several layers of cost control on a GPU lab account, and the one that caught an error in the cost itself was a hand-made budget alert Terraform nearly deleted. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "Cost", "Operations", "Method"]
+          tags: ["GPUaaS Platform Control Plane", "Cost", "Operations"]
         },
         */
         /* unlisted 2026-11-23: it-deleted-the-tenant
@@ -1005,7 +1005,7 @@
           desc_ja: "GPU 1 枚の 4-arm 実験で、p99 を守ったとされた Admission Control Arm が、実際には要求 1,788 件を 413 で捨てていました。Report が 429 だけを集計して 413 を除いたため、有料の実験 4 回のあいだ表に出ませんでした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "On a single-GPU four-arm experiment, the Admission Control Arm that supposedly protected p99 had in fact dropped 1,788 requests with 413. The Report counted only 429 and left 413 out, so it stayed hidden across four paid experiments. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "GPU", "Method", "Observability"]
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Observability", "Kubernetes"]
         },
         */
         {
@@ -1018,7 +1018,7 @@
           desc_ja: "2,255 コミットを飛び越えるバージョン移行。文書からの推論ではどこで壊れるか分からないので、隔離環境に旧バージョンを立てて一度壊してみた。すると私が先に書いた文書 3 本の前提が誤りだと分かった。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "A migration across 2,255 commits. Reasoning from documents could not say where it breaks, so the old version went up in an isolated container and broke once. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Migration", "Method"]
+          tags: ["IaaS", "Backend", "Operations"]
         },
         {
           title: "Instance HA 3. Of Eight Failures, Only One Should Recover",
@@ -1030,7 +1030,7 @@
           desc_ja: "Instance HA 設計の第3編。「本当に障害か」と「今実行してよいか」が一つの判定に混ざり、Storage の障害が Compute の障害として読まれていました。二つを Phase 1 と Phase 2 に分け、判定順序を擬似コードで固定しました。同じ基準で八つのシナリオを判定すると Fencing 1 件と Hold 7 件でした。",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
           desc: "Part 3 of the Instance HA design series. Asking whether a node failed and whether recovery may run were welded into one verdict, which let a storage fault read as a compute fault. Splitting them into Phase 1 and Phase 2 and pinning the order in pseudocode left one fencing and seven holds across eight scenarios. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Reliability", "Control Plane"]
         },
         /* unlisted 2026-11-23: four-fixes-that-were-not-there
         {
@@ -1041,7 +1041,7 @@
           desc_ja: "はじめてお金を払って GPU を借りる直前に、完了と報告したガード 4 件がコードではその姿ではありませんでした。3 つは課金が続くのを止める装置です。リポジトリに聞くと 4 つとも私のコミットではじめて入っていましたが、git は失った編集と書かなかった編集を分けられません。残りを数えるスクリプトを書いたら、今度は判定式が誤っていました。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Right before renting a GPU with real money for the first time, four guards I had reported complete did not look that way in the code. Three of them stop billing from continuing. The repository says all four first appear in my own commits, though git cannot tell a lost edit from one never made. Then I wrote a script to count the rest, and its own test was wrong. Also in Korean and Japanese.",
-          tags: ["GPUaaS Platform Control Plane", "Verification", "Method", "GPU"]
+          tags: ["GPUaaS Platform Control Plane", "Verification", "GPU", "Kubernetes"]
         },
         */
         {
@@ -1054,7 +1054,7 @@
           desc_ja: "三画面が同じ源を別々に収集していたので Cache 三つを一つにまとめました。まとめた直後に、一つの画面だけ開いていると別の画面の最後の値が消える回帰が出ました。分離された Cache が黙って持っていた契約が消えたのであり、誰もそれを書き残していませんでした。連載「統合モニタリング」⑤、最終編。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The three screens were collecting the same source separately, so the three caches became one. Merging produced a regression at once: with only one screen open, another screen's last value disappeared. The contract the separated caches had been keeping silently was gone, and nobody had ever written it down. Unified Monitoring, part five and last. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Concurrency", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Concurrency", "Reliability"]
         },
         {
           title: "Fixing Only REST or Only SSE Left the Screen Where It Was",
@@ -1066,7 +1066,7 @@
           desc_ja: "仮想リソース画面には別々に始まる経路が二つあり、片方だけ直しても速くなりませんでした。プロジェクトごとに回る呼び出しを並列化ではなくリクエストから外し、空のリストを成功として受け取ると既存の値が 0 で塗り替えられるという指摘を受けました。そして SSE が速くなると隠れていた順序依存が表に出ました。連載「統合モニタリング」④。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The virtual resources screen had two independently starting paths, so fixing one did not make it faster. The per-project fan-out came off the request instead of being parallelised, a review caught that an empty list accepted as success overwrites the value with zero, and speeding up SSE exposed a hidden ordering dependency. Unified Monitoring, part four. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method", "Observability"]
+          tags: ["IaaS", "Backend", "Performance", "Observability"]
         },
         {
           title: "An Empty List Could Mean Zero Nodes or a Failed Query",
@@ -1078,7 +1078,7 @@
           desc_ja: "物理ノード画面に同じ serve-stale のパターンを移す途中で「空の結果を 0 台として公開してよいのか」で止まりました。対象が無くて空なのと、取れなくて空なのが同じ形で届きます。空の結果を五つに分け、二つだけを新しい値として公開しました。連載「統合モニタリング」③。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Carrying the same serve-stale pattern to the physical nodes screen stopped at one question: may an empty result be published as zero nodes? Empty because nothing is there and empty because nothing could be fetched arrive in the same shape. Empty results were split five ways, two published as new values and the rest keeping the last good one. Unified Monitoring, part three. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Observability", "Reliability", "Method"]
+          tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
           title: "Adding One Cache to a Monitoring Screen Created Three Kinds of Race",
@@ -1090,7 +1090,7 @@
           desc_ja: "ダッシュボードの最初のデータが 6.8 秒だった理由は、接続がそのまま計算だったからです。リクエスト経路から計算を外して 10ms になりましたが、その過程で更新が取り消されること・同じ値を全体に何度も配ること・Timeout 一つが他人のクエリを切ることという競合が三つ出てきました。連載「統合モニタリング」②。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "First data on the dashboard took 6.8 seconds because connecting was computing. Moving the computation off the request path brought it to 10 ms, and along the way three races appeared: a cancelled refresh, the same value broadcast many times, and one timeout cutting somebody else's query. Unified Monitoring, part two. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Concurrency", "Method"]
+          tags: ["IaaS", "Backend", "Performance", "Concurrency"]
         },
         {
           title: "The Screen I Found No Case to Fix Took 6.8 Seconds",
@@ -1102,7 +1102,7 @@
           desc_ja: "モニタリング画面 3 つをレビューして「直す根拠が見つからなかった」と公開したのに、同じ画面の最初のデータが 6.8 秒でした。私は REST の応答を測り、利用者は SSE の最初の data を待っていました。リクエスト経路から計算を外すと、三画面とも約 23ms になりました。連載「統合モニタリング」①。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "I reviewed three monitoring screens, published that there was no case for a change, and first data on the same screen took 6.8 seconds. I had measured the REST response while users waited for the first SSE data event. Taking the computation off the request path brought all three screens to about 23 ms. Unified Monitoring, part one. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method", "Verification"]
+          tags: ["IaaS", "Backend", "Performance", "Verification"]
         },
         {
           title: "I Pinned the Declared Load Conditions Across Six Runs",
@@ -1114,7 +1114,7 @@
           desc_ja: "構成 6 通りを比べるには同じ条件で 6 回まわす必要があります。負荷条件を定数に移して JMX を生成する Harness を書きました。ところが結果ファイルが 1 つもなくても実行スクリプトは「完了」と出して 0 で終わり、どの回がどの構成だったかは道具の外にしか残りませんでした。連載「遅い画面」⑧、最終編。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Comparing six configurations means six runs under the same conditions. I moved the load conditions into constants and generated the JMX from them. Then I found the run script printing a completion message and exiting zero with no result files at all, and nothing in the output naming which run was which. Slow Screens, part eight and last. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         /* unlisted 2026-11-23: slow-screens-7-nothing-to-fix
         {
@@ -1125,7 +1125,7 @@
           desc_ja: "モニタリング画面 3 つをレビューしましたが、新しく最適化する根拠が見つかりませんでした。Cache を足そうとした場所は削れるものが小さく、過剰に見えた設定 1 つはグラフのちらつきを防いでいました。負荷試験は回しておらず、なぜ回さなかったのかも書きます。連載「遅い画面」⑦。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "I reviewed three monitoring screens and found no case for a new optimisation. Where a cache would have gone there was little to save, and a setting that looked excessive was keeping the graph from flickering. I never ran a load test, and the article says why. Slow Screens, part seven. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         */
         {
@@ -1138,7 +1138,7 @@
           desc_ja: "Volume 作成 Modal が開きませんでした。選んでいない選択肢まで先に取る Prefetch と、10s を超える一覧を 5s ごとに取り直す Polling が重なって Request Pileup を作りました。そしてその 5s が Backend Cache の判断の根拠になりました。連載「遅い画面」⑥。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The Volume create Modal would not open. A Prefetch that fetched every option no one had selected, layered over Polling that re-ran a 10s list every 5s, combined into a Request Pileup — and those 5s became the reason behind a Backend Cache setting. Slow Screens, part six. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Frontend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         /* unlisted 2026-11-23: slow-screens-4-client-per-loop
         {
@@ -1149,7 +1149,7 @@
           desc_ja: "時系列グラフを描く画面なのでクエリを疑いましたが違いました。初期ロードがプロジェクトごとに Client を作り直しており、使っていたファクトリは Client を渡すたびに Keystone へ認証します。ただしこの記事には前後を測った数値がありません。なぜ無いのかが記事の半分です。連載「遅い画面」④。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "It draws time-series graphs, so the query looked like the suspect. It was not. The initial load built a new client per project, and that factory authenticates to Keystone every time it hands one out. This article has no before-and-after numbers, and why it does not is half the story. Slow Screens, part four. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         */
         {
@@ -1162,7 +1162,7 @@
           desc_ja: "画面にはすでに Cache があり、その Cache のせいで遅くなっていました。解決できた 8 行はすべて 0ms、できなかった 6 行を足すと 1,409ms でタイマーの合計と同じでした。解決できないたびにプロジェクト全件を取り直しており、その 6 つの id は取り直しても存在しません。連載「遅い画面」③。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "The screen already had a cache, and the cache was why it was slow. The eight rows that resolved cost 0 ms; the six that did not sum to 1,409 ms, the whole recorded span. Every failed lookup refetched the entire project list, and those six ids were never in it. Slow Screens, part three. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Listing Instances: 54-Second CLI Query → One Second",
@@ -1174,7 +1174,7 @@
           desc_ja: "Instance は 20 個なのに一覧が Timeout しました。同じ取得を CLI で実行しても 54 秒で、コードが容疑から外れました。Swap が 8.0GiB すべて埋まり、instances テーブルには削除の印だけが付いた行が 1,021 件。そして私が使ったコマンドは本番で使ってはいけないものでした。連載「遅い画面」②。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Twenty instances, and the list screen timed out. The same query from the CLI also took 54 seconds, which ruled the application code out. Swap was full and the instances table held 1,021 rows only marked deleted. The commands that fixed it are not ones to run in production, and this article says so. Slow Screens, part two. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Listing Volumes: 10min Timeout → P99 23ms",
@@ -1187,7 +1187,7 @@
           desc_ja: "管理ボリューム一覧が 6 回に 5 回 Timeout しました。直したあと構成を 6 通りに分けて同じ負荷で測ると、秒を最も減らしたのは Cache 1 つで、並列化は中央値と裾を逆方向に動かしました。連載「遅い画面」①。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "An admin volume list timed out five runs out of six. Measured across six configurations under the same load: one cache bought the largest drop in seconds, and parallelising moved the median and the tail in opposite directions. Slow Screens, part one. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Going Parallel Made the Volume List p99 1.85 Times Worse",
@@ -1199,7 +1199,7 @@
           desc_ja: "キャッシュ設定を固定したまま逐次を並列に変えると、p99 が 42.6 秒から 79.0 秒へ悪化した。computeIfAbsent の中で外部 API を呼ぶとそのビンがロックされる。6 構成を同条件で測って初めて見えたこと。連載「遅い画面」⑤。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "With the cache held fixed, going parallel took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent, and the six-configuration test that made it visible. Slow Screens, part five. Also in Korean and Japanese.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Reclaim Admitted the Owner in 120 ms. The Device Came 10 Seconds Later.",
@@ -1233,7 +1233,7 @@
           source: "company", sourceLabel: "Company Work",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Four screens that each looked like a slow query and were not, six configurations measured one at a time, and the two results that came out the opposite way round from what the review expected. English only.",
-          tags: ["IaaS", "Backend", "Performance", "Method"]
+          tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Why Every Kubernetes GPU Scheduling Test Passed With the Implementation as Its Oracle",
@@ -1260,6 +1260,7 @@
            ⚠️ 이 다섯은 원래 안내문만 있는 가짜 노트 두 쪽이 받치고 있었다. 그 둘을 지웠다
            (사용자 지시, 2026-09-12). 항목 없는 태그를 버튼으로 내면 눌러도 빈 목록이 나온다. */
         "Kind": ["Performance", "Database", "Verification", "Design", "Reliability",
+                "Observability", "Concurrency", "Network", "Security", "Hardware",
                 "Troubleshooting", "Operating", "Debugging", "Chore", "Certification"]
       },
       facetGroups: ["Kind"],
@@ -1273,7 +1274,7 @@
           desc_ko: "일이 시작되기 전에 받을지 말지를 정하는 장치. 엔진 앞에 서기 때문에, 켜는 순간 지연 지표가 계산되는 모수가 조용히 바뀝니다.",
           desc_ja: "仕事が始まる前に受けるかどうかを決める仕掛け。エンジンの前に立つので、入れた瞬間に遅延指標の母数が静かに変わります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Admission Control", "Design"]
+          tags: ["Admission Control", "Reliability"]
         },
         {
           title: "Stub",
@@ -1306,7 +1307,7 @@
           desc_ko: "값을 언제까지 유효하다고 볼지 정하는 시간. 만료는 「없음」이 아니라 「모름」이고 공개 집계에서는 그 간격이 보안 손잡이입니다.",
           desc_ja: "値をいつまで有効と見るかを決める時間。期限切れは「無い」ではなく「分からない」で、公開集計ではその間隔が安全のつまみです。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["TTL", "Design"]
+          tags: ["TTL", "Performance"]
         },
         {
           title: "Timeout",
@@ -1317,7 +1318,7 @@
           desc_ko: "기다림에 걸어 두는 상한. Connect와 Read는 다른 구간을 자르고 설정값은 측정값이 아니며 상한에 걸린 숫자는 지연이 아닙니다.",
           desc_ja: "待つことに掛ける上限。Connect と Read は別の区間を切り、設定値は測定値ではなく、上限に貼り付いた数字は遅延ではありません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Timeout", "Performance"]
+          tags: ["Timeout", "Reliability"]
         },
         {
           title: "Grace Period",
@@ -1328,7 +1329,7 @@
           desc_ko: "종료 신호를 보낸 뒤 강제로 죽이기까지 기다려 주는 시간. 회수가 그 시간을 기다리는데 값을 적는 쪽은 회수당하는 쪽입니다.",
           desc_ja: "終了信号を送ったあと強制的に殺すまで待つ時間。回収がその時間を待ちますが、値を書くのは回収される側です。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Grace Period", "Design"]
+          tags: ["Grace Period", "Reliability"]
         },
         {
           title: "Bin Lock",
@@ -1339,7 +1340,7 @@
           desc_ko: "ConcurrentHashMap이 키가 속한 Bucket 하나만 잠그는 방식. computeIfAbsent의 매핑 함수가 그 잠금 안에서 돌기 때문에 거기서 외부 호출을 하면 왕복 시간 내내 Bucket이 잠깁니다.",
           desc_ja: "ConcurrentHashMap がキーの属するバケット一つだけをロックする方式。computeIfAbsent のマッピング関数がその中で回るので、そこで外部呼び出しをすると往復のあいだずっとバケットがロックされます.",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Bin Lock", "Performance"]
+          tags: ["Bin Lock", "Concurrency"]
         },
         {
           title: "Cache Stampede",
@@ -1394,7 +1395,7 @@
           desc_ko: "응답 시간을 기준 시간 T로 나눠 0에서 1 사이 점수 하나로 바꾼 값. T를 안 적은 Apdex는 다른 보고서의 Apdex와 견줄 수 없습니다.",
           desc_ja: "応答時間を基準時間 T で分け、0 から 1 の点数一つに変えた値。T を書いていない Apdex はほかのレポートと並べられません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Apdex", "Performance"]
+          tags: ["Apdex", "Observability"]
         },
         {
           title: "SSE",
@@ -1405,7 +1406,7 @@
           desc_ko: "연결을 한 번 맺어 두고 서버가 값을 밀어 넣는 방식. 연결이 열린 시각과 첫 값이 온 시각은 다르고 느린 소비자 하나가 나머지를 막을 수 있습니다.",
           desc_ja: "接続を一度張っておきサーバーが値を押し込む方式。接続が開いたことと最初の値が来たことは違い、遅い消費者一つが残りを塞ぐことがあります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["SSE", "Performance"]
+          tags: ["SSE", "Network"]
         },
         {
           title: "Harness",
@@ -1416,7 +1417,7 @@
           desc: "A set of tools bundled so load can be generated and the result measured the same way, repeatedly.",
           desc_ko: "부하를 만들어 걸고 결과를 같은 방식으로 반복 측정할 수 있게 묶어 둔 도구 모음.",
           desc_ja: "負荷をかけて結果を同じやり方で繰り返し測れるようにまとめた道具一式。",
-          tags: ["Harness", "Performance"]
+          tags: ["Harness", "Verification"]
         },
         {
           title: "Percentile",
@@ -1427,7 +1428,7 @@
           desc: "p50 · p95 · p99. Line the response times up and take the value at one position. p95 means 5% were slower.",
           desc_ko: "p50 · p95 · p99. 응답시간을 줄 세웠을 때 특정 위치의 값. p95는 5%가 그보다 느렸다는 뜻.",
           desc_ja: "p50 · p95 · p99。応答時間を並べたときの特定の位置の値。p95 は 5% がそれより遅かったという意味。",
-          tags: ["Percentile", "Performance"]
+          tags: ["Percentile", "Observability"]
         },
         {
           title: "Connection Pooler",
@@ -1482,7 +1483,7 @@
           desc: "A design that falls towards blocking when it breaks. The opposite is Fail-open.",
           desc_ko: "고장 났을 때 막는 쪽으로 넘어지는 설계. 반대는 Fail-open.",
           desc_ja: "壊れたときに止める側へ倒れる設計。反対は Fail-open。",
-          tags: ["Fail-closed", "Design"]
+          tags: ["Fail-closed", "Reliability", "Security"]
         },
         {
           title: "Warm-up",
@@ -1504,7 +1505,7 @@
           desc: "One branch of a comparison run. One variable differs; everything else is held the same.",
           desc_ko: "비교 실험에서 한 갈래의 실행입니다. 한 변수만 다르고 나머지는 같아야 합니다.",
           desc_ja: "比較実験の一方の実行。変数は一つだけ違い、残りは同じにする。",
-          tags: ["Arm", "Performance"]
+          tags: ["Arm", "Hardware"]
         }
       ]
     }
@@ -2137,9 +2138,19 @@
           groups[name].forEach(function (t) { visible[t] = 1; });
         });
         tagList.forEach(function (t) { if (!placed[t]) visible[t] = 1; });
-        var ordered = tagList.filter(function (t) { return visible[t]; }).sort(byName);
-        html += '<div class="facet-group">' +
-                ordered.map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
+        /* Each group now shows under its own heading, in the declared order (user decision, 2026-12-11, replacing the flat line of 2026-12-10).
+           A tag no group names goes to a last group, Other.
+           With a single group shown, as on Notes, the heading is left out. */
+        var named = shown.map(function (name) {
+          return [name, groups[name].filter(function (t) { return tagList.indexOf(t) !== -1; }).sort(byName)];
+        });
+        var rest = tagList.filter(function (t) { return !placed[t]; }).sort(byName);
+        if (rest.length) named.push(["Other", rest]);
+        named = named.filter(function (g) { return g[1].length; });
+        html += named.map(function (g) {
+          return '<div class="facet-group">' + (named.length > 1 ? '<p class="facet-group-label notranslate">' + esc(g[0]) + "</p>" : "") +
+            g[1].map(function (t) { return facetRow(t, t === initial); }).join("") + "</div>";
+        }).join("");
       } else {
         html += '<div class="facet-group">' +
                 tagList.slice().sort(byName)
