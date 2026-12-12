@@ -2384,7 +2384,9 @@
     var items = DATA[key].items;
     var me = null;
     for (var i = 0; i < items.length; i++) {
-      if (items[i].url && items[i].url.split("/").pop() === slug + ".html") { me = items[i]; break; }
+      /* 한국어판만 있는 글은 주소가 `.ko.html` 로 끝나므로 언어 접미사를 떼고 비교한다.
+         그러지 않으면 그런 글 27편의 레일이 통째로 비었다(2026-12-12). */
+      if (items[i].url && items[i].url.split("/").pop().replace(/\.(ko|ja)\.html$/, ".html") === slug + ".html") { me = items[i]; break; }
     }
     /* ⚠️ 용어 노트의 **하위 쪽은 목록 데이터에 없다.** 카드로 뜨는 것은 용어 9개뿐이고
        02.. 쪽은 나무에만 있다. 여기서 돌아가 버리면 하위 쪽의 레일이 통째로 비어 버린다.
