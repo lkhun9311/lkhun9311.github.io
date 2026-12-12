@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prefix Cache | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/prefix-cache.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/notes/prefix-cache.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/notes/prefix-cache.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/prefix-cache.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="입력 앞부분이 같은 요청끼리 이미 계산한 KV를 다시 쓰는 것. cached_tokens는 누가 셌는지에 따라 뜻이 다릅니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Prefix Cache" />
+  <meta property="og:description" content="입력 앞부분이 같은 요청끼리 이미 계산한 KV를 다시 쓰는 것. cached_tokens는 누가 셌는지에 따라 뜻이 다릅니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=6edca359c3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "prefix-cache.html", "ko": "prefix-cache.ko.html", "ja": "prefix-cache.ja.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Prefix Cache</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="prefix-cache"></aside>
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#무엇">개요</a></li>
+            <li><a href="#세-숫자">cached_tokens로 보이는 숫자 셋</a></li>
+            <li><a href="#블록">Block 크기가 다르면 예측과 실측이 갈립니다</a></li>
+            <li><a href="#오해">흔한 오해</a></li>
+            <li><a href="#쓰인-곳">이 사이트에서 쓰인 곳</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p class="term-oneline"><strong>Prefix Cache는 입력의 앞부분이 같은 요청끼리 이미 계산한 KV를 다시 쓰는 것입니다.</strong>
+        같은 System Prompt나 대화 이력으로 시작하는 요청은 그 부분의 Prefill 계산을 건너뜁니다.</p>
+
+        <p>KV는 Token 몇 개씩 묶은 Block 단위로 저장됩니다. 새 요청이 오면 Engine은 입력 맨 앞 Block부터
+        저장된 Block과 비교하고 처음 달라지는 Block에서 멈춥니다. 다시 쓸 수 있는 것은 앞부분이 같은 경우뿐입니다.
+        중간이 같아도 다시 쓰지 못합니다.</p>
+
+        <p>모델 서버가 보고하면 응답의 <code>usage</code> 항목에 <code>cached_tokens</code>가 실립니다.
+        Prompt Token 가운데 Prefix Cache에서 꺼낸 수입니다. <strong>이름은 하나인데 이 수를 세는 곳은 여럿입니다.</strong></p>
+
+        <h2 id="세-숫자">cached_tokens로 보이는 숫자 셋<a class="anchor" href="#세-숫자" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>llm-d처럼 Prefill과 Decode를 다른 Pod로 나누면 같은 요청에 대해 세 곳이 각자 수를 냅니다.</p>
+
+        <ul>
+          <li><strong>Router의 예측</strong>: Endpoint Picker는 각 Pod가 그 Prompt의 Prefix를 KV Cache에 얼마나 들고 있는지로 점수를 매깁니다.
+          정밀한 점수는 모델 서버가 내보내는 KV Event로 만듭니다. Engine이 요청을 처리하기 전의 추정입니다.</li>
+          <li><strong>Prefill Engine이 실제로 찾은 수</strong>: Prefill Pod가 자기 Cache에서 찾은 Token 수입니다. Prefill 응답의 <code>usage</code> 항목에 실립니다.</li>
+          <li><strong>Decode가 받은 수</strong>: Decode Pod는 Prefill이 저장한 Prompt Block을 가져오고 그 Prompt를 Cache 적중으로 셉니다.
+          Prefill이 자기 Cache에서 무엇을 찾았는지와 상관이 없습니다.</li>
+        </ul>
+
+        <p>세 수는 묻는 것이 다릅니다. 첫째는 요청을 어느 Pod로 보낼지 정하는 데 씁니다. 둘째는 Prefill 계산을
+        얼마나 건너뛰었는지 말합니다. 셋째는 Decode가 Prefill에게서 넘겨받은 양을 말합니다.</p>
+
+        <p>예측은 Event가 도착해야 성립합니다. Pull Mode의 두 설정에서 Picker는 오류 없이 시작했지만 구독을 하나도 열지 않았고
+        정밀한 점수는 전부 0에 머물렀습니다.</p>
+
+        <h2 id="블록">Block 크기가 다르면 예측과 실측이 갈립니다<a class="anchor" href="#블록" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Router의 예측과 Engine이 보고한 수는 Block 크기가 같을 때 맞아떨어집니다. Prefix Cache는 Block 단위로 맞춥니다.
+        그래서 같은 Prompt라도 몇 Token짜리 Block으로 세느냐에 따라 적중 수가 달라집니다.</p>
+
+        <p>llm-d-router의 Prefix Cache 수정(#4525)을 제 A10G 실측값과 대조했을 때가 그랬습니다. Router와 Engine의 Block 크기가
+        모두 64이면 예측이 vLLM의 <code>cached_tokens</code>와 같았습니다(448과 512 Token). Router 기본값인 16에서는
+        <strong>실제 448에 대해 496을 예측했습니다.</strong></p>
+
+        <p>Block으로 세면 적중 수는 Block 크기의 배수로 끊깁니다. 448은 64의 배수이고 496은 16의 배수입니다.
+        리뷰에서는 README와 릴리스 노트의 범위를 Block 크기가 같을 때로 좁히고 Test를 더해 달라고 요청한 뒤 승인했습니다.</p>
+
+        <h2 id="오해">흔한 오해<a class="anchor" href="#오해" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p><strong>"Decode가 <code>cached_tokens</code>를 100%에 가깝게 보고했으니 Prefill 계산을 전부 아꼈다"</strong>는 틀렸습니다.
+        Decode는 Prefill이 저장한 Prompt Block을 가져와서 그 Prompt를 Cache로 셉니다. Prefill Pod가 자기 Cache에서
+        무엇을 찾았는지는 이 수에 들어가지 않습니다.</p>
+
+        <p>llm-d 이슈 #2447이 이 효과를 적었습니다. Prefill과 Decode를 나눈 구성에서 Decode는 Cache 적중률 100%를 보고합니다.
+        Prefill이 Block을 저장한 뒤에 Sidecar가 Decode에 새 요청을 보내기 때문입니다. 이 수로 과금하거나 Cache 적중을 판단하면
+        <strong>Prefill의 Cache에 대해 아무것도 말하지 않는 값</strong>을 보게 됩니다.</p>
+
+        <p>Offloading(P2P) Connector의 HTTP 경로에서는 Client가 이 Decode 쪽 수를 받고 있었습니다. 수정(#4310)은 Prefill 응답의
+        수를 챙겨 두었다가 Decode 응답의 같은 자리를 바꿔 씁니다. 한계는 하나 남고 PR이 직접 적었습니다. Decode가 Block을 가져오지 못해
+        Prompt를 다시 계산해도 Client는 Prefill의 수를 받습니다.</p>
+
+        <h2 id="쓰인-곳">이 사이트에서 쓰인 곳<a class="anchor" href="#쓰인-곳" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">llm-d의 P2P Connector가 decode Pod의 Cache에 있는 Token 수를 Client에 알린 이유</a></li>
+          <li><a href="../open-source/llm-d-router-pull-mode-kv-events.html">llm-d의 Precise Prefix Cache가 pull mode에서 Pod를 하나도 구독하지 않은 이유</a></li>
+          <li><a href="https://github.com/llm-d/llm-d-router/pull/4525">llm-d/llm-d-router#4525</a> Prefix Cache 수정을 A10G 실측값과 대조해 Block 크기가 다를 때의 차이를 찾은 리뷰</li>
+          <li><a href="https://github.com/llm-d/llm-d-router/issues/1952">llm-d/llm-d-router#1952</a> Tier별 Cache Block 수가 main에 이미 있음을 확인한 댓글</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=d6178e4701"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

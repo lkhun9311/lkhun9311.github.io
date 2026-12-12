@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KV Cache | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-cache.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/notes/kv-cache.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/notes/kv-cache.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-cache.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="앞선 Token의 Key와 Value를 남겨 두는 GPU 메모리입니다. Block ID는 메모리 칸의 번호라서 풀리면 다른 KV를 가리킵니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="KV Cache" />
+  <meta property="og:description" content="앞선 Token의 Key와 Value를 남겨 두는 GPU 메모리입니다. Block ID는 메모리 칸의 번호라서 풀리면 다른 KV를 가리킵니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=6edca359c3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "kv-cache.html", "ko": "kv-cache.ko.html", "ja": "kv-cache.ja.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>KV Cache</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-cache"></aside>
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#무엇">개요</a></li>
+            <li><a href="#세-가지">KV 데이터와 Block ID와 다른 곳의 사본</a></li>
+            <li><a href="#재사용">저장과 Load가 끝나기 전에 Block ID가 넘어가는 이유</a></li>
+            <li><a href="#오해">같은 Block ID가 계속 같은 KV를 가리키지는 않습니다</a></li>
+            <li><a href="#쓰인-곳">이 사이트에서 쓰인 곳</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p class="term-oneline"><strong>KV Cache는 Attention이 앞선 Token마다 계산한 Key와 Value를 GPU 메모리에 남겨 두었다가 다음 Token을 만들 때 다시 읽는 공간입니다.</strong></p>
+
+        <p><a href="prefill-decode.ko.html">Prefill</a>이 Prompt의 KV를 한 번에 채우고 Decode는 Token을 하나 만들 때마다 KV를 덧붙입니다.
+        다시 계산하지 않으려고 남겨 두는 값이라 Prompt 앞부분이 같은 요청끼리는 이미 계산한 KV를 함께 쓸 수 있습니다.
+        이것이 Prefix Cache입니다.</p>
+
+        <p>vLLM은 이 메모리를 고정 크기 Block으로 나눕니다.
+        Scheduler가 요청마다 Block을 주고 필요 없어지면 거둬 다른 요청에 줍니다.</p>
+
+        <h2 id="세-가지">KV 데이터와 Block ID와 다른 곳의 사본<a class="anchor" href="#세-가지" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><strong>KV 데이터</strong>는 GPU 메모리의 Block 안에 든 실제 Key와 Value 값입니다.</li>
+          <li><strong>Block ID</strong>는 그 Block을 가리키는 번호입니다. 요청이 어떤 Block을 쥐고 있는지는 Scheduler(vLLM의 <code>KVCacheManager</code>)가 압니다.</li>
+          <li><strong>사본</strong>은 Block의 내용을 CPU 메모리나 외부 저장소에 복사해 둔 것입니다. Offloading Connector가 만들고 나중에 GPU로 다시 읽어 옵니다(Load). 사본은 Prompt 내용에서 만든 key(Hash)로 찾습니다.</li>
+        </ul>
+
+        <p>세 가지는 수명이 다릅니다.
+        KV 데이터는 Block이 다른 요청에 넘어가면 덮어써집니다.
+        Block ID는 Scheduler가 그 Block을 그 요청에 할당해 둔 동안만 그 요청의 KV를 가리킵니다.
+        사본은 요청이 끝나도 남고 같은 Prompt가 다시 오면 Cache 적중이 됩니다.</p>
+
+        <p>vLLM의 OffloadingConnector는 실행 중인 요청마다 Block ID 목록을 따로 복사해 둡니다.
+        요청이 계산되는 대로 어느 GPU Block을 Chunk 단위로 저장할지 알아야 하기 때문입니다.
+        이 목록은 Scheduler의 목록을 따라가는 사본이라 둘이 어긋날 수 있습니다.
+        Prefill과 Decode를 나눈 구성에서는 Decode Pod도 Prefill이 저장한 Prompt Block을 가져와 씁니다.</p>
+
+        <h2 id="재사용">저장과 Load가 끝나기 전에 Block ID가 넘어가는 이유<a class="anchor" href="#재사용" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Scheduler는 Block이 더 필요 없어지면 풀고 빈 Block 목록으로 돌려놓습니다.
+        요청이 끝났을 때, Preemption으로 밀려났을 때, Sliding Window 밖으로 나간 위치가 그렇습니다.</p>
+
+        <p>반면 Offload 저장과 Load는 Scheduler와 따로 돕니다.
+        저장이 Background Thread에서 기다리기도 합니다.
+        그래서 저장이 Block ID로 GPU 메모리를 읽는 순간에 그 Block이 이미 다른 요청의 KV를 담고 있을 수 있습니다.</p>
+
+        <p>제가 다룬 사례가 이 모양이었습니다.</p>
+
+        <ul>
+          <li>vllm-project/vllm#69271에서는 HF3FS 저장이 Background Thread에서 기다리는 동안 Preemption이 요청의 Block을 먼저 풀었습니다. 다른 요청의 KV가 Preempt된 요청의 Hash로 저장될 수 있었습니다. A10G에서 main은 15 Page 중 14개에 잘못된 KV를 저장했고 <code>handle_preemptions</code>가 그 저장을 먼저 기다리게 한 수정 뒤에는 15개 모두 맞았습니다.</li>
+          <li>LMCache/LMCache#6778에서는 vLLM이 GDN 경계 Block을 풀고 약 0.1 ms 뒤 같은 요청에 다시 줍니다. 그때 LMCache의 저장 목록에는 그 Block이 남아 있습니다. A10G에서 이 경합을 재현했습니다. Test용 500 ms 지연을 넣으면 3번 중 0번 일치했고 대조군은 3번 모두 일치했습니다. 경합이 있다는 것을 보인 것이고 얼마나 자주 일어나는지나 보고된 실패의 원인인지는 보이지 않았습니다.</li>
+          <li>vllm-project/vllm#69095에서는 제 Test가 HF3FS Load 실패 처리에서 재사용된 Block ID가 다른 요청을 실패로 만드는 경우를 찾았습니다. CPU에서 돌렸고 GPU에서는 돌리지 않았습니다.</li>
+        </ul>
+
+        <h2 id="오해">같은 Block ID가 계속 같은 KV를 가리키지는 않습니다<a class="anchor" href="#오해" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Block ID를 요청의 KV 이름처럼 다루기 쉽습니다.
+        한 번 받은 ID는 요청이 끝날 때까지 같은 KV를 가리킨다고 보는 것입니다.
+        Block ID는 메모리 칸의 번호입니다.
+        그 칸의 주인과 내용은 Scheduler가 Block을 풀 때 바뀌고 한 요청 안에서도 바뀝니다.</p>
+
+        <p>vLLM의 Sliding Window Attention 그룹이 그 예입니다.
+        Scheduler는 Window 밖으로 나간 Block을 풀어 다른 위치에 줍니다.
+        OffloadingConnector는 저장이 지나간 만큼 자기 사본의 해당 ID를 0으로 지우며 따라갔습니다.
+        그런데 Connector Cache를 Reset하면 저장이 Chunk 0부터 다시 시작했고 한 번도 지우지 않은 앞쪽 ID를 읽었습니다.
+        그 ID는 이미 풀려 뒤쪽 위치에 다시 쓰인 Block이었습니다.</p>
+
+        <p>결과는 두 가지가 될 수 있었습니다.
+        뒤쪽 위치에 다시 쓰인 Block이 앞쪽 위치의 key로 저장되어 CPU Cache에 틀린 KV가 남습니다.
+        또는 같은 Block에 fence가 두 번 걸려 <code>_remove_pending_job</code>이 <code>KeyError</code>를 냅니다.
+        main에서는 새 Unit Test 두 개가 실패했습니다.
+        A10G 1장의 실행에서는 Reset 두 번 뒤 Scheduler가 더 이상 쥐고 있지 않은 ID가 330개와 384개 남았고 수정 뒤에는 0개였습니다.
+        그 실행에서 main의 남은 ID는 <code>KeyError</code>나 출력 변화로 이어지지 않았습니다.</p>
+
+        <p>수정은 Reset할 때 Scheduler의 현재 Block ID를 Connector의 사본 위에 복사합니다.
+        Scheduler가 더 이상 쥐지 않은 위치는 0이 되고 저장은 그 위치를 건너뜁니다.
+        대가로 Window를 이미 벗어난 Block은 Reset 뒤에 저장되지 않아 CPU Cache 적중이 줄어듭니다.
+        Block ID는 Scheduler가 지금 그 요청에 할당해 둔 동안만 믿을 수 있는 값입니다.</p>
+
+        <h2 id="쓰인-곳">이 사이트에서 쓰인 곳<a class="anchor" href="#쓰인-곳" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/vllm-offload-swa-reset-block-ids.html">KV Offload Cache를 초기화하자 Scheduler가 이미 해제한 Sliding Window Block을 읽은 이유</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">llm-d의 P2P Connector가 decode Pod의 Cache에 있는 Token 수를 Client에 알린 이유</a></li>
+          <li><a href="https://github.com/vllm-project/vllm/pull/69271">vllm-project/vllm#69271</a> Preempt된 요청의 HF3FS 저장을 Block 재사용 전에 끝내는 수정</li>
+          <li><a href="https://github.com/vllm-project/vllm/issues/69058">vllm-project/vllm#69058</a> 새 HF3FS Load 실패 Test를 CPU에서 main과 로컬 수정본에 돌림</li>
+          <li><a href="https://github.com/vllm-project/vllm/pull/69095">vllm-project/vllm#69095</a> HF3FS Load 실패 처리의 결함 세 가지를 Test로 찾음</li>
+          <li><a href="https://github.com/LMCache/LMCache/issues/6778">LMCache/LMCache#6778</a> A10G에서 upstream vLLM과 LMCache로 GDN 경계 Block 재사용 경합을 재현</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=d6178e4701"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

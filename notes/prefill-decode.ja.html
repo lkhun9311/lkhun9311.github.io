@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrefillとDecode | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/prefill-decode.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/notes/prefill-decode.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/notes/prefill-decode.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/prefill-decode.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Prefill は Prompt を計算して KV を埋め Decode は Token を一つずつ作ります。二つの段階は一つの Engine で混ざるか別々の Worker に分かれます。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="PrefillとDecode" />
+  <meta property="og:description" content="Prefill は Prompt を計算して KV を埋め Decode は Token を一つずつ作ります。二つの段階は一つの Engine で混ざるか別々の Worker に分かれます。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=6edca359c3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "prefill-decode.html", "ko": "prefill-decode.ko.html", "ja": "prefill-decode.ja.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>PrefillとDecode</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="prefill-decode"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#무엇">概要</a></li>
+            <li><a href="#한-engine">長い Prefill と短い要求が一つの Engine を分け合うとき</a></li>
+            <li><a href="#상한-오해">384 は Prompt の長さの上限ではありません</a></li>
+            <li><a href="#분리">Prefill と Decode を別々の Worker が受け持つとき</a></li>
+            <li><a href="#쓰인-곳">このサイトで使われている記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>Prefill は入力 Prompt 全体を計算して KV Cache を埋める段階で Decode はその KV を読みながら出力 Token を一つずつ作る段階です。</strong></p>
+
+        <p>Prefill は Prompt が長いほど計算が増えて最初の Token が出られる時刻を決めます。
+        最初の Token までの時間(TTFT)にはその要求の Prefill の時間が入ります。
+        Decode は Step ごとに要求一つに Token を一つ足して Token の間隔を決めます。</p>
+
+        <p>二つの段階は一つの Engine の中で同じ Batch に混ざって動くこともあり別々の Worker に分かれることもあります。
+        混ざると長い Prefill がほかの要求を待たせます。
+        分かれると Worker の間で KV を移す仕事が生まれます。</p>
+
+        <h2 id="한-engine">長い Prefill と短い要求が一つの Engine を分け合うとき<a class="anchor" href="#한-engine" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Scheduler は Step ごとに処理する Token を集めて Batch を作ります。
+        vLLM では Step あたりの Batch Token 予算が <code>max_num_batched_tokens</code> です。
+        長い Prompt 一つの Prefill がこの予算の多くを占めると同じ Step に入るはずだった短い要求の Prefill と Decode が後ろに回ります。</p>
+
+        <p>Chunked Prefill は長い Prompt の Prefill を複数の Step に分けて処理します。
+        vLLM の <code>long_prefill_token_threshold</code> は一つの Step で長い要求一つが Prefill できる Token 数を決めます。
+        残りの予算はほかの要求が使います。</p>
+
+        <p>私の測定でも遅れる瞬間はこの重なりに集まっていました。
+        A10G 1 枚で一つの Engine を二つの Tenant が共有した構成では 4.61 req/s のとき 139 ms を超えた Premium の要求が 651 件でした。
+        そのうち 649 件(99.7%)は競合 Tenant の長い Prompt の要求がまだ最初の Token を待っている間に送られたものでした。</p>
+
+        <h2 id="상한-오해">384 は Prompt の長さの上限ではありません<a class="anchor" href="#상한-오해" aria-label="この節へのリンク">#</a></h2>
+
+        <p>HoldCap 実験の Engine プロファイルは Step あたりの Batch 予算 <code>max_num_batched_tokens</code> を 512 にして <code>long_prefill_token_threshold</code> を 384 にしました。
+        384 は Scheduling Step ごとに長い要求の Prefill を 384 Tokens までだけ処理させる値です。</p>
+
+        <p>この値は Prompt の長さの制限に見えやすいです。
+        実際には長い要求一つが一つの Step の Batch 予算に占める量を減らす設定で Prompt 全体の長さは切りません。
+        384 Tokens より長い Prompt も拒否されず複数の Step にわたって最後まで Prefill されます。
+        Step ごとの 512 の残りはほかの要求の Prefill と Decode が使います。</p>
+
+        <p>上限だけでは足りませんでした。
+        vllm-project/vllm#57413 に残した測定では Threshold だけだと Premium Tenant の TTFT p99 が制限なしの 1.09〜1.19 倍でした。
+        同時 Prefill の制限と一緒に置いたときだけ約 0.30 倍に減りました。
+        HoldCap も 384 の上限に Gateway の待機を組み合わせます。
+        Gateway は Service URL ごとに standard の要求へ Prefill の順番を 1 つずつ与えます。</p>
+
+        <h2 id="분리">Prefill と Decode を別々の Worker が受け持つとき<a class="anchor" href="#분리" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Prefill と Decode の分離(disaggregation)では Prefill Worker が Prompt を読んで KV を作り Decode Worker がその KV を受け取って答えを生成します。
+        二つの段階が互いの Batch を待たなくなる代わりに KV を Worker の間で移す必要があります。</p>
+
+        <p>llm-d は一つの要求をこの二段階で処理でき Sidecar が二つの段階を順に呼びます。
+        Offloading(P2P)KV Connector を使うと Decode Pod は Prefill が保存した Prompt の Block を取り込み取り込んだ Prompt を Cache ヒットとして数えます。
+        そのため Client が受け取った <code>cached_tokens</code> は Decode Pod の値で Prefill Pod が自分の Cache で実際に見つけた量とは関係がありませんでした。
+        私は HTTP 経路で Prefill Pod の値を応答に書き直す修正を出しマージされました。</p>
+
+        <p>KV を移す費用もこの構成の一部です。
+        vllm-project/vllm#52607 では A10G 1 枚で Prefill と Decode を 2 つの Process として動かし毎回同じ 6.96GB を転送しました。
+        UCX の設定一つ(<code>UCX_CUDA_IPC_ENABLE_GET_ZCOPY</code>)を有効にすると 4000 Token の Prompt の応答時間の中央値が 1.798s から 0.199s に減りました。
+        GPU 1 枚上の 2 Process だけの結果です。</p>
+
+        <h2 id="쓰인-곳">このサイトで使われている記事<a class="anchor" href="#쓰인-곳" aria-label="この節へのリンク">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../writing/shared-gpu-holdcap-admission.ko.html">Can Premium's First Token Stay Fast When a Neighbour Sends Long Prompts? Gateway Hold and a Prefill Cap Put TTFT p99 at 0.28 to 0.31 of Off</a></li>
+          <li><a href="../writing/the-ladder-that-could-not-be-climbed.ja.html">共有エンジンでは一度も満たせなかった遅延目標をカード1枚の分割で達成した</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">llm-d の P2P Connector はなぜ decode Pod の Cache にある Token 数を Client に伝えたのか？</a></li>
+          <li><a href="https://github.com/vllm-project/vllm/issues/57413">vllm-project/vllm#57413</a> A10G で Long Prefill の Threshold と同時 Prefill の制限を単独と併用で測定</li>
+          <li><a href="https://github.com/vllm-project/vllm/pull/67811">vllm-project/vllm#67811</a> A10G で Adaptive Prefill Budget を Benchmark して止まる箇所を観察</li>
+          <li><a href="https://github.com/vllm-project/vllm/issues/52607">vllm-project/vllm#52607</a> A10G で UCX の Zero-copy Get 設定を有効にした NIXL Pull 転送を測定</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=d6178e4701"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KV Cache | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-cache.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/notes/kv-cache.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/notes/kv-cache.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-cache.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="前の Token の Key と Value を残しておく GPU メモリです。Block ID はメモリの区画の番号なので解放されると別の KV を指します。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="KV Cache" />
+  <meta property="og:description" content="前の Token の Key と Value を残しておく GPU メモリです。Block ID はメモリの区画の番号なので解放されると別の KV を指します。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=6edca359c3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "kv-cache.html", "ko": "kv-cache.ko.html", "ja": "kv-cache.ja.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>KV Cache</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-cache"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#무엇">概要</a></li>
+            <li><a href="#세-가지">KV データと Block ID とほかの場所の写し</a></li>
+            <li><a href="#재사용">保存や Load が終わる前に Block ID が渡ってしまう理由</a></li>
+            <li><a href="#오해">同じ Block ID が同じ KV を指し続けるわけではありません</a></li>
+            <li><a href="#쓰인-곳">このサイトで使われている記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>KV Cache は Attention が前の Token ごとに計算した Key と Value を GPU メモリに残しておき次の Token を作るときに読み直す領域です。</strong></p>
+
+        <p><a href="prefill-decode.ja.html">Prefill</a> が Prompt の KV を一度に埋めて Decode は Token を一つ作るたびに KV を足します。
+        計算し直さないために残す値なので Prompt の先頭が同じ要求どうしはすでに計算した KV を共有できます。
+        これが Prefix Cache です。</p>
+
+        <p>vLLM はこのメモリを固定サイズの Block に分けます。
+        Scheduler が要求ごとに Block を渡し不要になると回収してほかの要求に渡します。</p>
+
+        <h2 id="세-가지">KV データと Block ID とほかの場所の写し<a class="anchor" href="#세-가지" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>KV データ</strong>は GPU メモリの Block に入った実際の Key と Value の値です。</li>
+          <li><strong>Block ID</strong> はその Block を指す番号です。要求がどの Block を持っているかは Scheduler(vLLM の <code>KVCacheManager</code>)が知っています。</li>
+          <li><strong>写し</strong>は Block の中身を CPU メモリや外部ストアにコピーしたものです。Offloading Connector が作り後で GPU に読み戻します(Load)。写しは Prompt の内容から作った key(Hash)で探します。</li>
+        </ul>
+
+        <p>三つは寿命が違います。
+        KV データは Block がほかの要求に渡ると上書きされます。
+        Block ID は Scheduler がその Block をその要求に割り当てている間だけその要求の KV を指します。
+        写しは要求が終わっても残り同じ Prompt がまた来ると Cache ヒットになります。</p>
+
+        <p>vLLM の OffloadingConnector は実行中の要求ごとに Block ID の一覧を別にコピーして持ちます。
+        要求の計算が進むにつれてどの GPU Block を Chunk 単位で保存するかを知る必要があるからです。
+        この一覧は Scheduler の一覧を追う写しなので二つはずれることがあります。
+        Prefill と Decode を分けた構成では Decode Pod も Prefill が保存した Prompt の Block を取り込んで使います。</p>
+
+        <h2 id="재사용">保存や Load が終わる前に Block ID が渡ってしまう理由<a class="anchor" href="#재사용" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Scheduler は Block が要らなくなると解放して空き Block の一覧に戻します。
+        要求が終わったとき、Preemption で押し出されたとき、Sliding Window の外に出た位置がそうです。</p>
+
+        <p>一方で Offload の保存と Load は Scheduler とは別に動きます。
+        保存が Background Thread で待つこともあります。
+        だから保存が Block ID で GPU メモリを読む瞬間にその Block がすでに別の要求の KV を入れていることがあります。</p>
+
+        <p>私が扱った事例はこの形でした。</p>
+
+        <ul>
+          <li>vllm-project/vllm#69271 では HF3FS の保存が Background Thread で待っている間に Preemption が要求の Block を先に解放しました。別の要求の KV が Preempt された要求の Hash で保存されることがありました。A10G で main は 15 Page 中 14 に誤った KV を保存しました。<code>handle_preemptions</code> がその保存を先に待つ修正の後は 15 すべて一致しました。</li>
+          <li>LMCache/LMCache#6778 では vLLM が GDN の境界 Block を解放して約 0.1 ms 後に同じ要求へ戻します。そのとき LMCache の保存一覧にはその Block が残っています。A10G でこの競合を再現しました。Test 用の 500 ms の遅延を入れると 3 回中 0 回一致して対照は 3 回とも一致しました。競合があることを示したもので頻度や報告された失敗の原因かどうかは示していません。</li>
+          <li>vllm-project/vllm#69095 では私の Test が HF3FS の Load 失敗処理で再利用された Block ID が別の要求を失敗にする場合を見つけました。CPU で実行し GPU では実行していません。</li>
+        </ul>
+
+        <h2 id="오해">同じ Block ID が同じ KV を指し続けるわけではありません<a class="anchor" href="#오해" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Block ID を要求の KV の名前のように扱いがちです。
+        一度受け取った ID は要求が終わるまで同じ KV を指すと考えることです。
+        Block ID はメモリの区画の番号です。
+        その区画の持ち主と中身は Scheduler が Block を解放したときに変わり一つの要求の中でも変わります。</p>
+
+        <p>vLLM の Sliding Window Attention のグループがその例です。
+        Scheduler は Window の外に出た Block を解放してほかの位置に渡します。
+        OffloadingConnector は保存が進んだ分だけ自分の写しの該当 ID を 0 にして追いかけていました。
+        ところが Connector の Cache を Reset すると保存が Chunk 0 からやり直しになり一度も 0 にしていない前の方の ID を読みました。
+        その ID はすでに解放されて後ろの位置に再利用された Block でした。</p>
+
+        <p>結果は二つありえました。
+        後ろの位置に再利用された Block が前の位置の key で保存され CPU Cache に誤った KV が残ります。
+        あるいは同じ Block に二度 fence がかかり <code>_remove_pending_job</code> が <code>KeyError</code> を出します。
+        main では新しい Unit Test が二つ失敗しました。
+        A10G 1 枚での実行では 2 回の Reset の後に Scheduler がもう持っていない ID が 330 個と 384 個残り修正後は 0 個でした。
+        その実行で main に残った ID は <code>KeyError</code> にも出力の変化にもつながりませんでした。</p>
+
+        <p>修正は Reset のときに Scheduler の現在の Block ID を Connector の写しの上にコピーします。
+        Scheduler がもう持っていない位置は 0 になり保存はその位置を飛ばします。
+        代わりに Window をすでに出た Block は Reset 後に保存されず CPU Cache ヒットが減ります。
+        Block ID は Scheduler がいまその要求に割り当てている間だけ信じられる値です。</p>
+
+        <h2 id="쓰인-곳">このサイトで使われている記事<a class="anchor" href="#쓰인-곳" aria-label="この節へのリンク">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/vllm-offload-swa-reset-block-ids.html">なぜ KV Offload の Cache をリセットすると Scheduler が解放済みの Sliding Window Block を読んだのか？</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">llm-d の P2P Connector はなぜ decode Pod の Cache にある Token 数を Client に伝えたのか？</a></li>
+          <li><a href="https://github.com/vllm-project/vllm/pull/69271">vllm-project/vllm#69271</a> Preempt された要求の HF3FS 保存を Block の再利用前に終える修正</li>
+          <li><a href="https://github.com/vllm-project/vllm/issues/69058">vllm-project/vllm#69058</a> HF3FS の Load 失敗に関する新しい Test を CPU 上で main とローカルの修正版に対して実行</li>
+          <li><a href="https://github.com/vllm-project/vllm/pull/69095">vllm-project/vllm#69095</a> HF3FS の Load 失敗処理の不具合 3 件を Test で発見</li>
+          <li><a href="https://github.com/LMCache/LMCache/issues/6778">LMCache/LMCache#6778</a> A10G 上で upstream の vLLM と LMCache を使い GDN 境界 Block の再利用の競合を再現</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=d6178e4701"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

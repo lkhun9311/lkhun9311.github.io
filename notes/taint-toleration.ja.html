@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaintとToleration | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/taint-toleration.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/notes/taint-toleration.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/notes/taint-toleration.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/taint-toleration.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Node の Taint は Pod を退け Pod の Toleration はその Node で動いてよいと宣言します。障害隔離の Taint は隔離を解くのに必要な Pod まで止めることがあります。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="TaintとToleration" />
+  <meta property="og:description" content="Node の Taint は Pod を退け Pod の Toleration はその Node で動いてよいと宣言します。障害隔離の Taint は隔離を解くのに必要な Pod まで止めることがあります。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=6edca359c3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "taint-toleration.html", "ko": "taint-toleration.ko.html", "ja": "taint-toleration.ja.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+        <a href="../news/index.html">News</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>TaintとToleration</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="taint-toleration"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#무엇">概要</a></li>
+            <li><a href="#새-배치">NoSchedule は新しい配置だけを止めます</a></li>
+            <li><a href="#해제">隔離の Taint は解除に必要な Pod まで止めることがあります</a></li>
+            <li><a href="#오해">よくある誤解</a></li>
+            <li><a href="#쓰인-곳">このサイトで使われている記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>Taint</strong> は Node に付いて Pod を退ける印で <strong>Toleration</strong> は Pod がその Taint に耐えその Node で動いてよいと示す宣言です。</p>
+
+        <p>Taint は key と value と effect でできています。effect は NoSchedule、PreferNoSchedule、NoExecute の三つです。
+        NoSchedule は新しい配置を止め NoExecute は耐えられない Pod を追い出すところまで行います。
+        Toleration は Pod をその Node へ引き寄せません。止められた Node に入れるようにするだけです。</p>
+
+        <p>Taint は key で誰が付けたかを区別できます。GPU Node の準備状態の記事の reconciler は cordon の代わりに <code>platform.lkhun9311.github.io/unhealthy=true:NoSchedule</code> だけを付け Node が回復すると外しました。
+        cordon が立てる <code>spec.unschedulable</code> は他のツールも使う印だからです。あえて受け入れると決めた Workload は Toleration でこの Taint に耐えられます。</p>
+
+        <h2 id="새-배치">NoSchedule は新しい配置だけを止めます<a class="anchor" href="#새-배치" aria-label="この節へのリンク">#</a></h2>
+
+        <p>NoSchedule の Taint はすでに Node にいる Pod には触れません。<strong>デバイスを握った Pod もそのまま残ります。</strong>
+        GPU 実験 Harness の記事では前の実行の後始末が止まって残った終了中の Pod がデバイスを握っており Taint はその Pod を見られませんでした。
+        そのため Worker を確保した直後で最初の作成より前の位置に別の検査を入れました。</p>
+
+        <p>分散学習の再開の記事で Platform が GPU 障害に付ける Taint も NoSchedule なので新しい配置だけを止めます。
+        すでに動いていた Pod は NodeHealth が Workload を無効にし Kueue が退去させることで Node を離れます。追い出す仕事は Taint の外に別にあります。</p>
+
+        <h2 id="해제">隔離の Taint は解除に必要な Pod まで止めることがあります<a class="anchor" href="#해제" aria-label="この節へのリンク">#</a></h2>
+
+        <p>障害隔離の Taint は Node に新しく来るすべての Pod に効きます。隔離を解くのに必要な Pod も例外ではありません。
+        その Pod が一度 Node を離れると自分の Toleration にその Taint がない限り戻れません。</p>
+
+        <p>そのため<strong>隔離を解く経路にある DaemonSet は障害の Taint にも耐える必要があります。</strong>
+        Taint を付ける側とその Taint に耐えるべき側を一緒に見なければならない理由です。</p>
+
+        <h2 id="오해">よくある誤解<a class="anchor" href="#오해" aria-label="この節へのリンク">#</a></h2>
+
+        <p><strong>「GPU の Toleration があれば障害隔離中でも exporter は戻ってくる」</strong>は誤りです。
+        分散学習の再開の記事の 2026-10-27 の 2 回目の Run では障害がかかった状態の Stale 検査が失敗しました。検査は exporter をいったん退けてから戻すのですが exporter は戻れませんでした。</p>
+
+        <p>exporter の DaemonSet は <code>nvidia.com/gpu:NoSchedule</code> にだけ耐え Platform が付ける <code>gpu-fault</code> の Taint には耐えられませんでした。
+        障害を解く唯一の自動経路である 0 の値の収集も一緒に止まりました。その後 Node を解く方法は運用者の確認だけでした。</p>
+
+        <p>exporter が障害の Taint に耐えるように直しました。その設定が抜けると失敗する Test も加えました。
+        3 回目の Run で exporter は Taint の付いた Node に戻り 0 の値を読んで障害が解けました。</p>
+
+        <h2 id="쓰인-곳">このサイトで使われている記事<a class="anchor" href="#쓰인-곳" aria-label="この節へのリンク">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../writing/eks-distributed-training-restart.ko.html">Can Distributed Training Carry On After a Fault? All Eight Faults Resumed From the Checkpoint</a> (韓国語のみ)</li>
+          <li><a href="../writing/gpu-node-readiness.html">Kubelet が停止すると 46s で Node が隔離された</a> (英語のみ)</li>
+          <li><a href="../writing/refusal-paths-exercised-for-real.ja.html">GPU 実験 Harness のすべての拒否経路を実際に作動させた</a></li>
+          <li><a href="https://github.com/kubernetes-sigs/node-readiness-controller/pull/508">kubernetes-sigs/node-readiness-controller#508</a>: bootstrap-only の Rule で bootstrap-completed の Annotation の書き込みが失敗しても成功と記録され Node が後で再び Taint されうる問題を直しました。今はエラーを返し Node は Backoff 付きで再処理されます。</li>
+          <li><a href="https://github.com/kubernetes-sigs/node-readiness-controller/issues/362">kubernetes-sigs/node-readiness-controller#362</a>: Taint の Patch が失敗すると Rule に Event が残らず Node が約 11 分間 Scheduling 可能なまま残ることを kind で再現しました。</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=086128cd90"></script>
+  <script src="../assets/content.js?v=d6178e4701"></script>
+  <script src="../assets/lang.js?v=abc85e4419"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

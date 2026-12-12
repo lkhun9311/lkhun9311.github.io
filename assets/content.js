@@ -77,26 +77,34 @@
   var NOTES_NAV = {
     "admission-control": {ko:{t:"Admission Control",s:[["자리","개요",0],["세기","거절 0건이라는 Report를 믿지 않습니다",0],["약속","무엇을 지키는 장치인지 먼저 적습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Admission Control",s:[["자리","Overview",0],["세기","A report of zero rejections is not evidence",0],["약속","Write down what it protects before turning it on",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Admission Control",s:[["자리","概要",0],["세기","拒否 0 件というレポートは証拠になりません",0],["약속","何を守る仕掛けなのかを先に書きます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "apdex": {ko:{t:"Apdex",s:[["계산","개요",0],["읽는법","무엇을 말해 주나요?",0],["함정","T를 안 적으면 비교가 안 됩니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Apdex",s:[["계산","Overview",0],["읽는법","What it tells you",0],["함정","Without T there is nothing to compare",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Apdex",s:[["계산","概要",0],["읽는법","何を教えてくれるのか",0],["함정","T を書かなければ比べられません",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "arm": {ko:{t:"Arm",s:[["어원","개요",0],["단일변수","한 변수만 바꿉니다",0],["패치","코드 비교는 패치로 관리합니다",0]]}, en:{t:"Arm",s:[["어원","Overview",0],["단일변수","Change one variable",0],["패치","Keep a code difference in a patch",0]]}, ja:{t:"Arm",s:[["어원","概要",0],["단일변수","変数は一つだけ変える",0],["패치","コードの差はパッチで管理する",0]]}},
-    "bin-lock": {ko:{t:"Bin Lock",s:[["무엇","개요",0],["시간","잠긴 자리에서 기다리면 병렬이 줄서기가 됩니다",0],["고치기","안전한 것과 빠른 것은 다릅니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Bin Lock",s:[["무엇","Overview",0],["시간","Wait inside the lock and parallel becomes a queue",0],["고치기","Safe and fast are different claims",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Bin Lock",s:[["무엇","概要",0],["시간","ロックの中で待てば並列が行列になります",0],["고치기","安全なことと速いことは別です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "cache-stampede": {ko:{t:"Cache Stampede",s:[["무엇","개요",0],["없음","「없음」도 값입니다",0],["막기","막는 자리는 Lock이 아니라 자료구조입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Cache Stampede",s:[["무엇","Overview",0],["없음","“Nothing” is also a value",0],["막기","The fix belongs to the data structure and not to a lock",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Cache Stampede",s:[["무엇","概要",0],["없음","「無い」も値です",0],["막기","止める場所はロックではなくデータ構造です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "connection-pool": {ko:{t:"Connection Pool",s:[["왜","개요",0],["상한","블로킹 JDBC에서는 이것이 동시성 상한입니다",0],["불변식","불변식 하나",0]]}, en:{t:"Connection Pool",s:[["왜","Overview",0],["상한","On blocking JDBC this is the concurrency limit",0],["불변식","One invariant",0]]}, ja:{t:"Connection Pool",s:[["왜","概要",0],["상한","ブロッキング JDBC ではこれが同時実行の上限",0],["불변식","不変条件が一つ",0]]}},
+    "arm": {ko:{t:"Arm",s:[["어원","개요",0],["단일변수","한 변수만 바꿉니다",0],["패치","코드 비교는 Patch로 관리합니다",0]]}, en:{t:"Arm",s:[["어원","Overview",0],["단일변수","Change one variable",0],["패치","Keep a code difference in a patch",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Arm",s:[["어원","概要",0],["단일변수","変数は一つだけ変える",0],["패치","コードの差はパッチで管理する",0]]}},
+    "bin-lock": {ko:{t:"Bin Lock",s:[["무엇","개요",0],["외부-조회","computeIfAbsent 안에서 외부 API를 부르면",0],["밖으로","외부 조회를 Lock 밖으로 옮기는 두 가지 방법",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Bin Lock",s:[["무엇","Overview",0],["시간","Wait inside the lock and parallel becomes a queue",0],["고치기","Safe and fast are different claims",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Bin Lock",s:[["무엇","概要",0],["시간","ロックの中で待てば並列が行列になります",0],["고치기","安全なことと速いことは別です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "cache-stampede": {ko:{t:"Cache Stampede",s:[["무엇","개요",0],["없음","[없음]도 값입니다",0],["막기","막아 주는 것은 자료구조입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Cache Stampede",s:[["무엇","Overview",0],["없음","“Nothing” is also a value",0],["막기","The fix belongs to the data structure and not to a lock",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Cache Stampede",s:[["무엇","概要",0],["없음","「無い」も値です",0],["막기","止める場所はロックではなくデータ構造です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "cohort-borrowing": {ko:{t:"Cohort Borrowing과 Reclaim",s:[["무엇","개요",0],["장치","Quota를 되찾는 것과 장치를 되찾는 것은 다릅니다",0],["오해","흔한 오해: Quota가 돌아오면 서비스도 돌아온다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Cohort Borrowing and Reclaim",s:[["무엇","Overview",0],["장치","Getting the quota back is not getting the device back",0],["오해","Common misconception: the quota is back so the service is back",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Cohort BorrowingとReclaim",s:[["무엇","概要",0],["장치","Quota を取り戻すことと装置を取り戻すことは別です",0],["오해","よくある誤解: Quota が戻ればサービスも戻る",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "connection-pool": {ko:{t:"Connection Pool",s:[["왜","개요",0],["상한","블로킹 JDBC에서는 이것이 동시성 상한입니다",0],["불변식","불변식 하나",0]]}, en:{t:"Connection Pool",s:[["왜","Overview",0],["상한","On blocking JDBC this is the concurrency limit",0],["불변식","One invariant",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Connection Pool",s:[["왜","概要",0],["상한","ブロッキング JDBC ではこれが同時実行の上限",0],["불변식","不変条件が一つ",0]]}},
     "connection-pooler": {ko:{t:"Connection Pooler",s:[["왜","개요",0],["구별","Connection Pool과 다른 것입니다",0],["한계","무엇을 못 고치나",0]]}, en:{t:"Connection Pooler",s:[["왜","Overview",0],["구별","It is not the same as a connection pool",0],["한계","What it cannot fix",0]]}, ja:{t:"Connection Pooler",s:[["왜","概要",0],["구별","Connection Pool とは別のもの",0],["한계","何を直せないか",0]]}},
-    "fail-closed": {ko:{t:"Fail-closed",s:[["방향","개요",0],["대가","대가",0],["조용함","조용한 Fail-open이 제일 위험합니다",0]]}, en:{t:"Fail-closed",s:[["방향","Overview",0],["대가","What it costs",0],["조용함","A silent fail-open is the worst case",0]]}, ja:{t:"Fail-closed",s:[["방향","概要",0],["대가","代償",0],["조용함","静かな Fail-open が一番危ない",0]]}},
+    "fail-closed": {ko:{t:"Fail-closed",s:[["방향","개요",0],["대가","대가",0],["조용함","조용한 Fail-open이 제일 위험합니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Fail-closed",s:[["방향","Overview",0],["대가","What it costs",0],["조용함","A silent fail-open is the worst case",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Fail-closed",s:[["방향","概要",0],["대가","代償",0],["조용함","静かな Fail-open が一番危ない",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "fencing": {ko:{t:"Fencing",s:[["왜","개요",0],["어떻게","어떻게 끄나요?",0],["없으면","경로가 없으면 복구도 없습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Fencing",s:[["왜","Overview",0],["어떻게","How it is done",0],["없으면","No path means no recovery",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Fencing",s:[["왜","概要",0],["어떻게","どうやって切るか",0],["없으면","経路が無ければ復旧も無い",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "grace-period": {ko:{t:"Grace Period",s:[["무엇","개요",0],["누가","값을 적는 쪽은 회수당하는 쪽입니다",0],["상한","상한을 두는 것이 가장 약하고 가장 정직한 수리입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Grace Period",s:[["무엇","Overview",0],["누가","The side being reclaimed writes the value",0],["상한","A cap is the weakest and the most honest repair",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Grace Period",s:[["무엇","概要",0],["누가","値を書くのは回収される側です",0],["상한","上限を置くのが最も弱く最も正直な修理です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "load-test-harness": {ko:{t:"Harness",s:[["뜻","개요",0],["조건","무엇이 Harness를 Harness로 만드나",0],["흐름","어떻게 도나: 실행 한 번의 흐름",0],["오해","흔한 오해",0]]}, en:{t:"Harness",s:[["뜻","Overview",0],["조건","What makes a harness a harness",0],["흐름","How one run goes",0],["오해","Common misreadings",0]]}, ja:{t:"Harness",s:[["뜻","概要",0],["조건","何が Harness を Harness にするのか",0],["흐름","どう回るか — 実行一回の流れ",0],["오해","よくある誤解",0]]}},
-    "mutation-testing": {ko:{t:"Mutation Testing",s:[["왜","개요",0],["방법","어떻게 하나",0],["경로","경로마다 따로 걸어야 합니다",0]]}, en:{t:"Mutation Testing",s:[["왜","Overview",0],["방법","How to do it",0],["경로","Do it one path at a time",0]]}, ja:{t:"Mutation Testing",s:[["왜","概要",0],["방법","どうやるか",0],["경로","経路ごとに別々にかける",0]]}},
-    "percentile": {ko:{t:"Percentile",s:[["percentile","개요",1],["percentile-average","왜 평균을 안 쓰나",1],["percentile-calc","계산 방식이 두 가지입니다",1],["percentile-where","어디를 봐야 하나",1]]}, en:{t:"Percentile",s:[["percentile","Overview",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}, ja:{t:"Percentile",s:[["percentile","概要",1],["percentile-average","なぜ平均を使わないのか",1],["percentile-calc","計算方式が二つある",1],["percentile-where","どれを見るか",1]]}},
-    "quorum": {ko:{t:"Quorum",s:[["증언","개요",0],["고립","고립된 쪽이 혼자 판단하면 두 쪽이 같은 Volume을 잡습니다",0],["두-질문","「장애인가」와 「지금 복구해도 되는가」는 다른 질문입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Quorum",s:[["증언","Overview",0],["고립","An isolated side deciding alone puts two sides on one volume",0],["두-질문","“Is it failed” and “is it safe to recover now” are different questions",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Quorum",s:[["증언","概要",0],["고립","孤立した側が一人で判断すると二つがボリュームを掴みます",0],["두-질문","「障害か」と「今復旧してよいか」は別の問いです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "gang-scheduling": {ko:{t:"Gang Scheduling",s:[["무엇","개요",0],["최소","PodGroup의 최소와 하위 묶음의 최소",0],["자리","Node에 자리가 있어도 Pending인 이유",0],["오해","흔한 오해",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Gang Scheduling",s:[["무엇","Overview",0],["최소","The PodGroup minimum and the subgroup minimum",0],["자리","Why a group stays Pending on a node with room",0],["오해","Common misreadings",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Gang Scheduling",s:[["무엇","概要",0],["최소","PodGroup の最小と下位グループの最小",0],["자리","Node に空きがあっても Pending になる理由",0],["오해","よくある誤解",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "grace-period": {ko:{t:"Grace Period",s:[["무엇","개요",0],["누가","값을 적는 쪽은 회수당하는 쪽입니다",0],["상한","상한을 두는 것이 가장 약하고 가장 정직한 수리입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Grace Period",s:[["무엇","Overview",0],["누가","The side being reclaimed writes the value",0],["상한","A cap is the weakest and the most honest repair",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Grace Period",s:[["무엇","概要",0],["누가","値を書くのは回収される側です",0],["상한","上限を置くのは最も弱く最も正直な修理です",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "kv-cache": {ko:{t:"KV Cache",s:[["무엇","개요",0],["세-가지","KV 데이터와 Block ID와 다른 곳의 사본",0],["재사용","저장과 Load가 끝나기 전에 Block ID가 넘어가는 이유",0],["오해","같은 Block ID가 계속 같은 KV를 가리키지는 않습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"KV Cache",s:[["무엇","Overview",0],["세-가지","KV data, block IDs and copies stored elsewhere",0],["재사용","Why a block ID changes hands while a store or load is in flight",0],["오해","A block ID does not keep pointing to the same KV",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"KV Cache",s:[["무엇","概要",0],["세-가지","KV データと Block ID とほかの場所の写し",0],["재사용","保存や Load が終わる前に Block ID が渡ってしまう理由",0],["오해","同じ Block ID が同じ KV を指し続けるわけではありません",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "list-watch": {ko:{t:"List와 Watch",s:[["무엇","개요",0],["기준","기준 List 없이 지금부터 Watch를 걸면",0],["두-시점","두 시점만 보면 가운데가 빕니다",0],["오해","흔한 오해",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"List and Watch",s:[["무엇","Overview",0],["기준","Watching from now with no baseline list",0],["두-시점","Two checkpoints leave the middle open",0],["오해","Common misreadings",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"ListとWatch",s:[["무엇","概要",0],["기준","基準の List なしに今から Watch をかけると",0],["두-시점","二つの時点だけを見ると間が空きます",0],["오해","よくある誤解",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "load-test-harness": {ko:{t:"Harness",s:[["뜻","개요",0],["조건","무엇이 Harness를 Harness로 만드나",0],["흐름","어떻게 도나: 실행 한 번의 흐름",0],["오해","흔한 오해",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Harness",s:[["뜻","Overview",0],["조건","What makes a harness a harness",0],["흐름","How one run goes",0],["오해","Common misreadings",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Harness",s:[["뜻","概要",0],["조건","何が Harness を Harness にするのか",0],["흐름","どう回るか — 実行一回の流れ",0],["오해","よくある誤解",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "mutation-testing": {ko:{t:"Mutation Testing",s:[["왜","개요",0],["방법","어떻게 하나",0],["경로","경로마다 따로 걸어야 합니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Mutation Testing",s:[["왜","Overview",0],["방법","How to do it",0],["경로","Do it one path at a time",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Mutation Testing",s:[["왜","概要",0],["방법","どうやるか",0],["경로","経路ごとに別々にかける",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "percentile": {ko:{t:"Percentile",s:[["percentile","개요",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}, en:{t:"Percentile",s:[["percentile","Overview",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}, ja:{t:"Percentile",s:[["percentile","概要",1],["percentile-average","Why not the average",1],["percentile-calc","There are two ways to compute it",1],["percentile-where","Which one to read",1]]}},
+    "prefill-decode": {ko:{t:"Prefill과 Decode",s:[["무엇","개요",0],["한-engine","긴 Prefill과 짧은 요청이 한 Engine을 나눠 쓸 때",0],["상한-오해","384는 Prompt 길이 상한이 아닙니다",0],["분리","Prefill과 Decode를 다른 Worker가 맡을 때",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Prefill and Decode",s:[["무엇","Overview",0],["한-engine","A long prefill and short requests sharing one engine",0],["상한-오해","384 is not a prompt length limit",0],["분리","Prefill and decode on different workers",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"PrefillとDecode",s:[["무엇","概要",0],["한-engine","長い Prefill と短い要求が一つの Engine を分け合うとき",0],["상한-오해","384 は Prompt の長さの上限ではありません",0],["분리","Prefill と Decode を別々の Worker が受け持つとき",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "prefix-cache": {ko:{t:"Prefix Cache",s:[["무엇","개요",0],["세-숫자","cached_tokens로 보이는 숫자 셋",0],["블록","Block 크기가 다르면 예측과 실측이 갈립니다",0],["오해","흔한 오해",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Prefix Cache",s:[["무엇","Overview",0],["세-숫자","Three numbers that can show up as cached_tokens",0],["블록","Different block sizes split prediction from measurement",0],["오해","Common misreadings",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Prefix Cache",s:[["무엇","概要",0],["세-숫자","cached_tokens に見える三つの数",0],["블록","Block サイズが違うと予測と実測が分かれます",0],["오해","よくある誤解",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "quorum": {ko:{t:"Quorum",s:[["증언","개요",0],["고립","고립된 쪽이 혼자 판단하면 두 쪽이 같은 Volume을 잡습니다",0],["두-질문","[장애인가]와 [지금 복구해도 되는가]는 다른 질문입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Quorum",s:[["증언","Overview",0],["고립","An isolated side deciding alone puts two sides on one volume",0],["두-질문","“Is it failed” and “is it safe to recover now” are different questions",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Quorum",s:[["증언","概要",0],["고립","孤立した側が一人で判断すると二つがボリュームを掴みます",0],["두-질문","「障害か」と「今復旧してよいか」は別の問いです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "soft-delete": {ko:{t:"Soft Delete",s:[["무엇","개요",0],["표시","표시 값이 행마다 다를 수 있습니다",0],["지우기","지우는 자리는 본 Table이 아닙니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Soft Delete",s:[["무엇","Overview",0],["표시","The marker is not always zero and one",0],["지우기","The main table is not where you delete",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Soft Delete",s:[["무엇","概要",0],["표시","マークの値は行ごとに違うことがあります",0],["지우기","消す場所は本テーブルではありません",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "sse": {ko:{t:"SSE",s:[["무엇","개요",0],["첫값","연결이 열린 것과 값이 온 것은 다릅니다",0],["느린소비자","느린 한 명이 전부를 막습니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"SSE",s:[["무엇","Overview",0],["첫값","An open connection is not an arrived value",0],["느린소비자","One slow consumer blocks the rest",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"SSE",s:[["무엇","概要",0],["첫값","接続が開いたことと値が来たことは違います",0],["느린소비자","遅い一人が全体を塞ぎます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "stub": {ko:{t:"Stub",s:[["왜","개요",0],["신원","Stub이 그 값으로 답하는지 신원으로 확인합니다",0],["한계","Stub이 상한인지 앱이 상한인지 갈라 둡니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Stub",s:[["왜","Overview",0],["신원","Check by identity that the stub answers with that value",0],["한계","Separate a ceiling in the stub from a ceiling in the app",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Stub",s:[["왜","概要",0],["신원","その値で答えているかを素性で確かめます",0],["한계","上限が Stub 側か アプリ側かを分けます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "swap": {ko:{t:"Swap",s:[["무엇","개요",0],["점유","꽉 찬 것은 정황이지 원인이 아닙니다",0],["끄기","끄는 명령은 되돌릴 준비를 하고 씁니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Swap",s:[["무엇","Overview",0],["점유","Full is circumstance and not cause",0],["끄기","Turning it off needs an undo written first",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Swap",s:[["무엇","概要",0],["점유","埋まっているのは状況で原因ではありません",0],["끄기","切る命令は戻す手順を先に書きます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "swap": {ko:{t:"Swap",s:[["무엇","개요",0],["점유","꽉 찬 것은 정황이지 원인이 아닙니다",0],["끄기","끄는 명령은 되돌릴 준비를 하고 씁니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Swap",s:[["무엇","Overview",0],["점유","Full is circumstance and not cause",0],["끄기","Turning it off needs an undo written first",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Swap",s:[["무엇","概要",0],["점유","埋まっているのは状況であって原因ではありません",0],["끄기","切る命令は戻す手順を先に書きます",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "taint-toleration": {ko:{t:"Taint와 Toleration",s:[["무엇","개요",0],["새-배치","NoSchedule은 새 배치만 막습니다",0],["해제","격리 Taint가 해제에 필요한 Pod까지 막을 수 있습니다",0],["오해","흔한 오해",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Taint and Toleration",s:[["무엇","Overview",0],["새-배치","NoSchedule blocks new placement only",0],["해제","An isolation taint can keep out the Pod that clears it",0],["오해","Common misreadings",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"TaintとToleration",s:[["무엇","概要",0],["새-배치","NoSchedule は新しい配置だけを止めます",0],["해제","隔離の Taint は解除に必要な Pod まで止めることがあります",0],["오해","よくある誤解",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "test-oracle": {ko:{t:"Test Oracle",s:[["무엇","개요",0],["구현","구현의 출력을 기대값으로 삼으면 결함도 통과합니다",0],["경로","겨눈 경로가 돌지 않아도 테스트는 통과합니다",0],["차이","Mutation Testing과 무엇이 다른가",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Test Oracle",s:[["무엇","Overview",0],["구현","An expected value taken from the implementation passes the bug too",0],["경로","A test passes when the path it targets never ran",0],["차이","How it differs from mutation testing",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Test Oracle",s:[["무엇","概要",0],["구현","実装の出力を期待値にすると欠陥も通ります",0],["경로","狙った経路が動かなくてもテストは通ります",0],["차이","Mutation Testing と何が違うか",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "timeout": {ko:{t:"Timeout",s:[["두-종류","개요",0],["설정값","설정값은 측정값이 아닙니다",0],["상한","상한에 걸린 값은 지연이 아닙니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Timeout",s:[["두-종류","Overview",0],["설정값","A configured value is not a measured one",0],["상한","A value pinned to the ceiling is not a latency",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Timeout",s:[["두-종류","概要",0],["설정값","設定値は測定値ではありません",0],["상한","上限に貼り付いた値は遅延ではありません",0],["쓰인-곳","このサイトで使われている記事",0]]}},
     "transaction-pooling": {ko:{t:"Transaction Pooling",s:[["모드","개요",0],["성질","핵심 성질: 언제 묶이나",0],["핀","핀(Pin)이 걸리는 패턴",0]]}, en:{t:"Transaction Pooling",s:[["모드","Overview",0],["성질","The property that matters — when it pins",0],["핀","Patterns that Pin",0]]}, ja:{t:"Transaction Pooling",s:[["모드","概要",0],["성질","核心的な性質 — いつ固定されるか",0],["핀","ピン(Pin)がかかるパターン",0]]}},
-    "ttl": {ko:{t:"TTL",s:[["세-곳","개요",0],["만료","만료는 「없음」이 아니라 「모름」입니다",0],["보안","공개 집계에서는 성능 손잡이가 아니라 보안 손잡이입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"TTL",s:[["세-곳","Overview",0],["만료","Expiry means unknown and not absent",0],["보안","For published aggregates it is a security knob and not a performance one",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"TTL",s:[["세-곳","概要",0],["만료","期限切れは「無い」ではなく「分からない」です",0],["보안","公開集計では性能のつまみではなく安全のつまみです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
-    "warmup": {ko:{t:"Warm-up",s:[["원인","개요",0],["길이","얼마나 버리나",0]]}, en:{t:"Warm-up",s:[["원인","Overview",0],["길이","How much to throw away",0]]}, ja:{t:"Warm-up",s:[["원인","概要",0],["길이","どれだけ捨てるか",0]]}}
+    "ttl": {ko:{t:"TTL",s:[["세-곳","개요",0],["만료","만료는 [없음]이 아니라 [모름]입니다",0],["보안","공개 집계에서는 성능 손잡이가 아니라 보안 손잡이입니다",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"TTL",s:[["세-곳","Overview",0],["만료","Expiry means unknown and not absent",0],["보안","For published aggregates it is a security knob and not a performance one",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"TTL",s:[["세-곳","概要",0],["만료","期限切れは「無い」ではなく「分からない」です",0],["보안","公開集計では性能のつまみではなく安全のつまみです",0],["쓰인-곳","このサイトで使われている記事",0]]}},
+    "warmup": {ko:{t:"Warm-up",s:[["원인","개요",0],["길이","얼마나 버리나",0],["쓰인-곳","이 사이트에서 쓰인 곳",0]]}, en:{t:"Warm-up",s:[["원인","Overview",0],["길이","How much to throw away",0],["쓰인-곳","Where it is used on this site",0]]}, ja:{t:"Warm-up",s:[["원인","概要",0],["길이","どれだけ捨てるか",0],["쓰인-곳","このサイトで使われている記事",0]]}}
   };
 
   var DATA = {
@@ -1293,7 +1301,9 @@
          한 줄에 섞여 있으면 "무엇으로 고르는 목록인지"를 매번 다시 읽어야 한다. */
       tagGroups: {
         "Term": ["Harness", "Percentile", "SSE", "Apdex", "Fencing", "Swap", "Soft Delete", "Bin Lock", "Cache Stampede", "Timeout", "Grace Period", "Admission Control", "Stub", "Quorum", "TTL", "Warm-up", "Arm", "Connection Pool", "Connection Pooler",
-                "Transaction Pooling", "Mutation Testing", "Fail-closed"],
+                "Transaction Pooling", "Mutation Testing", "Fail-closed",
+                "Prefill and Decode", "KV Cache", "Prefix Cache", "Gang Scheduling", "Cohort Borrowing and Reclaim",
+                "Test Oracle", "Taint and Toleration", "List and Watch"],
         /* 뒤쪽 다섯(Troubleshooting…Certification)은 **자리를 잡아 둔 것**이다. 지금 이 태그를 단
            노트가 없으므로 버튼도 안 나온다 — 자격증·컨퍼런스 노트를 실제로 쓰면 그때 돌아온다.
            ⚠️ 이 다섯은 원래 안내문만 있는 가짜 노트 두 쪽이 받치고 있었다. 그 둘을 지웠다
@@ -1304,6 +1314,94 @@
       },
       facetGroups: ["Kind"],
       items: [
+        {
+          title: "Prefill and Decode",
+          title_ko: "Prefill과 Decode",
+          title_ja: "PrefillとDecode",
+          url: "notes/prefill-decode.html",
+          desc: "Prefill computes the prompt and fills the KV cache. Decode makes tokens one at a time. The two share one engine or run on different workers.",
+          desc_ko: "Prefill은 Prompt를 계산해 KV를 채우고 Decode는 Token을 하나씩 만듭니다. 두 단계는 한 Engine에서 섞이거나 다른 Worker로 나뉩니다.",
+          desc_ja: "Prefill は Prompt を計算して KV を埋め Decode は Token を一つずつ作ります。二つの段階は一つの Engine で混ざるか別々の Worker に分かれます。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Prefill and Decode", "Performance"]
+        },
+        {
+          title: "KV Cache",
+          title_ko: "KV Cache",
+          title_ja: "KV Cache",
+          url: "notes/kv-cache.html",
+          desc: "GPU memory that keeps the key and value of earlier tokens. A block ID numbers a slot and points to other KV once the block is freed.",
+          desc_ko: "앞선 Token의 Key와 Value를 남겨 두는 GPU 메모리입니다. Block ID는 메모리 칸의 번호라서 풀리면 다른 KV를 가리킵니다.",
+          desc_ja: "前の Token の Key と Value を残しておく GPU メモリです。Block ID はメモリの区画の番号なので解放されると別の KV を指します。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["KV Cache", "Performance"]
+        },
+        {
+          title: "Prefix Cache",
+          title_ko: "Prefix Cache",
+          title_ja: "Prefix Cache",
+          url: "notes/prefix-cache.html",
+          desc: "Reusing the KV already computed for a shared leading part of the input. What cached_tokens means depends on who counted it.",
+          desc_ko: "입력 앞부분이 같은 요청끼리 이미 계산한 KV를 다시 쓰는 것. cached_tokens는 누가 셌는지에 따라 뜻이 다릅니다.",
+          desc_ja: "入力の先頭部分が同じリクエスト同士ですでに計算した KV を再利用する仕組み。cached_tokens の意味は誰が数えたかで変わります。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Prefix Cache", "Performance"]
+        },
+        {
+          title: "Gang Scheduling",
+          title_ko: "Gang Scheduling",
+          title_ja: "Gang Scheduling",
+          url: "notes/gang-scheduling.html",
+          desc: "Placing a set of Pods that must run together only when the minimum count can be placed at once. Meeting the group minimum is not enough when a subgroup minimum is still empty.",
+          desc_ko: "함께 돌아야 하는 Pod 묶음을 최소 개수만큼 한꺼번에 놓을 수 있을 때만 배치하는 방식. 묶음 최소를 채워도 하위 묶음 최소가 비면 시작하지 않습니다.",
+          desc_ja: "一緒に動くべき Pod の束を最小数だけまとめて置けるときにだけ配置する方式。束全体の最小を満たしても下位グループの最小が空なら始まりません。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Gang Scheduling", "Design"]
+        },
+        {
+          title: "Cohort Borrowing and Reclaim",
+          title_ko: "Cohort Borrowing과 Reclaim",
+          title_ja: "Cohort BorrowingとReclaim",
+          url: "notes/cohort-borrowing.html",
+          desc: "Kueue lets ClusterQueues in one Cohort borrow each other's unused quota and lets the owner take it back by preemption. The quota comes back at once but the device comes back only when the borrowing pod ends.",
+          desc_ko: "같은 Cohort의 ClusterQueue끼리 쓰지 않는 Quota를 빌려 쓰고 소유자가 선점으로 되찾는 Kueue의 동작. Quota는 바로 돌아와도 장치는 차용자의 Pod가 끝나야 돌아옵니다.",
+          desc_ja: "同じ Cohort の ClusterQueue 同士で使っていない Quota を貸し借りして所有者がプリエンプションで取り戻す Kueue の動作。Quota はすぐ戻っても装置は借りた側の Pod が終わるまで戻りません。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Cohort Borrowing and Reclaim", "Reliability"]
+        },
+        {
+          title: "Test Oracle",
+          title_ko: "Test Oracle",
+          title_ja: "Test Oracle",
+          url: "notes/test-oracle.html",
+          desc: "The independent expected value or contract that decides whether an observed result is correct. A test passes a defect when its expected value came from the implementation or when its target path never ran.",
+          desc_ko: "관측한 결과가 맞는지 판정하는 독립된 기대값이나 계약. 구현의 출력을 기대값으로 삼거나 겨눈 경로가 돌지 않으면 테스트는 결함이 있어도 통과합니다.",
+          desc_ja: "観測した結果が正しいかを判定する独立した期待値や契約。実装の出力を期待値にしたり狙った経路が動かなかったりするとテストは欠陥があっても通ります。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Test Oracle", "Verification"]
+        },
+        {
+          title: "Taint and Toleration",
+          title_ko: "Taint와 Toleration",
+          title_ja: "TaintとToleration",
+          url: "notes/taint-toleration.html",
+          desc: "A taint on a node repels Pods and a toleration on a Pod says it may run there. A fault-isolation taint can also keep out the Pod needed to clear it.",
+          desc_ko: "Node의 Taint는 Pod를 밀어내고 Pod의 Toleration은 그 Node에 올라가도 된다고 밝힙니다. 장애 격리 Taint는 격리를 푸는 데 필요한 Pod까지 막을 수 있습니다.",
+          desc_ja: "Node の Taint は Pod を退け Pod の Toleration はその Node で動いてよいと宣言します。障害隔離の Taint は隔離を解くのに必要な Pod まで止めることがあります。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["Taint and Toleration", "Reliability"]
+        },
+        {
+          title: "List and Watch",
+          title_ko: "List와 Watch",
+          title_ja: "ListとWatch",
+          url: "notes/list-watch.html",
+          desc: "The Kubernetes pattern of taking a list at one resourceVersion and watching from that point. A Watch alone cannot tell you what happened before it started.",
+          desc_ko: "어떤 resourceVersion 시점의 목록을 받고 그 지점부터 변경을 이어 받는 Kubernetes 방식. Watch만으로는 시작 전의 일을 알 수 없습니다.",
+          desc_ja: "ある resourceVersion 時点の一覧を受け取りその時点から変更を受け続ける Kubernetes のやり方。Watch だけでは開始前のことは分かりません。",
+          date: "2026-12", dateLabel: "Dec 2026",
+          tags: ["List and Watch", "Observability"]
+        },
         {
           title: "Admission Control",
           title_ko: "Admission Control",
@@ -2385,7 +2483,7 @@
     var me = null;
     for (var i = 0; i < items.length; i++) {
       /* 한국어판만 있는 글은 주소가 `.ko.html` 로 끝나므로 언어 접미사를 떼고 비교한다.
-         그러지 않으면 그런 글 27편의 레일이 통째로 비었다(2026-12-12). */
+         그러지 않으면 그런 글 9편의 레일이 통째로 비었다(2026-12-12). */
       if (items[i].url && items[i].url.split("/").pop().replace(/\.(ko|ja)\.html$/, ".html") === slug + ".html") { me = items[i]; break; }
     }
     /* ⚠️ 용어 노트의 **하위 쪽은 목록 데이터에 없다.** 카드로 뜨는 것은 용어 9개뿐이고
