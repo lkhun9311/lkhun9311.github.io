@@ -17,7 +17,7 @@
 
   /* Pages whose Korean and Japanese versions moved from `x.ko.html` to `ko/.../x.html`.
      tools/move-to-lang-folder.py adds to this list as it moves them. */
-  var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool", "writing/self-heal-is-not-a-fixed-number"];
+  var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool", "open-source/llm-d-batch-gateway-request-numbers", "writing/self-heal-is-not-a-fixed-number"];
 
   // The address of `path` (no extension, from the site root) in `lang`.
   function langPage(path, lang) {
