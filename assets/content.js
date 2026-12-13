@@ -1239,6 +1239,26 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Reliability", "Design"]
         },
         {
+          title: "Can a Tenant Reach Its Neighbour's Model or Secrets? All 116 Records of an EKS Isolation Contract Came Out as Expected",
+          title_ko: "옆 Tenant의 모델과 Secret에 닿을 수 있을까: EKS 격리 계약 기록 116개 모두 기대대로",
+          url: "writing/tenant-isolation-contract-eks.ko.html",
+          source: "side", sourceLabel: "Personal Project",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "Two tenants share one EKS cluster, and the boundary between them was scored at the Gateway, NetworkPolicy and RBAC with records that must pass and records that must be refused. In a 2026-12-13 run that recreated every Pod, overrode and restored the policies and added a real vLLM engine on one A10G, all 116 scored records came out as expected.",
+          desc_ko: "한 EKS Cluster를 나눠 쓰는 두 Tenant 사이의 경계를 Gateway, NetworkPolicy, RBAC 세 계층에서 허용 기록과 거부 기록으로 채점했습니다. Pod 재생성, 정책 무력화와 복원, A10G 1장의 실제 vLLM Engine까지 넣은 2026-12-13 실행에서 채점 기록 116개가 모두 기대대로 나왔습니다.",
+          tags: ["GPUaaS Platform Control Plane", "Kubernetes", "AWS", "LLM Serving", "Security", "Verification"]
+        },
+        {
+          title: "Why Did a Paid GPU Session That Passed Its kind Rehearsal Fail? Four Checks Before Buying the GPU",
+          title_ko: "kind 리허설을 통과한 유료 GPU 세션은 왜 실패했을까: 점검을 4단계로 나눈 이유",
+          url: "writing/paid-gpu-run-staged-checks.ko.html",
+          source: "side", sourceLabel: "Personal Project",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "Each experiment in a paid EKS session had one kind rehearsal and one review, yet the session failed three ways: a different runtime, a harness broken by a dev change, and NetworkPolicy behaviour only EKS shows. The checks before a paid run are now four stages, and in the next experiment the second stage found two defects before any GPU was bought.",
+          desc_ko: "EKS 유료 세션의 실험마다 kind 리허설과 리뷰를 1번씩 거쳤지만 실행 환경 차이, dev 변경이 깬 하네스, EKS에서만 보이는 NetworkPolicy 동작으로 실패가 나왔습니다. 유료 실행 전 점검을 4단계로 나눴고 다음 실험에서는 둘째 단계가 결함 두 개를 GPU를 사기 전에 찾았습니다.",
+          tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Verification", "Troubleshooting"]
+        },
+        {
           title: "Can Premium's First Token Stay Fast When a Neighbour Sends Long Prompts? Gateway Hold and a Prefill Cap Put TTFT p99 at 0.28 to 0.31 of Off",
           title_ko: "옆 Tenant가 긴 prompt를 보내도 premium 첫 응답은 빨리 받을 수 있을까: Gateway 대기와 prefill 상한으로 TTFT p99 Off 대비 0.28~0.31배",
           url: "writing/shared-gpu-holdcap-admission.ko.html",

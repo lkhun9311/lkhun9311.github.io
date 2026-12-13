@@ -107,6 +107,12 @@
                 <li><a href="#taint-결함" title="Run 2: taint가 exporter를 막은 결함">taint가 막은 exporter</a></li>
                 <li><a href="#격리-해제" title="격리 해제와 CUDA 실행 확인">격리 해제와 CUDA 확인</a></li>
               </ul></li>
+            <li><a href="#실제-학습" title="2026-12-13 실험 C: 실제 학습 9건이 기준 실행과 Bit 단위로 같음">측정</a>
+              <ul>
+                <li><a href="#실험-c-환경" title="실험 C 측정 환경">실험 C 환경</a></li>
+                <li><a href="#실험-c-결과" title="실험 C 사례별 결과">실험 C 결과</a></li>
+              </ul>
+            </li>
             <li><a href="#비용-판단" title="비용 판단: Spare Node 유지비와 교체 대기">분석</a></li>
             <li><a href="#한계" title="한계">남은 문제와 한계</a></li>
           </ul>
@@ -470,6 +476,63 @@
         격리가 풀린 뒤 MLTrainingJob과 Kueue를 거친 CUDA vectorAdd Job 1건이 <span class="em-hot hl-good">같은 실물 A10G에서 <code>Test PASSED</code>를 출력</span>했습니다.
         1건이라 복귀에 걸리는 시간은 말하지 않습니다. 실제로 장애를 겪은 카드가 0 값을 읽은 뒤 정상인지도 이 실험의 범위 밖입니다.</p>
 
+        <h2 id="실제-학습">2026-12-13 실험 C: 실제 학습 9건이 기준 실행과 Bit 단위로 같음<a class="anchor" href="#실제-학습" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>실험 A의 Trainer는 30 Step짜리 Test Trainer였고 Rank가 죽지 않고 멈추는 장애는 없었습니다.
+        실험 C는 2026-12-13에 실제 Language Model 학습으로 재시작을 다시 쟀고 멈춤 장애를 새로 넣었습니다.
+        학습 부하, 장애 종류, Node 구성, 판정 기준이 모두 실험 A와 다릅니다. 그래서 두 실험의 숫자는 한 표에 섞지 않습니다.</p>
+
+        <h3 id="실험-c-환경">실험 C 측정 환경</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="측정"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">실험 C 측정 환경</span></summary><dl><dt>환경</dt><dd><ul><li>EKS</li><li>g5.xlarge Spot GPU Node 2대<ul><li>Node마다 A10G 1장</li><li>Spare Node 없음</li></ul></li><li>Checkpoint용 EFS</li></ul></dd><dt>학습 Job</dt><dd><ul><li>nanoGPT Shakespeare 문자 모델<ul><li>Layer 6개, Head 6개, 폭 384</li><li>Parameter 약 1,080만 개</li></ul></li><li>2 Rank NCCL DDP로 300 Step</li><li>10 Step마다 Checkpoint<ul><li>Model, Optimizer, Scheduler, Sampler 위치, CPU RNG, CUDA RNG</li></ul></li><li>같은 입력이면 같은 결과를 내는 Deterministic 모드</li></ul></dd><dt>Timeout</dt><dd><ul><li>Collective 60s</li><li>Rendezvous 600s</li><li>사례 판정 제한 720s</li></ul></dd><dt>장애 주입</dt><dd><ul><li>Rank 종료<ul><li>Rank 1이 Step 150 Checkpoint를 <code>fsync</code> 하기 전에 SIGKILL</li><li>같은 Node에서 Step 140부터 재개</li></ul></li><li>멈춤<ul><li>Rank 1 Process가 살아 있는 채로 Step 150 Forward 전에 정지</li><li>같은 Node에서 Step 140부터 재개</li></ul></li><li>교체 Node 대기<ul><li><code>LATEST</code>가 Step 100 이상을 가리킨 뒤 Step 250 기록 전에 Rank 1 Instance 종료</li><li>Node group이 새로 띄운 교체 Node에서 재개</li></ul></li></ul></dd><dt>판정</dt><dd><ul><li>기준 실행 2건이 Bit 단위로 같아야 다음 사례로 진행</li><li>장애 사례는 두 Attempt와 두 Rank의 모든 Step loss가 기준 실행과 Bit 단위로 같음</li><li>두 Rank의 최종 State dict digest가 기준 실행과 같음</li><li>허용 오차 없음</li></ul></dd><dt>표본</dt><dd><ul><li>장애 3종을 3건씩</li><li>기준 실행 2건</li><li>RNG 제외 대조군 1건</li></ul></dd></dl></details>
+
+        <p>멈춤은 Process가 살아 있어서 Pod 실패로 드러나지 않습니다.
+        Rank 0이 그 Step의 All-reduce에서 60s Collective Timeout까지 기다리면 NCCL Watchdog이 실패를 기록하고 Rank 0 Process를 끝냅니다(<code>TORCH_NCCL_ASYNC_ERROR_HANDLING=3</code>).
+        그 뒤로는 Rank 종료와 같은 경로입니다. Job이 실패하면 Controller가 그 Attempt를 정지시키고 두 Rank를 새 Attempt로 다시 띄웁니다.
+        판정은 Rank 0 기록에 All-reduce Timeout 줄이 없으면 그 사례를 무효로 처리합니다. 다른 이유로 죽은 뒤 재개한 사례가 멈춤 사례로 세어지지 않게 하려는 조건입니다.</p>
+
+        <h3 id="실험-c-결과">실험 C 사례별 결과</h3>
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">실험 C의 사례별 재개 Node, 재개 Step, 복구 시간, 잃은 Step, 판정.</caption>
+          <thead><tr><th>사례</th><th>재개 Node</th><th class="n">재개 Step</th><th class="n">복구</th><th class="n">잃은 Step</th><th>Step loss와 최종 digest</th></tr></thead>
+          <tbody>
+            <tr><td>기준 실행 1, 2</td><td>-</td><td class="n">-</td><td class="n">-</td><td class="n">-</td><td>두 실행이 Bit 단위로 같음</td></tr>
+            <tr><td>RNG 제외 대조군</td><td>같은 Node</td><td class="n">140</td><td class="n">-</td><td class="n">-</td><td><span class="pt">Step loss 320개 다름</span></td></tr>
+            <tr><td>Rank 종료 1</td><td>같은 Node</td><td class="n">140</td><td class="n">12.182s</td><td class="n">10</td><td>기준과 같음</td></tr>
+            <tr><td>Rank 종료 2</td><td>같은 Node</td><td class="n">140</td><td class="n">11.385s</td><td class="n">10</td><td>기준과 같음</td></tr>
+            <tr><td>Rank 종료 3</td><td>같은 Node</td><td class="n">140</td><td class="n">11.680s</td><td class="n">10</td><td>기준과 같음</td></tr>
+            <tr><td>멈춤 1</td><td>같은 Node</td><td class="n">140</td><td class="n">71.490s</td><td class="n">9</td><td>기준과 같음</td></tr>
+            <tr><td>멈춤 2</td><td>같은 Node</td><td class="n">140</td><td class="n">70.838s</td><td class="n">9</td><td>기준과 같음</td></tr>
+            <tr><td>멈춤 3</td><td>같은 Node</td><td class="n">140</td><td class="n">71.237s</td><td class="n">9</td><td>기준과 같음</td></tr>
+            <tr><td>교체 Node 대기 1</td><td>교체 Node</td><td class="n">100</td><td class="n">386.656s</td><td class="n">10</td><td>기준과 같음</td></tr>
+            <tr><td>교체 Node 대기 2</td><td>교체 Node</td><td class="n">100</td><td class="n">386.857s</td><td class="n">10</td><td>기준과 같음</td></tr>
+            <tr><td>교체 Node 대기 3</td><td>교체 Node</td><td class="n">100</td><td class="n">382.026s</td><td class="n">10</td><td>기준과 같음</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">기준과 같음은 두 Attempt와 두 Rank의 모든 Step loss와 두 Rank의 최종 State dict digest가 기준 실행과 Bit 단위로 같다는 뜻입니다. 등록한 12건 모두 판정 조건을 충족했고 무효나 미실행은 없었습니다.</p>
+
+        <p>장애 9건 모두 <span class="em-hot hl-good">기준 실행과 Bit 단위로 같은 학습</span>을 이어 갔습니다.
+        복구 중앙값은 Rank 종료가 11.7s, 멈춤이 71.2s, 교체 Node 대기가 386.7s였습니다.
+        멈춤의 71.2s 가운데 60s는 설정한 Collective Timeout입니다.
+        교체 Node 대기에는 EC2가 종료를 보고하기까지 기다린 시간과 Runner가 Fence를 쓴 시간이 들어 있습니다.</p>
+
+        <p>잃은 Step은 Rank 종료와 교체 Node 대기가 10이고 멈춤이 9였습니다. Step 150을 끝내지 못한 멈춤만 1 Step 적습니다.
+        이 학습의 Step 하나는 약 0.1s여서 버린 학습은 사례마다 약 1s였습니다.
+        Checkpoint 하나는 129.6MB였고 저장 중앙값은 장애 종류별로 2.0~2.1s였습니다.
+        재개할 때 상태를 되찾는 시간은 중앙값 1.2s였습니다. 이 시간에는 Checkpoint 선택, Rank 사이 합의, Shard 검증이 들어 있어 실험 A의 저장 시간과 견주지 않습니다.</p>
+
+        <p>RNG 상태를 빼고 재개한 대조군은 Step loss 320개와 최종 digest가 기준과 달랐습니다.
+        이 비교가 RNG 상태를 잘못 되살린 재개를 잡아낸다는 확인입니다.</p>
+
+        <p>실험 A의 Rank 종료 복구 47.2s와 실험 C의 11.7s는 학습 부하와 Core dump 설정이 다른 두 실험의 값입니다. 실험 C는 Core dump를 끄고 돌렸습니다. 그래서 같은 장애의 복구가 빨라졌다고 읽지 않습니다.</p>
+
+        <div class="cf-panel cf-panel--warning" aria-label="주의"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.9" r="1.05" fill="#fff"/></svg><p class="co-title">실험 C로 말할 수 없는 것</p><dl><dt>신뢰도</dt><dd><ul><li>장애 종류마다 3건</li><li>3건 모두 통과해도 단측 95% 기준 성공 확률의 하한은 약 37%</li></ul></dd><dt>규모</dt><dd><ul><li>Parameter 약 1,080만 개, 2 Rank, Node마다 GPU 1장인 구성뿐</li><li>다른 GPU, NCCL 버전, World size에서의 Bit 단위 재현은 확인하지 않음</li></ul></dd><dt>장애 범위</dt><dd><ul><li>Spot 회수는 등록한 장애가 아님</li><li>Rank 0이나 Rendezvous Store를 잃는 경우, GPU가 굳는 경우는 실행하지 않음</li><li>멈춤은 Process가 살아 있는 Collective Timeout이고 Driver가 멈춘 경우가 아님</li></ul></dd><dt>Fence</dt><dd><ul><li>교체 Node 대기의 Fence는 Platform이 아니라 실험 Runner가 씀</li></ul></dd></dl></div>
+
         <h2 id="비용-판단">비용 판단: Spare Node 유지비와 교체 대기<a class="anchor" href="#비용-판단" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>Spare는 장애가 없는 시간에도 GPU Node 1대를 비워 둡니다. 교체를 기다리면 그 비용은 없지만 기다리는 동안 남은 Rank의 GPU도 학습을 진행하지 못합니다.
@@ -501,7 +564,7 @@
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=086128cd90"></script>
-  <script src="../assets/content.js?v=85d4316e75"></script>
+  <script src="../assets/content.js?v=fbf88da9d6"></script>
   <script src="../assets/lang.js?v=abc85e4419"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
