@@ -118,15 +118,15 @@
         { date: "2026-11-30",
           links: [["Kubernetes Org", "https://github.com/kubernetes/org/issues/6852"]],
           status: ["member"],
-          text: "Kubernetes Org Official Member",
-          text_ko: "Kubernetes Org Official Member",
-          text_ja: "Kubernetes Org Official Member" },
+          text: "Kubernetes Org Member",
+          text_ko: "Kubernetes Org Member",
+          text_ja: "Kubernetes Org Member" },
         { date: "2026-11-27",
           links: [["Kubernetes SIGs Org", "https://github.com/kubernetes/org/issues/6848"]],
           status: ["member"],
-          text: "Kubernetes SIGs Org Official Member",
-          text_ko: "Kubernetes SIGs Org Official Member",
-          text_ja: "Kubernetes SIGs Org Official Member" },
+          text: "Kubernetes SIGs Org Member",
+          text_ko: "Kubernetes SIGs Org Member",
+          text_ja: "Kubernetes SIGs Org Member" },
         { date: "2026-06-01",
           links: [["Certified Kubernetes Administrator (CKA)", "assets/certifications/cka.png"]],
           status: ["cert"],
@@ -1772,6 +1772,13 @@
        2026-09-12 에는 목록에서 뺐었다.
        배지가 없으면 `.entry-meta` 자체를 안 그린다 — 빈 칸이 남으면 행 높이만 들쭉날쭉해진다. */
     var badge = sourceTag(it);
+    /* A Work row keeps its tags after the source chip, as the Work cards did (user request, 2026-12-11 and 2026-12-16).
+       The source is also the first tag, so it is skipped here. */
+    if (badge && it.authors) {
+      badge = badge.replace(/<\/span>$/, (it.tags || []).filter(function (t) { return t !== it.sourceLabel; }).map(function (t) {
+        return '<span class="kind-pill notranslate">' + esc(t) + "</span>";
+      }).join("") + "</span>");
+    }
     return (
       '<div class="entry-wrap' + (it.github ? " has-gh" : "") + '"><a class="entry-row" href="' + BASE + esc(it.url) + '">' +
       (badge ? '<div class="entry-meta">' + badge + "</div>" : "") +

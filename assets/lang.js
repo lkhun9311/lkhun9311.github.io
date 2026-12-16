@@ -447,7 +447,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
         rail.style.position = "static";
         var railTop = rail.getBoundingClientRect().top + window.scrollY;
         rail.style.position = keep;
-        top = barH + Math.max(8, Math.round((railTop - barH - backLink.offsetHeight) / 2));
+        /* On a narrow screen the contents sit below the title, so midway to them lands on the title (user report, 2026-12-16).
+         * Then the button is centred above the title instead. */
+        var anchor = railTop;
+        var h1 = document.querySelector(".container.reading main .page-hero h1");
+        if (h1) {
+          var h1Box = h1.getBoundingClientRect();
+          if (railTop > h1Box.bottom + window.scrollY) anchor = h1Box.top + window.scrollY;
+        }
+        top = barH + Math.max(8, Math.round((anchor - barH - backLink.offsetHeight) / 2));
         root.setProperty("--stick-top", Math.round(railTop) + "px");
       } else {
         root.removeProperty("--stick-top");
