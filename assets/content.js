@@ -1343,7 +1343,8 @@
            노트가 없으므로 버튼도 안 나온다 — 자격증·컨퍼런스 노트를 실제로 쓰면 그때 돌아온다.
            ⚠️ 이 다섯은 원래 안내문만 있는 가짜 노트 두 쪽이 받치고 있었다. 그 둘을 지웠다
            (사용자 지시, 2026-09-12). 항목 없는 태그를 버튼으로 내면 눌러도 빈 목록이 나온다. */
-        /* 분야는 Notes 제목 아래 알약 줄의 대분류다(사용자 결정, 2026-12-16). 용어마다 하나씩이다. */
+        /* 분야는 Notes 제목 아래 알약 줄의 대분류다(사용자 결정, 2026-12-16).
+           용어마다 하나씩이다. */
         "Area": ["Inference", "Kubernetes", "Backend", "Testing", "Infrastructure"],
         "Kind": ["Performance", "Database", "Verification", "Design", "Reliability",
                 "Observability", "Concurrency", "Network", "Security", "Hardware",
