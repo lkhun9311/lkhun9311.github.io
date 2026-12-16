@@ -1343,6 +1343,8 @@
            노트가 없으므로 버튼도 안 나온다 — 자격증·컨퍼런스 노트를 실제로 쓰면 그때 돌아온다.
            ⚠️ 이 다섯은 원래 안내문만 있는 가짜 노트 두 쪽이 받치고 있었다. 그 둘을 지웠다
            (사용자 지시, 2026-09-12). 항목 없는 태그를 버튼으로 내면 눌러도 빈 목록이 나온다. */
+        /* 분야는 Notes 제목 아래 알약 줄의 대분류다(사용자 결정, 2026-12-16). 용어마다 하나씩이다. */
+        "Area": ["Inference", "Kubernetes", "Backend", "Testing", "Infrastructure"],
         "Kind": ["Performance", "Database", "Verification", "Design", "Reliability",
                 "Observability", "Concurrency", "Network", "Security", "Hardware",
                 "Troubleshooting", "Operating", "Debugging", "Chore", "Certification"]
@@ -1359,7 +1361,7 @@
           desc_ko: "Prefill은 Prompt를 계산해 KV를 채우고 Decode는 Token을 하나씩 만듭니다. 두 단계는 한 Engine에서 섞이거나 다른 Worker로 나뉩니다.",
           desc_ja: "Prefill は Prompt を計算して KV を埋め Decode は Token を一つずつ作ります。二つの段階は一つの Engine で混ざるか別々の Worker に分かれます。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Prefill and Decode", "Performance"]
+          tags: ["Prefill and Decode", "Performance", "Inference"]
         },
         {
           title: "KV Cache",
@@ -1370,7 +1372,7 @@
           desc_ko: "앞선 Token의 Key와 Value를 남겨 두는 GPU 메모리입니다. Block ID는 메모리 칸의 번호라서 풀리면 다른 KV를 가리킵니다.",
           desc_ja: "前の Token の Key と Value を残しておく GPU メモリです。Block ID はメモリの区画の番号なので解放されると別の KV を指します。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["KV Cache", "Performance"]
+          tags: ["KV Cache", "Performance", "Inference"]
         },
         {
           title: "Prefix Cache",
@@ -1382,7 +1384,7 @@
           desc_ko: "입력 앞부분이 같은 요청끼리 이미 계산한 KV를 다시 쓰는 것. cached_tokens는 누가 셌는지에 따라 뜻이 다릅니다.",
           desc_ja: "入力の先頭部分が同じリクエスト同士ですでに計算した KV を再利用する仕組み。cached_tokens の意味は誰が数えたかで変わります。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Prefix Cache", "Performance"]
+          tags: ["Prefix Cache", "Performance", "Inference"]
         },
         {
           title: "Gang Scheduling",
@@ -1394,7 +1396,7 @@
           desc_ko: "함께 돌아야 하는 Pod 묶음을 최소 개수만큼 한꺼번에 놓을 수 있을 때만 배치하는 방식. 묶음 최소를 채워도 하위 묶음 최소가 비면 시작하지 않습니다.",
           desc_ja: "一緒に動くべき Pod の束を最小数だけまとめて置けるときにだけ配置する方式。束全体の最小を満たしても下位グループの最小が空なら始まりません。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Gang Scheduling", "Design"]
+          tags: ["Gang Scheduling", "Design", "Kubernetes"]
         },
         {
           title: "Cohort Borrowing and Reclaim",
@@ -1405,7 +1407,7 @@
           desc_ko: "같은 Cohort의 ClusterQueue끼리 쓰지 않는 Quota를 빌려 쓰고 소유자가 선점으로 되찾는 Kueue의 동작. Quota는 바로 돌아와도 장치는 차용자의 Pod가 끝나야 돌아옵니다.",
           desc_ja: "同じ Cohort の ClusterQueue 同士で使っていない Quota を貸し借りして所有者がプリエンプションで取り戻す Kueue の動作。Quota はすぐ戻っても装置は借りた側の Pod が終わるまで戻りません。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Cohort Borrowing and Reclaim", "Reliability"]
+          tags: ["Cohort Borrowing and Reclaim", "Reliability", "Kubernetes"]
         },
         {
           title: "Test Oracle",
@@ -1416,7 +1418,7 @@
           desc_ko: "관측한 결과가 맞는지 판정하는 독립된 기대값이나 계약. 구현의 출력을 기대값으로 삼거나 겨눈 경로가 돌지 않으면 테스트는 결함이 있어도 통과합니다.",
           desc_ja: "観測した結果が正しいかを判定する独立した期待値や契約。実装の出力を期待値にしたり狙った経路が動かなかったりするとテストは欠陥があっても通ります。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Test Oracle", "Verification"]
+          tags: ["Test Oracle", "Verification", "Testing"]
         },
         {
           title: "Taint and Toleration",
@@ -1427,7 +1429,7 @@
           desc_ko: "Node의 Taint는 Pod를 밀어내고 Pod의 Toleration은 그 Node에 올라가도 된다고 밝힙니다. 장애 격리 Taint는 격리를 푸는 데 필요한 Pod까지 막을 수 있습니다.",
           desc_ja: "Node の Taint は Pod を退け Pod の Toleration はその Node で動いてよいと宣言します。障害隔離の Taint は隔離を解くのに必要な Pod まで止めることがあります。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["Taint and Toleration", "Reliability"]
+          tags: ["Taint and Toleration", "Reliability", "Kubernetes"]
         },
         {
           title: "List and Watch",
@@ -1438,7 +1440,7 @@
           desc_ko: "어떤 resourceVersion 시점의 목록을 받고 그 지점부터 변경을 이어 받는 Kubernetes 방식. Watch만으로는 시작 전의 일을 알 수 없습니다.",
           desc_ja: "ある resourceVersion 時点の一覧を受け取りその時点から変更を受け続ける Kubernetes のやり方。Watch だけでは開始前のことは分かりません。",
           date: "2026-12", dateLabel: "Dec 2026",
-          tags: ["List and Watch", "Observability"]
+          tags: ["List and Watch", "Observability", "Kubernetes"]
         },
         {
           title: "Admission Control",
@@ -1449,7 +1451,7 @@
           desc_ko: "일이 시작되기 전에 받을지 말지를 정하는 장치. 엔진 앞에 서기 때문에 켜는 순간 지연 지표가 계산되는 모수가 조용히 바뀝니다.",
           desc_ja: "仕事が始まる前に受けるかどうかを決める仕掛け。エンジンの前に立つので入れた瞬間に遅延指標の母数が静かに変わります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Admission Control", "Reliability"]
+          tags: ["Admission Control", "Reliability", "Inference"]
         },
         {
           title: "Stub",
@@ -1460,7 +1462,7 @@
           desc_ko: "측정하는 동안 외부 의존을 대신 세워 두는 가짜 서버. 요청한 값으로 답하는지는 시간이 아니라 신원으로 확인합니다.",
           desc_ja: "測定のあいだ外部依存の代わりに立てる偽のサーバー。要求した値で答えているかは時間ではなく素性で確かめます。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Stub", "Verification"]
+          tags: ["Stub", "Verification", "Testing"]
         },
         {
           title: "Quorum",
@@ -1471,7 +1473,7 @@
           desc_ko: "합의를 이루는 데 필요한 최소 인원. 상대가 죽었는지가 아니라 지금 판정할 자격이 있는지를 말해 줍니다.",
           desc_ja: "合意を作るのに必要な最小の数。相手が死んだかではなく今判定する資格があるかを教えます。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Quorum", "Reliability"]
+          tags: ["Quorum", "Reliability", "Infrastructure"]
         },
         {
           title: "TTL",
@@ -1482,7 +1484,7 @@
           desc_ko: "값을 언제까지 유효하다고 볼지 정하는 시간. 만료는 「없음」이 아니라 「모름」이고 공개 집계에서는 그 간격이 보안 손잡이입니다.",
           desc_ja: "値をいつまで有効と見るかを決める時間。期限切れは「無い」ではなく「分からない」で公開集計ではその間隔が安全のつまみです。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["TTL", "Performance"]
+          tags: ["TTL", "Performance", "Backend"]
         },
         {
           title: "Timeout",
@@ -1493,7 +1495,7 @@
           desc_ko: "기다림에 걸어 두는 상한. Connect와 Read는 다른 구간을 자르고 설정값은 측정값이 아니며 상한에 걸린 숫자는 지연이 아닙니다.",
           desc_ja: "待つことに掛ける上限。Connect と Read は別の区間を切ります。設定値は測定値ではありません。上限に貼り付いた数字は遅延ではありません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Timeout", "Reliability"]
+          tags: ["Timeout", "Reliability", "Backend"]
         },
         {
           title: "Grace Period",
@@ -1504,7 +1506,7 @@
           desc_ko: "종료 신호를 보낸 뒤 강제로 죽이기까지 기다려 주는 시간. 회수가 그 시간을 기다리는데 값을 적는 쪽은 회수당하는 쪽입니다.",
           desc_ja: "終了信号を送ったあと強制的に殺すまで待つ時間。回収がその時間を待ちますが値を書くのは回収される側です。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Grace Period", "Reliability"]
+          tags: ["Grace Period", "Reliability", "Kubernetes"]
         },
         {
           title: "Bin Lock",
@@ -1515,7 +1517,7 @@
           desc_ko: "ConcurrentHashMap이 키가 속한 Bucket 하나만 잠그는 방식. computeIfAbsent의 매핑 함수가 그 잠금 안에서 돌기 때문에 거기서 외부 호출을 하면 왕복 시간 내내 Bucket이 잠깁니다.",
           desc_ja: "ConcurrentHashMap がキーの属するバケット一つだけをロックする方式。computeIfAbsent のマッピング関数がその中で回るのでそこで外部呼び出しをすると往復のあいだずっとバケットがロックされます.",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Bin Lock", "Concurrency"]
+          tags: ["Bin Lock", "Concurrency", "Backend"]
         },
         {
           title: "Cache Stampede",
@@ -1526,7 +1528,7 @@
           desc_ko: "키 하나가 비는 순간 그 키를 필요로 하던 여럿이 동시에 원본을 부르는 일. 짝이 되는 결함은 「없음」을 담지 않는 것이고 그러면 가장 흔한 경우에 Cache가 통째로 작동하지 않습니다.",
           desc_ja: "あるキーが空になった瞬間にそれを必要としていた複数が同時に原本を呼ぶ事象。対になる欠陥は「無い」を保存しないことで最も頻繁な場合に Cache がまるごと効かなくなります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Cache Stampede", "Performance"]
+          tags: ["Cache Stampede", "Performance", "Backend"]
         },
         {
           title: "Swap",
@@ -1537,7 +1539,7 @@
           desc_ko: "RAM이 모자랄 때 페이지를 디스크로 내려두는 자리. 꽉 찬 것은 정황일 뿐이고 판정은 오가는 양인 si, so와 major page fault에 있습니다.",
           desc_ja: "RAM が足りないときにページをディスクへ退避させる場所。埋まっているのは状況にすぎず判定は流量である si、so と major page fault にあります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Swap", "Performance"]
+          tags: ["Swap", "Performance", "Infrastructure"]
         },
         {
           title: "Soft Delete",
@@ -1548,7 +1550,7 @@
           desc_ko: "행을 없애지 않고 삭제 표시만 바꾸는 방식. 조회에서는 사라지고 Table에는 남으므로 쌓인 것은 본 Table이 아닌 다른 자리에서 Archive 하고 Purge 해야 합니다.",
           desc_ja: "行を消さずに削除マークだけ変える方式。読み取りからは消えテーブルには残るので積もったものは本テーブルではない場所で Archive し Purge する必要があります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Soft Delete", "Database"]
+          tags: ["Soft Delete", "Database", "Backend"]
         },
         {
           title: "Fencing",
@@ -1559,7 +1561,7 @@
           desc_ko: "복구를 시작하기 전에 원본을 확실히 끄는 일. 응답이 없다는 것은 죽었다는 뜻이 아니고 끌 수 없으면 띄우면 안 됩니다.",
           desc_ja: "復旧を始める前に元を確実に切ること。応答が無いことは死んだという意味ではなく切れなければ立ててはいけません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Fencing", "Reliability"]
+          tags: ["Fencing", "Reliability", "Infrastructure"]
         },
         {
           title: "Apdex",
@@ -1570,7 +1572,7 @@
           desc_ko: "응답 시간을 기준 시간 T로 나눠 0에서 1 사이 점수 하나로 바꾼 값. T를 안 적은 Apdex는 다른 보고서의 Apdex와 견줄 수 없습니다.",
           desc_ja: "応答時間を基準時間 T で分けて 0 から 1 の点数一つに変えた値。T を書いていない Apdex はほかのレポートと並べられません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["Apdex", "Observability"]
+          tags: ["Apdex", "Observability", "Testing"]
         },
         {
           title: "SSE",
@@ -1581,7 +1583,7 @@
           desc_ko: "연결을 한 번 맺어 두고 서버가 값을 밀어 넣는 방식. 연결이 열린 시각과 첫 값이 온 시각은 다르고 느린 소비자 하나가 나머지를 막을 수 있습니다.",
           desc_ja: "接続を一度張っておきサーバーが値を押し込む方式。接続が開いたことと最初の値が来たことは違います。遅い消費者一つが残りを塞ぐことがあります。",
           date: "2026-09", dateLabel: "Sep 2026",
-          tags: ["SSE", "Network"]
+          tags: ["SSE", "Network", "Backend"]
         },
         {
           title: "Harness",
@@ -1592,7 +1594,7 @@
           desc: "A set of tools bundled so load can be generated and the result measured the same way repeatedly.",
           desc_ko: "부하를 만들어 걸고 결과를 같은 방식으로 반복 측정할 수 있게 묶어 둔 도구 모음.",
           desc_ja: "負荷をかけて結果を同じやり方で繰り返し測れるようにまとめた道具一式。",
-          tags: ["Harness", "Verification"]
+          tags: ["Harness", "Verification", "Testing"]
         },
         {
           title: "Percentile",
@@ -1603,7 +1605,7 @@
           desc: "p50, p95, p99. Line the response times up and take the value at one position. p95 means 5% were slower.",
           desc_ko: "p50, p95, p99. 응답시간을 줄 세웠을 때 특정 위치의 값. p95는 5%가 그보다 느렸다는 뜻.",
           desc_ja: "p50、p95、p99。応答時間を並べたときの特定の位置の値。p95 は 5% がそれより遅かったという意味。",
-          tags: ["Percentile", "Observability"]
+          tags: ["Percentile", "Observability", "Testing"]
         },
         {
           title: "Connection Pooler",
@@ -1614,7 +1616,7 @@
           desc: "A middle server that folds thousands of app connections into dozens of database connections. RDS Proxy, PgBouncer.",
           desc_ko: "앱 Connection 수천 개를 DB Connection 수십 개로 묶어 주는 중간 서버. RDS Proxy, PgBouncer 등.",
           desc_ja: "アプリの Connection 数千本を DB の Connection 数十本にまとめる中間サーバ。RDS Proxy、PgBouncer など。",
-          tags: ["Connection Pooler", "Database"]
+          tags: ["Connection Pooler", "Database", "Backend"]
         },
         {
           title: "Transaction Pooling",
@@ -1625,7 +1627,7 @@
           desc: "The mode in which a connection pooler lends out a connection per transaction and takes it back.",
           desc_ko: "Connection Pooler가 Transaction 단위로 Connection을 빌려주고 돌려받는 방식.",
           desc_ja: "Connection Pooler が Transaction 単位で Connection を貸し出して返してもらう方式。",
-          tags: ["Transaction Pooling", "Database"]
+          tags: ["Transaction Pooling", "Database", "Backend"]
         },
         {
           title: "Connection Pool",
@@ -1636,7 +1638,7 @@
           desc: "The list of database connections an app holds in order to reuse them. HikariCP by default in Spring Boot.",
           desc_ko: "앱이 DB Connection을 재사용하려고 들고 있는 목록. Spring Boot 기본은 HikariCP.",
           desc_ja: "アプリが DB Connection を再利用するために持っている一覧。Spring Boot の既定は HikariCP。",
-          tags: ["Connection Pool", "Database"]
+          tags: ["Connection Pool", "Database", "Backend"]
         },
         {
           title: "Mutation Testing",
@@ -1647,7 +1649,7 @@
           desc: "Break the code on purpose and see whether a test goes red.",
           desc_ko: "코드를 일부러 망가뜨린 뒤 테스트가 빨간불이 되는지 보는 방법.",
           desc_ja: "コードをわざと壊してテストが赤くなるかを見る方法。",
-          tags: ["Mutation Testing", "Verification"]
+          tags: ["Mutation Testing", "Verification", "Testing"]
         },
         {
           title: "Fail-closed",
@@ -1658,7 +1660,7 @@
           desc: "A design that falls towards blocking when it breaks. The opposite is Fail-open.",
           desc_ko: "고장 났을 때 막는 쪽으로 넘어지는 설계. 반대는 Fail-open.",
           desc_ja: "壊れたときに止める側へ倒れる設計。反対は Fail-open。",
-          tags: ["Fail-closed", "Reliability", "Security"]
+          tags: ["Fail-closed", "Reliability", "Security", "Infrastructure"]
         },
         {
           title: "Warm-up",
@@ -1669,7 +1671,7 @@
           desc: "The stretch at the front of a measurement that gets thrown away. It is not steady state.",
           desc_ko: "측정 앞부분을 버리는 구간. 그 구간은 정상 상태가 아닙니다.",
           desc_ja: "測定の先頭を捨てる区間。そこは定常状態ではない。",
-          tags: ["Warm-up", "Performance"]
+          tags: ["Warm-up", "Performance", "Testing"]
         },
         {
           title: "Arm",
@@ -1680,7 +1682,7 @@
           desc: "One branch of a comparison run. One variable differs; everything else is held the same.",
           desc_ko: "비교 실험에서 한 갈래의 실행입니다. 한 변수만 다르고 나머지는 같아야 합니다.",
           desc_ja: "比較実験の一方の実行。変数は一つだけ違っていて残りは同じにする。",
-          tags: ["Arm", "Hardware"]
+          tags: ["Arm", "Hardware", "Testing"]
         }
       ]
     }
@@ -2109,6 +2111,51 @@
     if (cur) setTimeout(function () { list.redraw(); }, 0);
     return function (it) { return !cur || it.ossType === cur; };
   };
+
+  /* Writing, Work and News get the same top-level row of buttons as Open Source (user decision, 2026-12-16).
+     Each button is one category that every item has at most one of, so one active button reads as one choice.
+     cats is a list of [label, test]; the row returns the filter that renderSection applies through preFilter. */
+  window.renderCategoryPills = function (el, list, items, cats) {
+    if (!el || !list || !items) return null;
+    var cur = -1;
+    var allLabel = { ko: "All", ja: "All", en: "All" }[LANG] || "All";
+    el.innerHTML = '<button type="button" class="facet oss-kind active" data-cat="-1" aria-pressed="true">' +
+      '<span class="facet-label">' + esc(allLabel) + '</span><span class="n">+' + items.length + "</span></button>" +
+      cats.map(function (c, i) {
+        return '<button type="button" class="facet oss-kind" data-cat="' + i + '" aria-pressed="false">' +
+          '<span class="facet-label">' + esc(c[0]) + '</span><span class="n">+0</span></button>';
+      }).join("");
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-cat]");
+      if (!b) return;
+      var k = +b.getAttribute("data-cat");
+      cur = k >= 0 && cur !== k ? k : -1;
+      var bs = el.querySelectorAll("[data-cat]");
+      for (var i = 0; i < bs.length; i++) {
+        var on = +bs[i].getAttribute("data-cat") === cur;
+        bs[i].classList.toggle("active", on);
+        bs[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      list.redraw();
+    });
+    /* The counts follow the tag chosen in the right rail, and an empty category is disabled, as on Open Source. */
+    function sync() {
+      var tag = list.currentTag ? list.currentTag() : "";
+      var pool = items.filter(function (it) { return !tag || (it.tags || []).indexOf(tag) !== -1; });
+      var bs = el.querySelectorAll("[data-cat]");
+      for (var i = 0; i < bs.length; i++) {
+        var k = +bs[i].getAttribute("data-cat");
+        var c = k < 0 ? pool.length : pool.filter(cats[k][1]).length;
+        var n = bs[i].querySelector(".n");
+        if (n) n.textContent = "+" + c;
+        bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
+      }
+    }
+    if (list.onDraw) list.onDraw(sync);
+    sync();
+    return function (it) { return cur < 0 || cats[cur][1](it); };
+  };
+  window.newsStatusLabel = function (k) { var l = STATUS_L[k]; return l ? (l[LANG] || l.en) : k; };
 
   function cardOss(it) {
     return it.ossType === "Merged" ? cardPR(it) : cardContrib(it);
