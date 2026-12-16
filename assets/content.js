@@ -1936,25 +1936,13 @@
   }
 
   function cardProject(it) {
-    /* The whole card is the link to the detail page, not a "Details" button beside the title. A card that
-       looks clickable and is not is a worse affordance than no affordance, and a reader who wants the detail
-       page is aiming at the title anyway. The anchor stays on the title and stretches over the card with a
-       pseudo-element, because nesting the GitHub link inside an anchor would be invalid; the actions row is
-       raised above it so that link still receives its own clicks. */
+    /* The whole card is the link to the detail page, not a "Details" button beside the title.
+       The anchor stays on the title and stretches over the card with a pseudo-element. */
     var title = esc(f(it, "title"));
     if (it.url) {
       title = '<a class="card-link" href="' + BASE + esc(it.url) + '">' + title + "</a>";
     }
-    /* A private repository gets a Private badge where the GitHub link would be. Linking anyway would
-       hand every reader a 404, and leaving the slot empty would read as "no code exists". */
-    /* The repository sits under the date as the same mention link the Work pages use, not as an icon at the right (user request, 2026-12-16).
-       A private repository gets a Private badge there instead, because a link would hand every reader a 404. */
-    var repo = it.private
-      ? '<span class="repo-private notranslate" translate="no">' + esc("Private") + "</span>"
-      : '<a class="repo-link" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
-        githubLink(it.github, "").replace(/^.*?(<svg[\s\S]*?<\/svg>).*$/, "$1") +
-        "<span>" + esc(String(it.github).replace(/\/+$/, "").split("/").pop()) + "</span></a>";
-
+    /* The home card shows no repository link at all; the repository lives on the detail page (user request, 2026-12-16). */
     return (
       '<div class="dated-card"><article class="content-card' + (it.url ? " is-linked" : "") + '">' +
       /* The gradient banner above the title is gone, as on the other cards (user request, 2026-12-10). */
@@ -1965,8 +1953,6 @@
       (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      /* Only a repository gets a link; Cloud Platform points at the profile, and its detail page has no repository either. */
-      (it.private || /^https:\/\/github\.com\/[^\/]+\/[^\/]+/.test(it.github || "") ? '<span class="card-repo notranslate">' + repo + "</span>" : "") +
       "</div></div>" +
       /* The stack chips moved to each project's own page (user request, 2026-11-26). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
