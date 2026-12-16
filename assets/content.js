@@ -2131,6 +2131,15 @@
       if (!b) return;
       var k = +b.getAttribute("data-cat");
       cur = k >= 0 && cur !== k ? k : -1;
+      /* While the rail is on All, the address names the chosen button, so a reload opens the same list.
+         A rail tag already in the address is left alone. */
+      if (!(list.currentTag && list.currentTag())) {
+        try {
+          var u = new URL(location.href);
+          if (cur >= 0) u.searchParams.set("tag", cats[cur][0]); else u.searchParams.delete("tag");
+          history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        } catch (err) { /* the list still changes */ }
+      }
       var bs = el.querySelectorAll("[data-cat]");
       for (var i = 0; i < bs.length; i++) {
         var on = +bs[i].getAttribute("data-cat") === cur;
@@ -2154,6 +2163,31 @@
     }
     if (list.onDraw) list.onDraw(sync);
     sync();
+    /* A ?tag= link from another page whose tag names one of these buttons turns that button on (user report, 2026-12-16).
+       Without this the rail chip lit up while the button row still said All.
+       The rail goes back to All, and the address keeps the tag so a reload opens the same list. */
+    var want = urlParam("tag");
+    var wi = -1;
+    cats.forEach(function (c, i) { if (c[0] === want) wi = i; });
+    if (wi >= 0) {
+      cur = wi;
+      var bs0 = el.querySelectorAll("[data-cat]");
+      for (var j = 0; j < bs0.length; j++) {
+        var on0 = +bs0[j].getAttribute("data-cat") === cur;
+        bs0[j].classList.toggle("active", on0);
+        bs0[j].setAttribute("aria-pressed", on0 ? "true" : "false");
+      }
+      /* The page assigns the returned filter only after this call returns, so the redraw waits one tick. */
+      setTimeout(function () {
+        if (list.selectTag) list.selectTag("All");
+        try {
+          var u = new URL(location.href);
+          u.searchParams.set("tag", want);
+          history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        } catch (e) { /* the list is still filtered */ }
+        list.redraw();
+      }, 0);
+    }
     return function (it) { return cur < 0 || cats[cur][1](it); };
   };
   window.newsStatusLabel = function (k) { var l = STATUS_L[k]; return l ? (l[LANG] || l.en) : k; };
@@ -2506,7 +2540,15 @@
       tagRowEl.addEventListener("click", function (e) {
         var btn = e.target.closest("[data-tag]");
         if (!btn) return;
-        selectTag(btn.getAttribute("data-tag"), { scroll: true, syncUrl: true });
+        var t = btn.getAttribute("data-tag");
+        /* Clicking the chosen tag again lets it go, as the buttons under the title do (user report, 2026-12-16).
+           A repository goes back to its organization, and an organization or a plain tag goes back to All, which closes its group. */
+        if (hasAll && t === curTag && t !== allLabel) {
+          var grp = opts.railGroups && btn.closest(".rail-group");
+          var head = grp && grp.querySelector(".facet[data-tag]");
+          t = head && head !== btn ? head.getAttribute("data-tag") : allLabel;
+        }
+        selectTag(t, { scroll: true, syncUrl: true });
       });
     }
 
