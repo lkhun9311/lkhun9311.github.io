@@ -1944,9 +1944,13 @@
     }
     /* A private repository gets a Private badge where the GitHub link would be. Linking anyway would
        hand every reader a 404, and leaving the slot empty would read as "no code exists". */
+    /* The repository sits under the date as the same mention link the Work pages use, not as an icon at the right (user request, 2026-12-16).
+       A private repository gets a Private badge there instead, because a link would hand every reader a 404. */
     var repo = it.private
       ? '<span class="repo-private notranslate" translate="no">' + esc("Private") + "</span>"
-      : githubLink(it.github, esc(it.title) + " on GitHub");
+      : '<a class="repo-link" href="' + esc(it.github) + '" target="_blank" rel="noopener noreferrer">' +
+        githubLink(it.github, "").replace(/^.*?(<svg[\s\S]*?<\/svg>).*$/, "$1") +
+        "<span>" + esc(String(it.github).replace(/\/+$/, "").split("/").pop()) + "</span></a>";
 
     return (
       '<div class="dated-card"><article class="content-card' + (it.url ? " is-linked" : "") + '">' +
@@ -1958,7 +1962,9 @@
       (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
-      '</div><div class="project-actions notranslate">' + repo + "</div></div>" +
+      /* Only a repository gets a link; Cloud Platform points at the profile, and its detail page has no repository either. */
+      (it.private || /^https:\/\/github\.com\/[^\/]+\/[^\/]+/.test(it.github || "") ? '<span class="card-repo notranslate">' + repo + "</span>" : "") +
+      "</div></div>" +
       /* The stack chips moved to each project's own page (user request, 2026-11-26). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
       "</div></article></div>"
