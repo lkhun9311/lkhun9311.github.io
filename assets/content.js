@@ -479,6 +479,7 @@
       items: [
         {
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
+          title_ko: "GPUaaS Platform Control Plane",
           authors: "Personal Project",
           date: "2026-02-06",
           dateLabel: "Feb 6, 2026",
@@ -492,6 +493,7 @@
         },
         {
           title: "Cloud Platform Software Engineering: Control Plane and Operations",
+          title_ko: "Cloud Platform 백엔드 개발과 운영",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
@@ -1696,6 +1698,14 @@
   });
   DATA.writing.tagGroups = Object.assign({ "Source": ["Company Work", "Personal Project"] }, DATA.writing.tagGroups);
 
+  // Work pages follow the same structure, so the source is the first tag in a project's rail too (user request, 2026-12-16).
+  DATA.projects.items.forEach(function (it) {
+    if (!it.sourceLabel) it.sourceLabel = it.authors;
+    if (!it.source) it.source = it.sourceLabel === "Company Work" ? "company" : "side";
+    if (it.sourceLabel && (it.tags || []).indexOf(it.sourceLabel) === -1) it.tags = [it.sourceLabel].concat(it.tags || []);
+  });
+  DATA.projects.tagGroups = Object.assign({ "Source": ["Company Work", "Personal Project"] }, DATA.projects.tagGroups);
+
   window.SITE_CONTENT = DATA;
 
   function esc(s) {
@@ -1736,7 +1746,8 @@
   /* An Open Source card links its upstream change.
      The link sits beside the card's own anchor, not inside it, because an anchor inside an anchor is invalid. */
   function prLink(it) {
-    if (!it.github) return "";
+    /* A Work row has no GitHub icon; its page links the repository as a mention instead (user request, 2026-12-16). */
+    if (!it.github || !it.project) return "";
     return '<span class="card-gh notranslate">' + githubLink(it.github, it.project + " change on GitHub") + "</span>";
   }
 
@@ -1920,7 +1931,7 @@
        page is aiming at the title anyway. The anchor stays on the title and stretches over the card with a
        pseudo-element, because nesting the GitHub link inside an anchor would be invalid; the actions row is
        raised above it so that link still receives its own clicks. */
-    var title = esc(it.title);
+    var title = esc(f(it, "title"));
     if (it.url) {
       title = '<a class="card-link" href="' + BASE + esc(it.url) + '">' + title + "</a>";
     }
@@ -1936,7 +1947,8 @@
       '<div class="card-content"><div class="project-top"><div>' +
       /* The tags from the right rail also sit on each card, after where the work came from (user request, 2026-12-11). */
       '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span>" +
-      (it.tags || []).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
+      /* The source is also the first tag, so it is skipped here to keep it from showing twice. */
+      (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
       '</div><div class="project-actions notranslate">' + repo + "</div></div>" +
@@ -2587,12 +2599,12 @@
     var tags = (me && me.tags) || [];
     /* The source tag above the title becomes a #Company Work link like the other tags, so it filters the list too (user request, 2026-12-09).
        The page keeps its plain label for readers without JavaScript. */
-    if (key === "writing" && me && me.sourceLabel) {
+    if ((key === "writing" || key === "projects") && me && me.sourceLabel) {
       var srcTag = document.querySelector(".hero-top .source-tag");
       if (srcTag) {
         var link = document.createElement("a");
         link.className = "project-tag notranslate";
-        link.href = BASE + "writing/index.html?tag=" + encodeURIComponent(me.sourceLabel);
+        link.href = BASE + key + "/index.html?tag=" + encodeURIComponent(me.sourceLabel);
         link.textContent = "#" + me.sourceLabel;
         srcTag.parentNode.replaceChild(link, srcTag);
       }
