@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>なぜ vLLM は Marlin Repack の前に GPTQ MoE の Weight を2回コピーしたのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/vllm-gptq-moe-marlin-layout-copies.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/vllm-gptq-moe-marlin-layout-copies.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/vllm-gptq-moe-marlin-layout-copies.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/vllm-gptq-moe-marlin-layout-copies.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="なぜ vLLM は Marlin Repack の前に GPTQ MoE の Weight を2回コピーしたのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="vllm-project/vllm #68819。Marlin Repack の前に GPTQ MoE の Weight を N-first にコピーしてから K-first に再びコピーしていました。2つのコピーは Layer の変換 Peak に同時に存在しました。Marlin Backend には Transpose View を渡すようにしました。もう一度 Transpose するとコピーなしで Checkpoint の Layout に戻ります。A10G 1枚で Qwen3-30B-A3B-GPTQ-Int4 の Weight を変換すると変換直前より増えた Peak は 0.877 GiB から 0.292 GiB に減りました。変換後の Weight は最後まで完了した Load 6回すべてで同じ Hash でした。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/vllm-gptq-moe-marlin-layout-copies.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="なぜ vLLM は Marlin Repack の前に GPTQ MoE の Weight を2回コピーしたのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="vllm-project/vllm #68819。Marlin Repack の前に GPTQ MoE の Weight を N-first にコピーしてから K-first に再びコピーしていました。2つのコピーは Layer の変換 Peak に同時に存在しました。Marlin Backend には Transpose View を渡すようにしました。もう一度 Transpose するとコピーなしで Checkpoint の Layout に戻ります。A10G 1枚で Qwen3-30B-A3B-GPTQ-Int4 の Weight を変換すると変換直前より増えた Peak は 0.877 GiB から 0.292 GiB に減りました。変換後の Weight は最後まで完了した Load 6回すべてで同じ Hash でした。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="vllm-project/vllm #68819。Marlin Repack の前に GPTQ MoE の Weight を N-first にコピーしてから K-first に再びコピーしていました。2つのコピーは Layer の変換 Peak に同時に存在しました。Marlin Backend には Transpose View を渡すようにしました。もう一度 Transpose するとコピーなしで Checkpoint の Layout に戻ります。A10G 1枚で Qwen3-30B-A3B-GPTQ-Int4 の Weight を変換すると変換直前より増えた Peak は 0.877 GiB から 0.292 GiB に減りました。変換後の Weight は最後まで完了した Load 6回すべてで同じ Hash でした。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=5889d37de2" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/vllm-gptq-moe-marlin-layout-copies.html", "ko": "../../ko/open-source/vllm-gptq-moe-marlin-layout-copies.html", "ja": "vllm-gptq-moe-marlin-layout-copies.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=vllm-project">#vLLM</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>なぜ vLLM は Marlin Repack の前に GPTQ MoE の Weight を2回コピーしたのか？</h1>
+        <p class="article-date">2026年12月16日</p>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="vllm-gptq-moe-marlin-layout-copies"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者</a></li><li><a href="#problem">問題</a></li><li><a href="#cause">原因</a></li><li><a href="#what-changed">変更点</a></li><li><a href="#how-the-review-shaped-it">レビューで変わったこと</a></li><li><a href="#verification-and-its-conditions">検証と条件</a></li><li><a href="#what-this-does-not-claim">主張しないこと</a></li><li><a href="#wrapping-up">おわりに</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <section class="info-panel" aria-label="情報">
+          <div class="sp-head"><span class="sp-title">情報</span></div>
+          <dl><div class="sp-row"><dt>リポジトリ</dt><dd><ul><li><a href="https://github.com/vllm-project/vllm">vllm-project/vllm</a></li></ul></dd></div><div class="sp-row"><dt>Pull Request</dt><dd><ul><li><a class="repo-link" href="https://github.com/vllm-project/vllm/pull/68819" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>vllm-project/vllm#68819</span></a><ul><li>[Perf][Quantization] Skip GPTQ MoE layout copies before Marlin repack</li></ul></li></ul></dd></div><div class="sp-row"><dt>関連 PR</dt><dd><ul><li><a href="https://github.com/vllm-project/vllm/pull/47851">#47851</a><ul><li>FP4 MoE の Marlin Repack での Peak メモリ削減</li></ul></li></ul></dd></div><div class="sp-row"><dt>マージ</dt><dd><ul><li>2026-12-16<ul><li>yewentao256 の承認後</li></ul></li></ul></dd></div><div class="sp-row"><dt>マージ Commit</dt><dd><ul><li><a href="https://github.com/vllm-project/vllm/commit/19cbdaf052c7c0942e9f426b8eeba3b3bd0f0cc9"><code>19cbdaf</code></a></li></ul></dd></div></dl>
+        </section>
+
+        <section class="summary-panel" aria-label="概要">
+          <div class="sp-head"><span class="sp-title">概要</span></div>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>Marlin Backend 向けの GPTQ MoE Weight の変換</li><li>vLLM の <code>process_weights_after_loading</code><ul></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>変換直前より増えた変換 Peak<ul><li>Qwen3-30B-A3B-GPTQ-Int4 で <span class="em-hot hl-bad">0.877 GiB</span></li></ul></li><li>空きメモリ 16.35 GiB と 16.54 GiB で Load 中に CUDA OOM<ul><li>Load 後には収まる Model</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>Packed Weight の Layout コピー2回<ul><li><code>AutoGPTQMoEMethod</code> による K-first の Checkpoint → N-first へのコピー</li><li><code>_process_weights_marlin</code> による N-first → K-first への再コピー</li></ul></li><li><span class="em-hot hl-key">Layer の変換 Peak での Packed Weight のコピー2つの追加</span></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>MARLIN Backend にだけコピーの代わりに Transpose View を渡す変更<ul><li>再 Transpose によるコピーなしの Checkpoint Layout への復帰</li><li>Padding が必要な Layer では従来どおり Padding した Tensor を使用</li></ul></li><li>ほかの Backend の既存のコピー経路</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>変換直前より増えた変換 Peak<ul><li>0.877 GiB → <span class="em-hot hl-good">0.292 GiB に減少</span></li></ul></li><li>空きメモリ 16.35 GiB と 16.54 GiB で Load と生成に成功<ul></ul></li><li>変換後の Weight のバイト単位での一致<ul><li>最後まで完了した Load 6回すべてで同じ SHA-256</li></ul></li></ul></dd></div></dl>
+        </section>
+
+        <p>vLLM は Qwen3-30B-A3B-GPTQ-Int4 のような GPTQ で量子化した MoE の Model で推論リクエストを処理できます。Checkpoint を Load した後に MoE の Layer ごとに Packed Weight を Kernel Backend の Layout へ変換します。Marlin Backend ではこの変換が Weight を N-first にコピーしてから元の K-first の Layout へ再びコピーしていました。</p>
+
+        <p>このコピーは結果を変えませんでした。Layer を変換するあいだのメモリの Peak だけを押し上げていました。空きメモリの少ない GPU では Load 後には収まる Model でもこの変換中にメモリが足りずに失敗することがありました。マージされた変更は1ファイルで 13 行を追加して 6 行を削除したものです。</p>
+
+        <h2 id="who-this-is-for">対象読者<a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+
+        <ul class="callout">
+          <li>空きメモリの少ない GPU で Marlin Backend を使って GPTQ MoE の Model を vLLM に Load する人</li>
+          <li>Tensor を複数の Layout の段階に通す Weight 変換のコードを書く開発者</li>
+        </ul>
+
+        <h2 id="problem">問題<a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+
+        <p>NVIDIA A10G 1枚で <code>Qwen/Qwen3-30B-A3B-GPTQ-Int4</code> を Load すると <code>process_weights_after_loading</code> の変換中の PyTorch の割り当て Peak が変換直前の割り当て量より 0.877 GiB 高くなりました。別の Process で GPU を埋めて決まった量だけを空けておき小さな固定の KV Cache で Model を Load しました。</p>
+
+        <table><thead><tr><th>Load 前の空きメモリ</th><th>main</th><th>この PR</th></tr></thead><tbody><tr><td>16.35 GiB</td><td>変換中に CUDA OOM</td><td>Load と生成に成功</td></tr><tr><td>16.54 GiB</td><td>変換中に CUDA OOM</td><td>Load と生成に成功</td></tr><tr><td>16.75 GiB</td><td>Load と生成に成功</td><td>Load と生成に成功</td></tr></tbody></table>
+
+        <p>main の2つの失敗はどちらも変換の段階で起きました。Load の試験は 128 MiB の固定 KV Cache と <code>--max-model-len 512</code> と <code>--max-num-batched-tokens 512</code> と <code>--max-num-seqs 4</code> で動かしました。この設定は Load 時点の余裕だけを見るためのもので推論用の設定ではありません。</p>
+
+        <h2 id="cause">原因<a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>Packed MoE Weight を K-first で保存する GPTQ の Checkpoint</li>
+          <li><code>AutoGPTQMoEMethod.process_weights_after_loading</code> の <code>.transpose(1, 2).contiguous()</code> による共通の N-first Layout への正規化
+            <ul><li><code>w13</code> と <code>w2</code> と Scale のコピー</li><li>Zero Point があればそのコピー</li></ul></li>
+          <li><a href="https://github.com/vllm-project/vllm/blob/19cbdaf052c7c0942e9f426b8eeba3b3bd0f0cc9/vllm/model_executor/layers/fused_moe/oracle/int_wna16.py#L786-L793"><code>_process_weights_marlin</code></a> の <code>.contiguous()</code> による K-first への再変換
+            <ul><li>同じ Tensor の2回目のコピー</li></ul></li>
+          <li>1つの Layer の変換 Peak で元の Tensor と2つのコピーが同時に存在</li>
+        </ul>
+
+        <p>#47851 は FP4 MoE の Marlin Repack の Peak を別の方法で下げていました。Expert ごとの Tensor のリストを連結する代わりにあらかじめ割り当てた Tensor を埋めるものです。PR の本文はどちらも Marlin Kernel の実行前の Load 時点の Peak を下げる点からこの変更を #47851 の GPTQ 版と呼んでいます。</p>
+
+        <h2 id="what-changed">変更点<a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
+
+        <p><a href="https://github.com/vllm-project/vllm/blob/19cbdaf052c7c0942e9f426b8eeba3b3bd0f0cc9/vllm/model_executor/layers/quantization/auto_gptq.py#L680-L697"><code>to_n_first</code></a> は Backend が <code>WNA16MoEBackend.MARLIN</code> のとき Transpose View を返すようになりました。</p>
+
+        <pre><code># Marlin transposes back to K-first, so it gets views instead of copies.
+keep_views = self.wna16_moe_backend == WNA16MoEBackend.MARLIN
+
+def to_n_first(t: torch.Tensor) -&gt; torch.Tensor:
+    t = t.data.transpose(1, 2)
+    return t if keep_views else t.contiguous()</code></pre>
+
+        <p>Transpose View は Checkpoint Tensor と記憶領域を共有します。Marlin がそれをもう一度 Transpose すると Load 時の K-first の Layout になります。メモリ上ですでに連続して並んだ Tensor に <code>.contiguous()</code> を呼ぶとコピーせずにその Tensor を返します。そのため Padding が要らない Layer では Load した Tensor そのものが Repack に入ります。Padding が必要な Layer は従来どおり Padding した Tensor を使います。<code>BATCHED_MARLIN</code> を含むほかの Backend は今までどおり N-first のコピーを受け取ります。</p>
+
+        <h2 id="how-the-review-shaped-it">レビューで変わったこと<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
+
+        <p>11月20日にコードの変更と実際の <code>RoutedExperts</code> Layer を使うテストで PR を開きました。</p>
+
+        <p>12月12日に yewentao256 から3つの依頼がありました。テストを含む Diff を 100 行未満に減らすことです。main と PR の <code>lm_eval</code> の精度と <code>vllm bench serve</code> の結果を示すことです。結果は AI が作った表の代わりに元の出力 Log で添えることです。</p>
+
+        <p>同じ日に Diff を1つの Commit で 92 行の追加と 6 行の削除に減らし View の経路を Marlin に限りました。<code>lm_eval</code> と <code>vllm bench serve</code> の元の出力とメモリの測定を正確なコマンドとともに添えました。</p>
+
+        <p>12月16日に yewentao256 が PR を承認しました。続いて yewentao256 の提案 Commit 2つがこの程度の小さな変更には不要として専用の Unit Test を削除しました。yewentao256 が CI を動かし同じ日にマージされました。</p>
+
+        <h2 id="verification-and-its-conditions">検証と条件<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+
+        <p>すべての結果は NVIDIA A10G 1枚とリビジョン <code>9b534e43</code> の <code>Qwen/Qwen3-30B-A3B-GPTQ-Int4</code> によるものです。main は Base <code>5f121cffb4</code> で PR 側はその上に Head <code>ee4e2bd700</code> を適用しました。各条件を1回ずつ測定しました。</p>
+
+        <ul>
+          <li><code>process_weights_after_loading</code> 中の PyTorch の割り当て Peak と変換直前の割り当て量の差
+            <ul><li>0.877 GiB → 0.292 GiB に減少</li></ul></li>
+          <li>変換後の Weight
+            <ul><li>変換後の Parameter と Buffer 計 1,012 個の SHA-256</li><li>最後まで完了した Load 6回（main で2回と PR で4回）すべてで同じ Hash</li></ul></li>
+          <li><code>lm_eval</code> gsm8k の精度
+            <ul><li>flexible-extract 0.7779 → 0.7824 で報告された stderr は 0.0114</li><li>strict-match 0.8787 → 0.8810 で報告された stderr は 0.0089〜0.0090</li><li>どちらの差も報告された stderr の範囲内</li></ul></li>
+          <li><code>vllm bench serve</code> のスループット
+            <ul><li>Output 432.92 → 436.60 tok/s</li><li>リビジョンごとに1回の実行で高速化は主張しない</li></ul></li>
+          <li>レビューで削除した専用の Unit Test
+            <ul><li>テストだけを適用した Base で失敗: 追加 627,180,032 Byte で View 経路の 209,388,032 Byte を超過</li><li>PR で成功</li></ul></li>
+        </ul>
+
+        <h2 id="what-this-does-not-claim">主張しないこと<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>推論速度の向上は主張しない
+            <ul><li>Load 時点のメモリだけを減らす変更</li></ul></li>
+          <li>GPU 1種類で Model 1つを各ケース1回だけ測定</li>
+          <li>マージ前に削除された専用の Peak メモリのテスト
+            <ul><li>その結果は PR の本文にだけ残る</li></ul></li>
+          <li>残る 0.292 GiB の内訳は説明しない</li>
+        </ul>
+
+        <h2 id="wrapping-up">おわりに<a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>Layer の変換 Peak に同時に存在した N-first のコピーと K-first に戻したコピー</li>
+          <li>MARLIN Backend に渡す Transpose View と Layout のコピーのない Repack の入力</li>
+          <li>変換 Peak の 0.877 GiB → 0.292 GiB の減少と Load 6回で同じ Weight の Hash</li>
+        </ul>
+
+        <p>読んでいただきありがとうございました。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=086128cd90"></script>
+  <script src="../../assets/content.js?v=873f398084"></script>
+  <script src="../../assets/lang.js?v=5ca1604f7e"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
