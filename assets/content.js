@@ -115,6 +115,12 @@
          A merged pull request joins here only when its value review scores above 9 out of 10; none does yet.
          Each line is a noun phrase, and the date column carries the date. */
       items: [
+        { date: "2026-12-20",
+          links: [["llm-d Org", "https://github.com/llm-d/llm-d/issues/3199"]],
+          status: ["member"],
+          text: "llm-d Org Member",
+          text_ko: "llm-d Org Member",
+          text_ja: "llm-d Org Member" },
         { date: "2026-11-30",
           links: [["Kubernetes Org", "https://github.com/kubernetes/org/issues/6852"]],
           status: ["member"],
