@@ -2,6 +2,9 @@
    The figure markup stays the complete static drawing, so readers without scripts see all of it.
    The script finds the horizontal time axis (a line with an arrow marker) and clips every mark
    that sits right of the axis start and above the axis to a time cursor.
+   A figure without such an axis gives the range itself as data-sweep="x0 x1" in SVG units.
+   Wide background panels are never clipped.
+   Text that starts at the range start, such as a row title, is never hidden.
    Text is not cut in half: a label appears whole once the cursor passes its centre.
    The cursor sits at the axis start when the figure's top edge reaches 85% of the viewport height.
    It reaches the axis end when the top edge rises to 35%.
@@ -31,12 +34,19 @@
   function setup(fig) {
     var svg = fig.querySelector("svg");
     if (!svg) return;
-    var axis = null;
-    svg.querySelectorAll("line[marker-end]").forEach(function (l) {
-      if (!axis && l.getAttribute("y1") === l.getAttribute("y2")) axis = l;
-    });
-    if (!axis) return;
-    var x0 = +axis.getAttribute("x1"), x1 = +axis.getAttribute("x2"), ay = +axis.getAttribute("y1");
+    var x0, x1, ay, axis = null;
+    var given = (fig.getAttribute("data-sweep") || "").trim().split(/\s+/).map(Number);
+    if (given.length >= 2 && given.every(isFinite)) {
+      var vb = svg.viewBox.baseVal;
+      x0 = given[0]; x1 = given[1]; ay = vb && vb.height ? vb.y + vb.height : 10000;
+    } else {
+      svg.querySelectorAll("line[marker-end]").forEach(function (l) {
+        if (!axis && l.getAttribute("y1") === l.getAttribute("y2")) axis = l;
+      });
+      if (!axis) return;
+      x0 = +axis.getAttribute("x1"); x1 = +axis.getAttribute("x2"); ay = +axis.getAttribute("y1");
+    }
+    var span = x1 - x0;
     var id = "sweep-clip-" + (++uid);
     var clip = document.createElementNS(NS, "clipPath");
     clip.setAttribute("id", id);
@@ -50,12 +60,16 @@
     var texts = [];
     // Only leaf marks are clipped.
     // Marks inside defs, symbols and markers are templates and are left alone.
-    svg.querySelectorAll("rect,text,use,path,circle,ellipse,polygon").forEach(function (el) {
-      if (el.closest("defs,symbol,marker,clipPath") || el === cr) return;
+    svg.querySelectorAll("rect,text,use,path,line,polyline,circle,ellipse,polygon").forEach(function (el) {
+      if (el.closest("defs,symbol,marker,clipPath") || el === cr || el === axis) return;
       var b = userBox(svg, el);
       if (!b || b.x < x0 - 1 || b.y2 > ay + 1) return;
-      if (el.tagName.toLowerCase() === "text") texts.push({ el: el, cx: (b.x + b.x2) / 2 });
-      else el.setAttribute("clip-path", "url(#" + id + ")");
+      if (el.tagName.toLowerCase() === "text") {
+        if (b.x > x0 + span * 0.02) texts.push({ el: el, cx: (b.x + b.x2) / 2 });
+        return;
+      }
+      if (b.x2 - b.x >= span * 0.8) return;
+      el.setAttribute("clip-path", "url(#" + id + ")");
       if (b.y < top) top = b.y;
     });
     var cursor = document.createElementNS(NS, "line");
