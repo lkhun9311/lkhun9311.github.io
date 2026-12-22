@@ -76,6 +76,11 @@
 - 해외: AWS `aws.amazon.com/blogs`(How [Company] …) · NVIDIA `developer.nvidia.com/blog`(명령형 튜토리얼, 제품·버전) · OpenAI `developers.openai.com/blog`(How/gerund + 제품명) · Anthropic(How we…/effective) · Google Research(명명형 콜론) · Waymo/Tesla(개념 명사 + 콜론, "From X to Y").
 - 공통 교훈: 완결 문장/질문형, 문장 케이스(영어), 고유명사 1개, 콜론 부제로 시리즈·범위, 순번은 "Part 1"/"N." 표기, 영어 기술어는 원어 표기.
 
+## 새 글의 언어 순서 (사용자 결정 2026-12-22)
+- ChatGPT(웹) 검토 → 영어로 작성 → 한국어 번역 → 일본어 번역. 영어판 `writing/<slug>.html`이 원문이다.
+- 번역은 ChatGPT 웹에 요청하고 `tools/check-translation.py <slug>`로 대조한다. 순서, 요청문, 용어집은 `tools/translation/README.md`에 있다.
+- 아래 배치 워크플로의 「ko 먼저」는 이 결정 이전에 쓴 글을 정리할 때의 순서다.
+
 ## 작업 워크플로 (배치 단위)
 연작 또는 5편 단위로: **① 제목·형태(부제 제거)** → **② 본문 상세 검토(은유·음차·단어)** → **③ ko·en·ja 반영 + `content.js`(title_x·desc_x) + 교차링크 정합** → **④ codex 문법·전달력 검토** → **⑤ 커밋·푸시**. ("한국어만 우선"처럼 ko 먼저 갈 수 있음 — 그땐 en/ja는 다음 패스.)
 
