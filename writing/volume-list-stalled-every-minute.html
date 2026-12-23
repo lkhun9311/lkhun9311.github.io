@@ -15,7 +15,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why Did the Volume List Stall Once a Minute?" />
-  <meta property="og:description" content="The admin volume list had a P50 of 7 ms and still sent 142 responses past 300 ms in three runs. They came every 60.69 seconds. A project name cache that dropped its value at expiry made every request wait for one reload. Switching to background refresh took the worst response from 1,458 ms to 41 ms." />
+  <meta property="og:description" content="The admin volume list had a P50 of 7 ms and still had 142 responses over 300 ms in three runs. They came in bursts every 60.69 seconds. A project name cache that dropped its value at expiry made requests wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -23,9 +23,9 @@
   <meta property="og:locale" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why Did the Volume List Stall Once a Minute?" />
-  <meta name="twitter:description" content="The admin volume list had a P50 of 7 ms and still sent 142 responses past 300 ms in three runs. They came every 60.69 seconds. A project name cache that dropped its value at expiry made every request wait for one reload. Switching to background refresh took the worst response from 1,458 ms to 41 ms." />
+  <meta name="twitter:description" content="The admin volume list had a P50 of 7 ms and still had 142 responses over 300 ms in three runs. They came in bursts every 60.69 seconds. A project name cache that dropped its value at expiry made requests wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="The admin volume list had a P50 of 7 ms and still sent 142 responses past 300 ms in three runs. They came every 60.69 seconds. A project name cache that dropped its value at expiry made every request wait for one reload. Switching to background refresh took the worst response from 1,458 ms to 41 ms." />
+  <meta name="description" content="The admin volume list had a P50 of 7 ms and still had 142 responses over 300 ms in three runs. They came in bursts every 60.69 seconds. A project name cache that dropped its value at expiry made requests wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms." />
   <!-- og:end -->
   <link rel="stylesheet" href="../assets/styles.css?v=e7a4d38781" />
 </head>
@@ -75,7 +75,7 @@
 
     <details class="summary-panel" aria-label="Summary">
       <summary class="sp-head"><span class="sp-title">Summary</span></summary>
-      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Admin volume list API</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>P50 and P90 at 7 ms and 9 ms</li><li><span class="em-hot hl-bad">142 responses over 300 ms in three runs</span><ul><li>Worst response 1,458 ms</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>Project name cache with a 60 s expire-after-write policy<ul><li><span class="em-hot hl-key">The entry is dropped at expiry and the next request reloads it while every other request waits</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Refresh-after-write in place of expire-after-write<ul><li>The old value is returned while the new one loads in the background</li><li>A failed reload keeps the old value</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Responses over 300 ms 142 → <span class="em-hot hl-good">0 decrease</span></li><li>Worst response 1,458 ms → <span class="em-hot hl-good">41 ms decrease</span></li><li>P50 and P90 unchanged</li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Admin volume list API</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>P50 and P90 at 7 ms and 9 ms</li><li><span class="em-hot hl-bad">142 responses over 300 ms in three runs</span><ul><li>Worst response 1,458 ms</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>Project name cache with a 60 s expire-after-write policy<ul><li><span class="em-hot hl-key">The entry is dropped at expiry and the next request reloads it while every other request waits</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Refresh-after-write in place of expire-after-write<ul><li>The old value is returned while the new one loads in the background</li><li>A failed reload keeps the old value and its write time</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Responses over 300 ms 142 → <span class="em-hot hl-good">0 decrease</span><ul><li>Three runs before and three after</li></ul></li><li>Worst response 1,458 ms → <span class="em-hot hl-good">41 ms decrease</span></li><li>P50 and P90 unchanged</li></ul></dd></div></dl>
     </details>
 
       <aside class="article-aside" data-aside="writing" data-slug="volume-list-stalled-every-minute"></aside>
@@ -87,7 +87,7 @@
           <li><a href="#the-tail">The tail</a></li>
           <li><a href="#evidence">Four clues in the timestamps</a></li>
           <li><a href="#cause">The cause: a cache that drops its value</a></li>
-          <li><a href="#fix">The fix: refresh and keep the old value</a></li>
+          <li><a href="#fix">The fix: refresh in the background and keep the old value</a></li>
           <li><a href="#measurement">Measurement: before and after in alternating order</a></li>
           <li><a href="#what-not-to-claim">What this does not show</a></li>
           <li><a href="#final-change">The full change measured again</a></li>
@@ -103,13 +103,13 @@
         <p>I write the backend of a cloud management console at work.
         An earlier fix brought the admin volume list to a P99 of 23 ms
         (<a href="slow-screens-1-volume-list.html">part one</a>).
-        One thing was left.
-        Under the same load a few responses still took more than a second.</p>
+        What was left was a tail.
+        Under a steady load a few responses still took more than a second.</p>
 
         <p>They were rare.
         Responses over 50 ms were 1.11% of all requests.
         Those same responses took 35.6% of the total response time.
-        This article follows that tail to a single cache setting and then to the measurement that proved the fix.</p>
+        This article follows that tail to a single cache setting and then to the measurements that tested the fix.</p>
 
         <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
 
@@ -121,11 +121,12 @@
 
         <h2 id="the-tail">The tail<a class="anchor" href="#the-tail" aria-label="Link to this section">#</a></h2>
 
-        <p>The load was 50 users with a 2 to 5 second think time for 600 seconds.
-        The development environment held 100 volumes in 34 projects.
+        <p>The runs here are new and were taken in a development environment with 100 volumes in 34 projects.
+        They are not comparable with the numbers in part one.
+        The load was 50 users with a 2 to 5 second think time for 600 seconds including a 120 second ramp-up.
         Across three runs the median was 7 ms and P90 was 9 ms.
-        The slow responses did not move those numbers at all.
-        They showed up only past P99.</p>
+        The slow responses did not move those numbers.
+        They sat in the slowest 1.11% of requests.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
@@ -144,29 +145,32 @@
 
         <p>P99 alone swung from 22 ms to 214 ms between identical runs.
         A P99 this close to the edge of the tail moves a lot when a handful of slow responses land on one side of the 1% line.
-        So I stopped reading P99 and looked at when each slow response happened.</p>
+        So I moved from percentiles to timestamps and looked at when each slow response happened.</p>
 
         <h2 id="evidence">Four clues in the timestamps<a class="anchor" href="#evidence" aria-label="Link to this section">#</a></h2>
 
         <p><strong>A period.</strong>
-        Responses over 300 ms came every 60.69 seconds.
-        Their offset within the minute drifted by 0.69 seconds each time: 30.89, 31.81 and on to 37.10.
+        Responses over 300 ms came in bursts every 60.69 seconds.
+        The offset of each burst within the minute moved later by 0.69 seconds a minute on average: 30.89, 31.81 and on to 37.10.
         A cache that expires 60 seconds after it was written behaves this way.
-        Each reload starts when a request finds the entry gone and the load itself takes time.
-        So the next expiry lands a little later than the last one.</p>
+        Each reload starts only when a request finds the entry gone and the load itself takes time.
+        So the next expiry lands a little later than the last one.
+        This is how I read the drift and not something I traced inside the cache.</p>
 
         <p><strong>A control.</strong>
         The same server runs an infrastructure loader on a fixed 60 second schedule.
         Its runs landed at 28.058, 28.022 and 27.904 seconds past the minute.
         They did not drift.
         The spikes drifted and the scheduled job did not.
-        So the scheduled job was not the cause.</p>
+        So the scheduled job was not what set the period.</p>
 
         <p><strong>A shape.</strong>
         At one boundary eight slow responses arrived within 0.26 seconds.
         Their durations fell in order from 566 ms to 301 ms.
-        That is what a queue looks like when it is released at once.
-        The first request waited the longest and each later one had joined the queue a little later.</p>
+        That fits a queue released at once.
+        The first request would have waited the longest and each later one would have joined a little later.
+        I did not record when each request started waiting.
+        So this shape supports the explanation and does not prove it.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 640 230" role="img" aria-labelledby="burst-t burst-d" style="width:100%;height:auto">
@@ -200,20 +204,21 @@
             <text x="340" y="224" font-size="11" fill="#7d5fa3" text-anchor="middle">arrival order within 0.26 s</text>
           </svg>
           <figcaption>Eight responses at one expiry boundary.
-          Each one is shorter than the one before because it joined the queue later.</figcaption>
+          Each one is shorter than the one before.</figcaption>
         </figure>
 
         <p><strong>A count.</strong>
         With one user and no think time for 120 seconds the run crosses a 60 second boundary twice.
         Three runs gave exactly two responses over 300 ms each.
         Their request rates were 168, 545 and 234 per second.
-        The rate changed by more than three times and the count did not change.
-        The spikes followed the clock and not the traffic.</p>
+        The rate changed more than threefold and the count did not change.
+        Within these rates the spikes followed the clock and not the traffic.</p>
 
         <h2 id="cause">The cause: a cache that drops its value<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>Building each volume row looks up the project name from the project ID.
-        That lookup goes through a cache that holds the whole project list.
+        That lookup goes through a cache with a single key that holds the whole project list as one map.
+        Every volume row in every request reads the same key.
         The cache was set up like this.</p>
 
         <pre data-lang="java"><code>// Before
@@ -230,9 +235,10 @@
         The volume cache and the image cache refreshed in the background.
         This one cache was the exception.</p>
 
-        <h2 id="fix">The fix: refresh and keep the old value<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
+        <h2 id="fix">The fix: refresh in the background and keep the old value<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
 
-        <pre data-lang="java"><code>.refreshAfterWrite(REFRESH_INTERVAL)
+        <pre data-lang="java"><code>.refreshAfterWrite(Duration.ofSeconds(60))
+.expireAfterWrite(Duration.ofMinutes(10))   // staleness cap
 .executor(executor)
 .build(new CacheLoader&lt;&gt;() {
     @Override
@@ -240,21 +246,36 @@
         return loadProjectNames();
     }
 
-    // Keep the previous value when a refresh fails.
-    // Returning null would remove the entry and bring back the stall.
+    // A failed refresh throws.
+    // Caffeine then keeps the previous value and its write time.
     @Override
     public Map&lt;String, String&gt; reload(String key, Map&lt;String, String&gt; oldValue) {
         Map&lt;String, String&gt; loaded = loadProjectNames();
-        return loaded == null ? oldValue : loaded;
+        if (loaded == null) {
+            throw new IllegalStateException("project list refresh failed");
+        }
+        return loaded;
     }
 });</code></pre>
 
         <p>With <code>refreshAfterWrite</code> a request that finds a stale entry gets the old value at once.
-        The new value loads on another thread.
-        The <code>reload</code> override matters as much as the policy.
-        Without it a failed refresh removes the entry and the next request pays the full load again.</p>
+        The new value is handed to the executor.
+        The executor is a shared pool.
+        When the pool rejects the task its caller-runs policy makes the request thread do the load.
+        So a refresh boundary is cheap in the common case and not free in every case.</p>
+
+        <p>How <code>reload</code> fails matters as much as the policy.
+        <code>loadProjectNames</code> returns <code>null</code> when the identity call fails.
+        If <code>reload</code> passes that <code>null</code> on Caffeine removes the entry and the next request pays the full load again.
+        My first version returned <code>oldValue</code> instead.
+        That keeps the value but counts as a successful load and resets the write time.
+        With a reset write time the 10 minute staleness cap would never fire during a long outage.
+        The merged version throws.
+        Caffeine keeps the previous value and its write time and the cap counts from the last real success.</p>
 
         <p>I added two regression tests.
+        One checks that a request past the refresh interval gets the old value without waiting.
+        The other checks that a failed refresh keeps the old value.
         Then I switched the policy back to <code>expireAfterWrite</code> to see whether they could tell.
         Exactly those two failed and the other five still passed.</p>
 
@@ -263,7 +284,8 @@
         <p>Measuring all the before runs first and all the after runs second mixes two changes.
         The build changes and so do process age and run order.
         So I alternated them: before, after, before, after.
-        Each cell restarted the backend, waited 30 seconds and warmed up with one user for 30 seconds.</p>
+        Each run restarted the backend, waited 30 seconds and warmed up with one user for 30 seconds.
+        The percentiles below are taken over the pooled samples of three runs on each side.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
@@ -278,8 +300,8 @@
             <tr><td>P99</td><td>96 ms</td><td>12 ms</td><td class="dn">↓ 8.0×</td></tr>
             <tr><td>P99.9</td><td>610 ms</td><td>19 ms</td><td class="dn">↓ 32.1×</td></tr>
             <tr><td>max</td><td>1,458 ms</td><td>41 ms</td><td class="dn">↓ 35.6×</td></tr>
-            <tr><td>&gt;50 ms</td><td>256</td><td>0</td><td class="dn">gone</td></tr>
-            <tr><td>&gt;300 ms</td><td>142</td><td>0</td><td class="dn">gone</td></tr>
+            <tr><td>&gt;50 ms</td><td>256</td><td>0</td><td class="dn">none observed</td></tr>
+            <tr><td>&gt;300 ms</td><td>142</td><td>0</td><td class="dn">none observed</td></tr>
             <tr><td>TPS</td><td>12.86 to 12.94</td><td>12.88 to 12.93</td><td>none</td></tr>
           </tbody>
         </table>
@@ -293,11 +315,10 @@
 
         <p>The mean fell from 11.12 ms to 6.71 ms.
         Writing that as "1.7 times faster" would be wrong.
-        Remove the tail from the before runs and their mean is 7.16 ms.
-        That is close to the after runs.
-        The drop in the mean is the arithmetic of removing the tail.
-        The body of the distribution did not get faster.
-        What the change bought is predictable latency.</p>
+        Remove the responses over 50 ms from the before runs and their mean is 7.24 ms.
+        Against 6.71 ms that is a small difference.
+        Removing the tail explains most of the drop in the mean.
+        What the change bought is a much shorter tail under steady load.</p>
 
         <p>I also took back claims I had made from earlier single runs.</p>
 
@@ -309,7 +330,7 @@
           <thead><tr><th scope="col">claim</th><th scope="col">why it was withdrawn</th></tr></thead>
           <tbody>
             <tr><td>The mean improved from 5.2 to 4.1 ms</td><td>Some before and after cells had the same mean</td></tr>
-            <tr><td>Throughput rose to 226 requests per second</td><td>TPS was the same in all six cells because the test is a closed loop</td></tr>
+            <tr><td>Throughput rose to 226 requests per second</td><td>TPS was the same in all six runs because each user waits 2 to 5 seconds between requests and a few milliseconds saved barely change the rate</td></tr>
             <tr><td>P99 rising across repeats means a leak</td><td>P99 steps up and down as slow responses cross the 1% line</td></tr>
           </tbody>
         </table>
@@ -319,8 +340,13 @@
         <h2 id="final-change">The full change measured again<a class="anchor" href="#final-change" aria-label="Link to this section">#</a></h2>
 
         <p>The change that was merged did more than switch one policy.
-        It also capped how stale a refreshed value may get and broadcast cache invalidation between servers.
-        I measured that whole change on the project volume list with one user and continuous requests.</p>
+        It reviewed the expiry policy of the other list caches too.
+        It also capped how stale a cached volume list may get and broadcast cache invalidation between servers.
+        Broadcast invalidation was turned off in the local profile and is not part of what I measured.</p>
+
+        <p>This second campaign was a separate set of runs a week later.
+        It used one user sending requests back to back for 180 seconds per list.
+        I report the project volume list here because its own cache showed a second pattern.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
@@ -333,7 +359,7 @@
             <tr><td>median</td><td>14.5 ms</td><td>14.7 ms</td><td>+1.4%</td></tr>
             <tr><td>P99</td><td>25.4 ms</td><td>26.6 ms</td><td>+4.7%</td></tr>
             <tr><td>max</td><td>1,175.5 ms</td><td>109.1 ms</td><td class="dn">↓ 91%</td></tr>
-            <tr><td>&gt;300 ms</td><td>35</td><td>0</td><td class="dn">gone</td></tr>
+            <tr><td>&gt;300 ms</td><td>35</td><td>0</td><td class="dn">none observed</td></tr>
           </tbody>
         </table>
 </div>
@@ -341,30 +367,30 @@
 
         <p>The slow responses before the change started in clusters at 0, 30, 60, 92, 122 and 153 seconds.
         That list had its own cache with a 30 second <code>expireAfterWrite</code>.
-        The 30 second pattern was gone in both after runs.</p>
+        The 30 second pattern did not appear in either after run.
+        The second after run had a worst response of 85.3 ms and none over 300 ms.</p>
 
         <p>The same after build gave a median of 14.7 ms in one run and 7.8 ms in the next.
-        The system itself swung by about two times from minute to minute.
-        So medians and P99s from different runs cannot be compared directly.
-        Only runs that fell in the same slow or fast window can.
-        At one point I read a 2× slower admin list as a regression caused by my change.
-        The second after run gave 8 ms on both lists and showed it was the system and not the code.
-        Without that rerun I would have gone looking for a regression that did not exist.</p>
+        So medians and P99s from different runs cannot be compared directly here.
+        I compared only runs whose minimum and median matched.
+        At one point I read a twofold slower admin list as a regression caused by my change.
+        The second after run gave 8 ms on both lists.
+        One rerun does not prove there is no regression.
+        It did show that the first number could not be blamed on the change alone.</p>
 
-        <div class="cf-panel cf-panel--decide" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">How stale may a value get</p><dl><dt>Chosen</dt><dd><ul><li>60 s freshness cap</li></ul></dd><dt>Measured</dt><dd><ul><li>First request after 70 s idle<ul><li>Median 1,122 ms</li></ul></li><li>First request after 30 s idle<ul><li>32.6 to 39.3 ms</li></ul></li></ul></dd><dt>Trade-off</dt><dd><ul><li>A shorter cap<ul><li>The 1.1 s reload happens more often</li></ul></li><li>A longer cap<ul><li>A deleted volume shows as available for longer</li></ul></li></ul></dd></dl></div>
+        <div class="cf-panel cf-panel--decide" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">How stale may a volume list get</p><dl><dt>Chosen</dt><dd><ul><li>60 s freshness cap on the volume list cache</li></ul></dd><dt>Measured</dt><dd><ul><li>First request after 70 s idle<ul><li>Median 1,122 ms</li></ul></li><li>First request after 30 s idle<ul><li>32.6 to 39.3 ms</li></ul></li></ul></dd><dt>Trade-off</dt><dd><ul><li>A shorter cap<ul><li>The 1.1 s reload happens more often</li></ul></li><li>A longer cap<ul><li>A deleted volume shows as available for longer</li></ul></li></ul></dd></dl></div>
 
         <h2 id="side-findings">What else came out of it<a class="anchor" href="#side-findings" aria-label="Link to this section">#</a></h2>
 
-        <p><strong>A pool metric that counted the wrong thing.</strong>
-        The shared executor hands tasks over through a <code>SynchronousQueue</code>.
-        That queue refuses a task when no worker is waiting at that instant.
-        One sample showed 186 caller-runs in 15 seconds with one active thread out of 100.
-        A caller-run there means a missed handoff and not a full pool.
-        The metric now flags saturation by ratio at 0.30 or more and not by count.</p>
+        <p><strong>A pool metric that read too much into a count.</strong>
+        The shared executor hands tasks over through a <code>SynchronousQueue</code> and runs rejected tasks on the caller.
+        One sample counted 186 caller-run tasks in 15 seconds while the active count read 1 of 100.
+        A count of caller-run tasks alone did not mean the pool was full.
+        The metric now flags saturation by the share of tasks that ran on the caller with a threshold of 0.30 and not by the count.</p>
 
         <p><strong>A startup failure the unit tests could not see.</strong>
         I gave the resolver a second constructor.
-        Spring injects through a constructor without an annotation only when the class has exactly one.
+        With two constructors and no annotation Spring could no longer pick one for this class.
         The application failed to start.
         It compiled and all seven tests passed.
         The tests call the constructor directly and never go through the way Spring picks one.
@@ -376,14 +402,14 @@
         The same review had flagged its most serious issue as a failure hidden behind an empty result.
         Moving the caches would have brought that issue back in the same merge request.
         What the three caches needed was backoff after a failure.
-        So I added a small loader wrapper with backoff and left the caches where they were.</p>
+        So I added a small loader wrapper that waits before retrying a failed load and left the caches where they were.</p>
 
         <p><strong>Measurements that failed for four different reasons.</strong>
         A browser left on the volume screen kept polling and the idle test was not idle.
-        A screen changed during a run and mixed two endpoints.
+        I moved the browser to another screen during a run and two endpoints got mixed.
         An access token expired after 10 minutes and the rest of the run returned 401.
         A longer token setting did not help a token that was already issued.
-        After that every 7 minute run started right after a fresh login.</p>
+        After that every run in the second campaign started right after a fresh login.</p>
 
         <h2 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
 
@@ -393,14 +419,14 @@
         <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li><strong>When a P99 swings between identical runs look at timestamps.</strong> A period that drifts by the load time points at a cache that expires.</li>
+          <li><strong>When a P99 swings between identical runs look at timestamps.</strong> A period a little longer than a round number can point at an expiring cache.</li>
           <li><strong>An expiring cache charges its reload to whoever arrives next.</strong> Refreshing in the background moves that cost off the request path.</li>
-          <li><strong>A refresh that can remove the entry is an expiry with extra steps.</strong> Keep the old value when the reload fails.</li>
-          <li><strong>Alternate before and after runs.</strong> The system here moved by two times on its own and single runs read that as a code change.</li>
+          <li><strong>Decide what a failed reload does.</strong> A <code>null</code> removes the entry and an old value resets the write time.</li>
+          <li><strong>Alternate before and after runs.</strong> The same build here varied twofold between runs and single runs would have read that as a code change.</li>
         </ul>
 
         <p>The previous parts made the list fast.
-        This one made its worst case predictable.</p>
+        This one cut its tail under steady load.</p>
 
         <p>Thank you for reading.</p>
         </div>
@@ -415,7 +441,7 @@
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../assets/content.js?v=c9133ffda0"></script>
+  <script src="../assets/content.js?v=8da6f3cffe"></script>
   <script src="../assets/lang.js?v=f26358a3c6"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>

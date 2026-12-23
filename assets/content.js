@@ -1316,7 +1316,7 @@
           url: "writing/volume-list-stalled-every-minute.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-12", dateLabel: "Dec 2026",
-          desc: "The admin volume list had a P50 of 7 ms and still sent 142 responses past 300 ms in three runs. They came every 60.69 seconds. A project name cache that dropped its value at expiry made every request wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms.",
+          desc: "The admin volume list had a P50 of 7 ms and still had 142 responses over 300 ms in three runs. They came in bursts every 60.69 seconds. A project name cache that dropped its value at expiry made requests wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
