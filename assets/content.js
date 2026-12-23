@@ -522,7 +522,7 @@
           date: "2026-11-23", dateLabel: "Nov 23, 2026",
           desc: "kubernetes-sigs/lws #1341. Reverting a LeaderWorkerSet to its previous template before a rolling update finished created a second ControllerRevision for the same template and an ERROR log line on every later lookup of that revision. The merged fix reuses the existing revision. Checked with unit tests and envtest and on kind against an earlier version of the fix with a pause container and no GPU.",
           desc_ko: "kubernetes-sigs/lws #1341. Rolling Update가 끝나기 전에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 두 번째 ControllerRevision이 생겼고 이후 그 Revision을 조회할 때마다 ERROR Log가 한 줄씩 남았습니다. 병합된 수정은 기존 Revision을 다시 씁니다. Unit Test와 envtest로 확인했고 kind에서는 pause Container로 GPU 없이 수정의 이전 버전을 확인했습니다.",
-          desc_ja: "kubernetes-sigs/lws #1341。Rolling Update が終わる前に LeaderWorkerSet を以前の Template に戻すと同じ Template の2つ目の ControllerRevision が作られ その Revision を参照するたびに ERROR Log が1行出ていました。マージされた修正は既存の Revision を再利用します。単体テストと envtest で確認し kind では pause Container を使い GPU なしで修正の以前の版を確認しました。",
+          desc_ja: "kubernetes-sigs/lws #1341。Rolling Update が終わる前に LeaderWorkerSet を以前の Template に戻すと同じ Template の2つ目の ControllerRevision が作られその Revision を参照するたびに ERROR Log が1行出ていました。マージされた修正は既存の Revision を再利用します。単体テストと envtest で確認し kind では pause Container を使い GPU なしで修正の以前の版を確認しました。",
           tags: ["Kubernetes SIGs"]
         },
         {
