@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Volcano で labelSelector だけの Subgroup Policy の Pod はなぜ Scheduling されなかったのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/volcano-subgroup-policy-without-match-labels.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/volcano-subgroup-policy-without-match-labels.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/volcano-subgroup-policy-without-match-labels.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/volcano-subgroup-policy-without-match-labels.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Volcano で labelSelector だけの Subgroup Policy の Pod はなぜ Scheduling されなかったのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="volcano-sh/volcano #6364。Subgroup Policy に labelSelector があり matchLabelKeys がなく minSubGroups が0より大きい PodGroup は Scheduling されませんでした。Scheduler が一致を意味する空の Slice を不一致と読んでいたためです。マージされた修正は nil を確認します。単体テストと master を対象にした単一ノードの kind クラスタで pause Container を使い GPU なしで確認しました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/volcano-subgroup-policy-without-match-labels.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Volcano で labelSelector だけの Subgroup Policy の Pod はなぜ Scheduling されなかったのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="volcano-sh/volcano #6364。Subgroup Policy に labelSelector があり matchLabelKeys がなく minSubGroups が0より大きい PodGroup は Scheduling されませんでした。Scheduler が一致を意味する空の Slice を不一致と読んでいたためです。マージされた修正は nil を確認します。単体テストと master を対象にした単一ノードの kind クラスタで pause Container を使い GPU なしで確認しました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="volcano-sh/volcano #6364。Subgroup Policy に labelSelector があり matchLabelKeys がなく minSubGroups が0より大きい PodGroup は Scheduling されませんでした。Scheduler が一致を意味する空の Slice を不一致と読んでいたためです。マージされた修正は nil を確認します。単体テストと master を対象にした単一ノードの kind クラスタで pause Container を使い GPU なしで確認しました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/volcano-subgroup-policy-without-match-labels.html", "ko": "../../ko/open-source/volcano-subgroup-policy-without-match-labels.html", "ja": "volcano-subgroup-policy-without-match-labels.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=volcano-sh">#Volcano</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Volcano で labelSelector だけの Subgroup Policy の Pod はなぜ Scheduling されなかったのか？</h1>
+        <p class="article-date">2026年11月23日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/volcano-sh/volcano/pull/6364" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>volcano-sh/volcano#6364</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="volcano-subgroup-policy-without-match-labels"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者 </a></li><li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">採用しなかった方法 </a></li><li><a href="#why-this-change">変更点 </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>Volcano は Kubernetes 向けの Batch Scheduler です。
+                PodGroup には <code>subGroupPolicy</code> の項目を設定できます。
+                各項目は Label で Pod を選択し Job の開始を許可する前に Gang が必要とするその Policy の Subgroup 数を指定します。
+                Issue では Prefill と Decode の Policy を例に挙げています。</p>
+
+                <p>GPU のない単一ノードの kind クラスタで <code>pause</code> Container を Workload として使用しました。
+                Policy に <code>labelSelector</code> と <code>minSubGroups: 1</code> だけを設定した PodGroup がまったく Scheduling されないことを再現しました。
+                Pod は Pending のままで Scheduler は毎 Cycle で Job をスキップしましたが同じ PodGroup に <code>matchLabelKeys</code> を追加するとすぐに実行されました。
+                修正は長さのチェックを nil のチェックに置き換える5行の変更です。</p>
+
+                <p>この記事では Bug の再現から Merge された変更までを追います。
+                PR で Maintainer に確認を求めた動作の変更と Unit テストおよび kind での実行から何が分かるかと何が分からないかを説明します。
+                Merge された Diff では53行を追加し4行を削除しました。
+                追加された行のうち48行は1つのテストです。</p>
+
+                <h2 id="who-this-is-for">対象読者 <a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+
+                <ul class="callout">
+                  <li>Volcano の Subgroup Policy を使っており Selector だけの Policy が Scheduling されなかった理由を知りたい方</li>
+                  <li>Go で nil Slice と空の Slice が異なる意味を持つコードを書いており呼び出し元が両者を同じように扱うと何が起こるのか具体例を知りたい方</li>
+                  <li>Open Source の PR を読み修正の再現方法と範囲の決め方や検証方法および設計上の疑問を単独で決めずにどのように提起するかを評価したい方</li>
+                </ul>
+
+                <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+
+                <p>Issue では Volcano 1.14.2で <code>labelSelector</code> があり <code>matchLabelKeys</code> がない PodGroup がまったく Scheduling されないと報告されました。
+                master の <code>993abc8</code> で再現しました。
+                クラスタは1ノードの kind で Kubernetes v1.37.0 を使用しました。
+                そのコミットから Volcano を Build し Repository 内の Chart でインストールしました。
+                Scheduler の Log Level は4で Scheduler の設定はデフォルトでした。
+                Workload は2つの Policy（<code>prefill</code> と <code>decode</code>）を持つ1つの PodGroup でした。
+                各 Policy は <code>role-name</code> で Pod を選択し <code>minSubGroups: 1</code> を設定して Policy ごとに1つの Pod を用意しました。</p>
+
+                <ul>
+                  <li>両方の Pod は Pending のままでした。1分以上観察したところ Scheduler は毎 Cycle で Job をスキップしました（64秒間で65 Cycle）。</li>
+                  <li>ノードには余裕があるにもかかわらず PodGroup の Condition には <code>NotEnoughResources</code> と表示されました。
+                  原因は Level 4の Log にありました。<code>skip allocate, reason: NotEnoughPodsOfTask, message
+                  Not enough valid subGroups of each task for gang-scheduling</code> です。</li>
+                  <li>Log では各 Pod が自身の Policy の Selector に一致した後にデフォルトの subJob グループを使うと報告されていました。
+                  Prefill Pod は <code>prefill</code> の Selector に一致していたにもかかわらず <code>decode</code> でもチェックされていたため一致の結果が無視されていたことが分かります。</li>
+                  <li>同じクラスタでの対照として同じ PodGroup の両方の Policy に <code>matchLabelKeys: ["role-name"]</code> を設定すると2秒後に両方の Pod が Running になりました。</li>
+                </ul>
+
+                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+
+                <p>Issue の分析は正しくコードで確認できました。
+                関数 <code>getSubJobMatchValues</code> は3種類の結果を返します。
+                nil Slice は Selector が一致しないか必要な Label がないため Pod が Policy に一致しないことを意味します。
+                空でない Slice には Subgroup の名前を決める Label の値が入ります。
+                nil ではない空の Slice は Pod が <code>matchLabelKeys</code> のない Policy に一致することを意味します。</p>
+
+                <p>呼び出し元の <code>getOrCreateSubJob</code> は <code>len(matchValues) &gt; 0</code> をチェックしていました。
+                この条件では空の Slice をその Policy に一致しないと判定するため Pod は次の処理に進みました。
+                他の Policy にも割り当てられなかった Pod はデフォルトの subJob に入りその Policy には固有の subJob が1つもなくなりました。
+                Job は依然として Policy ごとに <code>minSubGroups</code> 個の Subgroup を必要とするため Gang Plugin の <code>CheckSubJobValid</code> は毎 Cycle で失敗しました。
+                コードが Job をブロックするのは <code>minSubGroups</code> が0より大きい場合だけです。
+                これはコードを読んで確認したもので <code>minSubGroups: 0</code> での実行はしていません。</p>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 250" role="img" aria-labelledby="vo-t vo-d" class="figure-svg">
+                    <title id="vo-t">変更前後で getOrCreateSubJob が getSubJobMatchValues の3種類の結果をどう解釈するか</title>
+                    <desc id="vo-d">nil Slice、空の Slice、空でない Slice の3種類の結果を3行で示しています。nil Slice の場合は変更前後とも Policy をスキップします。空の Slice の場合は変更前には Policy をスキップし Bug を赤で示しています。変更後はその Policy の1つの subJob に入ります。空でない Slice の場合は変更前後とも Label の値に基づく名前の subJob に入ります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="22" font-size="12" fill="#8a8a8a">getSubJobMatchValues の結果</text>
+                      <text x="300" y="22" font-size="12" fill="#8a8a8a">変更前: len(matchValues) &gt; 0</text>
+                      <text x="510" y="22" font-size="12" fill="#8a8a8a">変更後: matchValues != nil</text>
+                      <rect x="0" y="36" width="270" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="135" y="67" font-size="11.5" fill="#4a4a4a" text-anchor="middle">nil: この Policy に不一致</text>
+                      <rect x="300" y="36" width="190" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="395" y="67" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Policy をスキップ</text>
+                      <rect x="510" y="36" width="210" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="615" y="67" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Policy をスキップ</text>
+                      <rect x="0" y="100" width="270" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="135" y="125" font-size="11.5" fill="#4a4a4a" text-anchor="middle">空: 一致</text>
+                      <text x="135" y="141" font-size="11.5" fill="#4a4a4a" text-anchor="middle">matchLabelKeys なし</text>
+                      <rect x="300" y="100" width="190" height="52" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="395" y="131" font-size="11.5" fill="#d62976" text-anchor="middle">Policy をスキップ (Bug)</text>
+                      <rect x="510" y="100" width="210" height="52" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="615" y="125" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Policy の subJob 1つ</text>
+                      <text x="615" y="141" font-size="11.5" fill="#4f5bd5" text-anchor="middle">job/policy-</text>
+                      <rect x="0" y="164" width="270" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="135" y="195" font-size="11.5" fill="#4a4a4a" text-anchor="middle">空でない: Label の値</text>
+                      <rect x="300" y="164" width="190" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="395" y="195" font-size="11.5" fill="#4a4a4a" text-anchor="middle">値の組み合わせごとの subJob</text>
+                      <rect x="510" y="164" width="210" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="615" y="195" font-size="11.5" fill="#4a4a4a" text-anchor="middle">値の組み合わせごとの subJob</text>
+                    </g>
+                  </svg>
+                  <figcaption>変わるのは中央の行だけです。スキップされた Pod がデフォルトの subJob に入るのはどの Policy にも割り当てられなかった場合だけです。subJob の名前 <code>job/policy-</code> は <code>matchLabelKeys</code> がない Policy に一致した Pod について PR で説明しているものです。</figcaption>
+                </figure>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="vo2-t vo2-d" class="figure-svg">
+                    <title id="vo2-t">変更前に Gang のチェックが失敗し変更後に通る理由</title>
+                    <desc id="vo2-d">2行で示しています。変更前と書かれた上の行では Prefill Pod と Decode Pod の両方がデフォルトの subJob に入ります。そのため Prefill Policy と Decode Policy それぞれの subJob 数は0となり minSubGroups が1の条件に対して CheckSubJobValid が失敗します。変更後と書かれた下の行では Prefill Pod は Prefill Policy の subJob に入り Decode Pod は Decode Policy の subJob に入ります。そのため各 Policy には1つの subJob がありチェックが通ります。再現には kind と pause Container を使用しました。GPU は使用していません。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="22" font-size="12" fill="#8a8a8a">変更前: Selector だけの Policy</text>
+                      <rect x="0" y="34" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="105" y="58" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Prefill Pod、Decode Pod</text>
+                      <text x="105" y="75" font-size="11.5" fill="#4a4a4a" text-anchor="middle">両方とも Selector に一致</text>
+                      <path d="M214 62 H 254" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#vo2-a)"/>
+                      <rect x="260" y="34" width="210" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="365" y="58" font-size="11.5" fill="#d62976" text-anchor="middle">両方ともデフォルトの subJob</text>
+                      <text x="365" y="75" font-size="11.5" fill="#d62976" text-anchor="middle">Policy ごとに subJob 0個</text>
+                      <path d="M474 62 H 514" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#vo2-a)"/>
+                      <rect x="520" y="34" width="200" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="620" y="58" font-size="11.5" fill="#d62976" text-anchor="middle">CheckSubJobValid が失敗</text>
+                      <text x="620" y="75" font-size="11.5" fill="#d62976" text-anchor="middle">minSubGroups 1が必要</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
+                      <rect x="0" y="146" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="105" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Prefill Pod、Decode Pod</text>
+                      <text x="105" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">両方とも Selector に一致</text>
+                      <path d="M214 174 H 254" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#vo2-a)"/>
+                      <rect x="260" y="146" width="210" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="365" y="170" font-size="11.5" fill="#4f5bd5" text-anchor="middle">job/prefill-, job/decode-</text>
+                      <text x="365" y="187" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Policy ごとに subJob 1個</text>
+                      <path d="M474 174 H 514" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#vo2-a)"/>
+                      <rect x="520" y="146" width="200" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="620" y="170" font-size="11.5" fill="#4f5bd5" text-anchor="middle">CheckSubJobValid が通る</text>
+                      <text x="620" y="187" font-size="11.5" fill="#4f5bd5" text-anchor="middle">kind で Pod が Running</text>
+                    </g>
+                    <defs>
+                      <marker id="vo2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>同じ2つの Pod と同じ2つの Policy です。変わるのは Pod の subJob への割り当てだけでありそれに応じて有効性チェックの結果も変わります。</figcaption>
+                </figure>
+
+                <h2 id="alternatives-i-did-not-take">採用しなかった方法 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+
+                <p><strong>デフォルトのグループを意図した Fallback として残す方法。</strong>
+                <code>getSubJobMatchValues</code> の以前のコメントには空の Slice が「デフォルトのグループ」を意味すると書かれていたため Fallback は意図的に実装された可能性があります。
+                しかしその Fallback では <code>minSubGroups</code> が0より大きい Selector だけの Policy の条件を満たすことができないため維持すべきという決定だとは解釈しませんでした。
+                API のコメントには <code>matchLabelKeys</code> が <code>labelSelector</code> に一致する Pod をさらに細分化すると書かれており設計文書には Policy に一致する Pod はその Policy の SubJob に割り当てられると書かれています。
+                この2つの記述に従い PR で Maintainer に確認を求めました。</p>
+
+                <p><strong>Selector だけの Policy を Subgroup がなくても有効にする方法。</strong>
+                この方法では割り当てを変更する代わりに有効性チェックの条件を緩和します。
+                PR ではこの方法を採用していません。
+                Pod は依然としてデフォルトの subJob に属し Policy には Scheduler の残りの処理で使える subJob がなくなります。
+                空の Slice を誤って解釈していたのは割り当ての処理です。
+                これは私の判断であり Maintainer が公開の場で議論した設計ではありません。</p>
+
+                <p>このような Policy で2つ以上の Subgroup をサポートする方法です。
+                <code>matchLabelKeys</code> がなければ Pod を分割する基準がないため Policy の subJob は最大1つであり <code>minSubGroups</code> が1より大きい場合は依然として条件を満たせません。
+                PR ではその点を明記し変更していません。</p>
+
+                <h2 id="why-this-change">変更点 <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+
+                <p>Merge されたコードの変更は <code>getOrCreateSubJob</code> の2行（長さのチェックを nil のチェックに置き換えコメントを1行追加）と <code>getSubJobMatchValues</code> の3行です。
+                <code>matchLabelKeys</code> がない Policy に一致する Pod はその Policy の1つの subJob を共有するようになりました。
+                どの Policy にも一致しない Pod は引き続きデフォルトの subJob に入ります。
+                <code>getSubJobMatchValues</code> のコメントと Level 4の Log も修正しました。
+                どちらにもこのような Pod はデフォルトのグループを使うと書かれていました。
+                Log には Policy の名前が表示されるようになりました。</p>
+
+                <p>PR にはこの変更による影響の1つが動作の変更として明記されています。
+                Policy は順番にチェックされ最初に一致した Policy が適用されます。
+                以前は <code>matchLabelKeys</code> がない Policy はすべての Pod に対してスキップされていました。
+                現在は Selector に一致するすべての Pod がその Policy に割り当てられます。
+                Selector がない場合や空の場合はすべての Pod が割り当てられます。
+                同じ Pod を選択する別の Policy よりも前にこのような Policy があると Pod は以前と異なり先の Policy に割り当てられます。
+                PR にも公開記録にも含まれない一時的な Unit テストを自分で作成して確認しました。
+                すべての Pod に一致する Policy を <code>matchLabelKeys</code> があり <code>minSubGroups: 1</code> を設定した Policy よりも前に置くと Job は master では有効でしたが変更後は無効でした。
+                PR ではこの動作を説明し重複する Policy を別の方法で扱うべきかどうかを質問しました。
+                公開の Thread ではこの質問にも以前の Fallback についての質問にも回答がありませんでした。
+                JesseStutler は承認して「ありがとうございます！」と書いたため記録から分かるのは記載された変更内容が承認されたということです。</p>
+
+                <p>PR には Job Controller が Partition Policy に常に <code>matchLabelKeys</code> を設定するため Volcano Job 用に作られた PodGroup はこの処理経路を通らないことも記載しています。
+                これは Controller のコードを読んで確認したもので実行はしていません。</p>
+
+                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+
+                <p>検証には2つの段階がありそれぞれ確認する内容が異なります。</p>
+
+                <ul>
+                  <li>Unit テスト。<code>TestSetPodGroupAssignsTasksToSubGroupPolicy</code> には Label Selector だけの Case と Label Selector に <code>matchLabelKeys</code> を加えた Case の2つがあります。
+                  各 Case で Prefill Pod と Decode Pod がそれぞれの Policy の subJob に属することや異なる追加 Label を持つ2つの Prefill Pod が1つの subJob を共有することを確認します。
+                  Label のない Pod がデフォルトの subJob に属することと <code>CheckSubJobValid</code> が通ることも確認します。
+                  Selector だけの Case は master では Pod が <code>job</code> グループに属し <code>job/prefill</code> と <code>job/decode</code> に属さないため失敗しますが変更後は通ります。
+                  nil のチェックだけを元に戻すと再び失敗します。
+                  PR では <code>go test -race ./pkg/scheduler/... ./pkg/controllers/job/...</code> と <code>make lint</code> が通ったと報告しています。</li>
+                  <li>kind で master と変更後を比較した実行。Scheduler の Image だけを Branch から Build したものに置き換えクラスタの他の構成はすべてそのままにしました。</li>
+                </ul>
+
+                <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+                <table>
+                  <caption class="sr-only">kind 上で master の993abc8 と変更後を比較した Pod と PodGroup の状態。</caption>
+                  <thead><tr><th scope="col">kind での Case: 1ノード、Kubernetes v1.37.0</th><th scope="col">master</th><th scope="col">変更後</th></tr></thead>
+                  <tbody>
+                    <tr><td>Policy 2つ、<code>labelSelector</code> のみ、<code>minSubGroups: 1</code>、それぞれ Pod 1つ</td><td>Pending で毎 Cycle に <code>NotEnoughPodsOfTask</code> でスキップ</td><td>両方の Pod が Running で PodGroup も Running</td></tr>
+                    <tr><td>同じ条件に <code>matchLabelKeys: ["role-name"]</code> を追加</td><td>両方の Pod が Running</td><td>両方の Pod が Running</td></tr>
+                    <tr><td>Selector のみ、両方で <code>minSubGroups: 1</code>、Prefill Pod のみ、<code>minMember: 1</code></td><td>未検証</td><td><code>Not enough valid subGroups of each task for gang-scheduling</code> で Pending</td></tr>
+                  </tbody>
+                </table>
+                </div>
+                </div>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 250" role="img" aria-labelledby="vo3-t vo3-d" class="figure-svg">
+                    <title id="vo3-t">各検証方法が処理経路のどの部分を対象にするか</title>
+                    <desc id="vo3-d">左から右へ4つの項目が並びます。Pod の subJob への割り当て、有効性チェック、稼働中の Scheduler 内の Gang Plugin、GPU を搭載した複数ノードのクラスタです。最初の2つの項目の下にある線には Unit テストと書かれています。最初の3つの項目の下にある長い線には kind での実行: 1ノード、pause Container、GPU なしと書かれています。4番目の項目は点線で囲まれており下に線がないことで未検証であることを示しています。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="80" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Pod を</text>
+                      <text x="80" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">subJob に割り当て</text>
+                      <rect x="186" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="266" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">CheckSubJobValid</text>
+                      <text x="266" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Policy ごと</text>
+                      <rect x="372" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="452" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">稼働中の Scheduler 内の</text>
+                      <text x="452" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Gang Plugin</text>
+                      <rect x="558" y="20" width="160" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="638" y="44" font-size="11.5" fill="#8a8a8a" text-anchor="middle">複数ノード、GPU、</text>
+                      <text x="638" y="61" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Release Branch</text>
+                      <path d="M0 104 H 346" fill="none" stroke="#4f5bd5" stroke-width="2"/>
+                      <text x="173" y="124" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Unit テスト</text>
+                      <path d="M0 150 H 532" fill="none" stroke="#4f5bd5" stroke-width="2"/>
+                      <text x="266" y="170" font-size="11.5" fill="#4f5bd5" text-anchor="middle">kind での実行: 1ノード、pause Container、GPU なし</text>
+                      <text x="638" y="110" font-size="11.5" fill="#8a8a8a" text-anchor="middle">未実行</text>
+                    </g>
+                  </svg>
+                  <figcaption>kind での実行には Merge 前の Branch から Build した Image を使いました。Unit テストは最終的なコードを対象にしています。</figcaption>
+                </figure>
+
+                <p>3行目は変更によってチェックが無効になっていないことを示しています。
+                両方の Policy に <code>minSubGroups: 1</code> を設定した場合は Pod がない Policy が引き続き Job をブロックします。
+                また master の Scheduler で Selector だけの PodGroup を45秒間 Pending のままにしてから Scheduler の Image だけを置き換えました。
+                新しい Scheduler の起動から1秒以内に同じ PodGroup（UID も同一）の両方の Pod が Bind されその後 PodGroup は Running と表示されました。</p>
+
+                <p>重要な条件は再現時と同じです。
+                1ノード、<code>pause</code> Container、GPU なしです。
+                PR では各 Case につき1つの結果を報告しており繰り返した回数を示していないためどの結果も割合や分布を表すものではありません。</p>
+
+                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+
+                <ul>
+                  <li><strong>GPU も実際の Inference Workload も使用していません。</strong> Pod は1つの kind ノード上で <code>pause</code> Container を実行しました。
+                  この実行で分かるのは Pod がどの Subgroup に属するかと Gang が有効性チェックを通るかどうかです。
+                  複数ノードでの Gang Scheduling、GPU の配置、Throughput、Latency については何も示していません。</li>
+                  <li><strong>Unit テストと kind での実行は2つの Policy と少数の Pod を対象にしています。</strong> Selector だけの Policy が重複するすべての場合を網羅しているわけではありません。
+                  確認した1つの重複 Case（すべての Pod に一致する Policy を <code>matchLabelKeys</code> がある Policy より前に配置する場合）では意図的に動作が異なり PR には確認が必要な変更として記載しています。
+                  Thread ではどの Maintainer からもその質問に回答がありませんでした。</li>
+                  <li><code>minSubGroups: 0</code> では実行していません。Job をブロックしないというのはコードを読んで確認した内容です。</li>
+                  <li>Volcano Job が影響を受けないというのは Job Controller を読んで確認した内容です。Volcano Job を実際に実行してはいません。</li>
+                  <li>Issue では Volcano 1.14.2について報告されており同じ比較条件は release-1.14、1.15、1.16の Branch にも存在します。
+                  再現したのは master の <code>993abc8</code> のみです。
+                  JesseStutler は Bot にその3つの Branch への Cherry-pick を依頼し Bot は#6396、#6397、#6398を作成しました。
+                  いずれも Merge 済みと表示されています。
+                  どの Release Branch でも再現をやり直していません。</li>
+                  <li>kind の Image は PR が Merge される前に私の Branch から Build したものです。
+                  そのため Merge されたコミット <code>2006640</code> 自体をクラスタで実行したわけではありません。</li>
+                  <li>JesseStutler は PR を承認しました。以前の Fallback と Policy が重複する場合の動作の変更についての設計上の質問は PR の説明に残されており公開記録には Maintainer からの回答がありません。</li>
+                </ul>
+
+                <div class="wrapup">
+                <h2 id="wrapping-up">おわりに <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+
+                <ul>
+                  <li>Policy に <code>labelSelector</code> があり <code>matchLabelKeys</code> がない PodGroup は <code>minSubGroups</code> が0より大きい場合にまったく Scheduling されませんでした。
+                  「一致」を意味する nil ではない空の Slice を「不一致」と解釈していたためです。</li>
+                  <li>修正は nil をチェックするように変更するものでありその Policy に一致する Pod は1つの subJob を共有するようになります。
+                  以前の動作を説明していたコメントと Log も修正しました。</li>
+                  <li>単一ノードの kind クラスタでは Scheduler の Image だけを置き換えると同じ PodGroup の Pod が Pending から Running に変わりました。
+                  <code>minSubGroups: 1</code> の場合は Pod がない Policy が引き続き Job をブロックします。</li>
+                  <li>Policy が重複する Case（前にある <code>matchLabelKeys</code> がない Policy に従来は後ろの Policy が受け取っていた Pod が割り当てられる場合）は PR に明記された動作の変更であり Maintainer は公開の場で判断を示していません。</li>
+                </ul>
+
+                <p>ある結果に nil を返し別の結果に空の Slice を返す関数の契約はすべての呼び出し元が両者を区別する場合にのみ成り立ちます。
+                追加した Unit テストは Selector だけの Case について割り当てから有効性チェックまでを通ります。
+                それが長さのチェックによって問題が起きていた処理経路です。</p>
+
+                <p>読んでいただきありがとうございました。</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=152d321525"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
