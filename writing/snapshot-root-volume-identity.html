@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Which Volume Is Root When Both Are Bootable? | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet"><link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet"><link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/snapshot-root-volume-identity.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/writing/snapshot-root-volume-identity.ko.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/snapshot-root-volume-identity.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" /><meta property="og:site_name" content="Kwanghun Lee" /><meta property="og:title" content="Which Volume Is Root When Both Are Bootable?" />
+  <meta property="og:description" content="The third article in a Korean series on Snapshot Scheduler run history follows root-volume identity through Nova microversions and an SDK's ThreadLocal session context." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta property="og:url" content="https://lkhun9311.github.io/writing/snapshot-root-volume-identity.html" /><meta property="og:locale" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" /><meta property="og:locale:alternate" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" /><meta name="twitter:title" content="Which Volume Is Root When Both Are Bootable?" /><meta name="twitter:description" content="The third article in a Korean series on Snapshot Scheduler run history follows root-volume identity through Nova microversions and an SDK's ThreadLocal session context." /><meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" /><meta name="description" content="The third article in a Korean series on Snapshot Scheduler run history follows root-volume identity through Nova microversions and an SDK's ThreadLocal session context." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=64aaa98903" />
+</head>
+<body>
+  <div class="topbar"><div class="topbar-inner notranslate"><a class="site-name" href="../ko/index.html#top">Kwanghun</a><nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+    <select id="langPicker" data-authored='{"en":"snapshot-root-volume-identity.html","ko":"snapshot-root-volume-identity.ko.html"}' class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+      <option value="en" selected>English</option><option value="ko">한국어</option><!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+<option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option><option value="pt">Português</option><option value="ru">Русский</option><option value="vi">Tiếng Việt</option><option value="id">Bahasa Indonesia</option><option value="hi">हिन्दी</option><option value="ar">العربية</option>
+-->
+    </select><div id="google_translate_element" aria-hidden="true"></div><a href="../ko/open-source/index.html">Open Source</a><a href="../ko/projects/index.html">Work</a><a href="../ko/writing/index.html" class="active">Writing</a><a href="../ko/news/index.html">News</a><a href="../ko/notes/index.html">Notes</a>
+  </nav></div></div>
+  <div class="container reading"><main>
+    <div class="hero-top"><a class="back-link notranslate" href="../ko/writing/index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a><div class="article-meta"><span class="source-tag company notranslate">Company Work</span><a class="project-tag notranslate" href="../ko/writing/index.html?tag=IaaS">#IaaS</a><a class="project-tag notranslate" href="../ko/writing/index.html?tag=Backend">#Backend</a></div></div>
+    <section class="page-hero"><h1>Which Volume Is Root When Both Are Bootable?</h1><p class="article-date">Sep 2026</p></section>
+    <aside class="article-aside" data-aside="writing" data-slug="snapshot-root-volume-identity"></aside>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
+      <li><a href="#misclassification">Both Volumes were classified as Root Volumes</a></li>
+      <li><a href="#signal-semantics">bootable does not identify the Root Volume</a></li>
+      <li><a href="#authoritative-signal">Extending OpenStack4j to expose root_device_name</a></li>
+      <li><a href="#session-isolation">Client variables did not isolate sessions</a></li>
+      <li><a href="#classification-order">Prioritising the authoritative signal over heuristic Fallbacks</a></li>
+      <li><a href="#trade-offs">Trade-offs and remaining risks</a></li>
+      <li><a href="#wrapping-up">Wrapping up</a></li>
+    </ul></nav>
+    <article class="article-body">
+      <p>This article is part of a series on Snapshot execution history design. It covers how I accurately
+      identified the resources to recover. You can start with the <a href="snapshot-scheduler-observability.html">overall introduction and reading order</a>.</p>
+
+      <p>I attached an additional data Volume to an Instance that had booted from a Volume. Both had
+      <code>bootable=true</code> in Cinder. The existing Scheduler classified both as Root Volumes.</p>
+
+      <p>The problem extended beyond a single classification error. Root Snapshot names did not include the Mount Device.
+      Processing both Volumes within the same minute could cause a naming collision. Both could also enter the same
+      Root retention group and delete each other's older Snapshots. Incorrect identification affected naming, the ledger and retention boundaries.</p>
+
+      <p>This is the third article following <a href="snapshot-history-result-model.html">the execution result model</a> and
+      <a href="snapshot-history-outlives-schedule.html">history that persists after deletion</a>.
+      To resolve this issue I verified the microversion and permission requirements of the authoritative signal provided by Nova
+      and extended the OpenStack4j model included in the project. I also corrected the API call order after tracing
+      how the actual call session follows the ThreadLocal current even when a Client object already exists.</p>
+
+<h2 id="misclassification">Both Volumes were classified as Root Volumes<a class="anchor" href="#misclassification" aria-label="Link to this section">#</a></h2>
+      <p>The existing classification logic checked the Volume's <code>bootable</code> attribute first. This appears to be
+      a reasonable condition because Root Volumes are generally bootable. However a data Volume created from an Image
+      that retains its bootable attribute still returns true when mounted as a non-Root Volume.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 720 244" role="img" aria-labelledby="amb-t amb-d" class="figure-svg">
+          <title id="amb-t">Instance with two bootable Volumes attached</title>
+          <desc id="amb-d">The Instance has two attached Volumes, vda and vdb. Both are bootable. Only vda is the actual Root Volume because it matches Nova root_device_name.</desc>
+          <g font-family="Inter, sans-serif">
+            <rect x="248" y="18" width="224" height="62" rx="12" fill="#f4f5ff" stroke="#4f5bd5" stroke-width="1.6"/><text x="360" y="46" text-anchor="middle" font-size="12" fill="#4f5bd5" font-weight="700">Instance</text><text x="360" y="66" text-anchor="middle" font-size="10.5" fill="#777">root_device_name = /dev/vda</text>
+            <path d="M310 82 L204 126" stroke="#bbb" stroke-width="1.5"/><path d="M410 82 L516 126" stroke="#bbb" stroke-width="1.5"/>
+            <rect x="72" y="126" width="264" height="78" rx="12" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="204" y="154" text-anchor="middle" font-size="12" fill="#444">Volume A, /dev/vda</text><text x="204" y="179" text-anchor="middle" font-size="11" fill="#777">bootable=true, actual Root</text>
+            <rect x="384" y="126" width="264" height="78" rx="12" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="516" y="154" text-anchor="middle" font-size="12" fill="#444">Volume B, /dev/vdb</text><text x="516" y="179" text-anchor="middle" font-size="11" fill="#777">bootable=true, actual Mount</text>
+            <text x="360" y="230" text-anchor="middle" font-size="11.5" fill="#d62976">bootable alone cannot distinguish the two</text>
+          </g>
+        </svg>
+        <figcaption>The set of bootable Volumes differs from the Volume that this Instance has actually booted from.</figcaption>
+      </figure>
+
+      <p>After misclassification both resources used the same <code>ROOT_VOLUME_&lt;schedule&gt;_snapshot_&lt;minute&gt;</code>
+      naming format. The Mount classification path should include <code>dev_vdb</code> in the name. A naming collision is not merely
+      a display issue. It can cause internal ledger persistence failures and the accumulation of unmanaged Snapshots.</p>
+
+      <h2 id="signal-semantics">bootable does not identify the Root Volume<a class="anchor" href="#signal-semantics" aria-label="Link to this section">#</a></h2>
+      <p><code>bootable</code> indicates that a Volume can be used for booting. It does not indicate which Device of which Instance
+      the Volume is attached to or whether it currently serves as the Root Volume. When the classification question changes
+      from "Is it bootable?" to "Is it the Root Volume of this Instance?" the owner of the required data also changes
+      from the Cinder Volume to the Nova Server attachment.</p>
+
+      <div class="table-scroll"><div class="table-scroll-hint">Scroll sideways for the rest</div><div class="table-scroll-viewport">
+        <table><thead><tr><th>Signal</th><th>What it indicates</th><th>What it does not indicate</th><th>Classification role</th></tr></thead><tbody>
+          <tr><td>Cinder bootable</td><td>Whether this Volume is bootable</td><td>Whether it is the Root Volume of the current Instance</td><td>Compatibility Fallback</td></tr>
+          <tr><td>Device name list</td><td>Whether it is likely to be Root based on naming conventions</td><td>Actual Attachment in each environment</td><td>Final heuristic</td></tr>
+          <tr><td>Nova root_device_name</td><td>Root Device of the Instance</td><td>State of the Volume itself</td><td>Authoritative signal</td></tr>
+          <tr><td>Server image.id</td><td>Whether the Instance booted from an Image</td><td>Root attachment identity</td><td>Branching by boot type</td></tr>
+        </tbody></table>
+      </div></div>
+
+      <h2 id="authoritative-signal">Extending OpenStack4j to expose root_device_name<a class="anchor" href="#authoritative-signal" aria-label="Link to this section">#</a></h2>
+      <p>The <code>OS-EXT-SRV-ATTR:root_device_name</code> field in the Nova Server response returns a value such as
+      <code>/dev/vda</code>. If it matches the Attachment's Device the Volume is Root. Otherwise it is Mount.
+      However this attribute required Nova API microversion 2.3 or later and an administrator policy.
+      It might not be visible to the member account dedicated to Snapshots.</p>
+
+      <p>The <code>Server</code> model in the version of OpenStack4j in use did not contain this field. If the external library
+      discards the value the Scheduler cannot use it regardless of its classification logic. I modified both the interface
+      and implementation of the <code>server/openstack4j</code> module included in the project.</p>
+
+      <pre data-lang="java"><code>// org.openstack4j.model.compute.Server
+default String getRootDeviceName() {
+    return null;
+}
+
+// org.openstack4j.openstack.compute.domain.NovaServer
+@JsonProperty("OS-EXT-SRV-ATTR:root_device_name")
+private String rootDeviceName;
+
+@Override
+public String getRootDeviceName() {
+    return rootDeviceName;
+}</code></pre>
+
+      <p>I added a default getter to the interface to avoid breaking existing implementations and test Mock objects
+      and added the actual JSON field mapping to <code>NovaServer</code>. I then retrieved the Server using the service
+      administrator Client with the <code>X-OpenStack-Nova-API-Version: 2.3</code> header. To maintain compatibility
+      I also allowed the logic to return null and fall back to the existing heuristics in unsupported environments
+      or when permissions were insufficient.</p>
+
+      <pre data-lang="java"><code>OSClient.OSClientV3 admin = serviceClient()
+    .headers(Map.of("X-OpenStack-Nova-API-Version", "2.3"));
+Server server = admin.compute().servers().get(instanceId);
+String rootDevice = server != null ? server.getRootDeviceName() : null;</code></pre>
+
+      <h2 id="session-isolation">Client variables did not isolate sessions<a class="anchor" href="#session-isolation" aria-label="Link to this section">#</a></h2>
+      <p>Another unexpected issue occurred here. Based on the code alone the microversion header attached to the
+      <code>admin</code> variable appears to apply only to Nova requests made through that object. However the
+      OpenStack4j code path in use stores the session in ThreadLocal current. Creating a new Client replaces current.
+      The service proxy retrieves the token and header from current at call time.</p>
+
+      <p>Even when calling Cinder through a previously created member Client variable after the administrator lookup
+      the request can carry the administrator token and Nova header context if current still holds the administrator session.
+      There was no guarantee that the variable's type matched the actual request context.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 720 248" role="img" aria-labelledby="sess-t sess-d" class="figure-svg">
+          <title id="sess-t">OpenStack Client creation order and ThreadLocal current</title>
+          <desc id="sess-d">In the incorrect order the administrator lookup follows member Client creation and leaves current set to admin. In the corrected order a new member Client is created after the administrator lookup to restore current to member before the Cinder loop.</desc>
+          <defs><marker id="sess-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#bbb"/></marker></defs>
+          <g font-family="Inter, sans-serif">
+            <text x="30" y="55" font-size="12" fill="#d62976" font-weight="700">Incorrect order</text>
+            <rect x="150" y="28" width="138" height="52" rx="9" fill="none" stroke="#777"/><text x="219" y="60" text-anchor="middle" font-size="10.8">Create member</text><path d="M292 54H338" stroke="#bbb" marker-end="url(#sess-a)"/>
+            <rect x="344" y="28" width="138" height="52" rx="9" fill="none" stroke="#d62976"/><text x="413" y="51" text-anchor="middle" font-size="10.8">admin + 2.3</text><text x="413" y="69" text-anchor="middle" font-size="10" fill="#777">Replace current</text><path d="M486 54H532" stroke="#bbb" marker-end="url(#sess-a)"/>
+            <rect x="538" y="28" width="154" height="52" rx="9" fill="none" stroke="#d62976"/><text x="615" y="51" text-anchor="middle" font-size="10.8">Cinder loop</text><text x="615" y="69" text-anchor="middle" font-size="10" fill="#d62976">admin context</text>
+            <text x="30" y="161" font-size="12" fill="#4f5bd5" font-weight="700">Corrected order</text>
+            <rect x="150" y="134" width="138" height="52" rx="9" fill="none" stroke="#777"/><text x="219" y="157" text-anchor="middle" font-size="10.8">admin + 2.3</text><text x="219" y="175" text-anchor="middle" font-size="10" fill="#777">Retrieve Root</text><path d="M292 160H338" stroke="#bbb" marker-end="url(#sess-a)"/>
+            <rect x="344" y="134" width="138" height="52" rx="9" fill="#f4f5ff" stroke="#4f5bd5"/><text x="413" y="157" text-anchor="middle" font-size="10.8">Recreate member</text><text x="413" y="175" text-anchor="middle" font-size="10" fill="#4f5bd5">Restore current</text><path d="M486 160H532" stroke="#bbb" marker-end="url(#sess-a)"/>
+            <rect x="538" y="134" width="154" height="52" rx="9" fill="none" stroke="#4f5bd5"/><text x="615" y="157" text-anchor="middle" font-size="10.8">Cinder loop</text><text x="615" y="175" text-anchor="middle" font-size="10" fill="#4f5bd5">member context</text>
+            <text x="360" y="226" text-anchor="middle" font-size="11.5" fill="#777">The request context is determined by current at call time rather than by the object variable</text>
+          </g>
+        </svg>
+        <figcaption>The placement of the lookup code changed the permissions and headers of the subsequent API call.</figcaption>
+      </figure>
+
+      <p>I corrected the order by retrieving the Root Device first and then creating a new member Client for the target project.
+      The lookup result is not used in Image boot or no-Volume paths. However I chose the same order to keep
+      the session restoration sequence simple. This is a trade-off between one unnecessary Nova request and context safety.</p>
+
+      <h2 id="classification-order">Prioritising the authoritative signal over heuristic Fallbacks<a class="anchor" href="#classification-order" aria-label="Link to this section">#</a></h2>
+      <p>The final classification logic checks only whether the Device matches when <code>root_device_name</code> is available.
+      In this case other Volumes are classified as Mount even if they are bootable. It checks <code>bootable</code> only when
+      the authoritative signal is unavailable and finally checks the known Root Device name list.</p>
+
+      <pre data-lang="java"><code>boolean isRootVolume(String device, String rootDevice, Volume volume) {
+    if (rootDevice != null &amp;&amp; !rootDevice.isBlank() &amp;&amp; device != null) {
+        return device.equals(rootDevice);       // authoritative
+    }
+    if (volume != null) {
+        try { return volume.bootable(); }       // compatibility fallback
+        catch (Exception ignored) { }
+    }
+    return device != null &amp;&amp; ROOT_DEVICE_LIST.contains(device);
+}</code></pre>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 720 258" role="img" aria-labelledby="dec-t dec-d" class="figure-svg">
+          <title id="dec-t">Root Volume classification priority</title>
+          <desc id="dec-d">When root_device_name is available classification is determined solely by whether the Device matches. Otherwise Cinder bootable is checked. If that cannot be read either the Device naming convention list is used.</desc>
+          <defs><marker id="dec-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#bbb"/></marker></defs>
+          <g font-family="Inter, sans-serif">
+            <rect x="258" y="16" width="204" height="48" rx="10" fill="#f4f5ff" stroke="#4f5bd5" stroke-width="1.5"/><text x="360" y="46" text-anchor="middle" font-size="11.5" fill="#444">root_device_name</text>
+            <path d="M310 66L182 112" stroke="#bbb" marker-end="url(#dec-a)"/><path d="M410 66L538 112" stroke="#bbb" marker-end="url(#dec-a)"/>
+            <text x="240" y="89" font-size="10.5" fill="#777">Available</text><text x="470" y="89" font-size="10.5" fill="#777">Unavailable</text>
+            <rect x="54" y="116" width="256" height="54" rx="10" fill="none" stroke="#4f5bd5"/><text x="182" y="149" text-anchor="middle" font-size="11">Compare Device for an exact match</text>
+            <rect x="410" y="116" width="256" height="54" rx="10" fill="none" stroke="#777"/><text x="538" y="149" text-anchor="middle" font-size="11">Cinder bootable</text>
+            <path d="M538 172V204" stroke="#bbb" marker-end="url(#dec-a)"/><rect x="410" y="208" width="256" height="38" rx="9" fill="none" stroke="#8a8a8a"/><text x="538" y="232" text-anchor="middle" font-size="10.8">Device naming convention list</text>
+          </g>
+        </svg>
+        <figcaption>Combining heuristics with an available authoritative signal reintroduces ambiguity.</figcaption>
+      </figure>
+
+      <p>For unit tests and verification in an actual OpenStack environment I used a counterexample in which both Root
+      and Mount Volumes were bootable. After the fix only <code>/dev/vda</code> was classified as Root and
+      <code>/dev/vdb</code> was classified as Mount. The execution history also distinguished the two types and recorded
+      <code>SUCCESS 2/2</code>.</p>
+
+      <h2 id="trade-offs">Trade-offs and remaining risks<a class="anchor" href="#trade-offs" aria-label="Link to this section">#</a></h2>
+      <ul class="callout">
+        <li>Correctness: I prioritised root_device_name, which identifies the actual Attachment, over bootable, which indicates boot capability.</li>
+        <li>Compatibility: I retained the heuristic Fallback for environments that do not support the microversion.</li>
+        <li>Compatibility implementation: I added a default getter to the OpenStack4j interface to reduce the impact on existing implementations and tests.</li>
+        <li>Remaining improvement: Token and Header ownership needs to be scoped to each Client instead of relying on a ThreadLocal Session that depends on call order.</li>
+      </ul>
+
+      <div class="wrapup">
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+        <p>A plausible attribute name does not make it an identity signal. <code>bootable</code> indicated boot capability
+        while <code>root_device_name</code> identified the actual attachment of this Instance.</p>
+        <p>Finding the correct field was not enough. I also had to examine how the API microversion and permission context
+        changed to retrieve that value propagated to subsequent calls. Classification errors in distributed systems often
+        originate at the boundaries where data is retrieved for conditional statements rather than in the conditional statements themselves.</p>
+        <p>Thank you for reading.</p>
+      </div>
+    </article>
+  </main>
+  <footer class="notranslate"><div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div><div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div></footer>
+  </div>
+  <script>window.CONTENT_BASE = "../";</script><script src="../assets/i18n.js?v=8f5e187197"></script><script src="../assets/content.js?v=4556e00065"></script><script src="../assets/lang.js?v=f26358a3c6"></script><script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script><script defer src="../assets/highlight.js?v=d4af83b541"></script><script defer src="../assets/article.js?v=154c42893e"></script><script>(function(){var el=document.querySelector(".article-aside");if(el&&window.renderArticleAside){renderArticleAside(el,el.dataset.aside,el.dataset.slug);}})();</script>
+</body>
+</html>
