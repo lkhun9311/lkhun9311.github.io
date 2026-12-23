@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.ko.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream | Kwanghun Lee" />
+  <meta property="og:description" content="Triton 26.10 with its vLLM backend against vLLM 0.31.0's own server on one A10G each on EKS, after fixing three differences in a first run. All 36 cells completed 200 of 200 requests and Triton's output throughput was 1.80 to 1.85% lower, most of the extra time after the first token. A CPU check of Triton's model control found that the OpenAI frontend never serves a newly loaded version, reported upstream as server#9108." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/writing/triton-vs-vllm-a10g-rollback.html" />
+  <meta property="og:locale" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" /><meta property="og:locale:alternate" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream | Kwanghun Lee" />
+  <meta name="twitter:description" content="Triton 26.10 with its vLLM backend against vLLM 0.31.0's own server on one A10G each on EKS, after fixing three differences in a first run. All 36 cells completed 200 of 200 requests and Triton's output throughput was 1.80 to 1.85% lower, most of the extra time after the first token. A CPU check of Triton's model control found that the OpenAI frontend never serves a newly loaded version, reported upstream as server#9108." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="Triton 26.10 with its vLLM backend against vLLM 0.31.0's own server on one A10G each on EKS, after fixing three differences in a first run. All 36 cells completed 200 of 200 requests and Triton's output throughput was 1.80 to 1.85% lower, most of the extra time after the first token. A CPU check of Triton's model control found that the OpenAI frontend never serves a newly loaded version, reported upstream as server#9108." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=64aaa98903" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../ko/index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" data-authored='{"en":"triton-vs-vllm-a10g-rollback.html","ko":"triton-vs-vllm-a10g-rollback.ko.html"}' class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+               >
+          <option value="en" selected>English</option><option value="ko">한국어</option><!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../ko/open-source/index.html">Open Source</a>
+        <a href="../ko/projects/index.html">Work</a>
+        <a href="../ko/writing/index.html" class="active">Writing</a>
+        <a href="../ko/news/index.html">News</a>
+        <a href="../ko/notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="../ko/writing/index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag side notranslate">Personal project</span><a class="project-tag notranslate" href="../ko/writing/index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
+      </div>
+              <section class="page-hero">
+          <h1>How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream</h1>
+          <p class="article-date">Dec 2026</p>
+        </section>
+    <details class="summary-panel" aria-label="요약">
+      <summary class="sp-head"><span class="sp-title">요약</span></summary>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>Gateway 뒤에 둘 LLM 서빙 서버<ul><li>Triton 26.10의 OpenAI 호환 Frontend와 vLLM Backend</li><li>vLLM 0.31.0 자체 OpenAI Server</li></ul></li><li>ap-northeast-2 EKS의 g5.2xlarge Spot 2대<ul><li>Node마다 A10G 1장</li><li>모델 <code>Qwen/Qwen2.5-3B-Instruct</code> 1개</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>2026-12-08 첫 측정에서 Triton 출력 처리량 0.8~1.0% 감소</li><li>첫 측정의 제약 3가지<ul><li>Triton의 Sampling 설정 미확인</li><li>두 라운드 모두 vLLM이 먼저 실행</li><li>Cell마다 1회 측정</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>동시성 1에서 요청당 평균 차이 약 39ms<ul><li><span class="em-hot hl-key">평균 TPOT 차이 0.29ms에 첫 Token 뒤 127개 간격을 곱한 약 37ms</span></li><li>나머지는 평균 TTFT 차이</li></ul></li><li>두 컨테이너의 vLLM Build 차이<ul><li>Frontend, Backend, Build 중 어디의 비용인지는 분리하지 않음</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>재측정 조건<ul><li>두 서버 모두 Greedy Decoding과 vLLM 기본값</li><li>라운드 사이에 Node 교체</li><li>Sweep마다 실행 순서 교대</li><li>Sweep 6번으로 구간 추정</li></ul></li><li>유료 롤백 실험 전 CPU에서 Triton model control을 $0으로 점검</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>36개 Cell 모두 200건 중 200건 완료</li><li>Triton 출력 처리량 <span class="em-hot hl-bad">1.80~1.85% 감소</span><ul><li>첫 측정보다 큰 차이</li></ul></li><li>CPU 점검 7개 Gate 중 G4 실패<ul><li>CPU의 Python Backend 대역 모델<ul><li><span class="em-hot hl-bad">버전 2가 READY가 된 뒤에도 OpenAI Frontend 요청 3건 모두 버전 1이 응답</span></li><li>버전 2 load와 버전 미지정 KServe 요청은 성공</li></ul></li><li>upstream에 triton-inference-server/server#9108로 보고</li><li>유료 GPU 롤백 실험 보류</li></ul></li></ul></dd></div></dl>
+    </details>
+
+        <aside class="article-aside" data-aside="writing" data-slug="triton-vs-vllm-a10g-rollback"></aside>
+
+            <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#initial-measurement" title="Observation: A 0.8~1.0% difference in the initial measurement under different conditions">Observation</a></li>
+            <li><a href="#remeasurement" title="Measurement: Remeasurement on 2026-12-09 with aligned Sampling, balanced execution order and more repetitions">Measurement</a>
+              <ul>
+                <li><a href="#comparison-architecture" title="Comparison architecture">Comparison architecture</a></li>
+                <li><a href="#measurement-environment" title="Measurement environment">Measurement environment</a></li>
+                <li><a href="#request-differences" title="2 remaining request differences">Remaining request differences</a></li>
+              </ul></li>
+            <li><a href="#throughput-analysis" title="Analysis: A 1.8% decrease in output throughput and additional time after the first Token">Analysis</a>
+              <ul>
+                <li><a href="#throughput" title="Throughput and latency by concurrency">Throughput and latency</a></li>
+                <li><a href="#after-first-token" title="Time accumulated after the first Token">Time after the first Token</a></li>
+                <li><a href="#execution-order-and-tail" title="Execution order and Tail latency">Execution order and Tail latency</a></li>
+              </ul></li>
+            <li><a href="#build" title="Analysis: The two containers use different vLLM Builds">Analysis</a>
+              <ul>
+                <li><a href="#generated-text" title="Generated text comparison">Generated text comparison</a></li>
+                <li><a href="#startup-time" title="Startup time and Image size">Startup time and Image size</a></li>
+              </ul></li>
+            <li><a href="#cpu-check" title="Measurement: G4 failed among 7 Gates in the CPU rollback procedure check">Measurement</a></li>
+            <li><a href="#frontend-defect" title="Analysis: The OpenAI Frontend responded with version 1 even after version 2 became READY in CPU G4">Analysis</a>
+              <ul>
+                <li><a href="#upstream" title="Upstream report">Upstream report</a></li>
+              </ul></li>
+            <li><a href="#additional-findings" title="Analysis: Two additional findings from the rollback procedure">Analysis</a>
+              <ul>
+                <li><a href="#unrelated-files" title="New model Instances started by unrelated files">Unrelated files</a></li>
+                <li><a href="#in-flight-streams" title="Unload without interrupting in-flight Streams">In-flight Streams</a></li>
+              </ul></li>
+            <li><a href="#harness-defects" title="Improvements: 5 defects fixed in the check harness first">Improvements</a></li>
+            <li><a href="#results-and-decisions" title="Results: Deferring the paid rollback experiment and measurements for server selection">Results</a></li>
+            <li><a href="#wrapping-up" title="Remaining issues and limitations">Remaining issues and limitations</a></li>
+          </ul>
+        </nav>
+
+        <article class="article-body" data-article-type="performance">
+
+        <p>An LLM serving Platform must determine which server to deploy behind its Gateway.
+        NVIDIA Triton Inference Server integrates vLLM as a Backend and provides an OpenAI-compatible Frontend.
+        vLLM serves requests directly through its own OpenAI Server.
+        Triton can manage model versions without shutting down the server.
+        This article compares the output throughput and latency of the Triton configuration and the standalone vLLM server.</p>
+
+        <p>On 2026-12-09 I launched 2 g5.2xlarge Spot Instances in EKS in ap-northeast-2 and deployed one server per A10G.
+        I deployed the same model <code>Qwen/Qwen2.5-3B-Instruct</code> on both servers and sent 200 requests per Cell at concurrency levels of 1, 4, 16.
+        All 36 Cells completed 200 requests each and Triton's output throughput was <span class="em-hot hl-bad">1.80~1.85% lower than vLLM's</span>.
+        Most of the additional time <span class="em-hot hl-key">accumulated after the first Token</span>.</p>
+
+        <p>The next step was to measure the time required to roll back an incorrect version within Triton on a GPU.
+        Before that I checked the procedure on a Workstation CPU using the same Triton Image at a cost of $0 and found that <span class="em-hot hl-bad">version 1 responded to all OpenAI Frontend requests even after version 2 became READY</span> with a Python Backend stub model.
+        I reported this behavior upstream as <a href="https://github.com/triton-inference-server/server/issues/9108">triton-inference-server/server#9108</a> with a CPU reproduction procedure and deferred the paid rollback experiment.</p>
+
+        <h2 id="initial-measurement">Observation: A 0.8~1.0% difference in the initial measurement under different conditions<a class="anchor" href="#initial-measurement" aria-label="Link to this section">#</a></h2>
+
+        <p>In the initial comparison on 2026-12-08 Triton's output throughput was 0.8~1.0% lower than vLLM's.
+        I identified 3 limitations of this comparison while reviewing the results.</p>
+
+        <ul>
+          <li>Sampling<ul><li>vLLM used temperature 0.7 from the model configuration file</li><li>Triton's Sampling configuration was not verified</li></ul></li>
+          <li>Execution order<ul><li>vLLM ran first in both rounds</li></ul></li>
+          <li>Repetition<ul><li>Each Cell ran only once so no interval could be calculated</li></ul></li>
+        </ul>
+
+        <p>It was unknown whether both servers used the same Sampling configuration. The execution order was fixed and no interval was available.
+        Therefore I did not use the 0.8~1.0% difference as a conclusion and repeated the measurement.</p>
+
+        <h2 id="remeasurement">Measurement: Remeasurement on 2026-12-09 with aligned Sampling, balanced execution order and more repetitions<a class="anchor" href="#remeasurement" aria-label="Link to this section">#</a></h2>
+
+        <p>The remeasurement on 2026-12-09 addressed the 3 limitations of the initial measurement as follows.
+        Both servers used Greedy Decoding with temperature 0 and were configured to use vLLM's own defaults (<code>generation_config=vllm</code>) instead of the model's <code>generation_config.json</code>.
+        I ran 3 Sweeps in each of 2 rounds and swapped the Nodes used by the 2 servers between rounds.
+        I alternated which server ran first in each Sweep so each server ran first in 3 of the 6 Sweeps.
+        Each Sweep consisted of 6 Cells combining 3 concurrency levels and 2 servers for a total of 36 Cells across 6 Sweeps.</p>
+
+        <h3 id="comparison-architecture">Comparison architecture</h3>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 344" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="st-t st-d"><title id="st-t">Triton and vLLM comparison architecture</title><desc id="st-d">Two g5.2xlarge Spot Nodes in EKS in ap-northeast-2 each have one A10G. One Node runs vLLM 0.31.0 with its own OpenAI Server and the other runs Triton 26.10. Requests to Triton pass through the OpenAI-compatible Frontend and vLLM Backend to the bundled vLLM Build v0.31.0+88641915.dev. Both servers were compared under the same load conditions and their Nodes were swapped between rounds.</desc><rect width="720" height="344" fill="#fffdfa"/><defs><marker id="st-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#6b4a94"/></marker></defs><rect x="150" y="16" width="556" height="316" rx="12" fill="#faf7fd" stroke="#c9b8e8" stroke-dasharray="5 4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRWxhc3RpYy1LdWJlcm5ldGVzLVNlcnZpY2VfNDg8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLzQ4L0FyY2hfQW1hem9uLUVsYXN0aWMtS3ViZXJuZXRlcy1TZXJ2aWNlXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUtQkcvNDgvQ29tcHV0ZSIgZmlsbD0iI0VENzEwMCI+CiAgICAgICAgICAgIDxyZWN0IGlkPSJSZWN0YW5nbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCI+PC9yZWN0PgogICAgICAgIDwvZz4KICAgICAgICA8cGF0aCBkPSJNMzcuNzA4LDI1LjAwMDQwNTggTDMyLjY1LDMxLjM0MDMxNzEgTDM3Ljk2NywzOC4wMjEyMjM2IEwzNS43NTIsMzguMDIxMjIzNiBMMzEsMzIuMDAwMzA3OSBMMzEsMzguMDAwMjIzOSBMMjksMzguMDAwMjIzOSBMMjksMjUuMDAwNDA1OCBMMzEsMjUuMDAwNDA1OCBMMzEsMzAuMjQxMzMyNSBMMzUuNDYzLDI1LjAwMDQwNTggTDM3LjcwOCwyNS4wMDA0MDU4IFogTTUwLDM2LjM4MjI0NjYgTDQ0LDMzLjM4MjI4ODUgTDQ0LDI1LjAwMDQwNTggQzQ0LDI0LjYzNzQxMDkgNDMuODAzLDI0LjMwMjQxNTYgNDMuNDg1LDI0LjEyNjQxODEgTDM1LDE5LjQxMjQ4NCBMMzUsMTIuNzQ5NTc3MyBMNTAsMjEuNTcyNDUzOCBMNTAsMzYuMzgyMjQ2NiBaIE01MS41MDcsMjAuMTM4NDczOSBMMzQuNTA3LDEwLjEzODYxMzggQzM0LjE5OSw5Ljk1NzYxNjM3IDMzLjgxNSw5Ljk1NDYxNjQxIDMzLjUwNCwxMC4xMzI2MTM5IEMzMy4xOTIsMTAuMzEwNjExNCAzMywxMC42NDE2MDY4IDMzLDExLjAwMDYwMTggTDMzLDIwLjAwMDQ3NTggQzMzLDIwLjM2MzQ3MDcgMzMuMTk3LDIwLjY5ODQ2NjEgMzMuNTE1LDIwLjg3NDQ2MzYgTDQyLDI1LjU4ODM5NzYgTDQyLDM0LjAwMDI3OTkgQzQyLDM0LjM3OTI3NDYgNDIuMjE0LDM0LjcyNTI2OTcgNDIuNTUzLDM0Ljg5NTI2NzQgTDUwLjU1MywzOC44OTUyMTE0IEM1MC42OTQsMzguOTY1MjEwNCA1MC44NDcsMzkuMDAwMjA5OSA1MSwzOS4wMDAyMDk5IEM1MS4xODMsMzkuMDAwMjA5OSA1MS4zNjUsMzguOTUwMjEwNiA1MS41MjUsMzguODUxMjEyIEM1MS44MiwzOC42NjgyMTQ2IDUyLDM4LjM0NzIxOTEgNTIsMzguMDAwMjIzOSBMNTIsMjEuMDAwNDYxOCBDNTIsMjAuNjQ2NDY2OCA1MS44MTIsMjAuMzE4NDcxNCA1MS41MDcsMjAuMTM4NDczOSBMNTEuNTA3LDIwLjEzODQ3MzkgWiBNMzIsNTEuODI4MDMwNCBMMTUsNDEuNDM5MTc1OCBMMTUsMjEuNTU0NDU0MSBMMjksMTIuODA0NTc2NSBMMjksMTkuNDQ2NDgzNiBMMjEuNDcsMjQuMTUyNDE3NyBDMjEuMTc4LDI0LjMzNTQxNTIgMjEsMjQuNjU1NDEwNyAyMSwyNS4wMDA0MDU4IEwyMSwzOC4wMDAyMjM5IEMyMSwzOC4zNTEyMTkgMjEuMTg1LDM4LjY3NzIxNDQgMjEuNDg1LDM4Ljg1NzIxMTkgTDMxLjQ4NSw0NC44NTcxMjggQzMxLjc4OSw0NS4wNDAxMjU0IDMyLjE2Nyw0NS4wNDgxMjUzIDMyLjQ3OSw0NC44NzgxMjc3IEw0Mi45ODgsMzkuMTQ2MjA3OSBMNDguMDM1LDQyLjAyOTE2NzUgTDMyLDUxLjgyODAzMDQgWiBNNTAuNDk2LDQxLjEzMjE4MDEgTDQzLjQ5NiwzNy4xMzIyMzYxIEM0My4xOTQsMzYuOTU5MjM4NSA0Mi44MjUsMzYuOTU2MjM4NSA0Mi41MjEsMzcuMTIyMjM2MiBMMzIuMDIzLDQyLjg0ODE1NjEgTDIzLDM3LjQzNDIzMTggTDIzLDI1LjU1NDM5ODEgTDMwLjUzLDIwLjg0ODQ2NCBDMzAuODIyLDIwLjY2NTQ2NjUgMzEsMjAuMzQ1NDcxIDMxLDIwLjAwMDQ3NTggTDMxLDExLjAwMDYwMTggQzMxLDEwLjYzNjYwNjkgMzAuODAzLDEwLjMwMjYxMTUgMzAuNDg0LDEwLjEyNTYxNCBDMzAuMTY4LDkuOTQ4NjE2NSAyOS43NzgsOS45NTk2MTYzNCAyOS40NywxMC4xNTI2MTM2IEwxMy40NywyMC4xNTI0NzM3IEMxMy4xNzgsMjAuMzM1NDcxMSAxMywyMC42NTU0NjY3IDEzLDIxLjAwMDQ2MTggTDEzLDQyLjAwMDE2NzkgQzEzLDQyLjM0ODE2MzEgMTMuMTgyLDQyLjY3MTE1ODUgMTMuNDc5LDQyLjg1NDE1NiBMMzEuNDc5LDUzLjg1NDAwMiBDMzEuNjM5LDUzLjk1MTAwMDcgMzEuODE5LDU0IDMyLDU0IEMzMi4xODEsNTQgMzIuMzYxLDUzLjk1MTAwMDcgMzIuNTIxLDUzLjg1NDAwMiBMNTAuNTIxLDQyLjg1NDE1NiBDNTAuODIzLDQyLjY2OTE1ODYgNTEuMDA1LDQyLjMzOTE2MzIgNTEuMDAwMTAwNCw0MS45ODUxNjgxIEM1MC45OTUsNDEuNjMyMTczMSA1MC44MDMsNDEuMzA3MTc3NiA1MC40OTYsNDEuMTMyMTgwMSBMNTAuNDk2LDQxLjEzMjE4MDEgWiIgaWQ9IkFtYXpvbi1FbGFzdGljLUt1YmVybmV0ZXMtU2VydmljZV9JY29uXzQ4X1NxdWlkIiBmaWxsPSIjRkZGRkZGIj48L3BhdGg+CiAgICA8L2c+Cjwvc3ZnPg==" x="162" y="24" width="26" height="26"/><text x="196.0" y="42.0" font-size="13" text-anchor="start" fill="#7d5fa3">ap-northeast-2 EKS</text><text x="16.0" y="150.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">200 requests</text><text x="16.0" y="168.0" font-size="12" text-anchor="start" fill="#7d5fa3">Concurrency 1, 4, 16</text><text x="16.0" y="184.0" font-size="12" text-anchor="start" fill="#7d5fa3">vllm bench serve</text><rect x="166" y="62" width="524" height="108" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.3"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRUMyXzQ4PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS80OC9BcmNoX0FtYXpvbi1FQzJfNDgiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy80OC9Db21wdXRlIiBmaWxsPSIjRUQ3MTAwIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0yMiw0MSBMNDEsNDEgTDQxLDIzIEwyMiwyMyBMMjIsNDEgWiBNNDMsMjMgTDQ2LDIzIEw0NiwyNSBMNDMsMjUgTDQzLDI3IEw0NiwyNyBMNDYsMjkgTDQzLDI5IEw0MywzMSBMNDYsMzEgTDQ2LDMzIEw0MywzMyBMNDMsMzYgTDQ2LDM2IEw0NiwzOCBMNDMsMzggTDQzLDQwIEw0Niw0MCBMNDYsNDIgTDQyLjg2Myw0MiBDNDIuNjA4LDQyLjU4NyA0Mi4wMjMsNDMgNDEuMzQ0LDQzIEw0MSw0MyBMNDEsNDYgTDM5LDQ2IEwzOSw0MyBMMzcsNDMgTDM3LDQ2IEwzNSw0NiBMMzUsNDMgTDMzLDQzIEwzMyw0NiBMMzEsNDYgTDMxLDQzIEwyOSw0MyBMMjksNDYgTDI3LDQ2IEwyNyw0MyBMMjQsNDMgTDI0LDQ2IEwyMiw0NiBMMjIsNDMgTDIxLjY1Niw0MyBDMjAuOTc3LDQzIDIwLjM5Miw0Mi41ODcgMjAuMTM3LDQyIEwxOCw0MiBMMTgsNDAgTDIwLDQwIEwyMCwzOCBMMTgsMzggTDE4LDM2IEwyMCwzNiBMMjAsMzMgTDE4LDMzIEwxOCwzMSBMMjAsMzEgTDIwLDI5IEwxOCwyOSBMMTgsMjcgTDIwLDI3IEwyMCwyNSBMMTgsMjUgTDE4LDIzIEwyMCwyMyBMMjAsMjIuNjU2IEMyMCwyMS43NDMgMjAuNzQzLDIxIDIxLjY1NiwyMSBMMjIsMjEgTDIyLDE4IEwyNCwxOCBMMjQsMjEgTDI3LDIxIEwyNywxOCBMMjksMTggTDI5LDIxIEwzMSwyMSBMMzEsMTggTDMzLDE4IEwzMywyMSBMMzUsMjEgTDM1LDE4IEwzNywxOCBMMzcsMjEgTDM5LDIxIEwzOSwxOCBMNDEsMTggTDQxLDIxIEw0MS4zNDQsMjEgQzQyLjI1NywyMSA0MywyMS43NDMgNDMsMjIuNjU2IEw0MywyMyBaIE0zMiw1MiBMMTIsNTIgTDEyLDMyIEwxNiwzMiBMMTYsMzAgTDExLjg0MywzMCBDMTAuODI2LDMwIDEwLDMwLjgyNyAxMCwzMS44NDMgTDEwLDUyLjE1NyBDMTAsNTMuMTczIDEwLjgyNiw1NCAxMS44NDMsNTQgTDMyLjE1Nyw1NCBDMzMuMTc0LDU0IDM0LDUzLjE3MyAzNCw1Mi4xNTcgTDM0LDQ4IEwzMiw0OCBMMzIsNTIgWiBNNTQsMTEuODQzIEw1NCwzMi4xNTcgQzU0LDMzLjE3MyA1My4xNzQsMzQgNTIuMTU3LDM0IEw0OCwzNCBMNDgsMzIgTDUyLDMyIEw1MiwxMiBMMzIsMTIgTDMyLDE2IEwzMCwxNiBMMzAsMTEuODQzIEMzMCwxMC44MjcgMzAuODI2LDEwIDMxLjg0MywxMCBMNTIuMTU3LDEwIEM1My4xNzQsMTAgNTQsMTAuODI3IDU0LDExLjg0MyBMNTQsMTEuODQzIFoiIGlkPSJBbWF6b24tRUMyX0ljb25fNDhfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="178" y="72" width="24" height="24"/><text x="210.0" y="89.0" font-size="12" text-anchor="start" fill="#7d5fa3">g5.2xlarge Spot</text><image href="data:image/svg+xml;base64,PCEtLSEKU1BEWC1GaWxlQ29weXJpZ2h0VGV4dDogQ29weXJpZ2h0IChjKSAyMDI2IE5WSURJQSBDT1JQT1JBVElPTiAmIEFGRklMSUFURVMuIEFsbCByaWdodHMgcmVzZXJ2ZWQuClNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBDQy1CWS00LjAKLS0+Cjxzdmcgdmlld0JveD0iMCAwIDE2IDE2IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5HUFUgQ2FyZDwvdGl0bGU+PHN5bWJvbCBpZD0iZ3B1LWNhcmQtbGluZSIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0yIDVIMVY0aDJ2MWgxMXY2SDl2MUg0di0xSDN2MUgyWm0xIDF2NGgydjFoM3YtMWg1VjZabTYuNSAyYTEuNSAxLjUgMCAxIDEgMy4wMDEuMDAxQTEuNSAxLjUgMCAwIDEgOS41IDhtMS41LS41YS41LjUgMCAxIDAgMCAxIC41LjUgMCAwIDAgMC0xIi8+PC9zeW1ib2w+PHVzZSBocmVmPSIjZ3B1LWNhcmQtbGluZSIvPjwvc3ZnPg==" x="178" y="124" width="28" height="28"/><text x="212.0" y="144.0" font-size="12" text-anchor="start" fill="#7d5fa3">1 A10G</text><text x="322.0" y="89.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">vLLM 0.31.0</text><rect x="322.0" y="106" width="174.0" height="50" rx="8" fill="#ef99ad"/><text x="409.0" y="131.0" font-size="12" text-anchor="middle" fill="#18121d">Native OpenAI Server</text><rect x="504.0" y="106" width="174.0" height="50" rx="8" fill="#ef99ad"/><text x="591.0" y="123.5" font-size="12" text-anchor="middle" fill="#18121d">vLLM Engine</text><text x="591.0" y="138.5" font-size="12" text-anchor="middle" fill="#18121d">0.31.0</text><line x1="120" y1="131.1" x2="164" y2="116" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#st-a)"/><rect x="166" y="188" width="524" height="108" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.3"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNjRweCIgaGVpZ2h0PSI2NHB4IiB2aWV3Qm94PSIwIDAgNjQgNjQiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNDgvQXJjaF9BbWF6b24tRUMyXzQ4PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS80OC9BcmNoX0FtYXpvbi1FQzJfNDgiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy80OC9Db21wdXRlIiBmaWxsPSIjRUQ3MTAwIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0yMiw0MSBMNDEsNDEgTDQxLDIzIEwyMiwyMyBMMjIsNDEgWiBNNDMsMjMgTDQ2LDIzIEw0NiwyNSBMNDMsMjUgTDQzLDI3IEw0NiwyNyBMNDYsMjkgTDQzLDI5IEw0MywzMSBMNDYsMzEgTDQ2LDMzIEw0MywzMyBMNDMsMzYgTDQ2LDM2IEw0NiwzOCBMNDMsMzggTDQzLDQwIEw0Niw0MCBMNDYsNDIgTDQyLjg2Myw0MiBDNDIuNjA4LDQyLjU4NyA0Mi4wMjMsNDMgNDEuMzQ0LDQzIEw0MSw0MyBMNDEsNDYgTDM5LDQ2IEwzOSw0MyBMMzcsNDMgTDM3LDQ2IEwzNSw0NiBMMzUsNDMgTDMzLDQzIEwzMyw0NiBMMzEsNDYgTDMxLDQzIEwyOSw0MyBMMjksNDYgTDI3LDQ2IEwyNyw0MyBMMjQsNDMgTDI0LDQ2IEwyMiw0NiBMMjIsNDMgTDIxLjY1Niw0MyBDMjAuOTc3LDQzIDIwLjM5Miw0Mi41ODcgMjAuMTM3LDQyIEwxOCw0MiBMMTgsNDAgTDIwLDQwIEwyMCwzOCBMMTgsMzggTDE4LDM2IEwyMCwzNiBMMjAsMzMgTDE4LDMzIEwxOCwzMSBMMjAsMzEgTDIwLDI5IEwxOCwyOSBMMTgsMjcgTDIwLDI3IEwyMCwyNSBMMTgsMjUgTDE4LDIzIEwyMCwyMyBMMjAsMjIuNjU2IEMyMCwyMS43NDMgMjAuNzQzLDIxIDIxLjY1NiwyMSBMMjIsMjEgTDIyLDE4IEwyNCwxOCBMMjQsMjEgTDI3LDIxIEwyNywxOCBMMjksMTggTDI5LDIxIEwzMSwyMSBMMzEsMTggTDMzLDE4IEwzMywyMSBMMzUsMjEgTDM1LDE4IEwzNywxOCBMMzcsMjEgTDM5LDIxIEwzOSwxOCBMNDEsMTggTDQxLDIxIEw0MS4zNDQsMjEgQzQyLjI1NywyMSA0MywyMS43NDMgNDMsMjIuNjU2IEw0MywyMyBaIE0zMiw1MiBMMTIsNTIgTDEyLDMyIEwxNiwzMiBMMTYsMzAgTDExLjg0MywzMCBDMTAuODI2LDMwIDEwLDMwLjgyNyAxMCwzMS44NDMgTDEwLDUyLjE1NyBDMTAsNTMuMTczIDEwLjgyNiw1NCAxMS44NDMsNTQgTDMyLjE1Nyw1NCBDMzMuMTc0LDU0IDM0LDUzLjE3MyAzNCw1Mi4xNTcgTDM0LDQ4IEwzMiw0OCBMMzIsNTIgWiBNNTQsMTEuODQzIEw1NCwzMi4xNTcgQzU0LDMzLjE3MyA1My4xNzQsMzQgNTIuMTU3LDM0IEw0OCwzNCBMNDgsMzIgTDUyLDMyIEw1MiwxMiBMMzIsMTIgTDMyLDE2IEwzMCwxNiBMMzAsMTEuODQzIEMzMCwxMC44MjcgMzAuODI2LDEwIDMxLjg0MywxMCBMNTIuMTU3LDEwIEM1My4xNzQsMTAgNTQsMTAuODI3IDU0LDExLjg0MyBMNTQsMTEuODQzIFoiIGlkPSJBbWF6b24tRUMyX0ljb25fNDhfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="178" y="198" width="24" height="24"/><text x="210.0" y="215.0" font-size="12" text-anchor="start" fill="#7d5fa3">g5.2xlarge Spot</text><image href="data:image/svg+xml;base64,PCEtLSEKU1BEWC1GaWxlQ29weXJpZ2h0VGV4dDogQ29weXJpZ2h0IChjKSAyMDI2IE5WSURJQSBDT1JQT1JBVElPTiAmIEFGRklMSUFURVMuIEFsbCByaWdodHMgcmVzZXJ2ZWQuClNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBDQy1CWS00LjAKLS0+Cjxzdmcgdmlld0JveD0iMCAwIDE2IDE2IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5HUFUgQ2FyZDwvdGl0bGU+PHN5bWJvbCBpZD0iZ3B1LWNhcmQtbGluZSIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSJjdXJyZW50Q29sb3IiIGQ9Ik0yIDVIMVY0aDJ2MWgxMXY2SDl2MUg0di0xSDN2MUgyWm0xIDF2NGgydjFoM3YtMWg1VjZabTYuNSAyYTEuNSAxLjUgMCAxIDEgMy4wMDEuMDAxQTEuNSAxLjUgMCAwIDEgOS41IDhtMS41LS41YS41LjUgMCAxIDAgMCAxIC41LjUgMCAwIDAgMC0xIi8+PC9zeW1ib2w+PHVzZSBocmVmPSIjZ3B1LWNhcmQtbGluZSIvPjwvc3ZnPg==" x="178" y="250" width="28" height="28"/><text x="212.0" y="270.0" font-size="12" text-anchor="start" fill="#7d5fa3">1 A10G</text><text x="322.0" y="215.0" font-size="13" text-anchor="start" fill="#18121d" font-weight="bold">Triton 26.10 (Server 2.74.0)</text><rect x="322.0" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="378.7" y="249.5" font-size="12" text-anchor="middle" fill="#fff">OpenAI-compatible</text><text x="378.7" y="264.5" font-size="12" text-anchor="middle" fill="#fff">Frontend</text><rect x="443.3" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="500.0" y="257.0" font-size="12" text-anchor="middle" fill="#fff">vLLM Backend</text><rect x="564.7" y="232" width="113.3" height="50" rx="8" fill="#7266bc"/><text x="621.3" y="242.0" font-size="12" text-anchor="middle" fill="#fff">vLLM Build</text><text x="621.3" y="257.0" font-size="12" text-anchor="middle" fill="#fff">0.31.0+</text><text x="621.3" y="272.0" font-size="12" text-anchor="middle" fill="#fff">88641915.dev</text><line x1="120" y1="168.9" x2="164" y2="242" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#st-a)"/><text x="428.0" y="320.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Swap server Nodes between rounds and alternate the first server each Sweep</text></svg>
+  </div>
+  <figcaption>Triton and vLLM comparison architecture.<span class="fig-credit">Icon: AWS Architecture Icons. "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h3 id="measurement-environment">Measurement environment</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="Measurement"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">GPU comparison environment on 2026-12-09</span></summary><dl><dt>Environment</dt><dd><ul><li>EKS in ap-northeast-2</li><li>2 g5.2xlarge Spot Instances<ul><li>1 A10G per Instance</li><li>1 Node per server</li></ul></li></ul></dd><dt>Servers</dt><dd><ul><li>vLLM 0.31.0 with its own OpenAI Server<ul><li><code>vllm/vllm-openai</code> Image</li></ul></li><li>Triton 26.10<ul><li>Server 2.74.0</li><li>vLLM Backend and OpenAI-compatible Frontend</li></ul></li><li>Both Images pinned by digest</li></ul></dd><dt>Model</dt><dd><ul><li>1 <code>Qwen/Qwen2.5-3B-Instruct</code> model</li><li>Prefix caching disabled</li></ul></dd><dt>Load</dt><dd><ul><li><code>vllm bench serve</code></li><li>200 requests per Cell</li><li>Requested input length of 1,024 Tokens</li><li>128 output Tokens<ul><li>Length fixed with <code>ignore_eos</code></li></ul></li><li>Concurrency levels of 1, 4, 16</li></ul></dd><dt>Repetition</dt><dd><ul><li>3 Sweeps in each of 2 rounds<ul><li>36 Cells in total</li></ul></li><li>Swapped the Nodes used by the 2 servers between rounds</li><li>Alternated which server ran first in each Sweep</li></ul></dd><dt>Sampling</dt><dd><ul><li>Greedy Decoding with temperature 0 on both servers</li><li>Used vLLM's own defaults<ul><li><code>generation_config=vllm</code></li></ul></li></ul></dd></dl></details>
+
+        <h3 id="request-differences">2 remaining request differences</h3>
+
+        <p>The default Client of <code>vllm bench serve</code> sends <code>repetition_penalty</code> but the Triton Frontend rejected this field with HTTP 422.
+        I therefore removed this field only from requests sent to Triton.</p>
+
+        <p>The Client logged <code>/tokenize unavailable, skipping alignment</code> in all 18 Cells targeting Triton.
+        The input length of 1,024 Tokens is the length requested by the Client.
+        I could not verify whether Triton produced the same Token sequence as vLLM.</p>
+
+        <h2 id="throughput-analysis">Analysis: A 1.8% decrease in output throughput and additional time after the first Token<a class="anchor" href="#throughput-analysis" aria-label="Link to this section">#</a></h2>
+
+        <p>All 36 Cells completed 200 out of 200 requests with no failed requests.
+        The values below were recalculated from the result files for each Cell rather than copied from the tables generated by each Run.</p>
+
+        <h3 id="throughput">Throughput and latency by concurrency</h3>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways for the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Output throughput and differences in mean TTFT and TPOT by concurrency.</caption>
+          <thead><tr><th>Concurrency</th><th class="n">vLLM output tok/s</th><th class="n">Triton output tok/s</th><th class="n">Triton relative to vLLM</th><th class="n">Difference range across Sweeps</th><th class="n">Mean TTFT difference<br>(95% t interval, 6 Sweeps)</th><th class="n">Mean TPOT difference</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="n">60.14</td><td class="n">59.05</td><td class="n"><span class="dn">−1.80%</span></td><td class="n">−1.91~−1.67%</td><td class="n">+2.55ms (+2.32~+2.78)</td><td class="n">+0.29ms</td></tr>
+            <tr><td>4</td><td class="n">197.11</td><td class="n">193.47</td><td class="n"><span class="dn">−1.85%</span></td><td class="n">−1.97~−1.71%</td><td class="n">+3.14ms (+3.00~+3.29)</td><td class="n">+0.36ms</td></tr>
+            <tr><td>16</td><td class="n">495.17</td><td class="n">485.99</td><td class="n"><span class="dn">−1.85%</span></td><td class="n">−2.00~−1.69%</td><td class="n">+6.63ms (+6.19~+7.07)</td><td class="n">+0.55ms</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">TTFT is the time from sending a request to receiving the first Token. TPOT is the average time per Token after the first Token. Differences are calculated by subtracting vLLM's values from Triton's values.</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 330" width="640" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="tp-t tp-d"><title id="tp-t">vLLM and Triton output throughput by concurrency</title><desc id="tp-d">Mean across 6 Sweeps with one A10G per server. At concurrency 1 vLLM achieved 60.14 tok/s and Triton achieved 59.05 tok/s for a 1.80% decrease. At concurrency 4 the values were 197.11 and 193.47 for a 1.85% decrease. At concurrency 16 the values were 495.17 and 485.99 for a 1.85% decrease.</desc><rect width="640" height="330" fill="#fffdfa"/><rect x="90" y="14" width="20" height="14" fill="#ef99ad"/><text x="118.0" y="26.0" font-size="13" text-anchor="start" fill="#18121d">vLLM 0.31.0 native OpenAI Server</text><rect x="350" y="14" width="20" height="14" fill="#7266bc"/><text x="378.0" y="26.0" font-size="13" text-anchor="start" fill="#18121d">Triton 26.10 (vLLM Backend)</text><line x1="90" y1="262.0" x2="610" y2="262.0" stroke="#ece3f7"/><text x="82.0" y="266.5" font-size="12" text-anchor="end" fill="#7d5fa3">0</text><line x1="90" y1="227.7" x2="610" y2="227.7" stroke="#ece3f7"/><text x="82.0" y="232.2" font-size="12" text-anchor="end" fill="#7d5fa3">100</text><line x1="90" y1="193.3" x2="610" y2="193.3" stroke="#ece3f7"/><text x="82.0" y="197.8" font-size="12" text-anchor="end" fill="#7d5fa3">200</text><line x1="90" y1="159.0" x2="610" y2="159.0" stroke="#ece3f7"/><text x="82.0" y="163.5" font-size="12" text-anchor="end" fill="#7d5fa3">300</text><line x1="90" y1="124.7" x2="610" y2="124.7" stroke="#ece3f7"/><text x="82.0" y="129.2" font-size="12" text-anchor="end" fill="#7d5fa3">400</text><line x1="90" y1="90.3" x2="610" y2="90.3" stroke="#ece3f7"/><text x="82.0" y="94.8" font-size="12" text-anchor="end" fill="#7d5fa3">500</text><line x1="90" y1="56.0" x2="610" y2="56.0" stroke="#ece3f7"/><text x="82.0" y="60.5" font-size="12" text-anchor="end" fill="#7d5fa3">600</text><text transform="translate(26,159.0) rotate(-90)" text-anchor="middle" font-size="12" fill="#7d5fa3">Output tok/s</text><path d="M121.7,262 V245.4 Q121.7,241.4 125.7,241.4 H171.7 Q175.7,241.4 175.7,245.4 V262 Z" fill="#ef99ad"/><text x="148.7" y="235.4" font-size="12" text-anchor="middle" fill="#18121d">60.14</text><path d="M177.7,262 V245.7 Q177.7,241.7 181.7,241.7 H227.7 Q231.7,241.7 231.7,245.7 V262 Z" fill="#7266bc"/><text x="204.7" y="235.7" font-size="12" text-anchor="middle" fill="#18121d">59.05</text><text x="176.7" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">Concurrency 1</text><text x="176.7" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.80%</text><path d="M295.0,262 V198.3 Q295.0,194.3 299.0,194.3 H345.0 Q349.0,194.3 349.0,198.3 V262 Z" fill="#ef99ad"/><text x="322.0" y="188.3" font-size="12" text-anchor="middle" fill="#18121d">197.11</text><path d="M351.0,262 V199.6 Q351.0,195.6 355.0,195.6 H401.0 Q405.0,195.6 405.0,199.6 V262 Z" fill="#7266bc"/><text x="378.0" y="189.6" font-size="12" text-anchor="middle" fill="#18121d">193.47</text><text x="350.0" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">Concurrency 4</text><text x="350.0" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.85%</text><path d="M468.3,262 V96.0 Q468.3,92.0 472.3,92.0 H518.3 Q522.3,92.0 522.3,96.0 V262 Z" fill="#ef99ad"/><text x="495.3" y="86.0" font-size="12" text-anchor="middle" fill="#18121d">495.17</text><path d="M524.3,262 V99.1 Q524.3,95.1 528.3,95.1 H574.3 Q578.3,95.1 578.3,99.1 V262 Z" fill="#7266bc"/><text x="551.3" y="89.1" font-size="12" text-anchor="middle" fill="#18121d">485.99</text><text x="523.3" y="282.0" font-size="13" text-anchor="middle" fill="#18121d">Concurrency 16</text><text x="523.3" y="302.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Triton −1.85%</text><line x1="90" y1="262" x2="610" y2="262" stroke="#6b4a94"/></svg>
+  </div>
+  <figcaption>Output throughput by concurrency (mean across 6 Sweeps).</figcaption>
+</figure>
+
+        <p>Triton's output throughput was lower at all three concurrency levels and the differences across the individual 6 Sweeps ranged from −1.67% to −2.00%.
+        The difference after aligning the conditions was <span class="em-hot hl-bad">larger</span> than the 0.8~1.0% difference in the initial measurement.</p>
+
+        <h3 id="after-first-token">Time accumulated after the first Token</h3>
+
+        <p>At concurrency 1 vLLM's mean TPOT was 15.73ms and the mean TPOT difference was +0.29ms.
+        0.29ms is 1.8% of 15.73ms and matches the percentage decrease in throughput.
+        Multiplying this mean difference by the 127 intervals after the first Token gives approximately 37ms.
+        Adding the mean TTFT difference gives a mean difference of approximately 39ms per request. Therefore <span class="em-hot hl-key">most of the difference occurs after the first Token</span>.</p>
+
+        <p>All responses contained 128 Tokens.
+        This measurement therefore cannot distinguish whether the difference is a cost proportional to output length or a fixed cost incurred once during Streaming.</p>
+
+        <h3 id="execution-order-and-tail">Execution order and Tail latency</h3>
+
+        <p>Triton's mean TTFT was higher regardless of which server ran first.
+        The mean TTFT differences grouped into 3 Sweeps according to which server ran first are as follows.</p>
+
+        <ul>
+          <li>3 Sweeps with vLLM running first<ul><li>+2.63ms, +3.17ms, +6.83ms at concurrency levels of 1, 4, 16 respectively</li></ul></li>
+          <li>3 Sweeps with Triton running first<ul><li>+2.47ms, +3.12ms, +6.43ms at concurrency levels of 1, 4, 16 respectively</li></ul></li>
+        </ul>
+
+        <p>TTFT p99 also changed in the same direction as the mean.
+        The means across 6 Sweeps are as follows.</p>
+
+        <ul>
+          <li>Concurrency 1<ul><li>vLLM 132.5ms</li><li>Triton 134.9ms</li></ul></li>
+          <li>Concurrency 4<ul><li>vLLM 315.4ms</li><li>Triton 322.8ms</li></ul></li>
+          <li>Concurrency 16<ul><li>vLLM 1,871.1ms</li><li>Triton 1,893.3ms</li></ul></li>
+        </ul>
+
+        <h2 id="build">Analysis: The two containers use different vLLM Builds<a class="anchor" href="#build" aria-label="Link to this section">#</a></h2>
+
+        <p>Triton 26.10 includes its own vLLM Build.
+        Triton's Engine log reported <code>v0.31.0+88641915.dev</code> while the vLLM Image reported <code>version 0.31.0</code>.</p>
+
+        <h3 id="generated-text">Generated text comparison</h3>
+
+        <p>At concurrency 1 I compared 1,200 pairs of responses from the two servers and found identical generated text in 1,158 pairs.
+        The remaining 42 mismatches occurred for the same 7 Prompts across all 6 Sweeps.
+        Each server generated identical text for each of those Prompts across all 6 Sweeps.</p>
+
+        <p>At concurrency levels of 4 and 16 the two servers produced different responses for 9 and 8 Prompts per Sweep respectively. The sets of mismatch positions differed from those at concurrency 1.
+        The only case in which a response changed across Sweeps was Triton's Prompt 8 at concurrency 16. It produced 2 different texts.
+        All remaining Prompts and vLLM at all concurrency levels produced one text per Prompt.</p>
+
+        <p>Because the mismatches recur at the same positions I do not consider them Sampling noise.
+        This measurement does not explain why the positions change with concurrency.
+        The Build difference could be a cause. Differences in tokenization that the Client could not verify on Triton could also be a cause.
+        This measurement isolated neither factor.
+        Therefore the 1.8% difference cannot be interpreted as the cost of the Triton Frontend alone.
+        It is an observed difference between two serving configurations with different Frontends, Backends and Builds.</p>
+
+        <h3 id="startup-time">Startup time and Image size</h3>
+
+        <p>From Pod creation to Ready Triton took 481s and 478s while vLLM took 348s and 135s.
+        The time to Ready includes both Image retrieval and model loading.
+        These records do not explain why vLLM's second startup was faster.
+        The Image sizes were 11,572,845,589 bytes for Triton and 9,035,266,183 bytes for vLLM.</p>
+
+        <h2 id="cpu-check">Measurement: G4 failed among 7 Gates in the CPU rollback procedure check<a class="anchor" href="#cpu-check" aria-label="Link to this section">#</a></h2>
+
+        <p>With Triton's explicit model control a Release consists of adding and loading a new version alongside the version currently serving requests.
+        A rollback consists of removing the new version and loading the model again.
+        The next paid experiment was intended to compare how long live Traffic received incorrect answers after a faulty Release on one A10G using Triton model control and Kubernetes Rollout.
+        Before incurring GPU costs I checked whether the procedure worked as required for the experiment on a Workstation CPU on 2026-12-09 at a cost of $0.</p>
+
+        <p>I launched one Docker Container restricted to 16 of the 32 Host CPUs without using GPUs, Kubernetes or Cloud resources.
+        The server used the Triton 2.74.0 Image with the same digest as the one used in the GPU comparison.
+        I enabled the OpenAI-compatible Frontend, <code>--model-control-mode explicit</code> and the KServe Frontend together.
+        The model was a Python Backend stub rather than vLLM.
+        Version 1 returns the code requested by the Prompt unchanged while version 2 returns scrambled code so the responding version can be identified from the answer.
+        Each version logs <code>initialize</code> and <code>finalize</code> with its Process id.
+        The Release and rollback used the code from the main experiment without modification.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways for the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Results and evidence for CPU check Gates G1 through G7.</caption>
+          <thead><tr><th>Gate</th><th>Result</th><th>Observation</th></tr></thead>
+          <tbody>
+            <tr><td>G1 Explicit model control in the OpenAI Frontend</td><td>Pass</td><td>The Frontend's <code>load</code> rejected an already loaded model with HTTP 400. This response is generated only in the explicit mode branch</td></tr>
+            <tr><td>G2 Repository API alongside the OpenAI Port</td><td>Pass</td><td>The KServe Repository index responded with HTTP 200 and version 1 READY</td></tr>
+            <tr><td>G3 OpenAI Streaming with the Python Backend model</td><td>Pass</td><td>The complete Streaming response was received and contained version 1's answer</td></tr>
+            <tr><td>G4 Does the server serve the loaded version?</td><td><span class="up">Fail</span></td><td>Loading version 2 returned HTTP 200 after 7.15s. Version 2 answered both KServe requests that did not specify a version but version 1 answered all 3 OpenAI Frontend requests</td></tr>
+            <tr><td>G5 Does rollback restore version 1 without reinitializing it?</td><td>Pass</td><td>Only version 1 remained READY and retained its initial Instance (Process 73). Version 1 answered 3 out of 3 requests through each API</td></tr>
+            <tr><td>G6 In-flight Streams on version 2 at the time of unload</td><td>Pass (recorded)</td><td>All 4 Streams completed with full version 2 answers 4.01s after the rollback call</td></tr>
+            <tr><td>G7 Reinitialization of the serving version</td><td>Pass (recorded)</td><td>Each of the 2 Probes started a new Instance of version 1 (Processes 396 and 470)</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">The check ran once with one observation per Gate. G4 failed and the check ended with a nonzero exit code. The Container did not restart during the check.</p>
+
+        <h2 id="frontend-defect">Analysis: The OpenAI Frontend responded with version 1 even after version 2 became READY in CPU G4<a class="anchor" href="#frontend-defect" aria-label="Link to this section">#</a></h2>
+
+        <p>Loading version 2 returned HTTP 200 after 7.15s and both versions 1 and 2 became READY.
+        Triton's KServe <code>generate_stream</code> routed both requests that did not specify a version to version 2.
+        This follows Triton's version policy of prioritizing the newest READY version.
+        When the same requests were sent through the OpenAI Frontend <span class="em-hot hl-bad">all 3 completed responses contained version 1's answers</span>.
+        Version 1 also answered all 17 OpenAI Frontend requests that completed before version 2 finished initialization.</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="ver-t ver-d"><title id="ver-t">Responding version by API after loading version 2</title><desc id="ver-d">Triton 2.74.0 on CPU with a Python Backend stub model. Loading version 2 returned HTTP 200 after 7.15 s and both versions 1 and 2 were READY. Version 2 answered both KServe requests without a specified version. Version 1 answered all 3 OpenAI Frontend requests.</desc><rect width="720" height="300" fill="#fffdfa"/><rect x="20" y="40" width="190" height="64" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="115.0" y="66.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">OpenAI Frontend</text><text x="115.0" y="88.0" font-size="12" text-anchor="middle" fill="#7d5fa3">3 /v1/completions requests</text><rect x="20" y="196" width="190" height="64" rx="10" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="115.0" y="222.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">KServe generate_stream</text><text x="115.0" y="244.0" font-size="12" text-anchor="middle" fill="#7d5fa3">2 requests without a version</text><rect x="290" y="20" width="410" height="260" rx="12" fill="#faf7fd" stroke="#c9b8e8" stroke-dasharray="5 4"/><text x="495.0" y="44.0" font-size="13" text-anchor="middle" fill="#7d5fa3">Triton model qwen: versions 1 and 2 both READY</text><rect x="470" y="60" width="200" height="64" rx="10" fill="#ef99ad"/><text x="570.0" y="88.0" font-size="15" text-anchor="middle" fill="#18121d" font-weight="bold">Version 1</text><text x="570.0" y="109.0" font-size="12" text-anchor="middle" fill="#18121d">Serving before load</text><rect x="470" y="186" width="200" height="64" rx="10" fill="#7266bc"/><text x="570.0" y="214.0" font-size="15" text-anchor="middle" fill="#fff" font-weight="bold">Version 2</text><text x="570.0" y="235.0" font-size="12" text-anchor="middle" fill="#fff">Newly loaded (HTTP 200, 7.15 s)</text><defs><marker id="ver-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#6b4a94"/></marker></defs><line x1="212" y1="72" x2="466" y2="90" stroke="#6b4a94" stroke-width="2" marker-end="url(#ver-a)"/><text x="330.0" y="64.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">All 3: version 1</text><line x1="212" y1="228" x2="466" y2="218" stroke="#6b4a94" stroke-width="2" marker-end="url(#ver-a)"/><text x="330.0" y="214.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">Both: version 2</text><line x1="212" y1="80" x2="466" y2="210" stroke="#6b4a94" stroke-width="1.4" stroke-dasharray="5 5"/><text x="262.0" y="150.0" font-size="12" text-anchor="middle" fill="#7d5fa3">Expected path</text><text x="262.0" y="166.0" font-size="12" text-anchor="middle" fill="#7d5fa3">(newest READY first)</text></svg>
+  </div>
+  <figcaption>Versions responding through each API after loading version 2 (CPU check G4).</figcaption>
+</figure>
+
+        <p>The cause is in the Python API of Triton core.
+        When a response arrives the version that answered the request is written into the model Handle reused by the caller. The OpenAI Frontend continues to use that Handle.
+        Therefore the Frontend continues to select the version that answered the first request.
+        In G4 version 1 answered OpenAI Frontend requests while both versions were READY.
+        According to the defect description in the GPU comparison records <code>/v1/completions</code> failed with <code>version 1 is not at ready state</code> when version 1 was unloaded under the default version policy. KServe requests without a specified version reached the new version.</p>
+
+        <p>I did not verify why the Frontend continues to reuse that Handle or whether it selects version 2 after a restart.
+        The CPU check shows that the Release was not visible to the OpenAI Frontend's Client under these conditions.</p>
+
+        <h3 id="upstream">Upstream report</h3>
+
+        <p>On 2026-12-09 I reported this behavior as <a href="https://github.com/triton-inference-server/server/issues/9108">triton-inference-server/server#9108</a> with a CPU reproduction procedure.
+        The title describes how a Python API response overwrites the version selection value of a reused model Handle.
+        As of 2026-12-13 the issue remains open with no comments.</p>
+
+        <h2 id="additional-findings">Analysis: Two additional findings from the rollback procedure<a class="anchor" href="#additional-findings" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="unrelated-files">New model Instances started by unrelated files</h3>
+
+        <p>When loading a READY version again Triton may start a new Instance rather than update it in place.
+        This occurs when the latest modification timestamp under the version Directory is newer than the value from the previous load.
+        The same applies to the modification timestamps of nonnumeric entries in the model Directory excluding <code>config.pbtxt</code>.
+        These rules are implemented in <code>ModelLifeCycle::AsyncLoad</code> and <code>ModelTimestamp::IsModelVersionModified</code> in Triton core. I read them from the main branch rather than the Release branch of the pinned Image.</p>
+
+        <p>G7 tested the two conditions of this rule separately while version 1 was serving from Process 73 after rollback.
+        Each Probe was preceded by a control load with no changes. Neither control load started a new Instance.</p>
+
+        <ul>
+          <li>Placed the editor Swap file <code>.config.pbtxt.swp</code> alongside <code>config.pbtxt</code> and called load<ul><li>A new Instance of version 1 started (Process 396)</li><li>No new Instance started when load was called after deleting the file</li></ul></li>
+          <li>Placed <code>1/probe.txt</code> in the version 1 Directory and called load<ul><li>A new Instance of version 1 started (Process 470)</li><li>A new Instance also started when load was called after deleting the file (Process 544)</li></ul></li>
+        </ul>
+
+        <p>Neither Probe changed the model or its configuration.
+        I infer that deleting a file from the version Directory also caused a restart because deletion changes the modification timestamp of the Directory itself.
+        In the first Probe Process 73 was cleaned up only after Process 396 completed initialization. Both Instances existed during that period.
+        With a vLLM Backend on a GPU each Instance corresponds to one vLLM Engine.
+        I therefore infer that a single file accidentally placed in the model Repository could require an additional copy of the serving version's Weights and KV Cache on the GPU. This cost was not measured.</p>
+
+        <p>In contrast neither load in G5 left additional artifacts in the model Directory. Version 1 retained its initial Instance in Process 73 after both the Release and rollback.</p>
+
+        <h3 id="in-flight-streams">Unload without interrupting in-flight Streams</h3>
+
+        <p>The rollback load returned 0.001s after the call while 4 Streams were in progress on version 2.
+        The Stub had 4.0s of work remaining after the first Chunk so each Stream was expected to remain open for approximately 4s after the call.
+        All 4 completed with full version 2 answers 4.01s after the call.
+        The version 2 Instance was cleaned up 5.01s after the call and logged that no requests were in progress when cleanup began.
+        In-flight requests on the removed version completed as described in Triton's model management documentation.</p>
+
+        <p>This result comes from a single observation of 4 short Stub Streams.
+        It does not establish whether unload waits for Streams regardless of their length or what happens to the Engine's Queue when Triton cleans up a vLLM Engine.</p>
+
+        <h2 id="harness-defects">Improvements: 5 defects fixed in the check harness first<a class="anchor" href="#harness-defects" aria-label="Link to this section">#</a></h2>
+
+        <p>Before obtaining the results above earlier runs of the same check produced incorrect results because of defects in the check harness itself.
+        I fixed 5 defects before this run.</p>
+
+        <ul>
+          <li>G6 passed without observing anything<ul><li>Initially the Streams went through the OpenAI Frontend to version 1 and completed before rollback</li><li>The next implementation counted only Streams that remained open after load returned<ul><li>This condition could classify Streams that were immediately interrupted or completed before load returned as unmeasured</li></ul></li><li>Current evaluation logic<ul><li>Open Streams by explicitly specifying version 2 by name and wait for the first Chunk</li><li>Exclude Streams that complete before the rollback call</li><li>Determine whether to include each Stream in progress at the time of the call based on the Stub's remaining work</li><li>Record each Stream as interrupted, successfully completed before load returned, or successfully completed after load returned</li></ul></li></ul></li>
+          <li>The second Probe in G7 was not isolated<ul><li>Deleting the first file and creating the second file between the two Probe loads introduced two possible causes</li><li>Each Probe is now placed between a control load and a cleanup load. Version 1 is verified to be serving before each Probe</li></ul></li>
+          <li>G4 attributed unobserved behavior to Triton core<ul><li>A connection refusal on the KServe Port was interpreted as incorrect version selection</li><li>A failure observed only in the OpenAI Frontend was labeled <code>[triton]</code></li><li>These cases are now labeled <code>[no-measurement]</code> and <code>[openai-frontend]</code> respectively</li></ul></li>
+          <li>Python bytecode was counted as a Release<ul><li>The Python Backend wrote <code>__pycache__</code> into the version 1 Directory and caused version 1 to restart on every subsequent load</li><li>G5 was measuring the check harness instead of the rollback</li><li>The check now runs with <code>PYTHONDONTWRITEBYTECODE=1</code></li><li>G5 now fails with <code>[harness]</code> if additional artifacts such as <code>__pycache__</code> or an archived version 2 are present in the model Directory at load time</li></ul></li>
+          <li>The rollback archived version 2 inside the model Directory<ul><li>As a nonnumeric entry it satisfied the other condition of the restart rule described above</li><li>The rollback in the main experiment used the same approach</li><li>Both now stage and archive versions in a separate Directory at the Repository root</li></ul></li>
+        </ul>
+
+        <p>Each Gate now includes a label identifying what determined its result.
+        There are 5 categories: Triton core, upstream defect, OpenAI Frontend, no measurement, check harness.
+        The evaluation logic is covered by unit Tests that run in the Repository's Python CI.</p>
+
+        <h2 id="results-and-decisions">Results: Deferring the paid rollback experiment and measurements for server selection<a class="anchor" href="#results-and-decisions" aria-label="Link to this section">#</a></h2>
+
+        <div class="cf-panel cf-panel--decision" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">Rollback experiment and server selection</p><dl><dt>Paid GPU rollback experiment</dt><dd><ul><li>Deferred</li><li>The experiment is designed to route Traffic through the OpenAI Frontend<ul><li>Based on the CPU check I expect the incorrect answers from faulty version 2 not to be exposed on the Triton side</li><li>In that case the detector would not activate and all Triton trials would be invalid under the experiment rules</li></ul></li><li>Option to switch only the Triton side to the KServe API<ul><li>A design change that introduces different protocols between the two comparison groups</li><li>The design change has not yet been approved</li></ul></li><li>Condition for resuming the experiment<ul><li>After the Frontend can follow reloads</li></ul></li></ul></dd><dt>Measurements for server selection</dt><dd><ul><li>1.80~1.85% decrease in output throughput for the Triton configuration<ul><li>3B model, 1 A10G, one combination of input and output lengths</li></ul></li><li>From Pod creation to Ready<ul><li>Triton 481s and 478s</li><li>vLLM 348s and 135s</li></ul></li><li>Image size<ul><li>Triton 11,572,845,589 bytes</li><li>vLLM 9,035,266,183 bytes</li></ul></li></ul></dd><dt>Version switching limitation on the OpenAI Frontend path</dt><dd><ul><li>After version 2 became READY with the Python Backend stub model on CPU<ul><li>Version 2 answered both KServe requests without a specified version</li><li>Version 1 answered all 3 OpenAI Frontend requests</li></ul></li></ul></dd><dt>Unmeasured factors</dt><dd><ul><li>Duration of exposure to incorrect answers after a faulty Release</li><li>Differences with TensorRT-LLM, larger models and tensor parallelism</li></ul></dd></dl></div>
+
+        <p>Under these conditions the Triton configuration had 1.80~1.85% lower output throughput than the standalone vLLM server. This value is an observed difference between the two serving configurations.
+        With the Python Backend stub model on CPU version 2 answered both KServe requests without a specified version after becoming READY while version 1 answered all 3 OpenAI Frontend requests.
+        I am deferring the GPU rollback time comparison until the OpenAI Frontend can serve the new version after a reload.</p>
+
+        <h2 id="wrapping-up">Remaining issues and limitations<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+        <div class="cf-panel cf-panel--warning" aria-label="Caution"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">What this measurement cannot establish</p><ul><li>Other models and Hardware<ul><li>1 model with 3B parameters and one GPU type (A10G)</li><li>One combination of input and output lengths</li><li>Prefix caching disabled</li><li>Cannot generalize to TensorRT-LLM, larger models or tensor parallelism</li></ul></li><li>Breakdown of the 1.8% difference<ul><li>Not separated into contributions from the Triton Frontend, vLLM Backend and vLLM Build</li></ul></li><li>Real operational conditions<ul><li>Not run in Production or with a real Traffic workload distribution</li></ul></li><li>Scope of the CPU check<ul><li>Run with a Python Stub without vLLM or a GPU</li><li>During initialization the Stub sleeps for 2s in version 1 and 5s in version 2<ul><li>Cannot be used as model load time or memory usage measurements</li></ul></li><li>One observation per Gate</li></ul></li><li>The rollback experiment itself<ul><li>Not executed</li></ul></li></ul></div>
+
+</article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=a68c8ab630"></script>
+  <script src="../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
