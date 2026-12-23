@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llm-d の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/llm-d-router-prefill-cached-tokens.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/llm-d-router-prefill-cached-tokens.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/llm-d-router-prefill-cached-tokens.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/llm-d-router-prefill-cached-tokens.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="llm-d の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-router #4310。HTTP を使う Offloading(P2P) KV Connector では Client が decode Pod の cached_tokens を受け取っていました。この値は取得した Prompt を Cache ヒットとして数えます。修正後は prefill の応答に usage があれば JSON と SSE の応答で decode の値を prefill の値に置き換えます。同じ Process 内の偽 Backend を使い CPU だけでテストし GPU は使っていません。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/llm-d-router-prefill-cached-tokens.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="llm-d の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-router #4310。HTTP を使う Offloading(P2P) KV Connector では Client が decode Pod の cached_tokens を受け取っていました。この値は取得した Prompt を Cache ヒットとして数えます。修正後は prefill の応答に usage があれば JSON と SSE の応答で decode の値を prefill の値に置き換えます。同じ Process 内の偽 Backend を使い CPU だけでテストし GPU は使っていません。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-router #4310。HTTP を使う Offloading(P2P) KV Connector では Client が decode Pod の cached_tokens を受け取っていました。この値は取得した Prompt を Cache ヒットとして数えます。修正後は prefill の応答に usage があれば JSON と SSE の応答で decode の値を prefill の値に置き換えます。同じ Process 内の偽 Backend を使い CPU だけでテストし GPU は使っていません。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/llm-d-router-prefill-cached-tokens.html", "ko": "../../ko/open-source/llm-d-router-prefill-cached-tokens.html", "ja": "llm-d-router-prefill-cached-tokens.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1><span class="nobr notranslate">llm-d</span> の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？</h1>
+        <p class="article-date">2026年11月18日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/llm-d/llm-d-router/pull/4310" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-router#4310</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-prefill-cached-tokens"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者 </a></li><li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案 </a></li><li><a href="#why-this-change">変更点 </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>llm-d は1つのリクエストを2段階で処理できます。
+                prefill Pod が Prompt を読み取った後に decode Pod が回答を生成します。
+                Sidecar がこの2段階を制御します。
+                Model Server が報告する場合にはレスポンスの usage ブロックに <code>cached_tokens</code>（Prefix Cache から処理された Prompt のトークン数）が含まれます。</p>
+                <p>HTTP を使用する Offloading（P2P）KV Connector では Client が decode Pod の数値を受け取っていました。
+                decode は prefill が保存した Prompt の Block を取得するため prefill Pod が自身の Cache で実際に見つけた分量に関係なく取得した Prompt を Cache にヒットしたものとして数えます。
+                Issue #2447 では代わりに prefill Pod の数値を求めており報告者はその理由として他の System による課金を挙げています。</p>
+                <p>私は Offloading Connector の HTTP 経路を担当しました。
+                実行した検証はすべて同一 Process 内で行いました。
+                偽の prefill と decode Backend を対象に Go のテストを実行し CPU のみを使用しました。
+                GPU、実際の Model Server、クラスタは使用していません。
+                この記事では原因と採用しなかった2つの設計に加えて Merge されたレスポンスの書き換えとテストによって確認できることとできないことを説明します。
+                PR は4ファイルを変更し209行を追加して8行を削除しています。
+                追加された行のうち159行は新しいテストです。</p>
+                <h2 id="who-this-is-for">対象読者 <a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+                <ul class="callout">
+                  <li>prefill/decode を分離した構成で llm-d を運用しレスポンスや Router の Metric から <code>cached_tokens</code> を読み取る方</li>
+                  <li>Proxy で Streaming（SSE）レスポンスを書き換える際に Stream 全体を Buffer に保持せずに処理する方法を知りたい方</li>
+                  <li>Open Source の PR を読んで修正範囲の決め方と修正後も残る問題の示し方を評価する方</li>
+                </ul>
+                <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+                <p>Offloading 経路の Sidecar は prefill リクエストを送信して完了を待った後に decode リクエストを Proxy 経由で転送していました。
+                Client は usage ブロックを含む decode のレスポンスをそのまま受け取っていました。
+                PR の説明によると他の3つの経路ではすでに prefill Pod の数値を報告していました。
+                同じ逐次処理経路の vLLM gRPC 経路（#4011）、NIXL Sidecar 経路、Coordinator です。
+                Offloading Connector の HTTP 経路だけがこの処理に対応していませんでした。</p>
+                <p>Issue にはその影響が記されています。
+                prefill/decode 構成では prefill が Block を保存した後に Sidecar が decode へ新しいリクエストを送信するため decode は Cache ヒット率を100%と報告します。
+                この数値を課金や Cache ヒットの判定に使用する側は prefill Pod の Cache の状態を何も示さない値を受け取ることになります。</p>
+
+                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+                <p>PR の説明によると decode は prefill から取得した Prompt の Block を Cache にヒットしたものとして数えます。
+                prefill が自身の Cache で見つけた分量は prefill Pod 自身の usage ブロックに報告されます。
+                prefill は常に Non-streaming で通常の JSON を返すため Sidecar はすでにそのブロックを受け取っています。</p>
+
+                <p>Sidecar はその usage ブロックを読み取っていませんでした。
+                decode のレスポンスは変更されずに Client へ送られていました。</p>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="pc-t pc-d" class="figure-svg">
+                    <title id="pc-t">変更前後で Client が受け取る Pod の Cache ヒットトークン数</title>
+                    <desc id="pc-d">2行で構成されています。変更前と記された上段では prefill レスポンスの失敗の有無だけを確認し decode Pod の数値を含む decode レスポンスを Client に送ります。変更後と記された下段では prefill が usage を返した場合に Sidecar が prefill の数値を保持します。書き換え用の Writer が decode レスポンスの数値を置き換えてから Client に送ります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前</text>
+                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">prefill レスポンス</text>
+                      <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">失敗の有無のみ確認</text>
+                      <path d="M194 64 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pc-a)"/>
+                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">decode レスポンス</text>
+                      <text x="360" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">そのまま転送</text>
+                      <path d="M459 64 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pc-a)"/>
+                      <rect x="530" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="625" y="68" font-size="11.5" fill="#d62976" text-anchor="middle">decode の数値</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
+                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">prefill レスポンス</text>
+                      <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Cache ヒット数を保持</text>
+                      <path d="M194 174 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pc-a)"/>
+                      <rect x="265" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="360" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">decode レスポンス</text>
+                      <text x="360" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">書き換え用 Writer を経由</text>
+                      <path d="M459 174 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pc-a)"/>
+                      <rect x="530" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="625" y="178" font-size="11.5" fill="#4f5bd5" text-anchor="middle">prefill の数値</text>
+                    </g>
+                    <defs>
+                      <marker id="pc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>prefill が usage を返した場合にのみ Cache ヒットトークン数を置き換えます。</figcaption>
+                </figure>
+                <h2 id="alternatives-i-did-not-take">採用しなかった代替案 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+                <p><strong>Issue 全体への対応。</strong> Issue は prefill/decode 全般の Cache ヒットトークン数の集計を扱っています。
+                11月16日に私は Offloading Connector に限定して対応したいと申し出ました。
+                Shared-storage Connector にも同じ問題があり別途対応できることも伝えました。
+                PR はこの範囲を守っています。
+                Shared-storage Connector は今も decode の数値を返しており PR では別途対応するとしています。
+                #3838 では Mooncake に対して同じ変更が提案されています。</p>
+                <p><strong>Engine が数値を報告する方式。</strong> Issue にある実装案の1つは prefill Instance が数値を <code>kv_xfer_params</code> に入れて返し decode Instance がその値を使って報告する方式です。
+                もう1つは Sidecar が decode の Streaming レスポンスを書き換える方式です。
+                今回採用したのは後者です。
+                Maintainer の elevran は議論の中でこの処理をどの層に置くべきかが問題だと述べています。
+                各 Inference Server が自身の処理内容を報告し上位層がそれを集計する方式を好むとも述べています。
+                この方向性は Sidecar が decode の出力全体を処理する際のコストと比較して検討されました。
+                これは方向性に関する意見でありこの PR に対する決定ではありません。
+                PR には Offloading が prefill レスポンスで <code>kv_transfer_params</code> を返さないことが記されています。
+                私は他の3つの経路ですでに使われている Sidecar 側の書き換えを実装しました。</p>
+                <p>NIXL の経路では prefill レスポンスに usage ブロックと <code>kv_transfer_params</code> の両方がある場合にのみ書き換えます。
+                Offloading の場合に Coordinator が必要とするのは usage ブロックだけです。
+                Offloading は <code>kv_transfer_params</code> を返さないため PR は Coordinator の方式に従っています。</p>
+
+                <p>公開された議論にはこれらの選択に関するレビューコメントがありません。
+                PR はそのまま承認されました。</p>
+                <h2 id="why-this-change">変更点 <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+                <p><code>pkg/sidecar/proxy/connector_p2p.go</code> の逐次処理経路に2つの小さな変更を加えました。
+                <code>completePrefill</code> は prefill が成功した場合に prefill Pod の Cache ヒットトークン数を保持します。
+                続いて <code>serveDecode</code> はその数値を使用して既存の <code>usage.NewCachedTokensResponseWriter</code> を経由させることで decode のレスポンスを送信します。
+                JSON と SSE のどちらの Mode を使用するかは Client リクエストの <code>stream</code> フィールドに従います。</p>
+                <pre><code class="language-go">if l.cachedTokens == nil {
+            l.s.decoderProxy.ServeHTTP(decodeWriter, cloneRequestWithBody(decodeCtx, r, l.decodeBody))
+            return
+        }
+        rewriter, finalize := usage.NewCachedTokensResponseWriter(decodeWriter, *l.cachedTokens, l.streaming)
+        l.s.decoderProxy.ServeHTTP(rewriter, cloneRequestWithBody(decodeCtx, r, l.decodeBody))
+        if err := finalize(); err != nil {
+            // log and mark the decode span as failed
+        }</code></pre>
+                <p>Client が受け取る数値は次のルールによって決まります。</p>
+                <ul>
+                  <li>prefill レスポンスに usage ブロックがない場合や Body の JSON Decode に失敗した場合は Pointer が nil のままになり decode の usage が変更されずに転送されます。</li>
+                  <li>prefill の usage ブロックにある Prompt トークンの詳細が null の場合は数値が0になります。NIXL 経路と同じ動作です。</li>
+                  <li>書き換えは Client が Stream を要求した場合もそうでない場合も適用されます。Streaming のテストでは decode が実行中でも完全な SSE Event が Client に届くことを確認しています。</li>
+                  <li>数値は prefill レスポンスから取得するため decode が Block を取得できずに Prompt を再計算した場合も Client は prefill の数値を受け取ります。gRPC 経路と Coordinator にも同じ制約があります。PR ではこれを修正するには転送が成功したことを示す信号を decode から受け取る必要があるとしています。</li>
+                </ul>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 210" role="img" aria-labelledby="pr-t pr-d" class="figure-svg">
+                    <title id="pr-t">Client が受け取る Cache ヒットトークン数</title>
+                    <desc id="pr-d">左から2つの Box が並んでいます。1つ目は prefill の成功を示し2つ目はそのレスポンスに Decode 可能な usage ブロックがあることを示します。prefill が失敗した場合は decode の前にリクエストが終了します。各 Box から「はい」と記された矢印が次の Box へ向かい最後は「prefill の数値」と記された Box に到達します。2つ目の Box からは「いいえ」と記された線が下に伸び「decode の数値を維持」と記された Box につながります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">prefill 成功</text>
+                      <path d="M194 48 H 254" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pr-a)"/>
+                      <text x="224" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">はい</text>
+                      <rect x="260" y="20" width="200" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">usage ブロックあり</text>
+                      <text x="360" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Body の Decode 成功</text>
+                      <path d="M464 48 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#pr-a)"/>
+                      <text x="494" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">はい</text>
+                      <rect x="530" y="20" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="625" y="53" font-size="11.5" fill="#4f5bd5" text-anchor="middle">prefill の数値</text>
+                      <path d="M360 80 V 150" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <text x="370" y="118" font-size="10.5" fill="#8a8a8a">いいえ</text>
+                      <rect x="260" y="150" width="200" height="44" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                      <text x="360" y="177" font-size="11.5" fill="#4a4a4a" text-anchor="middle">decode の数値を維持</text>
+                    </g>
+                    <defs>
+                      <marker id="pr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>prefill が失敗するとその Error が Client に送られ decode は実行されないため最初の Box は前提条件です。</figcaption>
+                </figure>
+                <p>2番目のコミットは <code>docs/metrics.md</code> を更新しています。
+                以前の文では <code>offloading</code> を decode の usage を変更せずに返す Connector の1つとして挙げていました。
+                現在は <code>nixlv2</code> とともに <code>prefill</code> に数値を帰属させる Connector として挙げており再計算時の制約も記しています。</p>
+
+                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+                <p>新しいテストは <code>connector_p2p_test.go</code> の6つの Spec です。
+                テスト Process 内で動作する偽の prefill と decode Backend を対象に Sidecar の実際の HTTP Handler を実行します。
+                数値の7と49は偽のレスポンスに記述した値であり測定値ではありません。</p>
+                <ul>
+                  <li>49を報告する JSON の decode レスポンスが prefill の数値である7に書き換えられて Client に届くこと</li>
+                  <li>SSE レスポンスの usage Chunk でも同じ結果になること</li>
+                  <li>prefill の usage の詳細が null の場合に0になること</li>
+                  <li>decode Backend が Stream の残りの部分の送信を保留している間に最初の SSE Event が Client に届くこと。Writer が Stream 全体を Buffer に保持していた場合は不可能な動作です。</li>
+                  <li>prefill の Body の Decode に失敗する場合と prefill レスポンスに usage がない場合の両方で decode の数値49が維持されること</li>
+                </ul>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 200" role="img" aria-labelledby="pe-t pe-d" class="figure-svg">
+                    <title id="pe-t">テストが対象とする経路の範囲</title>
+                    <desc id="pe-d">4つの Box が左から順に並び prefill Backend、Sidecar の書き換え、decode Backend、Client を示しています。4つの Box の下にある括弧には偽の Backend を使用するテスト Process と記されています。prefill と decode の Box は偽の Backend であることを示すために破線で描かれています。その下の線には対象外として実際の vLLM と GPU クラスタが記されています。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="150" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="75" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">prefill（偽）</text>
+                      <rect x="190" y="20" width="150" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="265" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Sidecar の書き換え</text>
+                      <rect x="380" y="20" width="150" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="455" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">decode（偽）</text>
+                      <rect x="570" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="645" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Client</text>
+                      <path d="M0 96 V 106 H 720 V 96" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="360" y="126" font-size="11.5" fill="#4f5bd5" text-anchor="middle">コミット済みのテスト、1つの Go テスト Process</text>
+                      <path d="M0 146 H 720" fill="none" stroke="#d62976" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="360" y="172" font-size="11.5" fill="#d62976" text-anchor="middle">対象外：実際の vLLM、GPU、実際の Cache ヒット率</text>
+                    </g>
+                  </svg>
+                  <figcaption>両方の Backend は固定された Body を返す代替実装です。ここでは Cache の測定は行っていません。</figcaption>
+                </figure>
+                <p>PR に記載されているとおり JSON、SSE、詳細が null の場合のテストは main では失敗します。
+                <code>go test -race ./pkg/sidecar/...</code> は成功します。
+                <code>make presubmit</code> のすべての Target は <code>verify-review-playbook</code> を除いて成功します。
+                <code>pkg/epp/framework/plugins/requesthandling/forwardtokens/plugin.go</code> の Routing が設定されていないため main でも同様に失敗します。</p>
+                <p>私の作業記録には新しいコードに意図的に不具合を入れた4つのケースも記録されておりそれぞれテストで検出されました。
+                そのうち1つ（Stream Flag を無視する変更）はトークン単位の Streaming が失われていたにもかかわらず最終的な Body が同一だったため当初はテストに成功しました。
+                これが上記の4番目の Spec を追加した理由です。
+                これらの実行記録は PR に含まれていません。</p>
+                <p>PR は2026年11月17日に作成されました。
+                Bot は main と競合していることを指摘しました。
+                確認したところ #4011 によってこの経路は HTTP 経路と gRPC 経路に分割されていました。
+                私は Merge によって競合を解消しませんでした。
+                新しい構造に合わせて変更を書き直し11月18日に Push しました。
+                同日に ahg-g が PR を承認し14:58 UTC に <a href="https://github.com/llm-d/llm-d-router/commit/106c393beb1be465ba67b60e1152ab8d25feac61"><code>106c393</code></a> として Merge されました。
+                承認にはコメントがありません。</p>
+                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li><strong>GPU も実際の Model Server も使用していません。</strong> テストは固定された偽の Body を使用して Sidecar がレスポンスにどの数値を書き込むかを確認します。7と49は Fixture です。この記事では Cache ヒット率、Latency、Throughput の結果を示していません。</li>
+                  <li>prefill の数値が課金に使うべき正しい値であることを証明していません。decode が Prompt を再計算した場合でも Client は prefill の数値を受け取ります。PR にもそのことが記されています。</li>
+                  <li>対象は Offloading Connector の HTTP 経路のみです。Shared-storage Connector はまだ decode の数値を返しており Mooncake は別の提案です。</li>
+                  <li>Engine 側での集計は追加していないため elevran が提起した処理をどこに置くべきかという問題は解決していません。Issue #2447 はまだ Open のままです。</li>
+                  <li>大きな Stream の書き換えに追加のコストが生じるかどうかは測定していません。</li>
+                  <li>usage Frame のない decode Stream はテストの対象外です。</li>
+                  <li>意図的に不具合を入れた4つのケースは私の作業記録に基づくもので公開記録には含まれていません。</li>
+                </ul>
+                <div class="wrapup">
+                <h2 id="wrapping-up">おわりに <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li>Offloading Connector の HTTP 経路では Client が decode の Cache ヒットトークン数を受け取っていました。その数値には decode が prefill から取得した Prompt が含まれます。他の3つの経路ではすでに prefill の数値を報告していました。</li>
+                  <li>修正は prefill の usage ブロックから数値を保持しその値を使って JSON と SSE の decode レスポンスを書き換えます。完全な SSE Event は到着した時点で転送します。利用できる prefill の usage がなければ decode の数値を変更しません。</li>
+                  <li>テストは偽の Backend を使用しており JSON、SSE、詳細が null の場合のテストは main では失敗します。再計算のケースと他の Connector は未解決の制約として PR に記載されています。</li>
+                </ul>
+                <p>2つの Component が同じリクエストについてそれぞれ数値を報告する場合には修正の妥当性は呼び出し側がどちらの数値を求めているかによって決まります。
+                今回は他の経路ですでに用いられているルールに従うことで決定しました。
+                そのルールがまだ正しくない場合についても PR 自体に記されています。</p>
+                <p>読んでいただきありがとうございました。</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=d737a9ae65"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
