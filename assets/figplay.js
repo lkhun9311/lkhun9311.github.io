@@ -88,9 +88,50 @@
     }
   }
 
+  /* Charts: any SVG part with data-tip shows its values in a small box under the pointer. */
+  function tips() {
+    var marks = document.querySelectorAll("figure svg [data-tip]");
+    if (!marks.length) return;
+    var box = document.createElement("div");
+    box.className = "fig-tip";
+    box.setAttribute("role", "status");
+    box.hidden = true;
+    document.body.appendChild(box);
+    function place(e) {
+      var x = e.clientX + 14, y = e.clientY + 14;
+      var w = box.offsetWidth, h = box.offsetHeight;
+      if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+      if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+      box.style.left = x + "px";
+      box.style.top = y + "px";
+    }
+    function enter(e) {
+      box.textContent = "";
+      var lines = this.getAttribute("data-tip").split("\n");
+      for (var i = 0; i < lines.length; i++) {
+        var d = document.createElement("div");
+        d.textContent = lines[i];
+        box.appendChild(d);
+      }
+      box.hidden = false;
+      this.classList.add("tip-hot");
+      place(e);
+    }
+    function leave() {
+      box.hidden = true;
+      this.classList.remove("tip-hot");
+    }
+    for (var i = 0; i < marks.length; i++) {
+      marks[i].addEventListener("pointerenter", enter);
+      marks[i].addEventListener("pointermove", place);
+      marks[i].addEventListener("pointerleave", leave);
+    }
+  }
+
   function init() {
     var figs = document.querySelectorAll("figure.fig-play");
     for (var i = 0; i < figs.length; i++) setup(figs[i]);
+    tips();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
