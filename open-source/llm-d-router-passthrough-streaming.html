@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why did the llm-d router hold gRPC streaming responses until the stream ended? | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/llm-d-router-passthrough-streaming.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/llm-d-router-passthrough-streaming.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Why did the llm-d router hold gRPC streaming responses until the stream ended? | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-router #4412. With passthrough-parser the EPP buffered every response chunk until the trailers because only text/event-stream turned streaming on. I added an OpaqueResponse flag that only passthrough-parser sets so the EPP forwards each chunk as it arrives. Time to first message p50 went from 1454.0 to 83.2 ms against 82.5 ms without the EPP in a CPU kind setup with 18 messages 80 ms apart. The run used one kind node and a single gateway version and was not tested on a real GPU backend." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/llm-d-router-passthrough-streaming.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Why did the llm-d router hold gRPC streaming responses until the stream ended? | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-router #4412. With passthrough-parser the EPP buffered every response chunk until the trailers because only text/event-stream turned streaming on. I added an OpaqueResponse flag that only passthrough-parser sets so the EPP forwards each chunk as it arrives. Time to first message p50 went from 1454.0 to 83.2 ms against 82.5 ms without the EPP in a CPU kind setup with 18 messages 80 ms apart. The run used one kind node and a single gateway version and was not tested on a real GPU backend." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-router #4412. With passthrough-parser the EPP buffered every response chunk until the trailers because only text/event-stream turned streaming on. I added an OpaqueResponse flag that only passthrough-parser sets so the EPP forwards each chunk as it arrives. Time to first message p50 went from 1454.0 to 83.2 ms against 82.5 ms without the EPP in a CPU kind setup with 18 messages 80 ms apart. The run used one kind node and a single gateway version and was not tested on a real GPU backend." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "llm-d-router-passthrough-streaming.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Why did the llm-d router hold gRPC streaming responses until the stream ended?</h1>
+        <p class="article-date">Dec 5, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/llm-d/llm-d-router/pull/4412" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-router#4412</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-passthrough-streaming"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#who-this-is-for">Who this is for</a></li><li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <details class="summary-panel" aria-label="Summary">
+          <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>The response path of the llm-d router EPP<ul><li><code>StreamingServer.Process</code> with <code>passthrough-parser</code></li></ul></li><li>A gRPC server-streaming call behind agentgateway v1.7.0</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>The client got no message until the backend finished<ul><li>Time to first message p50 <span class="em-hot hl-bad">1454.0 ms</span> for 18 messages 80 ms apart</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">Response chunks buffered until the trailers</span><ul><li><code>passthrough.ParseRequest</code> never set <code>Body.Stream</code></li><li>Only <code>text/event-stream</code> turned streaming on at the response headers</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>An <code>OpaqueResponse</code> flag on <code>ParseResult</code> set only by <code>passthrough-parser</code><ul><li>Each response chunk forwarded unchanged as it arrives</li><li>One completion and one terminal hook at the end of the stream or the trailers</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Time to first message p50<ul><li>1454.0 → <span class="em-hot hl-good">83.2 ms decrease</span></li><li>82.5 ms without the EPP</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>A gRPC server-streaming call that went through the llm-d router with <code>passthrough-parser</code> reached the client only after the backend had finished.
+        The backend sent a message every 80 ms.
+        The client received all of them together after about 1.5 seconds.</p>
+
+        <p>In PR #4412 I let a parser declare that it never reads or changes the response body.
+        The EPP then forwards each chunk as it arrives instead of buffering the body.
+        With that change the first message arrived after 83.2 ms at p50 and a plain gateway path without the EPP took 82.5 ms.</p>
+
+        <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
+
+        <ul class="callout">
+          <li>Anyone routing gRPC streaming or other non-SSE streams through the llm-d router with <code>passthrough-parser</code></li>
+          <li>Anyone adding a body-processing parser who needs to know which response contract it gets</li>
+        </ul>
+
+        <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <p>larkowl opened issue <a href="https://github.com/llm-d/llm-d/issues/3089">llm-d/llm-d#3089</a> with llm-d v1.0.0 behind agentgateway v1.7.0.
+        The same request to the same backend through the same gateway but without llm-d gave a first message after about 100 ms.
+        That comparison narrowed the buffering to the llm-d route.</p>
+
+        <p>I reproduced it on kind with the standalone chart and <code>passthrough-parser</code>.
+        The backend sent 18 messages 80 ms apart.
+        Each path was measured 10 times in interleaved order.
+        The median first message came after 1,455 ms through the EPP and after 83 ms without it.
+        With debug logging at <code>--v=5</code> the gateway handed each chunk to the EPP about every 80 ms so the EPP was holding them.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 176" role="img" aria-labelledby="lp1-t lp1-d" class="figure-svg">
+<title id="lp1-t">When the client received the messages</title>
+<desc id="lp1-d">Timeline. The backend sends 18 messages 80 ms apart. Through the EPP on main the client received all of them together at a p50 of 1454.0 ms. With this PR each message arrives as it is sent and the first one arrives at a p50 of 83.2 ms against 82.5 ms without the EPP.</desc>
+<g font-family="Inter, sans-serif"><line x1="150" y1="14" x2="150" y2="150" stroke="#ece3f7" stroke-width="1"/><text x="150" y="166" font-size="10.5" fill="#7d5fa3" text-anchor="middle">0 ms</text><line x1="285" y1="14" x2="285" y2="150" stroke="#ece3f7" stroke-width="1"/><text x="285" y="166" font-size="10.5" fill="#7d5fa3" text-anchor="middle">400 ms</text><line x1="420" y1="14" x2="420" y2="150" stroke="#ece3f7" stroke-width="1"/><text x="420" y="166" font-size="10.5" fill="#7d5fa3" text-anchor="middle">800 ms</text><line x1="555" y1="14" x2="555" y2="150" stroke="#ece3f7" stroke-width="1"/><text x="555" y="166" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1200 ms</text><line x1="690" y1="14" x2="690" y2="150" stroke="#ece3f7" stroke-width="1"/><text x="690" y="166" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1600 ms</text><text x="0" y="35" font-size="11.5" fill="#4a4a4a" text-anchor="start">backend sends</text><line x1="150" y1="30" x2="690" y2="30" stroke="#c9c9c9" stroke-width="1"/><circle cx="177" cy="30" r="4" fill="#4a4a4a"/><circle cx="204" cy="30" r="4" fill="#4a4a4a"/><circle cx="231" cy="30" r="4" fill="#4a4a4a"/><circle cx="258" cy="30" r="4" fill="#4a4a4a"/><circle cx="285" cy="30" r="4" fill="#4a4a4a"/><circle cx="312" cy="30" r="4" fill="#4a4a4a"/><circle cx="339" cy="30" r="4" fill="#4a4a4a"/><circle cx="366" cy="30" r="4" fill="#4a4a4a"/><circle cx="393" cy="30" r="4" fill="#4a4a4a"/><circle cx="420" cy="30" r="4" fill="#4a4a4a"/><circle cx="447" cy="30" r="4" fill="#4a4a4a"/><circle cx="474" cy="30" r="4" fill="#4a4a4a"/><circle cx="501" cy="30" r="4" fill="#4a4a4a"/><circle cx="528" cy="30" r="4" fill="#4a4a4a"/><circle cx="555" cy="30" r="4" fill="#4a4a4a"/><circle cx="582" cy="30" r="4" fill="#4a4a4a"/><circle cx="609" cy="30" r="4" fill="#4a4a4a"/><circle cx="636" cy="30" r="4" fill="#4a4a4a"/><text x="0" y="83" font-size="11.5" fill="#d62976" text-anchor="start">client, main</text><line x1="150" y1="78" x2="690" y2="78" stroke="#c9c9c9" stroke-width="1"/><rect x="637.725" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="638.325" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="638.925" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="639.525" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="640.125" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="640.725" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="641.325" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="641.925" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="642.525" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="643.125" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="643.725" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="644.325" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="644.925" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="645.525" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="646.125" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="646.725" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="647.325" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><rect x="647.925" y="71" width="6" height="14" rx="2" fill="#d62976" opacity="0.35"/><text x="0" y="131" font-size="11.5" fill="#4f5bd5" text-anchor="start">client, this PR</text><line x1="150" y1="126" x2="690" y2="126" stroke="#c9c9c9" stroke-width="1"/><circle cx="178.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="205.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="232.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="259.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="286.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="313.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="340.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="367.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="394.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="421.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="448.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="475.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="502.012" cy="126" r="4" fill="#4f5bd5"/><circle cx="529.013" cy="126" r="4" fill="#4f5bd5"/><circle cx="556.013" cy="126" r="4" fill="#4f5bd5"/><circle cx="583.013" cy="126" r="4" fill="#4f5bd5"/><circle cx="610.013" cy="126" r="4" fill="#4f5bd5"/><circle cx="637.013" cy="126" r="4" fill="#4f5bd5"/><text x="634.725" y="64" font-size="11" fill="#d62976" text-anchor="end">all 18 at once, p50 1454.0 ms</text><text x="186.012" y="142" font-size="11" fill="#4f5bd5" text-anchor="start">first message p50 83.2 ms; no EPP 82.5 ms</text></g><defs><marker id="lp1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>100 gRPC server-streaming calls at concurrency 1 behind agentgateway v1.7.0 on one CPU kind node. The points for this PR are drawn at the send times. The figure states only the measured p50 of the first message.</figcaption>
+</figure>
+
+
+        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No streaming flag from the parser
+            <ul><li><code>passthrough.ParseRequest</code> never set <code>Body.Stream</code></li></ul></li>
+          <li>A content type check at the response headers
+            <ul><li>Only <code>text/event-stream</code> switched the EPP to streaming</li><li>gRPC uses <code>application/grpc</code></li></ul></li>
+          <li>Accumulation until the end
+            <ul><li>Each chunk was appended to the response body</li><li>The body was released when the trailers arrived and <code>finishResponse</code> ran</li></ul></li>
+        </ul>
+
+        <p>The same path applies to other non-SSE streams through passthrough such as NDJSON.</p>
+
+        <h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+
+        <p>I asked in the issue which design the maintainers preferred and listed two.
+        Design A made passthrough mark gRPC requests as streaming.
+        Design B let a parser declare opaque delivery.
+        I suggested B and offered to start with A.</p>
+
+        <p><code>ParseResult</code> got an <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/framework/interface/requesthandling/parser.go#L143-L147"><code>OpaqueResponse</code> field</a>.
+        <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/framework/plugins/requesthandling/parsers/passthrough/passthrough.go#L81"><code>passthrough-parser</code></a> is the only parser that sets it.</p>
+
+        <p>In <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/handlers/server.go#L1133-L1168">the response body switch</a> of <code>Process</code> a new case handles an opaque response.
+        It forwards every chunk unchanged.
+        It records the first byte time and the response size.
+        At the end of the stream it marks the response complete and calls the parser once with an empty body.</p>
+
+<pre><code>case reqCtx.opaqueResponse:
+	respBodyStart := time.Now()
+	reqCtx.responseSize += len(chunk)
+	if reqCtx.firstTokenTimestamp.IsZero() &amp;&amp; len(chunk) > 0 {
+		reqCtx.firstTokenTimestamp = respBodyStart
+	}
+	...
+	reqCtx.respBodyResp = generateResponseBodyResponses(chunk, endOfStream, reqCtx.Response.DynamicMetadata)</code></pre>
+
+        <p>A gRPC error can end the response with its headers and no body.
+        <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/handlers/server.go#L1118-L1126">That case completes at the headers</a> and the headers response carries the final dynamic metadata.
+        With trailers the EPP sends one empty body response with the final metadata before them.</p>
+
+        <p>Three behaviors stay as they were.</p>
+
+        <ul>
+          <li><code>text/event-stream</code> responses keep the existing streaming path</li>
+          <li>Other parsers keep the complete-body contract</li>
+          <li>The first byte time is reported as time to first token with <code>streaming="false"</code></li>
+        </ul>
+
+        <p>On the opaque path the model name rewrite and token usage are not applied to the body.
+        <code>passthrough-parser</code> sets no model name so the rewrite did nothing there on main.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 236" role="img" aria-labelledby="lp2-t lp2-d" class="figure-svg">
+<title id="lp2-t">Which path a response body takes in the EPP</title>
+<desc id="lp2-d">A response chunk reaches the response body switch of Process. A text/event-stream response keeps the existing streaming path. A response whose parser set OpaqueResponse is forwarded chunk by chunk unchanged, which is new. Any other response is buffered until the end as before. At the end of the stream or the trailers the EPP marks the response complete and calls the parser once with an empty body. A gRPC error with headers only completes at the headers.</desc>
+<g font-family="Inter, sans-serif"><rect x="0" y="50" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="75" y="73.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">response chunk</text><text x="75" y="90.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">from the backend</text><path d="M152 78 L 190 78" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lp2-a)"/><rect x="194" y="50" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="269" y="73.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">EPP Process</text><text x="269" y="90.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">response body switch</text><path d="M346 78 L 380 28" stroke="#c9c9c9" stroke-width="1.6" fill="none" marker-end="url(#lp2-a)"/><rect x="384" y="4" width="332" height="48" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="550" y="23.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">text/event-stream</text><text x="550" y="40.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">existing streaming path, unchanged</text><path d="M346 78 L 380 80" stroke="#c9c9c9" stroke-width="1.6" fill="none" marker-end="url(#lp2-a)"/><rect x="384" y="56" width="332" height="48" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="550" y="75.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">parser set OpaqueResponse</text><text x="550" y="92.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">forward each chunk unchanged, new</text><path d="M346 78 L 380 132" stroke="#c9c9c9" stroke-width="1.6" fill="none" marker-end="url(#lp2-a)"/><rect x="384" y="108" width="332" height="48" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="550" y="127.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">any other response</text><text x="550" y="144.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">buffer until the end, unchanged</text><rect x="0" y="172" width="716" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="358" y="195.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">at the end of the stream or the trailers: mark complete, call the parser once with an empty body</text><text x="358" y="212.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">a gRPC error with headers only completes at the headers with the final metadata</text></g><defs><marker id="lp2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>Only passthrough-parser set OpaqueResponse when this merged. Other parsers keep the complete-body contract.</figcaption>
+</figure>
+
+
+        <h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+
+        <p>No maintainer answered the design question in the issue.
+        I opened the PR as a draft with design B and described what A would and would not cover.
+        The PR body said I would switch to A on request.
+        Nobody asked for the switch.</p>
+
+        <p>ahg-g left two reviews and one comment.</p>
+
+        <ul>
+          <li>Nov 29 an LGTM review that GitHub later marked as dismissed</li>
+          <li>Nov 29 a comment asking me to rebase</li>
+          <li>Dec 5 an approval review after my rebase and follow-up commits</li>
+        </ul>
+
+        <p>The review did not change the design.
+        The later commits came from my own checks and from a conflict on main.
+        On Dec 2 I rebased and dropped a gRPC status classification that duplicated #4485.
+        It had caused a merge queue build error <code>undefined: terminationCauseFromGRPCTrailers</code>.
+        I also fixed the headers-only response path in later commits.
+        They completed the response and sent the final metadata and finished tool call detection.
+        The last commit added tests for send failures and model name preservation.</p>
+
+        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+
+        <p>The setup was agentgateway v1.7.0 on a CPU kind node shared by client and gateway and EPP and backend.
+        The load was 18 messages 80 ms apart.
+        The first table is 100 calls at concurrency 1.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+<table>
+          <thead><tr><th>Path</th><th>Time to first message p50</th></tr></thead>
+          <tbody>
+            <tr><td>EPP on main</td><td>1454.0 ms</td></tr>
+            <tr><td>EPP with this PR</td><td>83.2 ms</td></tr>
+            <tr><td>No EPP</td><td>82.5 ms</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <p>I also ran 10 runs of 128 calls per image at concurrency 128.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+<table>
+          <thead><tr><th>EPP</th><th>p99 ms</th><th>p95 ms</th><th>p50 ms</th></tr></thead>
+          <tbody>
+            <tr><td>main</td><td>1484.6</td><td>1484.0</td><td>1457.6</td></tr>
+            <tr><td>design B</td><td>213.3</td><td>211.2</td><td>88.8</td></tr>
+            <tr><td>no EPP (run beside design B)</td><td>119.9</td><td>119.7</td><td>85.0</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <p>The p95 and p99 of design B come from run 1 after the EPP pod started.
+        All 128 calls got message 1 between 208 and 214 ms and the backend send to receipt lag stayed under 1 ms.
+        Without run 1 the p99 was 98.7 ms.
+        I did not identify the cause of the slower first run.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 240" role="img" aria-labelledby="lp3-t lp3-d" class="figure-svg">
+<title id="lp3-t">Time to first message at concurrency 128</title>
+<desc id="lp3-d">Grouped bars. main: p50 1457.6 ms, p95 1484.0 ms, p99 1484.6 ms. This PR: p50 88.8 ms, p95 211.2 ms, p99 213.3 ms. No EPP, run beside this PR: p50 85.0 ms, p95 119.7 ms, p99 119.9 ms.</desc>
+<g font-family="Inter, sans-serif"><rect x="0" y="6" width="12" height="12" rx="2" fill="#ef99ad"/><text x="18" y="16" font-size="11.5" fill="#4a4a4a" text-anchor="start">p50</text><rect x="70" y="6" width="12" height="12" rx="2" fill="#7266bc"/><text x="88" y="16" font-size="11.5" fill="#4a4a4a" text-anchor="start">p95</text><rect x="140" y="6" width="12" height="12" rx="2" fill="#efdcae"/><text x="158" y="16" font-size="11.5" fill="#4a4a4a" text-anchor="start">p99</text><line x1="110" y1="30" x2="110" y2="216" stroke="#ece3f7" stroke-width="1"/><text x="110" y="230" font-size="10.5" fill="#7d5fa3" text-anchor="middle">0 ms</text><line x1="240" y1="30" x2="240" y2="216" stroke="#ece3f7" stroke-width="1"/><text x="240" y="230" font-size="10.5" fill="#7d5fa3" text-anchor="middle">400 ms</text><line x1="370" y1="30" x2="370" y2="216" stroke="#ece3f7" stroke-width="1"/><text x="370" y="230" font-size="10.5" fill="#7d5fa3" text-anchor="middle">800 ms</text><line x1="500" y1="30" x2="500" y2="216" stroke="#ece3f7" stroke-width="1"/><text x="500" y="230" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1200 ms</text><line x1="630" y1="30" x2="630" y2="216" stroke="#ece3f7" stroke-width="1"/><text x="630" y="230" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1600 ms</text><text x="0" y="62" font-size="11.5" fill="#4a4a4a" text-anchor="start">main</text><rect x="110" y="36" width="473.7" height="14" rx="3" fill="#ef99ad"/><text x="589.72" y="47" font-size="10.5" fill="#4a4a4a" text-anchor="start">1457.6 ms</text><rect x="110" y="53" width="482.3" height="14" rx="3" fill="#7266bc"/><text x="598.3" y="64" font-size="10.5" fill="#4a4a4a" text-anchor="start">1484.0 ms</text><rect x="110" y="70" width="482.5" height="14" rx="3" fill="#efdcae"/><text x="598.495" y="81" font-size="10.5" fill="#4a4a4a" text-anchor="start">1484.6 ms</text><text x="0" y="124" font-size="11.5" fill="#4a4a4a" text-anchor="start">this PR</text><rect x="110" y="98" width="28.9" height="14" rx="3" fill="#ef99ad"/><text x="144.86" y="109" font-size="10.5" fill="#4a4a4a" text-anchor="start">88.8 ms</text><rect x="110" y="115" width="68.6" height="14" rx="3" fill="#7266bc"/><text x="184.64" y="126" font-size="10.5" fill="#4a4a4a" text-anchor="start">211.2 ms</text><rect x="110" y="132" width="69.3" height="14" rx="3" fill="#efdcae"/><text x="185.322" y="143" font-size="10.5" fill="#4a4a4a" text-anchor="start">213.3 ms</text><text x="0" y="186" font-size="11.5" fill="#4a4a4a" text-anchor="start">no EPP</text><rect x="110" y="160" width="27.6" height="14" rx="3" fill="#ef99ad"/><text x="143.625" y="171" font-size="10.5" fill="#4a4a4a" text-anchor="start">85.0 ms</text><rect x="110" y="177" width="38.9" height="14" rx="3" fill="#7266bc"/><text x="154.903" y="188" font-size="10.5" fill="#4a4a4a" text-anchor="start">119.7 ms</text><rect x="110" y="194" width="39.0" height="14" rx="3" fill="#efdcae"/><text x="154.968" y="205" font-size="10.5" fill="#4a4a4a" text-anchor="start">119.9 ms</text><line x1="110" y1="30" x2="110" y2="216" stroke="#6b4a94" stroke-width="1.2"/></g><defs><marker id="lp3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>10 runs of 128 calls per image. The p95 and p99 of this PR come from the first run after the EPP pod started; without that run the p99 was 98.7 ms. I did not find the cause.</figcaption>
+</figure>
+
+
+        <p>Fault injection ran two repetitions per image.</p>
+
+        <ul>
+          <li>100 slow readers with a normal consumer beside them
+            <ul><li>All 100 slow readers got all 40 messages</li><li>EPP heap midway through the slow readers in repetition 1: 1177 MiB on main → 206 MiB with this PR decrease</li></ul></li>
+          <li>200 client cancels
+            <ul><li>All 200 ended at about 401 ms</li></ul></li>
+          <li>Backend killed with SIGKILL during 16 calls
+            <ul><li>All 16 ended with <code>INTERNAL</code> within 1.6 s</li><li>18 messages delivered before the kill with this PR and 0 on main</li></ul></li>
+        </ul>
+
+        <p>The tests cover forwarding message by message while the backend holds the next one and final metadata before trailers and trailers-only errors and client disconnect.
+        They also cover backpressure with at most 3 chunks read ahead and a 66 MB stream with heap growth under 16 MiB.
+        The forwarding tests fail on main.
+        <code>go test -race</code> passed for the handlers and parser packages.</p>
+
+        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No test on a real GPU backend or a production gateway
+            <ul><li>One CPU kind node with agentgateway v1.7.0</li></ul></li>
+          <li>No result at concurrency 256
+            <ul><li>Without the EPP 56 of 256 calls already waited for a whole stream on one client connection</li><li>I did not find where that limit is set</li></ul></li>
+          <li>No cause for the slower first run after an EPP start</li>
+          <li>No lower CPU cost
+            <ul><li>Whole-process EPP CPU per call was 1.13 ms with this design against 0.97 ms on main at concurrency 128 behind agentgateway</li><li>It was 6.18 ms against 3.88 ms behind Envoy at concurrency 1 to 32</li><li>These are single passes</li></ul></li>
+          <li>No model name rewrite and no token usage for opaque responses</li>
+          <li>No automatic close of the issue
+            <ul><li>llm-d/llm-d#3089 was still open when I checked because the PR sits in another repository</li></ul></li>
+          <li>The code has moved since the merge
+            <ul><li>Later refactors moved the response handling into <code>pkg/epp/engine/session.go</code> where the opaque flag is still read</li><li>The <code>sglanghttp</code> parser on main also sets <code>OpaqueResponse</code></li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Per-chunk forwarding for parsers that leave the response alone</li>
+          <li>Time to first message equal to the no-EPP path on a CPU kind setup</li>
+          <li>Open question: the behavior on a real gateway and backend under production traffic</li>
+        </ul>
+
+        <p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=bbeb94ffbb"></script>
+  <script src="../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
