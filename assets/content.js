@@ -1312,6 +1312,14 @@
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
+          title: "Why Did the Volume List Stall Once a Minute?",
+          url: "writing/volume-list-stalled-every-minute.html",
+          source: "company", sourceLabel: "Company Work",
+          date: "2026-12", dateLabel: "Dec 2026",
+          desc: "The admin volume list had a P50 of 7 ms and still sent 142 responses past 300 ms in three runs. They came every 60.69 seconds. A project name cache that dropped its value at expiry made every request wait for one reload. Background refresh took the worst response from 1,458 ms to 41 ms.",
+          tags: ["IaaS", "Backend", "Performance"]
+        },
+        {
           title: "Going Parallel Made the Volume List p99 1.85 Times Worse",
           title_ko: "병렬화하자 Volume 목록의 p99가 1.85배로 늘었습니다",
           title_ja: "並列化したら Volume 一覧の p99 が1.85倍に悪化した",
