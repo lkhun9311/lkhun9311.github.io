@@ -22,7 +22,7 @@
   /* Which pages exist in Korean and Japanese, keyed by the English address from the site root.
      The digits are Korean then Japanese: 0 none, 1 under ko/ or ja/, 2 as x.ko.html or x.ja.html.
      tools/localize-links.py writes this line, and its check fails when the line is out of date. */
-  /* editions:begin */ var EDITIONS = {"index.html":"11","news/index.html":"11","notes/admission-control.html":"22","notes/apdex.html":"11","notes/arm.html":"11","notes/bin-lock.html":"11","notes/cache-stampede.html":"11","notes/cohort-borrowing.html":"22","notes/connection-pool.html":"11","notes/connection-pooler.html":"22","notes/fail-closed.html":"22","notes/fencing.html":"22","notes/gang-scheduling.html":"22","notes/grace-period.html":"22","notes/index.html":"11","notes/kv-cache.html":"22","notes/list-watch.html":"22","notes/load-test-harness.html":"22","notes/mutation-testing.html":"22","notes/percentile-average.html":"22","notes/percentile-calc.html":"22","notes/percentile-where.html":"22","notes/percentile.html":"22","notes/prefill-decode.html":"22","notes/prefix-cache.html":"22","notes/quorum.html":"22","notes/soft-delete.html":"22","notes/sse.html":"22","notes/stub.html":"22","notes/swap.html":"22","notes/taint-toleration.html":"22","notes/test-oracle.html":"22","notes/timeout.html":"22","notes/transaction-pooling.html":"22","notes/ttl.html":"22","notes/warmup.html":"22","open-source/index.html":"11","open-source/inference-sim-exit-non-zero.html":"11","open-source/inference-sim-started-requests-only.html":"11","open-source/kueue-elastic-partial-scaleup-suspended-job.html":"11","open-source/kueue-inactive-clusterqueue-reclaim.html":"11","open-source/kwok-cumulative-usage-per-resource.html":"11","open-source/llm-d-batch-gateway-request-numbers.html":"11","open-source/llm-d-router-extra-args-split.html":"11","open-source/llm-d-router-passthrough-streaming.html":"11","open-source/llm-d-router-prefill-cached-tokens.html":"11","open-source/llm-d-router-pull-mode-kv-events.html":"11","open-source/llm-d-router-saturation-429.html":"11","open-source/llm-d-router-sieve-eviction.html":"11","open-source/lws-rollback-reuses-revision.html":"11","open-source/model-serving-signals-sglang-priority-total.html":"11","open-source/ros2-control-int64-handles.html":"11","open-source/scheduler-plugins-podgroup-namespace.html":"11","open-source/sglang-lpm-gate-vectorize.html":"11","open-source/vllm-gptq-moe-marlin-layout-copies.html":"11","open-source/vllm-hf3fs-preempted-save-fence.html":"11","open-source/vllm-offload-swa-reset-block-ids.html":"11","open-source/volcano-subgroup-policy-without-match-labels.html":"11","projects/gpuaas-control-plane.html":"20","projects/iaas-backend.html":"20","projects/index.html":"11","writing/a-schedule-that-failed-in-silence.html":"22","writing/bugs-that-return-exit-code-zero.html":"20","writing/every-guarantee-ends-at-a-writable-field.html":"22","writing/every-rejection-opened-a-new-connection.html":"22","writing/four-fixes-that-were-not-there.html":"22","writing/gpu-input-length-in-characters.html":"22","writing/gpu-node-readiness.html":"20","writing/gpu-quota-control-plane.html":"20","writing/index.html":"11","writing/instance-ha-2-what-each-signal-can-say.html":"22","writing/instance-ha-4-no-fencing-no-recovery.html":"22","writing/instance-ha-5-quorum-does-not-cut-power.html":"22","writing/instance-ha-6-100-seconds-is-a-service-decision.html":"22","writing/it-deleted-the-tenant.html":"22","writing/monitoring-empty-is-not-zero.html":"22","writing/monitoring-one-shared-cache.html":"22","writing/monitoring-the-screen-i-said-not-to-fix.html":"22","writing/monitoring-three-races-in-one-cache.html":"22","writing/monitoring-two-gates-one-screen.html":"22","writing/parallelism-made-the-tail-worse.html":"22","writing/recovery-host-must-have-the-device.html":"22","writing/refusal-paths-exercised-for-real.html":"22","writing/self-heal-is-not-a-fixed-number.html":"11","writing/seven-of-eight-should-not-recover.html":"22","writing/slow-screens-1-volume-list.html":"22","writing/slow-screens-2-instance-list.html":"22","writing/slow-screens-3-role-lookup.html":"22","writing/slow-screens-4-client-per-loop.html":"22","writing/slow-screens-6-polling-pileup.html":"22","writing/slow-screens-7-nothing-to-fix.html":"22","writing/slow-screens-8-load-test-harness.html":"22","writing/the-40-gib-that-did-not-move.html":"22","writing/the-dependency-only-the-tests-installed.html":"22","writing/the-hard-part-of-ha-was-not-recovery.html":"22","writing/the-history-tab-that-had-a-hole.html":"22","writing/the-ladder-that-could-not-be-climbed.html":"22","writing/the-only-control-that-caught-something.html":"22","writing/three-documents-on-a-false-premise.html":"22","writing/twenty-three-runs-one-condition.html":"22","writing/two-lines-that-asked-nothing.html":"22","writing/validation-failed-is-not-invalid.html":"22","writing/volume-list-stalled-every-minute.html":"11","writing/what-recovery-leaves-behind.html":"22"}; /* editions:end */
+  /* editions:begin */ var EDITIONS = {"index.html":"11","news/index.html":"11","notes/admission-control.html":"22","notes/apdex.html":"11","notes/arm.html":"11","notes/bin-lock.html":"11","notes/cache-stampede.html":"11","notes/cohort-borrowing.html":"22","notes/connection-pool.html":"11","notes/connection-pooler.html":"22","notes/fail-closed.html":"22","notes/fencing.html":"22","notes/gang-scheduling.html":"22","notes/grace-period.html":"22","notes/index.html":"11","notes/kv-cache.html":"22","notes/list-watch.html":"22","notes/load-test-harness.html":"22","notes/mutation-testing.html":"22","notes/percentile-average.html":"22","notes/percentile-calc.html":"22","notes/percentile-where.html":"22","notes/percentile.html":"22","notes/prefill-decode.html":"22","notes/prefix-cache.html":"22","notes/quorum.html":"22","notes/soft-delete.html":"22","notes/sse.html":"22","notes/stub.html":"22","notes/swap.html":"22","notes/taint-toleration.html":"22","notes/test-oracle.html":"22","notes/timeout.html":"22","notes/transaction-pooling.html":"22","notes/ttl.html":"22","notes/warmup.html":"22","open-source/index.html":"11","open-source/inference-sim-exit-non-zero.html":"11","open-source/inference-sim-started-requests-only.html":"11","open-source/kueue-elastic-partial-scaleup-suspended-job.html":"11","open-source/kueue-inactive-clusterqueue-reclaim.html":"11","open-source/kwok-cumulative-usage-per-resource.html":"11","open-source/llm-d-batch-gateway-request-numbers.html":"11","open-source/llm-d-router-extra-args-split.html":"11","open-source/llm-d-router-passthrough-streaming.html":"11","open-source/llm-d-router-prefill-cached-tokens.html":"11","open-source/llm-d-router-pull-mode-kv-events.html":"11","open-source/llm-d-router-saturation-429.html":"11","open-source/llm-d-router-sieve-eviction.html":"11","open-source/lws-rollback-reuses-revision.html":"11","open-source/model-serving-signals-sglang-priority-total.html":"11","open-source/ros2-control-int64-handles.html":"11","open-source/scheduler-plugins-podgroup-namespace.html":"11","open-source/sglang-lpm-gate-vectorize.html":"11","open-source/vllm-gptq-moe-marlin-layout-copies.html":"11","open-source/vllm-hf3fs-preempted-save-fence.html":"11","open-source/vllm-offload-swa-reset-block-ids.html":"11","open-source/volcano-subgroup-policy-without-match-labels.html":"11","projects/gpuaas-control-plane.html":"22","projects/iaas-backend.html":"22","projects/index.html":"11","writing/a-schedule-that-failed-in-silence.html":"22","writing/bugs-that-return-exit-code-zero.html":"22","writing/every-guarantee-ends-at-a-writable-field.html":"22","writing/every-rejection-opened-a-new-connection.html":"22","writing/four-fixes-that-were-not-there.html":"22","writing/gpu-input-length-in-characters.html":"22","writing/gpu-node-readiness.html":"22","writing/gpu-quota-control-plane.html":"22","writing/iaas-backend-performance.html":"22","writing/index.html":"11","writing/instance-ha-2-what-each-signal-can-say.html":"22","writing/instance-ha-4-no-fencing-no-recovery.html":"22","writing/instance-ha-5-quorum-does-not-cut-power.html":"22","writing/instance-ha-6-100-seconds-is-a-service-decision.html":"22","writing/it-deleted-the-tenant.html":"22","writing/monitoring-empty-is-not-zero.html":"22","writing/monitoring-one-shared-cache.html":"22","writing/monitoring-the-screen-i-said-not-to-fix.html":"22","writing/monitoring-three-races-in-one-cache.html":"22","writing/monitoring-two-gates-one-screen.html":"22","writing/parallelism-made-the-tail-worse.html":"22","writing/recovery-host-must-have-the-device.html":"22","writing/refusal-paths-exercised-for-real.html":"22","writing/self-heal-is-not-a-fixed-number.html":"11","writing/seven-of-eight-should-not-recover.html":"22","writing/slow-screens-1-volume-list.html":"22","writing/slow-screens-2-instance-list.html":"22","writing/slow-screens-3-role-lookup.html":"22","writing/slow-screens-4-client-per-loop.html":"22","writing/slow-screens-6-polling-pileup.html":"22","writing/slow-screens-7-nothing-to-fix.html":"22","writing/slow-screens-8-load-test-harness.html":"22","writing/the-40-gib-that-did-not-move.html":"22","writing/the-dependency-only-the-tests-installed.html":"22","writing/the-hard-part-of-ha-was-not-recovery.html":"22","writing/the-history-tab-that-had-a-hole.html":"22","writing/the-ladder-that-could-not-be-climbed.html":"22","writing/the-only-control-that-caught-something.html":"22","writing/three-documents-on-a-false-premise.html":"22","writing/twenty-three-runs-one-condition.html":"22","writing/two-lines-that-asked-nothing.html":"22","writing/validation-failed-is-not-invalid.html":"22","writing/volume-list-stalled-every-minute.html":"11","writing/what-recovery-leaves-behind.html":"22"}; /* editions:end */
 
   /* The address a reader in the current language should open for `url`, an address from the site root.
      A reader on a Korean page stays on Korean pages (user request, 2026-12-23).
@@ -660,6 +660,7 @@
       items: [
         {
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
+          title_ja: "GPUaaSプラットフォームのコントロールプレーン：KubernetesネイティブなAIインフラストラクチャ",
           title_ko: "GPUaaS Platform Control Plane",
           authors: "Personal Project",
           date: "2026-02-06",
@@ -668,12 +669,13 @@
             github: "https://github.com/lkhun9311/gpu-platform-control-plane",
           desc: "A control-plane project for GPU-based AI workloads, focused on node readiness, tenant-level GPU governance, admission control, inference workload management, and operational observability.",
           desc_ko: "GPU 기반 AI 워크로드를 위한 Control Plane 프로젝트입니다. Node 준비 상태, 테넌트 단위 GPU 거버넌스, 어드미션 제어, 추론 워크로드 관리, 운영 관측을 다룹니다.",
-          desc_ja: "GPU ベースの AI ワークロードのためのコントロールプレーンのプロジェクトです。ノードの準備状態、テナント単位の GPU ガバナンス、アドミッション制御、推論ワークロード管理、運用の可観測性を扱います。",
+          desc_ja: "GPUベースのAIワークロード向けコントロールプレーンのプロジェクトです。ノードの準備状態、テナント単位のGPU管理、アドミッション制御、推論ワークロード管理、運用時の可観測性に重点を置いています。",
           tags: ["GPU", "Kubernetes", "Control Plane", "Observability"],
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
           title: "Cloud Platform Software Engineering: Control Plane and Operations",
+          title_ja: "クラウドプラットフォームのソフトウェア開発：コントロールプレーンと運用",
           title_ko: "Cloud Platform 백엔드 개발과 운영",
           authors: "Company Work",
           date: "2026-01-28",
@@ -682,7 +684,7 @@
           github: "https://github.com/lkhun9311",
           desc: "Software engineering experience across IaaS infrastructure systems, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
           desc_ko: "IaaS 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
-          desc_ja: "IaaS インフラ全般のソフトウェアエンジニアリング経験です。コンピュート、ストレージ、認証、監視、自動化、本番障害対応、Linux ベースの運用を含みます.",
+          desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むIaaS基盤システム全般のソフトウェア開発経験。",
           tags: ["IaaS", "Backend", "Control Plane", "Operations", "Observability"],
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["IaaS", "iaas"], ["OpenStack", "openstack"], ["Linux", "linux"], ["Monitoring", "monitoring"], ["Operations", "operations"]]
         }
@@ -1479,11 +1481,12 @@
         {
           title: "Reclaim Admitted the Owner in 120 ms. The Device Came 10 Seconds Later.",
           title_ko: "Reclaim으로 소유자가 120ms 만에 입장했습니다. 장치는 10s 뒤에 할당되었습니다.",
-          title_ja: "Reclaim で所有者は 120ms で受け入れられた。デバイスが割り当てられたのは 10s 後だった。",
+          title_ja: "Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後",
           url: "writing/gpu-quota-control-plane.html",
           homeRank: 1,
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "테넌트 예산을 한 번 선언하고 일의 종류마다 다른 엔진이 집행합니다. Kueue의 회수 손잡이를 같은 원장에서 양방향으로 쟀더니 끄면 낭비 0에 소유자 10.1s 대기였고 켜면 120 ms 입장에 39.3 GPU-초 폐기였습니다. 그 두 번째 숫자에 대한 첫 발표가 「왜」를 틀렸고 적대적 리뷰가 만든 대조 실험이 그것을 고쳤습니다. 숫자는 살아남고 메커니즘은 죽었습니다.",
+          desc_ja: "テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "A tenant GPU budget declared once and enforced where the work is admitted. Kueue reclaim measured both ways on one ledger: 0 wasted GPU-seconds against 39.3 and what the admission figure turned out not to mean.",
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Design"]
@@ -1491,32 +1494,36 @@
         {
           title: "A Stopped Kubelet Quarantined the Node in 46 Seconds",
           title_ko: "Kubelet이 멈추자 46s 만에 Node가 격리되었습니다",
-          title_ja: "Kubelet が停止すると 46s で Node が隔離された",
+          title_ja: "kubeletの停止から46秒でノードが隔離された",
           url: "writing/gpu-node-readiness.html",
           homeRank: 4,
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "GPU Node의 「Ready」가 무엇에 대한 주장이어야 하는지를 CRD로 명시했습니다. 관측을 먼저 집행을 나중에 두 단계로 만들었고 cordon, 유예 기간, 결함 신호 트리거, 자동 drain 네 가지는 미룬 것이 아니라 거절했습니다. kind 워커의 kubelet을 멈추자 Ready → Quarantine → Ready가 0s, 46s, 48초에 나왔고 그 46초가 컨트롤러가 아니라는 것은 측정이 아니라 설계에서 읽은 것이라고 적었습니다.",
+          desc_ja: "ノードの準備状態を運用上の前提ではなくCRDの明示的なフェーズとして管理します。まず監視を実装してその後に1つのtaintを追加しました。4つの機能は意図的に採用しませんでした。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "Node readiness as an explicit CRD phase rather than an operational assumption. Observation first and then one taint and four things declined on purpose.",
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Observability"]
         },
         {
           title: "Thirteen Write-Ups and Two Results That Came Out Backwards",
-          title_ko: "글 13편과 예상과 반대로 나온 결과 2건",
-          title_ja: "予想とは逆に出た2つの結果と13本の記事",
+          title_ko: "13편의 기록과 예상과 반대로 나온 2가지 결과",
+          title_ja: "13本の記事と予想に反した2つの結果",
           url: "writing/iaas-backend-performance.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Four screens that each looked like a slow query and were not, six configurations measured one at a time, and the two results that came out the opposite way round from what the review expected. English only.",
+          desc: "Four screens that each looked like a slow query and were not, six configurations measured one at a time, and the two results that came out the opposite way round from what the review expected.",
+          desc_ja: "それぞれ遅いクエリが原因に見えた4つの画面と実際には異なっていた原因、1つずつ測定した6種類の構成、レビュー時の予想とは逆になった2つの結果。",
+          desc_ko: "느린 Query처럼 보였지만 실제 원인은 달랐던 화면 4개와 한 번에 하나씩 측정한 구성 6가지, 검토에서 예상한 것과 반대로 나온 결과 2가지입니다.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
           title: "Why Every Kubernetes GPU Scheduling Test Passed With the Implementation as Its Oracle",
           title_ko: "구현을 Oracle로 삼은 Kubernetes GPU Scheduling 테스트가 모두 통과한 이유",
-          title_ja: "実装を Oracle にした Kubernetes GPU Scheduling のテストがすべて通った理由",
+          title_ja: "KubernetesのGPUスケジューリングテストはなぜ実装をOracleにするとすべて成功したのか？",
           url: "writing/bugs-that-return-exit-code-zero.html",
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "Multi-tenant GPU Scheduling Kubernetes Operator와 Gateway를 일주일 검증하며 결함 10건을 찾았지만 어느 것도 Test를 실패시키지 않았습니다. Test의 Oracle이 Spec이 아니라 코드의 현재 Implementation이었기 때문입니다.",
+          desc_ja: "マルチテナントGPUスケジューリングを担うKubernetes OperatorとGatewayを1週間検証した結果、10件の不具合が見つかりました。しかしどの不具合もテストを失敗させませんでした。テストのOracleは仕様ではなくコードの現在の実装でした。",
           date: "2026-08", dateLabel: "Aug 2026",
           desc: "A week of verifying a multi-tenant GPU Scheduling Kubernetes Operator and Gateway turned up ten defects yet none of them failed a Test. The Test's Oracle was the code's current Implementation and not the Spec.",
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Observability", "GPU"]
