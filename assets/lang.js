@@ -166,6 +166,22 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     try { return localStorage.getItem(PREF_KEY); } catch (e) { return null; }  // private mode throws
   }
 
+  /* The language the reader chose in this tab for a page nobody wrote in it (user report, 2026-12-23).
+     The widget used to translate in place, so the rail, labels and chips already drawn in the page's language
+     stayed in that language under notranslate, although content.js has hand-written titles for it.
+     Now the choice is kept here and the page reloads, so i18n.js and content.js draw in the chosen language
+     and the widget translates only the prose. sessionStorage keeps a shared /ko/ link opening in Korean. */
+  var MT_KEY = "lang.mt";
+  function readMt() {
+    try { return sessionStorage.getItem(MT_KEY); } catch (e) { return null; }
+  }
+  function writeMt(lang) {
+    try { sessionStorage.setItem(MT_KEY, lang); } catch (e) { /* private mode */ }
+  }
+  function clearMt() {
+    try { sessionStorage.removeItem(MT_KEY); } catch (e) { /* private mode */ }
+  }
+
   function writePref(lang) {
     try {
       if (lang) localStorage.setItem(PREF_KEY, lang);
@@ -188,7 +204,12 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
   // The address wins over any stored choice, so a shared /ko/ link always opens in Korean.
   // The reader who followed it now wants that language on the next page too.
   var URL_LANG = (document.documentElement.getAttribute("data-lang-url") || "").toLowerCase();
-  if (URL_LANG && SUPPORTED.indexOf(URL_LANG) >= 0 && URL_LANG !== readPref()) writePref(URL_LANG);
+  // A language the reader picked in this tab for machine translation outlives the address, or every /ko/ page
+  // they open next would undo the choice (see readMt above).
+  var MT = readMt();
+  if (MT && MT !== readPref()) { clearMt(); MT = null; }
+  if (MT) { /* keep the reader's choice */ }
+  else if (URL_LANG && SUPPORTED.indexOf(URL_LANG) >= 0 && URL_LANG !== readPref()) writePref(URL_LANG);
   // A Korean or Japanese article (writing/x.ko.html) names its language in the file name, which counts the same way.
   // Without this, a tag or Back link from a Korean article opened the list in whatever language was stored before (user report, 2026-12-11).
   // English pages do not write it: an English page is also where a reader lands when their language has no version, and that must not erase their choice.
@@ -253,6 +274,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     // The choice is the reader's intent for the whole site, not for this page, so it is recorded before
     // anything else happens — including on the branches below that navigate away.
     writePref(lang);
+    clearMt();
 
     // Choosing the language the page is already written in means "show me the original", whether or not a
     // variant map exists. Handing that to the widget would ask Google to translate en→en.
@@ -282,8 +304,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
       return;
     }
 
-    // No hand-written variant: hand it to the widget.
-    applyWidgetWhenReady(lang);
+    // No hand-written variant: reload so the page draws its own parts in that language, then the widget
+    // translates the prose on load.
+    writeMt(lang);
+    location.reload();
   });
 
   /* ---- the menu the reader sees -------------------------------------------------------------- */
