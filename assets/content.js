@@ -19,6 +19,25 @@
      tools/move-to-lang-folder.py adds to this list as it moves them. */
   var LANG_FOLDER = ["notes/apdex", "notes/arm", "notes/bin-lock", "notes/cache-stampede", "notes/connection-pool", "open-source/llm-d-batch-gateway-request-numbers", "open-source/model-serving-signals-sglang-priority-total", "open-source/vllm-gptq-moe-marlin-layout-copies", "writing/self-heal-is-not-a-fixed-number"];
 
+  /* Which pages exist in Korean and Japanese, keyed by the English address from the site root.
+     The digits are Korean then Japanese: 0 none, 1 under ko/ or ja/, 2 as x.ko.html or x.ja.html.
+     tools/localize-links.py writes this line, and its check fails when the line is out of date. */
+  /* editions:begin */ var EDITIONS = {"index.html":"11","news/index.html":"11","notes/admission-control.html":"22","notes/apdex.html":"11","notes/arm.html":"11","notes/bin-lock.html":"11","notes/cache-stampede.html":"11","notes/cohort-borrowing.html":"22","notes/connection-pool.html":"11","notes/connection-pooler.html":"22","notes/fail-closed.html":"22","notes/fencing.html":"22","notes/gang-scheduling.html":"22","notes/grace-period.html":"22","notes/index.html":"11","notes/kv-cache.html":"22","notes/list-watch.html":"22","notes/load-test-harness.html":"22","notes/mutation-testing.html":"22","notes/percentile-average.html":"22","notes/percentile-calc.html":"22","notes/percentile-where.html":"22","notes/percentile.html":"22","notes/prefill-decode.html":"22","notes/prefix-cache.html":"22","notes/quorum.html":"22","notes/soft-delete.html":"22","notes/sse.html":"22","notes/stub.html":"22","notes/swap.html":"22","notes/taint-toleration.html":"22","notes/test-oracle.html":"22","notes/timeout.html":"22","notes/transaction-pooling.html":"22","notes/ttl.html":"22","notes/warmup.html":"22","open-source/index.html":"11","open-source/llm-d-batch-gateway-request-numbers.html":"11","open-source/llm-d-router-sieve-eviction.html":"11","open-source/model-serving-signals-sglang-priority-total.html":"11","open-source/vllm-gptq-moe-marlin-layout-copies.html":"11","projects/gpuaas-control-plane.html":"20","projects/iaas-backend.html":"20","projects/index.html":"11","writing/a-schedule-that-failed-in-silence.html":"22","writing/bugs-that-return-exit-code-zero.html":"20","writing/every-guarantee-ends-at-a-writable-field.html":"22","writing/every-rejection-opened-a-new-connection.html":"22","writing/four-fixes-that-were-not-there.html":"22","writing/gpu-input-length-in-characters.html":"22","writing/gpu-node-readiness.html":"20","writing/gpu-quota-control-plane.html":"20","writing/index.html":"11","writing/instance-ha-2-what-each-signal-can-say.html":"22","writing/instance-ha-4-no-fencing-no-recovery.html":"22","writing/instance-ha-5-quorum-does-not-cut-power.html":"22","writing/instance-ha-6-100-seconds-is-a-service-decision.html":"22","writing/it-deleted-the-tenant.html":"22","writing/monitoring-empty-is-not-zero.html":"22","writing/monitoring-one-shared-cache.html":"22","writing/monitoring-the-screen-i-said-not-to-fix.html":"22","writing/monitoring-three-races-in-one-cache.html":"22","writing/monitoring-two-gates-one-screen.html":"22","writing/parallelism-made-the-tail-worse.html":"22","writing/recovery-host-must-have-the-device.html":"22","writing/refusal-paths-exercised-for-real.html":"22","writing/self-heal-is-not-a-fixed-number.html":"11","writing/seven-of-eight-should-not-recover.html":"22","writing/slow-screens-1-volume-list.html":"22","writing/slow-screens-2-instance-list.html":"22","writing/slow-screens-3-role-lookup.html":"22","writing/slow-screens-4-client-per-loop.html":"22","writing/slow-screens-6-polling-pileup.html":"22","writing/slow-screens-7-nothing-to-fix.html":"22","writing/slow-screens-8-load-test-harness.html":"22","writing/the-40-gib-that-did-not-move.html":"22","writing/the-dependency-only-the-tests-installed.html":"22","writing/the-hard-part-of-ha-was-not-recovery.html":"22","writing/the-history-tab-that-had-a-hole.html":"22","writing/the-ladder-that-could-not-be-climbed.html":"22","writing/the-only-control-that-caught-something.html":"22","writing/three-documents-on-a-false-premise.html":"22","writing/twenty-three-runs-one-condition.html":"22","writing/two-lines-that-asked-nothing.html":"22","writing/validation-failed-is-not-invalid.html":"22","writing/what-recovery-leaves-behind.html":"22"}; /* editions:end */
+
+  /* The address a reader in the current language should open for `url`, an address from the site root.
+     A reader on a Korean page stays on Korean pages (user request, 2026-12-23).
+     Without a Korean edition the English address stays, and lang.js translates it there. */
+  function loc(url) {
+    if (!url || /^(?:[a-z]+:|#|\/)/.test(url) || (LANG !== "ko" && LANG !== "ja")) return url;
+    var m = /^([^?#]*)(.*)$/.exec(url), path = m[1], rest = m[2];
+    if (/\/$/.test(path) || path === "") path += "index.html";
+    var code = EDITIONS[path];
+    var style = code ? code.charAt(LANG === "ko" ? 0 : 1) : "0";
+    if (style === "1") return LANG + "/" + path + rest;
+    if (style === "2") return path.replace(/\.html$/, "." + LANG + ".html") + rest;
+    return url;
+  }
+
   // The address of `path` (no extension, from the site root) in `lang`.
   function langPage(path, lang) {
     if (lang !== "ko" && lang !== "ja") return path + ".html";
@@ -1807,7 +1826,7 @@
   /* Home cards put every tag above the title, as the list rows do (user request, 2026-12-10). */
   function cardMini(it) {
     return (
-      '<div class="dated-card' + (it.github ? " has-gh" : "") + '"><a class="mini-line-card" href="' + BASE + esc(it.url) + '">' +
+      '<div class="dated-card' + (it.github ? " has-gh" : "") + '"><a class="mini-line-card" href="' + BASE + esc(loc(it.url)) + '">' +
       sourceTag(it) +
       '<h3 class="notranslate">' + esc(f(it, "title")) + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
@@ -1833,7 +1852,7 @@
       }).join("") + "</span>");
     }
     return (
-      '<div class="entry-wrap' + (it.github ? " has-gh" : "") + '"><a class="entry-row" href="' + BASE + esc(it.url) + '">' +
+      '<div class="entry-wrap' + (it.github ? " has-gh" : "") + '"><a class="entry-row" href="' + BASE + esc(loc(it.url)) + '">' +
       (badge ? '<div class="entry-meta">' + badge + "</div>" : "") +
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
@@ -1877,7 +1896,7 @@
           var post = writingByPath()[h.replace(/\.(ko|ja)\.html$|\.html$/, "")];
           var title = post ? f(post, "title") : h;
           var href = /\.html$/.test(h) ? h : langPage(h, LANG);
-          return '<li><a class="news-post" href="' + BASE + esc(href) + '">' + esc(title) + "</a></li>";
+          return '<li><a class="news-post" href="' + BASE + esc(loc(href)) + '">' + esc(title) + "</a></li>";
         }).join("") + "</ul></li>";
       }
       /* Every array point folds, from the role line down, so a long tree starts short (user request, 2026-12-10).
@@ -1961,7 +1980,7 @@
   function linkify(html, links) {
     var from = 0;
     (links || []).forEach(function (l) {
-      var label = esc(l[0]), url = /^https?:/.test(l[1]) ? l[1] : BASE + l[1];
+      var label = esc(l[0]), url = /^https?:/.test(l[1]) ? l[1] : BASE + loc(l[1]);
       /* An outside page or a certificate image opens in a new tab (user request, 2026-12-11). */
       var ext = /^https?:/.test(l[1]) || /\.(png|jpe?g|pdf)$/i.test(l[1]) ? ' target="_blank" rel="noopener noreferrer"' : "";
       var i = html.indexOf(label, from);
@@ -1990,7 +2009,7 @@
        The anchor stays on the title and stretches over the card with a pseudo-element. */
     var title = esc(f(it, "title"));
     if (it.url) {
-      title = '<a class="card-link" href="' + BASE + esc(it.url) + '">' + title + "</a>";
+      title = '<a class="card-link" href="' + BASE + esc(loc(it.url)) + '">' + title + "</a>";
     }
     /* The home card shows no repository link at all; the repository lives on the detail page (user request, 2026-12-16). */
     return (
@@ -2042,7 +2061,7 @@
      The #number moved out of the title into the chip row (user request, 2026-12-10). */
   function prTitle(it, href, title) {
     var internal = href.indexOf("http") !== 0;
-    var link = internal ? '<a class="row-link" href="' + BASE + esc(href) + '">' + esc(title) + "</a>" : ext(href, "row-link", esc(title));
+    var link = internal ? '<a class="row-link" href="' + BASE + esc(loc(href)) + '">' + esc(title) + "</a>" : ext(href, "row-link", esc(title));
     return '<h2 class="entry-title notranslate">' + link + numLink(it) + "</h2>";
   }
 
@@ -2237,7 +2256,7 @@
   function cardPRFeatured(it) {
     /* The title links the detail and stretches over the card; the #number at its right end links GitHub (user request, 2026-12-10).
        The two links sit side by side, because an anchor inside an anchor is invalid. */
-    var href = it.post ? BASE + esc(it.post) : esc(it.github);
+    var href = it.post ? BASE + esc(loc(it.post)) : esc(it.github);
     var title = '<a class="row-link" href="' + href + '"' + (it.post ? "" : ' target="_blank" rel="noopener noreferrer"') + ">" + esc(it.title) + "</a>";
     return (
       '<div class="dated-card pr-card"><div class="mini-line-card pr-card-body">' +
@@ -2743,7 +2762,7 @@
       if (srcTag) {
         var link = document.createElement("a");
         link.className = "project-tag notranslate";
-        link.href = BASE + key + "/index.html?tag=" + encodeURIComponent(me.sourceLabel);
+        link.href = BASE + loc(key + "/index.html") + "?tag=" + encodeURIComponent(me.sourceLabel);
         link.textContent = "#" + me.sourceLabel;
         srcTag.parentNode.replaceChild(link, srcTag);
       }
@@ -2756,7 +2775,7 @@
     if (tags.length) {
       html += '<div class="aside-group"><p class="aside-label notranslate">' + esc(L.tags) + '</p><ul>' +
         tags.map(function (t) {
-          return '<li><a class="notranslate" href="' + BASE + esc(key) + "/index.html?tag=" +
+          return '<li><a class="notranslate" href="' + BASE + esc(loc(key + "/index.html")) + "?tag=" +
             encodeURIComponent(t) + '">#' + esc(t) + "</a></li>";
         }).join("") + "</ul></div>";
     }
@@ -2813,7 +2832,7 @@
     if (siblings.length) {
       html += '<div class="aside-group aside-more"><p class="aside-label">' + esc(L.more) +
         '</p><ul>' + siblings.map(function (it) {
-          return '<li><a class="notranslate" href="' + BASE + esc(it.url) + '">' +
+          return '<li><a class="notranslate" href="' + BASE + esc(loc(it.url)) + '">' +
             '<span class="aside-more-title">' + esc(f(it, "title")) + "</span>" +
             "</a></li>";
         }).join("") + "</ul></div>";
