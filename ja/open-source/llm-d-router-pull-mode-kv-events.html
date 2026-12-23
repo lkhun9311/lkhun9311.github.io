@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llm-d の精密 Prefix Cache はなぜ Pull Mode でどの Pod も Subscribe しなかったのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/llm-d-router-pull-mode-kv-events.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/llm-d-router-pull-mode-kv-events.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/llm-d-router-pull-mode-kv-events.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/llm-d-router-pull-mode-kv-events.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="llm-d の精密 Prefix Cache はなぜ Pull Mode でどの Pod も Subscribe しなかったのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-router #4258。Pull Mode では精密 Prefix Cache Producer が依存する endpoint-notification Source を宣言していませんでした。そのため2つの設定で KV Event の Subscriber がいないまま起動し Subscription の欠落を知らせる診断もありませんでした。修正はデフォルトのインスタンスを指定してその Source を登録します。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/llm-d-router-pull-mode-kv-events.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="llm-d の精密 Prefix Cache はなぜ Pull Mode でどの Pod も Subscribe しなかったのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-router #4258。Pull Mode では精密 Prefix Cache Producer が依存する endpoint-notification Source を宣言していませんでした。そのため2つの設定で KV Event の Subscriber がいないまま起動し Subscription の欠落を知らせる診断もありませんでした。修正はデフォルトのインスタンスを指定してその Source を登録します。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-router #4258。Pull Mode では精密 Prefix Cache Producer が依存する endpoint-notification Source を宣言していませんでした。そのため2つの設定で KV Event の Subscriber がいないまま起動し Subscription の欠落を知らせる診断もありませんでした。修正はデフォルトのインスタンスを指定してその Source を登録します。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/llm-d-router-pull-mode-kv-events.html", "ko": "../../ko/open-source/llm-d-router-pull-mode-kv-events.html", "ja": "llm-d-router-pull-mode-kv-events.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1><span class="nobr notranslate">llm-d</span> の精密 Prefix Cache はなぜ Pull Mode でどの Pod も Subscribe しなかったのか？</h1>
+        <p class="article-date">2026年11月18日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/llm-d/llm-d-router/pull/4258" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-router#4258</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-pull-mode-kv-events"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者 </a></li><li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">採用しなかった選択肢 </a></li><li><a href="#why-this-change">変更点 </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>llm-d-router の Endpoint Picker は各 Pod が Prompt の Prefix を KV Cache にどれだけ保持しているかに応じて Score を付けることができます。
+        精密 Score は Model Server が配信する KV Event に基づきます。
+        Pull Mode では Picker が Pod を自ら検出して条件に合う Pod ごとに Subscription を開始します。</p>
+                <p>Simulator Pod を3つ用意した kind クラスタで Picker が起動してエラーを報告しないにもかかわらず Subscription を1つも開始しない2つの設定を見つけました。
+        すべての精密 Score が0のままでした。
+        Log にはその理由が記録されていませんでした。</p>
+
+                <p>この記事ではその不具合の症状から1つの Method で修正してマージに至るまでの経緯と採用しなかった選択肢をたどります。
+        またテストと kind での実行で何が確認できて何が確認できなかったかを説明します。
+        この修正では1つの File に21行を追加しテストを135行追加しました。</p>
+                <h2 id="who-this-is-for">対象読者 <a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+
+                <ul class="callout">
+                  <li>llm-d の精密 Prefix Cache の Scoring を運用しておりどの設定が対象になるかを知りたい方</li>
+                  <li>ある Plugin が別の Plugin から呼び出されないと動作しない Framework で Plugin を作成する方</li>
+                  <li>Open Source の Pull Request を読んで不具合の再現方法、修正範囲の決め方、検証方法を評価する方</li>
+                </ul>
+                <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+
+                <p>Pull Mode とは <code>kvEventsConfig.discoverPods</code> が有効であり（デフォルト）Pod Discovery の設定が存在してグローバルな <code>zmqEndpoint</code> が設定されていない状態を指します。
+        この Mode では次の2つの設定で起動時に Subscriber が存在しませんでした。</p>
+                <ul>
+                  <li>設定に <code>endpoint-notification-source</code> がまったく存在しない場合</li>
+                  <li><code>dataLayer.sources</code> の下に Source が宣言されているものの <code>extractors</code> の一覧に <code>precise-prefix-cache-producer</code> が含まれていない場合</li>
+                </ul>
+                <p>kind（ノード Image <code>kindest/node:v1.31.12</code>、kind v0.24.0、CPU のみ）上で main の <code>93d930f5</code> を使用し Port 5557から KV Event を配信する llm-d-inference-sim v1.2.0 の Pod を3つ用意して両方のケースを再現しました。
+        どちらの設定でも同じ結果になりました。</p>
+                <ul>
+                  <li>Producer の Plugin 状態には <code>"subscribers": []</code> が記録されていました。Source がまったく存在しない設定での実行では起動 Log にも <code>endpointSources: 0</code> が記録されていました。</li>
+                  <li>Index には何も登録されませんでした。</li>
+                  <li>1つの Pod で直接 Prefix を Cache に格納してから Gateway 経由で送信したところその Pod に0より大きい Score が付いたのは3リクエスト中0件でした。</li>
+                  <li>Log には Subscription の欠落に関する情報がありませんでした。</li>
+                </ul>
+                <p>各 Simulator では Publisher の Bind が完了していました。
+        同じ kind 環境で以前に <code>3d0b21d5</code> を使用して Repository 内の e2e 設定（<code>test/e2e/artifacts/config/epp-precise-prefix-cache-config.yaml</code>）に従って接続した際には Pod ごとに Subscriber が1つ存在していました。
+        この結果から Pod ではなく接続設定に問題があると分かり Code からその理由も確認できました。</p>
+
+                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+                <p><code>precise-prefix-cache-producer</code> は自身の <code>Extract</code> Method から Pod の Subscription を開始しますが <code>Extract</code> を呼び出すのは endpoint-notification Source だけです。
+        そのため Producer はその Source が存在することと自身が Source の Extractor の1つとして登録されていることに依存します。</p>
+                <p>Producer はその依存関係を宣言していませんでした。
+        <code>datalayer.Registrant</code> を実装していませんでした。
+        これは Plugin が必要とする Data Source を Runtime に要求するための Interface です。
+        同じ Repository 内の他の Endpoint Extractor はすでに実装しています。
+        例えば <code>approx-prefix-cache-producer</code> と <code>lora-residency</code> はいずれもデフォルトのインスタンスを指定して endpoint-notification Source を登録します。
+        その登録がないため <code>Extract</code> を呼び出すものも Subscription を開始するものもなく欠落を報告するものもありませんでした。</p>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="kv-t kv-d" class="figure-svg">
+                    <title id="kv-t">変更前後の Extract の呼び出し元</title>
+                    <desc id="kv-d">2行で構成されています。変更前と記された上段では設定上 Producer に接続された endpoint-notification Source が存在しないため Extract に到達する矢印がなく Subscriber 数は0です。変更後と記された下段では RegisterDependencies が Runtime に Source を要求し Source が Extract を呼び出します。CPU のみを使用した kind での実行では Producer が3つの Simulator Pod それぞれを Subscribe しました。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前（Pull Mode）</text>
+                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">endpoint-notification</text>
+                      <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Source の接続なし</text>
+                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                      <text x="360" y="68" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Extract の呼び出しなし</text>
+                      <rect x="530" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="625" y="68" font-size="11.5" fill="#d62976" text-anchor="middle">Subscriber 0個</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後（Pull Mode）</text>
+                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">RegisterDependencies</text>
+                      <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">デフォルト Source を指定</text>
+                      <path d="M194 174 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kv-a)"/>
+                      <rect x="265" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="360" y="178" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Source が Extract を呼び出す</text>
+                      <path d="M459 174 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kv-a)"/>
+                      <rect x="530" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="625" y="178" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Pod ごとに Subscriber 1個</text>
+                    </g>
+                    <defs>
+                      <marker id="kv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>Producer が Subscription を開始するのは <code>Extract</code> からだけでありそれを呼び出すのは endpoint-notification Source だけです。この変更により Pull Mode では設定が Source を提供することに依存せず Producer がその Source を要求するようになります。</figcaption>
+                </figure>
+                <h2 id="alternatives-i-did-not-take">採用しなかった選択肢 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+                <p><strong>起動時に設定を拒否します。</strong>
+        Issue ではこの方法も許容できる選択肢として挙げました。
+        Maintainer がその方向を希望するなら PR を切り替えると提案しました。
+        この方法なら接続設定の欠落が明らかになりますが接続設定がない場合は依然として手作業で追加する必要があります。
+        同じ Repository 内の別の2つの Plugin はすでに同じ Source を自ら登録しています。
+        そのため私はその方法に従いました。
+        公開 Thread にはこの選択についての Maintainer のコメントはありません。
+        PR は Source を登録する方式で承認されました。</p>
+                <p><strong>すべての Mode で Source を登録します。</strong>
+        最初のローカル版ではこの方法を採用していました。
+        グローバルな <code>zmqEndpoint</code> が設定されていても <code>discoverPods</code> は <code>test/e2e/artifacts/config/sim-epp-kvcache-config.yaml</code> と同様にデフォルト値の <code>true</code> のままです。
+        ここで登録するとこの Mode で使用するよう設計された Bind 済みの単一 Socket に加えて Pod ごとの Subscription が追加されます。
+        マージされた版では <code>zmqEndpoint</code> が設定されていれば登録を行いません。
+        グローバルな Socket があり Source が他の Plugin だけに設定されている場合に Producer が何も Subscribe しないことをテストで確認しています。</p>
+                <p>Extractor の Code による登録よりも既存の明示的な接続設定を Runtime が優先するようにする方法です。
+        これは1つの Producer の修正ではなくこの方式で登録するすべての Plugin に関わる Runtime の変更になります。
+        そのため別の Issue で扱うことにしました。</p>
+
+                <h2 id="why-this-change">変更点 <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+                <p>Producer は <code>RegisterDependencies</code> を実装するようになりました。
+        Pod Discovery が有効であり Pod Discovery の設定が存在してグローバルな <code>zmqEndpoint</code> が設定されていない場合にデフォルトのインスタンスを指定して endpoint-notification Source を登録します。
+        それ以外の場合は何も登録しません。</p>
+                <pre><code class="language-go">func (p *Producer) RegisterDependencies(r fwkdl.Registrar) error {
+        	kc := p.kvEventsConfig
+        	if !kc.DiscoverPods || kc.PodDiscoveryConfig == nil || kc.ZMQEndpoint != "" {
+        		return nil
+        	}
+        	return r.Register(fwkdl.PendingRegistration{
+        		Owner:      p.TypedName(),
+        		SourceType: sourcenotifications.EndpointNotificationSourceType,
+        		Extractor:  p,
+        		DefaultSource: sourcenotifications.NewEndpointDataSource(
+        			sourcenotifications.EndpointNotificationSourceType, sourcenotifications.EndpointNotificationSourceType),
+        	})
+        }</code></pre>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 210" role="img" aria-labelledby="kv2-t kv2-d" class="figure-svg">
+                    <title id="kv2-t">RegisterDependencies が確認する3つの条件</title>
+                    <desc id="kv2-d">左から右へ3つの枠が並んでいます。条件は discoverPods が有効、Pod Discovery の設定が存在、グローバルな zmqEndpoint がないことです。はいを示す矢印が各枠から次の枠へ伸びており最後の枠からは endpoint-notification Source を登録するという枠につながります。3つの条件それぞれからいいえを示す線が下へ伸びて何も登録しないという共通の枠につながります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="75" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">discoverPods 有効</text>
+                      <path d="M154 48 H 184" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kv2-a)"/>
+                      <text x="169" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">はい</text>
+                      <rect x="190" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="265" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Pod Discovery</text>
+                      <text x="265" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">設定あり</text>
+                      <path d="M344 48 H 374" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kv2-a)"/>
+                      <text x="359" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">はい</text>
+                      <rect x="380" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="455" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">グローバルな</text>
+                      <text x="455" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">zmqEndpoint なし</text>
+                      <path d="M534 48 H 564" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kv2-a)"/>
+                      <text x="549" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">はい</text>
+                      <rect x="570" y="20" width="150" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="645" y="44" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Source を登録</text>
+                      <text x="645" y="61" font-size="11.5" fill="#4f5bd5" text-anchor="middle">デフォルトを指定</text>
+                      <path d="M75 80 V 150" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <path d="M265 80 V 150" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <path d="M455 80 V 150" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <text x="85" y="118" font-size="10.5" fill="#8a8a8a">いいえ</text>
+                      <text x="275" y="118" font-size="10.5" fill="#8a8a8a">いいえ</text>
+                      <text x="465" y="118" font-size="10.5" fill="#8a8a8a">いいえ</text>
+                      <rect x="0" y="150" width="530" height="44" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                      <text x="265" y="177" font-size="11.5" fill="#4a4a4a" text-anchor="middle">登録なし（設定で接続先を決定）</text>
+                    </g>
+                    <defs>
+                      <marker id="kv2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>Source を登録するのは Pull Mode だけです。グローバルな <code>zmqEndpoint</code> が設定されていても <code>discoverPods</code> はデフォルト値の <code>true</code> のままです。そのため3つ目の条件によってグローバル Socket Mode での登録を防ぎます。</figcaption>
+                </figure>
+                <p>1つの登録で不具合が発生した両方の設定に対応できます。
+        Source が存在しない場合は Runtime がデフォルトのインスタンスを生成します。
+        Source が存在して Producer が接続されていない場合は Runtime が Producer を Source に接続します。
+        Producer をすでに明示的に接続している設定では Pod ごとの Subscription が1つに保たれます。
+        Runtime が選択した Source に同じ Type の Extractor が設定されている場合は Code による登録よりもその Extractor の設定を優先するためです。</p>
+                <p>この変更では Runtime にすでに存在しており <code>approx-prefix-cache-producer</code> と <code>lora-residency</code> も使用している仕組みを再利用します。
+        Runtime 自体は変更しません。
+        そのためこれらの Plugin と同じ制約があります。
+        PR には以下の制約を記載しています。</p>
+                <ul>
+                  <li>Runtime は Source Type を基準に登録先を決定し Producer Instance ではなく Extractor Type を基準に明示的な接続設定を優先すること</li>
+                  <li>異なる Type のカスタム Endpoint Source にだけ接続した Producer にもデフォルトの Source が追加されるため両方から Event を受け取ること</li>
+                  <li>endpoint-notification Source が2つある場合に Runtime が Producer を接続設定のない方に接続する可能性があること</li>
+                  <li>Runtime が選択した Source に2つの Producer Instance のうち1つを明示的に接続するともう1つの Instance はその Source に接続されないこと</li>
+                  <li>異なる Type のカスタム Source の名前が <code>endpoint-notification-source</code> であり endpoint-notification の Type の Source が設定されていない場合はそのカスタム Source がデフォルトの Source に置き換えられること</li>
+                </ul>
+                <p>Repository 内の設定にはこれらのケースはありません。</p>
+
+                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+                <p>一方のテスト群は <code>RegisterDependencies</code> を直接呼び出して宣言内容を記録します。
+        もう一方のテスト群は <code>Runtime.Configure</code> を通じて Runtime を構築して各ケースに新しい Endpoint を1つ追加し Fake Subscriber Manager への呼び出し回数を数えます。</p>
+                <ul>
+                  <li>Source がない Pull Mode では Endpoint を1回 Subscribe すること</li>
+                  <li>Source が宣言されているものの接続されていない Pull Mode では Endpoint を1回 Subscribe すること</li>
+                  <li>明示的に接続している場合には1回 Subscribe し Runtime が明示的な接続を優先する処理を取り除くと2回になるためテストで重複を検出できること</li>
+                  <li>グローバルな <code>zmqEndpoint</code> があり Source が他の Plugin 用に設定されている場合は何も Subscribe しないこと</li>
+                  <li>グローバルな <code>zmqEndpoint</code> があり Producer が明示的に接続されている場合は main と同様に1回 Subscribe すること</li>
+                  <li>Discovery が有効でも Pod Discovery の設定がない場合は何も登録しないこと</li>
+                </ul>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 200" role="img" aria-labelledby="kv3-t kv3-d" class="figure-svg">
+                    <title id="kv3-t">検証方法ごとに確認する経路の範囲</title>
+                    <desc id="kv3-d">左から右へ設定、Runtime、Extract、Subscriber Manager、ZMQ Event、Index と Score を示す6つの枠が並んでいます。最初の4つの枠の下には括弧があり Fake Subscriber Manager を使う Unit テストと記されています。6つすべての枠の下にはより長い括弧があり CPU のみを使う3つの Simulator Pod での kind 実行と記されています。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="55" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">設定</text>
+                      <rect x="122" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="177" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Runtime</text>
+                      <rect x="244" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="299" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Extract</text>
+                      <rect x="366" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="421" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Subscriber</text>
+                      <text x="421" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Manager</text>
+                      <rect x="488" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="543" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">ZMQ Event</text>
+                      <rect x="610" y="20" width="110" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="665" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Index と</text>
+                      <text x="665" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Score</text>
+                      <path d="M0 96 V 106 H 476 V 96" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="238" y="126" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Unit テスト（Fake Subscriber Manager）</text>
+                      <path d="M0 146 V 156 H 720 V 146" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">kind 実行（Simulator Pod 3つ、CPU のみ）</text>
+                    </g>
+                  </svg>
+                  <figcaption>Unit テストでは接続設定を確認して Subscription の回数を数えます。ZMQ、Index、Score まで確認するのは kind での実行だけであり GPU ではなく Simulator を使用しています。</figcaption>
+                </figure>
+                <p>これらのテストは Subscriber Manager までしか確認していません。
+        ZMQ の接続性、KV Event の取り込み、Scoring は再現時と同じ kind 環境で別途確認しました。
+        CPU のみを使用する llm-d-inference-sim v1.2.0 の Pod を3つ用意した環境です。
+        そこで使用した修正 Revision は <code>75040b24</code> です。
+        PR のそれ以降のコミットはコメントとテストのみを変更しています。
+        「予測」とは3リクエストについて Picker が事前に Cache に格納した Prefix を保持する Pod に0より大きい Score を付けたことを指します。</p>
+                <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+                <table>
+                  <caption class="sr-only">Simulator Pod を3つ使った kind 環境での修正前後の Subscriber と予測結果</caption>
+                  <thead><tr><th scope="col">Mode と設定</th><th scope="col">main <code>93d930f5</code></th><th scope="col">修正後 <code>75040b24</code></th></tr></thead>
+                  <tbody>
+                    <tr><td>endpoint-notification Source がない Pull Mode</td><td>Subscriber 0個、<code>endpointSources: 0</code>、予測0/3</td><td>Subscriber 3個、<code>endpointSources: 1</code>、3/3</td></tr>
+                    <tr><td>Source は宣言されているが <code>extractors</code> に Producer が含まれていない Pull Mode</td><td>Subscriber 0個、0/3</td><td>Subscriber 3個、3/3</td></tr>
+                    <tr><td>Producer を明示的に接続した Pull Mode（e2e 設定）</td><td>未実行</td><td>Subscriber 3個（Pod ごとに1個）、3/3</td></tr>
+                    <tr><td><code>zmqEndpoint</code> を設定した Push Mode（e2e Simulator 設定）</td><td>Subscriber 1個（Bind 済みの Socket）、3/3</td><td>同じ結果で Pod ごとの Subscriber なし</td></tr>
+                  </tbody>
+                </table>
+                </div>
+                </div>
+                <p>最後の行は対照群です。
+        e2e Simulator の設定でのグローバル Socket Mode は修正前後で同じように動作しました。
+        Repository 内で <code>make lint</code> と <code>make test-unit-epp</code> は成功しました。
+        <code>make
+                presubmit</code> は <code>verify-review-playbook</code> を除いて成功しました。
+        未変更の main でも同じように失敗しました。</p>
+                <p>ahg-g は2026年11月18日に PR を承認し同日に <a href="https://github.com/llm-d/llm-d-router/commit/7ad29f1fa86c56765201dbbe344db7a5b401cd5e"><code>7ad29f1</code></a> としてマージしました。
+        レビューではコメントが記録されていません。</p>
+
+                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li><strong>GPU も実際の Model Server も使用していません。</strong> 表の Subscriber 数と事前に Cache に格納した Prefix に関する結果は CPU のみを使用する kind クラスタ上の llm-d-inference-sim v1.2.0 の3つの Pod から得たものです。Unit テストの回数は Fake Subscriber Manager から得たものです。0/3と3/3は事前に Cache に格納した Prefix を Picker が認識できたかどうかを示すだけです。Cache Hit Rate、Latency、Throughput の結果ではありません。</li>
+                  <li>0/3と3/3はどちらも1回の実行における3リクエストを数えたものであり分布ではありません。</li>
+                  <li>上記の一覧の例外的なケースは Runtime が登録先を決定する仕組みに基づいて説明しています。PR にもこの記事にもこれらのケースについての kind での実行結果はありません。</li>
+                  <li>設定を拒否するのではなく登録するという判断は PR 作成者である私が行ったものです。公開記録で確認できるのは Maintainer の承認であり2つの方法のどちらを希望したかは明記されていません。</li>
+                </ul>
+                <div class="wrapup">
+                <h2 id="wrapping-up">おわりに <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li>Producer は設定だけが提供する Source に依存していました。そのため設定が1行欠けると Subscription がなくエラーもない Picker が生成されました。</li>
+                  <li>修正では別の2つの Plugin がすでに使用していた方式で依存関係を Code に宣言し必要な Mode に限って登録します。</li>
+                  <li>Runtime のテストでは各ケースに新しく追加した1つの Endpoint について Subscriber への呼び出し回数を数えます。明示的な接続設定のケースではその Endpoint が2回 Subscribe されるとテストが失敗します。</li>
+                </ul>
+                <p>設定例にしか存在しない依存関係は新しい設定から何の通知もなく抜け落ちる可能性があります。
+        Code で依存関係を宣言することで Runtime が Pull Mode で不足していた接続を補えるようになります。</p>
+                <p>読んでいただきありがとうございました。</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=8a96f00f22"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
