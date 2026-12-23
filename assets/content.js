@@ -396,12 +396,14 @@
         {
           title: "Why did one line with max_tokens 1e400 stop a whole llm-d batch?",
           title_ko: "max_tokens 1e400 한 줄이 llm-d Batch 전체를 멈춘 이유",
+          title_ja: "max_tokens 1e400 の1行はなぜ llm-d の Batch 全体を止めたのか？",
           url: "open-source/llm-d-batch-gateway-request-numbers.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
           github: "https://github.com/llm-d/llm-d-batch-gateway/pull/861",
           date: "2026-12-10", dateLabel: "Dec 10, 2026",
           desc: "llm-d/llm-d-batch-gateway #861. The plan source decoded each request line into a map, where every number became a float64. 1e400 overflowed and the job stopped as if ownership were lost, and integers above 2^53 were rounded. The merged fix decodes body numbers as json.Number and forwards them as written.",
           desc_ko: "llm-d/llm-d-batch-gateway #861. Plan source가 요청 줄을 map으로 읽으면서 모든 숫자가 float64가 됐습니다. 1e400은 범위를 넘어 Job이 소유권을 잃은 것처럼 멈췄고 2^53보다 큰 정수는 반올림됐습니다. 병합된 수정은 Body 숫자를 json.Number로 읽어 쓴 그대로 전달합니다.",
+          desc_ja: "llm-d/llm-d-batch-gateway #861。Plan source はリクエストの行を map に読み込みすべての数値が float64 になっていました。1e400 は範囲を超えて Job が Ownership を失ったように止まり 2^53 より大きい整数は丸められていました。マージされた修正は Body の数値を json.Number で読み書かれたとおりに転送します。",
           tags: ["llm-d"]
         },
         {
