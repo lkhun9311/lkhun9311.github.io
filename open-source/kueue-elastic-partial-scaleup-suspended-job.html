@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why did a Kueue elastic job stay suspended while its partially admitted slice held quota? | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/kueue-elastic-partial-scaleup-suspended-job.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/kueue-elastic-partial-scaleup-suspended-job.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Why did a Kueue elastic job stay suspended while its partially admitted slice held quota? | Kwanghun Lee" />
+  <meta property="og:description" content="kueue #19219. With partial scale-up the job reconciler received the pending scale-up probe and not the admitted slice, so a suspended job never started. On main the Job spec failed with &quot;Job was not unsuspended&quot; after 45 s. I made the reconciler start the job on the admitted slice the probe replaces and the Job and SparkApplication specs now pass. The deactivation half of the original issue moved to two separate PRs that were still open." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/kueue-elastic-partial-scaleup-suspended-job.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Why did a Kueue elastic job stay suspended while its partially admitted slice held quota? | Kwanghun Lee" />
+  <meta name="twitter:description" content="kueue #19219. With partial scale-up the job reconciler received the pending scale-up probe and not the admitted slice, so a suspended job never started. On main the Job spec failed with &quot;Job was not unsuspended&quot; after 45 s. I made the reconciler start the job on the admitted slice the probe replaces and the Job and SparkApplication specs now pass. The deactivation half of the original issue moved to two separate PRs that were still open." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kueue #19219. With partial scale-up the job reconciler received the pending scale-up probe and not the admitted slice, so a suspended job never started. On main the Job spec failed with &quot;Job was not unsuspended&quot; after 45 s. I made the reconciler start the job on the admitted slice the probe replaces and the Job and SparkApplication specs now pass. The deactivation half of the original issue moved to two separate PRs that were still open." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "kueue-elastic-partial-scaleup-suspended-job.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Why did a Kueue elastic job stay suspended while its partially admitted slice held quota?</h1>
+        <p class="article-date">Nov 27, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/kueue/pull/19219" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/kueue#19219</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="kueue-elastic-partial-scaleup-suspended-job"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#who-this-is-for">Who this is for</a></li><li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <details class="summary-panel" aria-label="Summary">
+          <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Job reconciler for elastic jobs with the partial scale-up strategy<ul><li><code>reconcileSuspendedJob</code> in <code>jobframework</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Suspended job with a partially admitted slice that held quota<ul><li>On main the Job spec failed with <span class="em-hot hl-bad">"Job was not unsuspended" after 45 s</span></li><li>A SparkApplication stayed <code>suspend: true</code> with no driver</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">Pending scale-up probe handed to the reconciler in place of the admitted slice</span><ul><li>A probe is not admitted so the suspended job did not start</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Start the job on the admitted slice the probe replaces<ul><li>Unless that slice is being deleted</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Job and SparkApplication specs <span class="em-hot hl-good">pass</span> after failing on main<ul><li>162 specs in jobs/job and 28 in sparkapplication</li></ul></li><li>Deactivated slice with a pending probe<ul><li>Job restarts until a separate PR lands</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>A suspended elastic job stayed suspended because the job reconciler was given the wrong Workload.
+        With partial scale-up the reconciler got the pending scale-up probe.
+        The probe is not admitted.
+        The slice that held the quota was.
+        So the job never started on it.</p>
+
+        <p>In PR #19219 I made the suspended path look up the admitted slice that the probe replaces and start the job on that slice.
+        The PR shrank during review to this one change.
+        Two parts moved to separate PRs that are still open.</p>
+
+        <h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
+
+        <ul class="callout">
+          <li>Anyone trying the Alpha <code>ElasticJobsViaWorkloadSlicesWithPartialReplicaScaleUp</code> gate with elastic Jobs or SparkApplications</li>
+          <li>Anyone reading how Kueue workload slices and scale-up probes meet the job reconciler</li>
+        </ul>
+
+        <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <p>Issue <a href="https://github.com/kubernetes-sigs/kueue/issues/19046">#19046</a> was opened by reruno.
+        It reports that evicting a partially admitted Workload slice lets its pending probe hold quota while the job stays suspended.
+        I wrote the first version of the fix for that issue.</p>
+
+        <p>On Nov 24 reruno found a second way into the same end state in <a href="https://github.com/kubernetes-sigs/kueue/issues/19524">#19524</a>.
+        No probe has to be pending when the slice is evicted.
+        The steps for a SparkApplication with <code>initialExecutors: 3</code> and <code>minExecutors: 1</code> were these.</p>
+
+        <ul>
+          <li>The first slice is admitted with 3 executors
+            <ul><li>Its <code>minCount</code> is 3</li></ul></li>
+          <li>The app goes idle and Kueue lowers the slice to count 1 and <code>minCount</code> 1</li>
+          <li>A higher-priority workload preempts the app as a whole
+            <ul><li>The requeued slice asks for 3 executors again with <code>minCount</code> 1</li></ul></li>
+          <li>The slice is admitted partially with the driver and 1 executor
+            <ul><li>Kueue creates a probe for the missing executors</li></ul></li>
+        </ul>
+
+        <p>The app then stayed <code>suspend: true</code> with no driver while its admitted slice held the quota.
+        reruno wrote that this path is specific to SparkApplication.
+        After an eviction its executor count goes back to the initial target.
+        A batch Job keeps its scaled-down parallelism.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 260" role="img" aria-labelledby="kq1-t kq1-d" class="figure-svg">
+<title id="kq1-t">How a SparkApplication stayed suspended while its slice held quota</title>
+<desc id="kq1-d">Seven steps from issue 19524. A slice is admitted with 3 executors. The idle app is lowered to count 1. A higher-priority workload preempts it. The requeued slice asks for 3 executors and is admitted with the driver and 1 executor. Kueue creates a pending probe for the missing executors. The job reconciler gets the probe and the app stays suspended while the admitted slice holds the quota.</desc>
+<g font-family="Inter, sans-serif"><text x="0" y="18" font-size="12" fill="#8a8a8a" text-anchor="start">SparkApplication path from issue #19524, before the fix</text><rect x="0" y="28" width="170" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="85" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">1. slice admitted</text><text x="85" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">3 executors, minCount 3</text><path d="M172 56 L 178 56" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><rect x="182" y="28" width="170" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="267" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">2. app idle</text><text x="267" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">slice lowered to count 1</text><path d="M354 56 L 360 56" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><rect x="364" y="28" width="170" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="449" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">3. preempted as a whole</text><text x="449" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">by a higher-priority workload</text><path d="M536 56 L 542 56" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><rect x="546" y="28" width="170" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="631" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">4. requeued slice</text><text x="631" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">asks 3 executors, minCount 1</text><path d="M631 86 L 631 118" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><rect x="462" y="122" width="254" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="589" y="145.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">5. admitted partially</text><text x="589" y="162.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">driver and 1 executor hold the quota</text><rect x="182" y="122" width="254" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="309" y="145.5" font-size="11.5" fill="#d62976" text-anchor="middle">6. probe for the 2 missing executors</text><text x="309" y="162.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">pending, not admitted</text><path d="M460 150 L 440 150" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><path d="M309 180 L 309 206" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq1-a)"/><rect x="0" y="210" width="716" height="44" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="358" y="236" font-size="11.5" fill="#d62976" text-anchor="middle">7. the job reconciler is given the pending probe: the app stays suspend: true with no driver</text></g><defs><marker id="kq1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>The admitted slice held the quota of the driver and 1 executor. The reconciler looked only at the probe, which was not admitted.</figcaption>
+</figure>
+
+
+        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>A job reconciler that decides on the Workload it is given
+            <ul><li><code>normalizeActiveSlices</code> returns the pending probe</li></ul></li>
+          <li>A probe that is pending and not admitted
+            <ul><li><code>reconcileSuspendedJob</code> starts a job only when its Workload is admitted</li></ul></li>
+          <li>An admitted slice that nobody looked at
+            <ul><li>It held the quota of the driver and 1 executor</li></ul></li>
+        </ul>
+
+        <h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+
+        <p>The final diff adds 26 lines to <code>reconciler.go</code>.
+        <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L818-L823"><code>reconcileSuspendedJob</code></a> first maps the Workload it got to the slice that the probe replaces.
+        <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L853-L873"><code>admittedSliceReplacedByProbe</code></a> returns the Workload unchanged in every other case.</p>
+
+<pre><code>key := workloadslicing.ReplacementForKey(wl)
+if !WorkloadSliceEnabled(job) || key == nil || workload.HasQuotaReservation(wl) {
+	return wl, nil
+}
+active, err := workloadslicing.FindLatestActiveWorkload(ctx, r.client, job.Object(), job.GVK())
+...
+if active != nil &amp;&amp; workload.Key(active) == *key &amp;&amp; workload.IsAdmitted(active) &amp;&amp; active.DeletionTimestamp.IsZero() {
+	return active, nil
+}
+return wl, nil</code></pre>
+
+        <p>The function returns the admitted slice only when four things hold.</p>
+
+        <ul>
+          <li>The slicing gate is on for the job and the Workload names a slice it replaces</li>
+          <li>The Workload has no quota reservation yet</li>
+          <li>The latest active slice is the one the probe replaces and it is admitted</li>
+          <li>That slice has no deletion timestamp</li>
+        </ul>
+
+        <p>After the mapping <code>reconcileSuspendedJob</code> runs as before.
+        An admitted Workload starts the job.
+        The probe keeps waiting for the rest of the quota.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 298" role="img" aria-labelledby="kq2-t kq2-d" class="figure-svg">
+<title id="kq2-t">Which Workload the suspended job starts on after the fix</title>
+<desc id="kq2-d">The reconciler gets a Workload that may be a pending probe. If it is a probe with a replacement key and no quota reservation the reconciler looks up the latest active slice. If that slice is the one the probe replaces, is admitted and is not being deleted, the job starts on it. Otherwise the Workload is used as before. The scheduler is not changed.</desc>
+<g font-family="Inter, sans-serif"><text x="0" y="18" font-size="12" fill="#8a8a8a" text-anchor="start">reconcileSuspendedJob after the fix</text><rect x="0" y="28" width="200" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="100" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Workload given</text><text x="100" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">may be a pending probe</text><path d="M202 56 L 226 56" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq2-a)"/><rect x="230" y="28" width="250" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="355" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">a probe with a replacement key</text><text x="355" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">and no quota reservation?</text><path d="M482 56 L 506 56" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq2-a)"/><rect x="510" y="28" width="206" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="613" y="51.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">latest active slice</text><text x="613" y="68.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">FindLatestActiveWorkload</text><path d="M613 86 L 613 112" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq2-a)"/><rect x="430" y="116" width="286" height="70" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="573" y="138" font-size="11.5" fill="#4f5bd5" text-anchor="middle">key matches the probe's</text><text x="573" y="155" font-size="11.5" fill="#4a4a4a" text-anchor="middle">admitted</text><text x="573" y="172" font-size="11.5" fill="#4a4a4a" text-anchor="middle">not being deleted</text><path d="M573 188 L 573 214" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq2-a)"/><rect x="430" y="218" width="286" height="44" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="573" y="244" font-size="11.5" fill="#4f5bd5" text-anchor="middle">start the job on the admitted slice</text><path d="M355 86 L 355 214" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kq2-a)"/><text x="363" y="150" font-size="11.5" fill="#8a8a8a" text-anchor="start">no</text><rect x="0" y="218" width="400" height="44" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="200" y="244" font-size="11.5" fill="#4a4a4a" text-anchor="middle">use the Workload as given, as before</text><text x="0" y="290" font-size="11.5" fill="#8a8a8a" text-anchor="start">The scheduler and the pending probe are left unchanged. A slice being deleted never starts the job.</text></g><defs><marker id="kq2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>admittedSliceReplacedByProbe in reconciler.go at the merge commit. It only changes which Workload the suspended path reads.</figcaption>
+</figure>
+
+
+        <h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+
+        <p>I opened the PR on Nov 20 as a fix for #19046.
+        It also stopped the scheduler from admitting the probe of a deactivated slice and deleted such probes.
+        A review posted on behalf of vladikkuzn on Nov 24 raised a race in the probe cancellation.
+        Admission could land between the finalizer removal and the delete.
+        I asked vladikkuzn which direction to take and implemented the chosen one on Nov 25.
+        The fence was the probe's deletion timestamp.
+        That work grew larger than the original fix.</p>
+
+        <p>reruno proposed the split on Nov 25.
+        The proposal was three PRs.</p>
+
+        <ul>
+          <li>This PR for v0.21
+            <ul><li>Only <code>admittedSliceReplacedByProbe</code> with its tests and the SparkApplication spec</li></ul></li>
+          <li>A follow-up for the deactivation half of #19046</li>
+          <li>The safe probe cancellation
+            <ul><li>reruno wrote that parts 2 and 3 change how the scheduler writes every elastic scale-up admission and should get a full review after the release</li></ul></li>
+        </ul>
+
+        <p>I agreed.
+        The two parts became <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a> and <a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a>.
+        reruno also asked for a SparkApplication integration spec for #19524 and I added it.</p>
+
+        <p>reruno then asked for these changes in two rounds.</p>
+
+        <ul>
+          <li>Test the terminating slice through <code>Reconcile</code> and drop the internal test with its stub
+            <ul><li>I added a second <code>TestReconciler</code> row</li></ul></li>
+          <li>Assert in the Job spec that the readmitted slice gets its own pending probe
+            <ul><li>I added it and noted that it passes on main</li></ul></li>
+          <li>Question whether <code>!WorkloadSliceEnabled(job)</code> can be false once the probe has the replacement annotation
+            <ul><li>It can when the gate is turned off after the probe was created</li><li>reruno agreed and asked for a row that covers it</li></ul></li>
+          <li>Question whether <code>workload.Key(active) != *key</code> can be true
+            <ul><li>It can on the prebuilt Workload path that skips <code>normalizeActiveSlices</code></li><li>I added a row for it</li></ul></li>
+          <li>Drop the <code>fix:</code> prefix from the commit and use the title and release note reruno proposed</li>
+          <li>Write the condition as <code>if x &amp;&amp; y &amp;&amp; z { return active, nil }</code> with no test change</li>
+        </ul>
+
+        <p>The gate-off row needed a prebuilt Workload.
+        With the gate off the non-slicing path keeps one Workload and deletes the probe before <code>reconcileSuspendedJob</code> runs.
+        Without the guard that row fails: the job is unsuspended and gets a Started event.</p>
+
+        <p>ivnovakov ran the repro spec from #19046 with this PR on top of main.
+        The deactivated slice was still finished as <code>WorkloadSliceReplaced</code> and the probe was admitted into the freed quota.
+        The job started on the probe about 100 ms after the eviction stopped it.
+        The slice stayed <code>active: false</code>.
+        With #19708 on top the probe was deleted while pending and the job stayed suspended.</p>
+
+        <p>I first said I wanted both PRs in the same release.
+        reruno later asked me to reword the description.
+        On main a deactivated slice with a pending probe already lets the probe take its quota.
+        This PR changes the end state from suspended while holding quota to running on it.
+        With that wording reruno wrote that this PR can merge ahead of #19709 and #19708.
+        mimowo gave <code>/lgtm</code> and <code>/approve</code> on Nov 27 and the PR merged the same day.</p>
+
+        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+        <table>
+          <thead><tr><th>Test</th><th>Level</th><th>On main</th><th>With the change</th></tr></thead>
+          <tbody>
+            <tr><td>Job slice preempted and readmitted partially</td><td>Integration</td><td>Fails at <code>ExpectJobUnsuspended</code> after 45 s</td><td>Passes</td></tr>
+            <tr><td>SparkApplication scale-down below initial executors then eviction</td><td>Integration</td><td>Fails</td><td>Passes</td></tr>
+            <tr><td>Terminating predecessor</td><td>Unit row in <code>TestReconciler</code></td><td>Not stated</td><td>Fails in both patch modes if the <code>DeletionTimestamp</code> check is removed</td></tr>
+            <tr><td>Gate off with a prebuilt Workload</td><td>Unit row in <code>TestReconciler</code></td><td>Not stated</td><td>Fails without the guard</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <ul>
+          <li>Suites that passed
+            <ul><li><code>make test-integration</code> for jobs/job with 162 specs</li><li><code>make test-integration</code> for sparkapplication with 28 specs</li></ul></li>
+          <li>Independent check
+            <ul><li>reruno wrote that a kind repro of #19524 passed with this PR merged onto main</li></ul></li>
+        </ul>
+
+        <p>The Spark spec scales down below the initial executors, evicts the app and re-admits it partially.
+        It expects the app unsuspended while the probe stays pending.
+        I set <code>WithinClusterQueue: LowerPriority</code> only in that spec after reruno asked whether the whole suite still passed with it.
+        The other specs in the suite keep the original queue and all 28 specs pass.</p>
+
+        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No fix for the deactivation half of #19046
+            <ul><li>With this PR alone a job whose partially admitted slice was deactivated restarts on the probe</li><li><a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a> and <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a> were still open when I checked</li><li>Issue #19046 was still open too</li></ul></li>
+          <li>No fix for a probe that never fits
+            <ul><li>If the larger probe never fits and the slice is neither evicted nor partially preempted the job stays suspended while the terminating slice holds quota</li><li>I raised this in the review and did not change it here</li></ul></li>
+          <li>No test for RayJob
+            <ul><li>reruno wrote that RayJob with autoscaling hits the same bug through the shared reconciler</li><li>I said I would take the spec as a follow-up and found no merged PR for it</li></ul></li>
+          <li>No cherry-pick found
+            <ul><li>reruno wanted the #19524 fix in v0.21</li><li>I did not find a cherry-pick PR for #19219</li></ul></li>
+          <li>Later changes in the same file only partly checked
+            <ul><li>I read the patch of one later commit on <code>reconciler.go</code>, <a href="https://github.com/kubernetes-sigs/kueue/pull/20212">#20212</a>, and it did not touch this function</li><li>I did not read the other later commits</li></ul></li>
+          <li>No measurement of how often the state happens
+            <ul><li>The evidence is two integration specs and a kind repro from reruno</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>A suspended elastic job that starts on the slice that holds its quota</li>
+          <li>One reconciler change after a split that left the scheduler untouched</li>
+          <li>Open question: when the deactivation fix and the safe probe cancellation land</li>
+        </ul>
+
+        <p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=3e94895508"></script>
+  <script src="../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

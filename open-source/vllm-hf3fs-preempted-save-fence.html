@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why could vLLM's HF3FS connector store another request's KV under a preempted request's block hashes? | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Why could vLLM's HF3FS connector store another request's KV under a preempted request's block hashes? | Kwanghun Lee" />
+  <meta property="og:description" content="vllm-project/vllm #69271. A queued HF3FS save could gather blocks that preemption had already freed and that another request then overwrote. I added handle_preemptions so the step waits for the gathers of the preempted requests' saves and not for the 3FS write. In the GPU test 14 of 15 stored pages differed from the reference before the fix and all 15 printed a relative error of 0.0 after it. In a mock-client run with about 51 preemptions the waits added up to 25 to 29 ms per run." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Why could vLLM's HF3FS connector store another request's KV under a preempted request's block hashes? | Kwanghun Lee" />
+  <meta name="twitter:description" content="vllm-project/vllm #69271. A queued HF3FS save could gather blocks that preemption had already freed and that another request then overwrote. I added handle_preemptions so the step waits for the gathers of the preempted requests' saves and not for the 3FS write. In the GPU test 14 of 15 stored pages differed from the reference before the fix and all 15 printed a relative error of 0.0 after it. In a mock-client run with about 51 preemptions the waits added up to 25 to 29 ms per run." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="vllm-project/vllm #69271. A queued HF3FS save could gather blocks that preemption had already freed and that another request then overwrote. I added handle_preemptions so the step waits for the gathers of the preempted requests' saves and not for the 3FS write. In the GPU test 14 of 15 stored pages differed from the reference before the fix and all 15 printed a relative error of 0.0 after it. In a mock-client run with about 51 preemptions the waits added up to 25 to 29 ms per run." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "vllm-hf3fs-preempted-save-fence.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=vllm-project">#vLLM</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Why could vLLM's HF3FS connector store another request's KV under a preempted request's block hashes?</h1>
+        <p class="article-date">Dec 8, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/vllm-project/vllm/pull/69271" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>vllm-project/vllm#69271</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="vllm-hf3fs-preempted-save-fence"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#who-this-is-for">Who this is for</a></li><li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+<details class="summary-panel" aria-label="Summary">
+  <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+  <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>The HF3FS KV connector of vLLM<ul><li><code>HF3FSKVConnector</code> and its background save thread</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Pages stored under a preempted request's block hashes held another request's KV<ul><li><span class="em-hot hl-bad">14 of 15 pages differed</span> from a target-only reference in the GPU test</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">A queued save gathered its blocks after preemption had freed them</span><ul><li><code>Scheduler._preempt_request</code> frees blocks without <code>request_finished</code></li><li><code>handle_preemptions</code> was inherited as a no-op</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li><code>handle_preemptions</code> for HF3FS<ul><li>A wait for the gathers of the preempted requests' saves</li><li>No wait for the 3FS write or the metadata confirm</li></ul></li><li>A fence on the save stream when a save fails after starting a gather</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Relative error of the 15 pages stored under the target's hashes<ul><li>Up to 1.2084 → <span class="em-hot hl-good">0.0 on all 15 pages decrease</span></li></ul></li><li>Waits in a mock-client run with about 51 preemptions<ul><li>25 to 29 ms per run at the gather-only revision</li></ul></li></ul></dd></div></dl>
+</details>
+
+<p>The HF3FS connector of vLLM saves KV blocks on a background thread.
+Preemption frees a request's blocks at once and does not wait for that thread.
+So a save that was still queued could copy blocks that the same step had already given to another request.
+In PR #69271 I made the connector wait for those copies before the step runs.</p>
+
+<p>Before the fix the stored pages for the preempted request held the other request's KV.
+The test in this PR printed a relative error of 1.0049 to 1.2084 on 14 of 15 pages.
+After the fix all 15 pages printed 0.0.</p>
+
+<h2 id="who-this-is-for">Who this is for<a class="anchor" href="#who-this-is-for" aria-label="Link to this section">#</a></h2>
+
+<ul class="callout">
+  <li>Anyone running vLLM with the HF3FS KV connector and a KV cache small enough to preempt requests</li>
+  <li>Anyone writing a KV connector with asynchronous saves</li>
+</ul>
+
+<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+<p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a> describes the bug.
+I found it while running the connector end to end on one A10G.
+The in-tree mock file client and metadata server stood in for 3FS.</p>
+
+<p><code>wait_for_save</code> queues a save task.
+The save thread gathers the blocks later.
+Before the gather it waits only for a CUDA event that was recorded when the task was queued.</p>
+
+<p>If the request is preempted in between, its blocks go back to the pool.
+Another request can get them in the same step.
+Its forward then writes into them.
+The queued save then gathers and reads the other request's KV.
+It stores that KV under the preempted request's block hashes.
+A later request with that prefix could then load the wrong KV as a cache hit.</p>
+
+<p>The reproduction used 48 GPU blocks and two 253-token prompts that each decoded 480 greedy tokens.
+The target request arrived second and was the one preempted.
+The test held the target's first save and then compared the stored pages with pages from a run of the target alone.
+The held save covered blocks 32 to 46.
+The other request was given blocks 33 to 46 while the save was held.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 212" role="img" aria-labelledby="hf1-t hf1-d" class="figure-svg">
+<title id="hf1-t">How a queued HF3FS save stored another request's KV</title>
+<desc id="hf1-d">Four steps. The target request writes KV to blocks 32 to 46. wait_for_save queues a save that will gather later. Preemption frees the blocks and the other request gets blocks 33 to 46 and writes to them. The queued save gathers and stores the other request's KV under the target's block hashes. 14 of 15 pages differ from a run of the target alone.</desc>
+<g font-family="Inter, sans-serif"><text x="0" y="18" font-size="12" fill="#8a8a8a" text-anchor="start">before the fix, reproduction with 48 GPU blocks</text><rect x="0" y="28" width="170" height="58" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="85" y="52.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">1. target request</text><text x="85" y="69.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">writes KV to blocks 32-46</text><path d="M172 57 L 178 57" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf1-a)"/><rect x="182" y="28" width="170" height="58" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="267" y="52.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">2. wait_for_save</text><text x="267" y="69.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">queues a save with its hashes</text><path d="M354 57 L 360 57" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf1-a)"/><rect x="364" y="28" width="170" height="58" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="449" y="52.5" font-size="11.5" fill="#d62976" text-anchor="middle">3. preemption frees 32-46</text><text x="449" y="69.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">other request gets 33-46</text><path d="M536 57 L 542 57" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf1-a)"/><rect x="546" y="28" width="170" height="58" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="631" y="52.5" font-size="11.5" fill="#d62976" text-anchor="middle">4. queued save gathers</text><text x="631" y="69.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">the other request's KV</text><text x="0" y="122" font-size="12" fill="#8a8a8a" text-anchor="start">blocks under the held save</text><rect x="170" y="108" width="32" height="22" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><text x="186" y="123" font-size="10.5" fill="#4f5bd5" text-anchor="middle">32</text><rect x="206" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="222" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">33</text><rect x="242" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="258" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">34</text><rect x="278" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="294" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">35</text><rect x="314" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="330" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">36</text><rect x="350" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="366" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">37</text><rect x="386" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="402" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">38</text><rect x="422" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="438" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">39</text><rect x="458" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="474" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">40</text><rect x="494" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="510" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">41</text><rect x="530" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="546" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">42</text><rect x="566" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="582" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">43</text><rect x="602" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="618" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">44</text><rect x="638" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="654" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">45</text><rect x="674" y="108" width="32" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.4"/><text x="690" y="123" font-size="10.5" fill="#d62976" text-anchor="middle">46</text><text x="170" y="150" font-size="11" fill="#4f5bd5" text-anchor="start">32 kept the target's KV</text><text x="370" y="150" font-size="11" fill="#d62976" text-anchor="start">33-46 were reused and overwritten</text><rect x="0" y="166" width="716" height="40" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="358" y="190" font-size="11.5" fill="#d62976" text-anchor="middle">stored under the target's hashes: 14 of 15 pages differ from a target-only run (relative error up to 1.2084)</text></g><defs><marker id="hf1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>The reproduction in the PR on one A10G. The save was held so the order is forced. Block 32 was not reused and its page stayed correct.</figcaption>
+</figure>
+
+
+<h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+
+<ul>
+  <li>An asynchronous save that gathers after the step that wrote the blocks
+    <ul><li>The gather runs on the save thread and not in the step</li></ul></li>
+  <li>Preemption that frees blocks without calling <code>request_finished</code>
+    <ul><li><code>Scheduler._preempt_request</code> frees them directly</li></ul></li>
+  <li>A connector hook that HF3FS did not implement
+    <ul><li><code>KVConnectorBase_V1.handle_preemptions</code> is documented for connectors that use async saves</li><li>HF3FS inherited the no-op</li></ul></li>
+</ul>
+
+<p>Issue #61248 had already named this gap in its write-up.
+It said to protect request source blocks during normal serving before a background gather begins.
+That sentence pointed me to the problem.</p>
+
+<h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+
+<p><code>build_connector_meta</code> <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883">copies the preempted request IDs</a> of the step into the connector metadata.
+<code>handle_preemptions</code> <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705">hands them to the save manager</a> before the step runs its forward or starts loads.</p>
+
+<p>Each save task owns a small <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L115-L123">gather record</a>.
+The record holds a <code>threading.Event</code> and a CUDA event.
+The save thread records the CUDA event on the save stream after the gather and then sets the <code>Event</code>.
+A task that ends without a gather sets the <code>Event</code> too.</p>
+
+<pre><code>def wait_for_gathers(self, request_ids: set[str]) -&gt; None:
+    self._raise_if_unfenced()
+    for request_id in request_ids:
+        for gather in self._save_gathers.get(request_id, ()):
+            gather.enqueued.wait()
+            self._raise_if_unfenced()
+            if gather.cuda_event is not None:
+                gather.cuda_event.synchronize()</code></pre>
+
+<p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code></a> waits for the signal and then synchronizes the CUDA event on the host.
+It does not wait for the 3FS write or the metadata confirm.
+Those read only the device buffers.</p>
+
+<p>The wait is a host synchronization and not a wait on the current stream.
+HF3FS loads scatter into the KV cache on their own stream.
+A wait on the current stream alone would not order a load into a reused block after the gather.</p>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 730 206" role="img" aria-labelledby="hf2-t hf2-d" class="figure-svg">
+<title id="hf2-t">The merged fix waits for the gather and not for the whole save</title>
+<desc id="hf2-d">A save task has three stages: gather of KV blocks into device buffers, the 3FS write and the metadata confirm. Only the gather reads the KV blocks, so reuse is safe after it. The first revision waited for the whole save. The merged fix calls handle_preemptions with the preempted request IDs and waits on the host for their gathers before the step runs.</desc>
+<g font-family="Inter, sans-serif"><text x="0" y="18" font-size="12" fill="#8a8a8a" text-anchor="start">one save task on the save thread</text><rect x="0" y="28" width="230" height="52" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="115" y="49.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">gather</text><text x="115" y="66.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">KV blocks to device buffers</text><path d="M232 54 L 246 54" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf2-a)"/><rect x="250" y="28" width="210" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="355" y="49.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">3FS write</text><text x="355" y="66.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">from the buffers</text><path d="M462 54 L 476 54" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf2-a)"/><rect x="480" y="28" width="236" height="52" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="598" y="58" font-size="11.5" fill="#4a4a4a" text-anchor="middle">metadata confirm</text><path d="M240 22 L 240 200" stroke="#4f5bd5" stroke-width="1.6" stroke-dasharray="5 4"/><text x="246" y="100" font-size="11.5" fill="#4f5bd5" text-anchor="start">safe to reuse the blocks here</text><path d="M726 22 L 726 200" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/><text x="720" y="100" font-size="11.5" fill="#8a8a8a" text-anchor="end">first revision waited until here</text><text x="0" y="132" font-size="12" fill="#8a8a8a" text-anchor="start">next step, before its forward and loads</text><rect x="0" y="142" width="230" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="115" y="165.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">handle_preemptions</text><text x="115" y="182.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">preempted request IDs</text><path d="M232 170 L 264 170" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#hf2-a)"/><rect x="268" y="142" width="448" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="492" y="165.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">wait_for_gathers on the host</text><text x="492" y="182.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">enqueued.wait() then cuda_event.synchronize()</text></g><defs><marker id="hf2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>The first revision waited for the whole save. Review pointed out that only the gather reads the blocks. The wait is on the host because HF3FS loads scatter on their own stream.</figcaption>
+</figure>
+
+
+<p>A save can fail after it started some gathers.
+Those gathers may still read the blocks and write into the save buffers.
+The <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L409-L427">failure path</a> now synchronizes the save stream before it returns the buffers to the pool.
+If that synchronization fails the buffers stay out of the pool.
+The error is recorded and <code>wait_for_gathers</code> and the completion poll raise.
+The engine then stops and does not reuse blocks that may still be read.
+Returning the buffers early predates this PR.</p>
+
+<h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+
+<p>My first revision waited for the whole save of each preempted request.
+That included the 3FS write and the metadata confirm.</p>
+
+<p>almogtavor commented on Nov 23 that only the gather has to finish before blocks are reused.
+He suggested waiting on a gather event.
+I agreed and changed the wait in <code>23884c5e</code>.
+My first plan was to make the current stream wait on the gather event.
+I checked the load path and used a host wait instead for the reason above.</p>
+
+<p>bzsuni pointed out a second hole in the same code.
+If the second per-block gather launch raised, the first could still be reading KV while <code>cuda_event</code> was <code>None</code>.
+The waiters would then continue.
+I fixed that in <code>7528cc07</code> and made the failure path fence the stream in <code>9f017618</code>.
+In the same push I changed the main test to release the held save when the preempting step calls <code>wait_for_gathers</code> and no longer on a timeout.</p>
+
+<p>almogtavor approved on Dec 4 and wrote that the gather-only wait and the failed gather handling both looked good.
+bzsuni confirmed the fix in a comment on Dec 1.
+orozery ran CI and approved on Dec 8.</p>
+
+<p>Two CI failures came after main was merged into the branch.
+The failure test patched <code>torch.cuda.Stream.synchronize</code>.
+Since #66969 the manager uses a generic <code>torch.Stream</code>.
+The patch no longer worked.
+mypy also flagged 10 errors in the test file.
+I offered two options to orozery.
+One was a small <code>_fence_save_stream()</code> method in the manager.
+The other was to swap the save stream for a subclass inside the test.
+I chose the second in <code>1c90031b</code> so the connector code stayed unchanged.</p>
+
+<h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+
+<p>All GPU runs used one A10G (g5.xlarge) with torch 2.14.0+cu130.
+Each arm ran in its own process.
+The base was main at <code>0e3c8dbd</code>.</p>
+
+<div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+<table>
+  <thead><tr><th>Arm</th><th>pytest summary</th><th>Pages under the target's hashes</th></tr></thead>
+  <tbody>
+    <tr><td>main + the test</td><td>1 failed in 179.02 s</td><td>14 of 15 differ (0.7346 to 1.2084)</td></tr>
+    <tr><td>First revision <code>4ec2f316</code></td><td>1 passed in 51.90 s</td><td>All 15 at 0.0</td></tr>
+    <tr><td>Gather-only wait <code>23884c5e</code></td><td>1 passed in 204.89 s</td><td>All 15 at 0.0</td></tr>
+    <tr><td><code>9f017618</code></td><td>2 passed in 35.75 s</td><td>All 15 at 0.0</td></tr>
+    <tr><td><code>wait_for_gathers</code> returning at once</td><td>1 failed in 24.14 s</td><td>The wait ended too early</td></tr>
+  </tbody>
+</table>
+</div>
+</div>
+
+        <figure class="diagram">
+<svg viewBox="-2 0 720 250" role="img" aria-labelledby="hf3-t hf3-d" class="figure-svg">
+<title id="hf3-t">Relative error of the 15 stored pages before and after the fix</title>
+<desc id="hf3-d">Bar chart of the relative error of each of the 15 pages stored under the target's hashes against a target-only reference. On main with the new test page 0 is 0.0 and pages 1 to 14 are between 0.7346 and 1.2084. With the fix all 15 pages are 0.0. The test fails above 0.05.</desc>
+<g font-family="Inter, sans-serif"><path d="M44 200 L 716 200" stroke="#ece3f7" stroke-width="1"/><text x="38" y="204" font-size="10.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M44 157.5 L 716 157.5" stroke="#ece3f7" stroke-width="1"/><text x="38" y="161.5" font-size="10.5" fill="#7d5fa3" text-anchor="end">0.35</text><path d="M44 115 L 716 115" stroke="#ece3f7" stroke-width="1"/><text x="38" y="119" font-size="10.5" fill="#7d5fa3" text-anchor="end">0.7</text><path d="M44 72.5 L 716 72.5" stroke="#ece3f7" stroke-width="1"/><text x="38" y="76.5" font-size="10.5" fill="#7d5fa3" text-anchor="end">1.05</text><path d="M44 30 L 716 30" stroke="#ece3f7" stroke-width="1"/><text x="38" y="34" font-size="10.5" fill="#7d5fa3" text-anchor="end">1.4</text><path d="M44 193.929 L 716 193.929" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="48" y="188.929" font-size="10.5" fill="#7d5fa3" text-anchor="start">test limit 0.05</text><rect x="68.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="67.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">0</text><path d="M94.8 200 L 94.8 81.9764 Q 94.8 77.9764 98.8 77.9764 L 107.2 77.9764 Q 111.2 77.9764 111.2 81.9764 L 111.2 200 Z" fill="#ef99ad"/><rect x="113.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="112.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1</text><path d="M139.6 200 L 139.6 80.3371 Q 139.6 76.3371 143.6 76.3371 L 152 76.3371 Q 156 76.3371 156 80.3371 L 156 200 Z" fill="#ef99ad"/><rect x="158" y="198" width="16.4" height="2" fill="#7266bc"/><text x="157" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">2</text><path d="M184.4 200 L 184.4 58.225 Q 184.4 54.225 188.4 54.225 L 196.8 54.225 Q 200.8 54.225 200.8 58.225 L 200.8 200 Z" fill="#ef99ad"/><rect x="202.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="201.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">3</text><path d="M229.2 200 L 229.2 57.2657 Q 229.2 53.2657 233.2 53.2657 L 241.6 53.2657 Q 245.6 53.2657 245.6 57.2657 L 245.6 200 Z" fill="#ef99ad"/><rect x="247.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="246.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">4</text><path d="M274 200 L 274 58.3343 Q 274 54.3343 278 54.3343 L 286.4 54.3343 Q 290.4 54.3343 290.4 58.3343 L 290.4 200 Z" fill="#ef99ad"/><rect x="292.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="291.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">5</text><path d="M318.8 200 L 318.8 65.0736 Q 318.8 61.0736 322.8 61.0736 L 331.2 61.0736 Q 335.2 61.0736 335.2 65.0736 L 335.2 200 Z" fill="#ef99ad"/><rect x="337.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="336.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">6</text><path d="M363.6 200 L 363.6 76.5364 Q 363.6 72.5364 367.6 72.5364 L 376 72.5364 Q 380 72.5364 380 76.5364 L 380 200 Z" fill="#ef99ad"/><rect x="382" y="198" width="16.4" height="2" fill="#7266bc"/><text x="381" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">7</text><path d="M408.4 200 L 408.4 86.3721 Q 408.4 82.3721 412.4 82.3721 L 420.8 82.3721 Q 424.8 82.3721 424.8 86.3721 L 424.8 200 Z" fill="#ef99ad"/><rect x="426.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="425.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">8</text><path d="M453.2 200 L 453.2 114.799 Q 453.2 110.799 457.2 110.799 L 465.6 110.799 Q 469.6 110.799 469.6 114.799 L 469.6 200 Z" fill="#ef99ad"/><rect x="471.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="470.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">9</text><path d="M498 200 L 498 107.282 Q 498 103.282 502 103.282 L 510.4 103.282 Q 514.4 103.282 514.4 107.282 L 514.4 200 Z" fill="#ef99ad"/><rect x="516.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="515.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">10</text><path d="M542.8 200 L 542.8 108.193 Q 542.8 104.193 546.8 104.193 L 555.2 104.193 Q 559.2 104.193 559.2 108.193 L 559.2 200 Z" fill="#ef99ad"/><rect x="561.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="560.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">11</text><path d="M587.6 200 L 587.6 104.489 Q 587.6 100.489 591.6 100.489 L 600 100.489 Q 604 100.489 604 104.489 L 604 200 Z" fill="#ef99ad"/><rect x="606" y="198" width="16.4" height="2" fill="#7266bc"/><text x="605" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">12</text><path d="M632.4 200 L 632.4 100.895 Q 632.4 96.895 636.4 96.895 L 644.8 96.895 Q 648.8 96.895 648.8 100.895 L 648.8 200 Z" fill="#ef99ad"/><rect x="650.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="649.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">13</text><path d="M677.2 200 L 677.2 88.74 Q 677.2 84.74 681.2 84.74 L 689.6 84.74 Q 693.6 84.74 693.6 88.74 L 693.6 200 Z" fill="#ef99ad"/><rect x="695.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="694.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">14</text><path d="M44 200 L 716 200" stroke="#6b4a94" stroke-width="1.2"/><text x="380" y="234" font-size="11" fill="#7d5fa3" text-anchor="middle">page stored under the target's hashes</text><text x="8" y="14" font-size="11" fill="#7d5fa3" text-anchor="start">relative error</text><rect x="466" y="4" width="12" height="12" rx="2" fill="#ef99ad"/><text x="483" y="14" font-size="11" fill="#4a4a4a" text-anchor="start">main + the test</text><rect x="596" y="4" width="12" height="12" rx="2" fill="#7266bc"/><text x="613" y="14" font-size="11" fill="#4a4a4a" text-anchor="start">with the fix</text></g><defs><marker id="hf3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+</svg>
+<figcaption>Values as printed in the PR to four decimals. Page 0 was not reused and stayed at 0.0 before the fix. With the fix every page printed 0.0 and the bars sit on the axis.</figcaption>
+</figure>
+
+
+<p>The last row shows that the test catches a wait that returns early.
+The second test <code>test_failed_gather_still_fences_its_reads</code> failed on <code>23884c5e</code> with "the wait returned before the fence".
+Both tests patch private methods to force the order.
+The PR says so and says <code>tests/AGENTS.md</code> asks not to do that.
+I found no public hook for this ordering.</p>
+
+<p>I also measured the cost of the wait.
+The load was 64 requests of 256 tokens in and 256 out on 128 GPU blocks with the mock file client.
+That gave about 51 preemptions per run.</p>
+
+<div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+<table>
+  <thead><tr><th>Metric</th><th>Full-save wait <code>4ec2f316</code></th><th>Gather-only wait <code>23884c5e</code></th></tr></thead>
+  <tbody>
+    <tr><td>Waits per run</td><td>51</td><td>51</td></tr>
+    <tr><td>Total wait per run</td><td>0.040 to 0.044 s</td><td>0.025 to 0.029 s</td></tr>
+    <tr><td>Longest single wait</td><td>28 to 32 ms</td><td>21 to 25 ms</td></tr>
+  </tbody>
+</table>
+</div>
+</div>
+
+<p>The mock client writes to a local file.
+These numbers say nothing about real 3FS.</p>
+
+<p>The final Buildkite build <a href="https://buildkite.com/vllm/ci/builds/109114">#109114</a> passed for <code>ece8d0d9</code> and its V1 KV Connectors step passed.
+On Dec 8 kamb-code ran this head together with the #61248 fix on an A100.
+All 62 tests passed in the lifecycle, preemption, connector and metadata-server suites.</p>
+
+<h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+
+<ul>
+  <li>No test of the later cache hit
+    <ul><li>The test checks the stored pages only</li></ul></li>
+  <li>No test on a real 3FS deployment
+    <ul><li>Mock client and mock metadata server only</li></ul></li>
+  <li>No timeout on the wait
+    <ul><li>A stuck allocation or gather ahead of a required gather blocks the step</li></ul></li>
+  <li>No decoupling of gathers from writes
+    <ul><li>The save thread runs one task at a time so a gather waits behind earlier writes and confirms</li><li>I left that out of this PR</li></ul></li>
+  <li>No coverage of three cases
+    <ul><li>A same-step load into a reused block</li><li>A request whose saves span several tasks</li><li>A preempted request's own in-flight load</li></ul></li>
+  <li>No merged follow-up in this code
+    <ul><li>The related PRs #61248 and #69095 were still open when I checked</li><li>I found no later change to <code>hf3fs_connector.py</code> that touches this fix</li></ul></li>
+</ul>
+
+<h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+<ul>
+  <li>A host wait on the gathers of preempted requests in exchange for a possible stall behind earlier saves</li>
+  <li>All 15 pages matching the reference in the GPU test against 1 of 15 before</li>
+  <li>Open question: the cost of the wait on real 3FS</li>
+</ul>
+
+<p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=3e94895508"></script>
+  <script src="../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
