@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして集計したのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/inference-sim-started-requests-only.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/inference-sim-started-requests-only.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/inference-sim-started-requests-only.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/inference-sim-started-requests-only.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして集計したのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-inference-sim #915。Simulator はトークン化と検証の前にリクエストの開始を通知していました。そのため長さの上限を超えた Prompt で 400 を返したリクエストも実行中の Gauge と2つの Latency Histogram に入っていました。vLLM はこのようなリクエストを Engine に届く前に拒否します。修正後は検証の後に開始を通知します。GPU を使わず単体テストと Binary の手動実行で確認しました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/inference-sim-started-requests-only.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして集計したのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-inference-sim #915。Simulator はトークン化と検証の前にリクエストの開始を通知していました。そのため長さの上限を超えた Prompt で 400 を返したリクエストも実行中の Gauge と2つの Latency Histogram に入っていました。vLLM はこのようなリクエストを Engine に届く前に拒否します。修正後は検証の後に開始を通知します。GPU を使わず単体テストと Binary の手動実行で確認しました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-inference-sim #915。Simulator はトークン化と検証の前にリクエストの開始を通知していました。そのため長さの上限を超えた Prompt で 400 を返したリクエストも実行中の Gauge と2つの Latency Histogram に入っていました。vLLM はこのようなリクエストを Engine に届く前に拒否します。修正後は検証の後に開始を通知します。GPU を使わず単体テストと Binary の手動実行で確認しました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/inference-sim-started-requests-only.html", "ko": "../../ko/open-source/inference-sim-started-requests-only.html", "ja": "inference-sim-started-requests-only.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1><span class="nobr notranslate">llm-d-inference-sim</span> はなぜ拒否したリクエストを開始済みとして集計したのか？</h1>
+        <p class="article-date">2026年11月17日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/llm-d/llm-d-inference-sim/pull/915" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-inference-sim#915</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="inference-sim-started-requests-only"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者 </a></li><li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案 </a></li><li><a href="#why-this-change">変更点 </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>llm-d-inference-sim は GPU なしで vLLM の HTTP API と Prometheus の Metric を提供することで Router や Dashboard をテストできる Simulator です。
+                そのためには Simulator の Metric が vLLM と同じように変化する必要があります。</p>
+                <p>Issue #896では Metric の挙動が一致しない箇所が1つ見つかりました。
+                <code>--max-model-len</code> を超える Prompt には想定どおり400が返されましたが Simulator はそのリクエストを End-to-end Latency Histogram と Inference Time Histogram の両方に集計していました。
+                vLLM はこのようなリクエストを Engine に到達する前に拒否します。
+                報告者が vLLM 0.33.0で実行した結果ではどちらの集計値も変化しませんでした。
+                私の修正の中心は開始 Event の送信を検査の後に移すことです。
+                Simulator 側は単体テストと Simulator の Binary の手動実行で検証しました。
+                GPU も実際の Model Server も使用していません。</p>
+                <p>変更は12ファイルにわたり271行の追加と39行の削除です。
+                開始時点の変更に伴って LoRA の集計も修正したため PR には2つのコミットがあります。</p>
+                <h2 id="who-this-is-for">対象読者 <a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+                <ul class="callout">
+                  <li>Simulator を使って Router、Autoscaler、Dashboard をテストする際にその Metric が vLLM と同じ意味を持つ必要がある方</li>
+                  <li>Event Stream でリクエストを集計しており2つの Event の順序が1つの Gauge と2つの Histogram をどう変えるかを知りたい方</li>
+                  <li>Open Source の PR を読んで修正範囲の設定や対象外とした内容の説明を評価したい方</li>
+                </ul>
+                <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+                <p>Issue #896の報告者は main の <code>e60c4ab</code> で <code>--model test-model --max-model-len 2048</code> を指定して実行しました。
+                2,058個のトークン ID からなる Prompt を2回送信して400を2回受け取り <code>/metrics</code> を確認するという手順です。</p>
+                <ul>
+                  <li><code>vllm:e2e_request_latency_seconds_count</code> は2</li>
+                  <li><code>vllm:request_inference_time_seconds_count</code> は2</li>
+                </ul>
+                <p>報告者はこの結果を B200 上の vLLM 0.33.0で自身の Script を使って記録した変化量と比較しました。
+                その実行結果では両方の集計値の変化量が0でした。
+                これは報告者自身が測定した比較基準であり私が測定した値ではありません。</p>
+                <p>Issue では2つの Histogram について報告しています。
+                PR の本文では拒否されたリクエストが <code>vllm:num_requests_running</code> にも反映されていたことと出力上限を超える <code>min_tokens</code> も長さの上限を超える Prompt と同じ段階で拒否されることを補足しています。</p>
+                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+                <p>Simulator の Metric は Bus 上の Event によって更新されます。
+                リクエスト Handler では開始 Event を先に送信していました。
+                トークン化とトークン数の検査はその後に行われていました。
+                いずれかの処理に失敗すると Worker はリクエストを失敗として報告していました。
+                失敗 Event は両方の Latency Histogram に観測値を記録して実行中のリクエストを集計する Gauge からそのリクエストを除外します。</p>
+                <p>そのため拒否されたリクエストでも running Event に続いて failed Event が発生していました。
+                Histogram に記録するのは failed Event です。
+                Simulator の Decision リクエストを扱う Decision API の Handler も同じ順序でした。</p>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="st-t st-d" class="figure-svg">
+                    <title id="st-t">変更前後の開始 Event と検査の順序</title>
+                    <desc id="st-d">2段の図です。変更前と記された上段では開始 Event が先に発生しその後にトークン化と検証を行います。リクエストが拒否されると failed Event が発生して両方の Histogram に観測値を記録します。変更後と記された下段ではトークン化と検証を先に行います。拒否されたリクエストは Event を発生させずに終了し検査を通過したリクエストだけが開始 Event を送信します。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前</text>
+                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="68" font-size="11.5" fill="#4a4a4a" text-anchor="middle">開始 Event</text>
+                      <path d="M194 64 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#st-a)"/>
+                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="68" font-size="11.5" fill="#4a4a4a" text-anchor="middle">トークン化と検証</text>
+                      <path d="M459 64 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#st-a)"/>
+                      <rect x="530" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="625" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">拒否: failed Event</text>
+                      <text x="625" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">両 Histogram に記録</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
+                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="95" y="178" font-size="11.5" fill="#4a4a4a" text-anchor="middle">トークン化と検証</text>
+                      <path d="M194 174 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#st-a)"/>
+                      <rect x="265" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="360" y="178" font-size="11.5" fill="#4f5bd5" text-anchor="middle">開始 Event</text>
+                      <rect x="530" y="146" width="190" height="56" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="625" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">拒否: エラー応答</text>
+                      <text x="625" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">running/failed Event なし</text>
+                    </g>
+                    <defs>
+                      <marker id="st-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>エラー応答は上下の行で同じです。変わるのは拒否されたリクエストが開始済みのリクエストとして Metric Bus に送られるかどうかです。</figcaption>
+                </figure>
+                <h2 id="alternatives-i-did-not-take">採用しなかった代替案 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+                <p><strong>エラー型に拒否の有無を示す情報を持たせる。</strong>
+                <code>api.Error</code> に Flag を追加する方法では外部へ送信する型に内部状態を持たせることになります。
+                戻り値で対応するとすべての呼び出し箇所を変更する必要があります。
+                リクエスト Context にはすでにリクエストごとの状態が保持されています。
+                そのためそこに <code>started</code> Field を設ければすべてのリクエスト型に対応できます。</p>
+                <p><strong>リクエストが Queue に入る前に検証する。</strong>
+                この方法なら拒否されたリクエストが <code>vllm:num_requests_waiting</code> に反映されることも防げます。
+                PR の本文に記載したとおり vLLM でもそのようなリクエストは待機中として集計しません。
+                Issue のコメントでこの案を提案しましたが変更の範囲が大きくなるため今回の PR には含めませんでした。
+                このことは PR の本文にも記載しています。
+                したがって拒否されるリクエストでも空いている Worker を待つ場合は引き続き待機中として集計されます。
+                その待機時間も <code>vllm:request_queue_time_seconds</code> に記録されます。</p>
+                <p>以上が私がこの設計を選んだ理由です。
+                公開されている Thread ではこれらの理由は議論されておらず設計上の選択に関する Maintainer のコメントもありません。
+                irar2 はこの PR が#776の失敗したリクエストの Metric に関連していることを mayabar に伝えました。
+                mayabar は PR を承認しました。</p>
+                <h2 id="why-this-change">変更点 <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+                <p>基本リクエスト Context はトークン化と検証を通過した後にだけ開始を記録するようになりました。</p>
+                <pre><code class="language-go">// start records the request as started, once it passed the checks that reject
+        // it before it runs.
+        func (b *baseRequestContext) start() {
+        	b.runtime.RequestStarted(b.Request(), b.queued)
+        	b.started = true
+        }</code></pre>
+                <p>2つの <code>HandleRequest</code> 実装（共通の実装と Decision API の実装）はどちらも検査の後で <code>start()</code> を呼び出すようになりました。
+                検査の前に <code>RequestStarted</code> を呼び出すことはなくなりました。
+                不正な入力だけでなく500を返す Tokenizer や Render 処理の失敗も含めてこれらの段階で発生するすべてのエラーが対象です。
+                KV Cache の容量不足など開始後の失敗は従来どおり失敗として報告されます。</p>
+                <p>Worker にもこれに対応する変更が1つ必要でした。
+                <code>HandleRequest</code> がエラーを返した時点でリクエストが一度も開始されていなければ Worker は従来と同じエラー応答を送信します。
+                Queue に入っていたリクエストであればその LoRA の待機参照を解放します。
+                その後は failed Event を送信せずに呼び出し元に戻ります。
+                開始後に失敗したリクエストは従来の処理経路を通ります。</p>
+                <p>開始時点の変更に伴って関連する LoRA の集計処理にも修正が必要になりました。
+                これが2つ目のコミットです。
+                2つの LoRA Event はすべてのリクエストについて Adapter の待機参照数を減らしていましたが参照を追加していたのは待機 Queue を経由したリクエストだけでした。
+                そのため空いている Worker が直接取得したリクエストが同じ Adapter でまだ待機中の別のリクエストの参照を削除する可能性がありました。
+                この問題が発生し得る時間幅は main にもすでに存在していました。
+                開始をトークン化の後に移すとその時間幅がトークン化にかかる時間と同じになると PR に記載しています。</p>
+                <p>リクエスト Context はリクエストが Queue に入ったかどうかを記録し LoRA Event でその情報を渡すようになりました。</p>
+                <pre><code class="language-go">case LoRARunning:
+        	if ev.Queued {
+        		b.decrementLoraRefCount(ev.Model, &amp;b.waitingLoras)
+        	}
+        	b.incrementLoraRefCount(ev.Model, &amp;b.runningLoras)
+        case LoRADropped:
+        	if ev.Queued {
+        		b.decrementLoraRefCount(ev.Model, &amp;b.waitingLoras)
+        	}</code></pre>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="lq-t lq-d" class="figure-svg">
+                    <title id="lq-t">LoRA の待機参照を解放できるリクエスト</title>
+                    <desc id="lq-d">2段の図です。変更前と記された上段ではリクエスト B が Queue に入って待機参照を追加します。その後で空いている Worker が直接取得したリクエスト A が開始すると待機参照も1つ削除されます。そのため B がまだ待機中であるにもかかわらず B の参照が失われます。変更後と記された下段では A の queued Flag が false に設定されています。A が開始しても参照は解放されず B の参照が維持されます。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前</text>
+                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">B が Adapter で待機</text>
+                      <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">待機参照 +1</text>
+                      <path d="M194 64 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lq-a)"/>
+                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">A が直接開始</text>
+                      <text x="360" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">空いている Worker 上</text>
+                      <path d="M459 64 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lq-a)"/>
+                      <rect x="530" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="625" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">待機参照 -1</text>
+                      <text x="625" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">B はまだ待機中</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
+                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">B が Adapter で待機</text>
+                      <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">待機参照 +1</text>
+                      <path d="M194 174 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lq-a)"/>
+                      <rect x="265" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="360" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">A が直接開始</text>
+                      <text x="360" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">queued は false</text>
+                      <path d="M459 174 H 524" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lq-a)"/>
+                      <rect x="530" y="146" width="190" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="625" y="170" font-size="11.5" fill="#4f5bd5" text-anchor="middle">参照の解放なし</text>
+                      <text x="625" y="187" font-size="11.5" fill="#4f5bd5" text-anchor="middle">B の参照を維持</text>
+                    </g>
+                    <defs>
+                      <marker id="lq-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>待機参照の追加は Queue に入ったリクエストだけが行います。そのため Queue に入ったリクエストだけが参照を削除できます。</figcaption>
+                </figure>
+                <p>PR には変更の適用範囲と制約も記載しています。</p>
+                <ul>
+                  <li>集計は引き続きサブリクエスト単位で行います。複数の Prompt を含む Completion や複数の質問を含む Decision リクエストでは1つのサブリクエストが拒否されてもすでに開始された別のサブリクエストの観測値は記録され得ます。</li>
+                  <li>共通の Event を使っているためこれらのリクエストによる <code>sglang:num_running_reqs</code> の変化もなくなります。<code>nRunningReqs</code> は Simulator 内の負荷に反映される値です。トークン化の途中にあるリクエストはもう集計しません。</li>
+                  <li>開始されたリクエストの Latency の測定範囲はトークン化の時間を含めて従来と同じです。</li>
+                </ul>
+                <p><code>docs/metrics.md</code> に拒否されたリクエストの集計方法を説明する段落を追加しました。</p>
+                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 200" role="img" aria-labelledby="sc-t sc-d" class="figure-svg">
+                    <title id="sc-t">検証方法ごとの対象範囲</title>
+                    <desc id="sc-d">左から右へ HTTP リクエスト、トークン化と検証、開始 Event、Metric Bus、Metric Endpoint の5つの箱が並んでいます。中央の3つの箱の下には Simulator 自身の Handler と Bus を使った単体テストと記された括弧があります。5つの箱すべての下には Binary の手動実行と記されたより長い括弧があります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="130" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="65" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">HTTP リクエスト</text>
+                      <rect x="147" y="20" width="130" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="212" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">トークン化と</text>
+                      <text x="212" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">検証</text>
+                      <rect x="294" y="20" width="130" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="359" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">開始 Event</text>
+                      <rect x="441" y="20" width="130" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="506" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Metric Bus</text>
+                      <rect x="588" y="20" width="132" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="654" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Metric</text>
+                      <text x="654" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Endpoint</text>
+                      <path d="M147 96 V 106 H 571 V 96" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="359" y="126" font-size="11.5" fill="#4f5bd5" text-anchor="middle">単体テスト: Simulator 自身の Handler と Bus</text>
+                      <path d="M0 146 V 156 H 720 V 146" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">Binary の手動実行</text>
+                    </g>
+                  </svg>
+                  <figcaption>この図のいずれの検証でも GPU や実際の Model Server は使用していません。Simulator と実際に動作する vLLM を比較する検証も行っていません。</figcaption>
+                </figure>
+                <p>テストはクラスタを使用せず同一 Process 内で Simulator 自身の Handler と Metric Bus を対象に実行します。
+                以下の最後のテストは Simulator に HTTP リクエストを送信して Metric Endpoint から値を取得する結合テストです。
+                <code>pkg/simulator/handle_request_test.go</code> で確認する内容は次のとおりです。</p>
+                <ul>
+                  <li>Completion と Decision API で長さの上限を超える Prompt および <code>min_tokens</code> が <code>max_tokens</code> を超える場合はいずれも400が返され running Event も failed Event も発生しません。</li>
+                  <li>Queue に入った LoRA リクエストが拒否されると自身の待機参照を解放します。</li>
+                  <li>空いている Worker が直接取得した LoRA リクエストは拒否されたときに LoRA Event を発生させず開始するときにも待機参照を解放しません。</li>
+                  <li>開始後に KV Cache の容量不足で失敗した場合は引き続き running Event と failed Event が1つずつ発生します。</li>
+                </ul>
+                <p><code>pkg/metrics/metrics_bus_test.go</code> では Adapter で1つのリクエストが待機しているときに同じ Adapter で Queue に入らなかった別のリクエストが開始または破棄されてもその Adapter の待機状態が維持されることを確認します。
+                <code>pkg/tests/metrics_test.go</code> の拒否される LoRA リクエストのテストでは Streaming の項目で Streaming リクエストを送信するようになりました。
+                以前は Streaming ではないリクエストを送信していました。
+                一定の時間内に lora1 が実行中にも待機中にも一度も現れないことを確認します。
+                main では拒否されたリクエストによって running Label に lora1 が入った <code>lora_requests_info</code> の Sample が残るためこのテストは失敗します。
+                main にあったテストはまさにその Sample（拒否されたリクエストが実行中として示されること）を期待していました。
+                つまりテストが従来の挙動を固定していたことになります。</p>
+                <p>LoRA の修正箇所をそれぞれ元に戻すとテストが失敗します。
+                Bus で <code>Queued</code> を無視する場合、Worker でその値を確認せずリクエストを破棄する場合、リクエスト Context からその値を常に true として渡す場合です。</p>
+                <p>手動実行では Build した Binary に <code>--max-model-len 2048</code> を指定しました。
+                PR では以下の集計値を報告しています。
+                main で2つのリクエストが拒否された後の集計値が2だったことは Issue の報告と一致します。</p>
+                <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+                <table>
+                  <caption class="sr-only">拒否および成功したリクエストの後の Histogram の集計値（--max-model-len 2048を指定した Simulator の Binary）。</caption>
+                  <thead><tr><th scope="col">送信したリクエスト</th><th scope="col">main</th><th scope="col">修正後</th></tr></thead>
+                  <tbody>
+                    <tr><td>2件拒否</td><td>両 Histogram の集計値は2</td><td>PR で報告なし</td></tr>
+                    <tr><td>3件拒否の後に1件成功</td><td>PR で報告なし</td><td>両集計値は1、実行中0、待機中0</td></tr>
+                  </tbody>
+                </table>
+                </div>
+                </div>
+                <p>PR では <code>make test</code> と <code>make lint</code> を通過し署名済みコミットに対する <code>./scripts/check-commits.sh</code> も通過したと報告しています。
+                テスト件数は記載しておらずここでも追加しません。</p>
+                <p>mayabar は2026年11月17日に「PR ありがとうございます！」というコメントとともに PR を承認しました。
+                同日に <a href="https://github.com/llm-d/llm-d-inference-sim/commit/6ab9d4b2367abe9338665368f61b3ff7e5547e4a"><code>6ab9d4b</code></a> として Merge しました。</p>
+                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li><strong>GPU も実際の Model Server も使用していません。</strong> 上記の Simulator に関する内容はすべて単体テストと Simulator Binary の手動実行による結果です。今回の変更にあたって私は vLLM を実行していません。この記事に示した vLLM の数値（両方の集計値の変化量が0）は B200 上の vLLM 0.33.0で Issue の報告者自身が測定したものだけです。</li>
+                  <li>この変更は Simulator がリクエストを集計する方法に関するものです。実際の Engine の Latency、Throughput、その他の性能については何も述べていません。</li>
+                  <li>検証したのは2つの Histogram、実行中および待機中の Gauge、LoRA の集計、<code>nRunningReqs</code> だけです。Simulator の他の Metric が vLLM の Metric と一致するとは主張していません。</li>
+                  <li>PR に記載したとおり Worker を待つ必要がある拒否対象のリクエストは引き続き待機中として集計されます。</li>
+                  <li>この設計は PR の作成者である私が決めたものです。公開記録から確認できるのは承認されたことであり特定の設計が望ましいという意見ではありません。</li>
+                </ul>
+                <div class="wrapup">
+                <h2 id="wrapping-up">おわりに <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li>Simulator はリクエストを検査する前に開始済みとして通知していました。そのため拒否されたリクエストが開始後に失敗したリクエストとして処理され両方の Latency Histogram に記録されていました。</li>
+                  <li>修正後は共通 Handler と Decision API の Handler のどちらでもトークン化と検証の後にだけ開始 Event を送信します。</li>
+                  <li>開始時点を移すと既存の LoRA 集計の問題が発生し得る時間が長くなるところでした。そのため実際に Queue に入ったリクエストだけが待機参照を解放するようになりました。</li>
+                </ul>
+                <p>Event が Gauge を変化させると同時に後の失敗 Event が何を観測するかも決める場合は Event の発生箇所も Metric の一部です。
+                今回は Event の発生を後に移すことで修正しました。</p>
+                <p>読んでいただきありがとうございました。</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=2d452aa52e"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
