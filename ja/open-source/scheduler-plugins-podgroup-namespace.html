@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>なぜ scheduler-plugins は別の namespace の Pod によって PodGroup を Failed にしたのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/scheduler-plugins-podgroup-namespace.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/scheduler-plugins-podgroup-namespace.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/scheduler-plugins-podgroup-namespace.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/scheduler-plugins-podgroup-namespace.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="なぜ scheduler-plugins は別の namespace の Pod によって PodGroup を Failed にしたのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/scheduler-plugins #1034。PodGroup Controller は pod-group ラベルだけを使って Pod の一覧を取得していました。自身の Pod を持たない PodGroup が別の namespace にある同名の PodGroup に属する 2 個の失敗した Pod によって Failed になりました。Failed は終端状態であるため修正されませんでした。Pod の一覧取得に namespace オプションを 1 つ追加しました。回帰テストでは変更前にフェーズが Failed で失敗した Pod が 2 個でした。変更後はフェーズが Pending で失敗した Pod が 0 個になりました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/scheduler-plugins-podgroup-namespace.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="なぜ scheduler-plugins は別の namespace の Pod によって PodGroup を Failed にしたのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/scheduler-plugins #1034。PodGroup Controller は pod-group ラベルだけを使って Pod の一覧を取得していました。自身の Pod を持たない PodGroup が別の namespace にある同名の PodGroup に属する 2 個の失敗した Pod によって Failed になりました。Failed は終端状態であるため修正されませんでした。Pod の一覧取得に namespace オプションを 1 つ追加しました。回帰テストでは変更前にフェーズが Failed で失敗した Pod が 2 個でした。変更後はフェーズが Pending で失敗した Pod が 0 個になりました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/scheduler-plugins #1034。PodGroup Controller は pod-group ラベルだけを使って Pod の一覧を取得していました。自身の Pod を持たない PodGroup が別の namespace にある同名の PodGroup に属する 2 個の失敗した Pod によって Failed になりました。Failed は終端状態であるため修正されませんでした。Pod の一覧取得に namespace オプションを 1 つ追加しました。回帰テストでは変更前にフェーズが Failed で失敗した Pod が 2 個でした。変更後はフェーズが Pending で失敗した Pod が 0 個になりました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=64aaa98903" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/scheduler-plugins-podgroup-namespace.html", "ko": "../../ko/open-source/scheduler-plugins-podgroup-namespace.html", "ja": "scheduler-plugins-podgroup-namespace.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>なぜ <span class="nobr notranslate">scheduler-plugins</span> は別の namespace の Pod によって PodGroup を Failed にしたのか？</h1>
+        <p class="article-date">2026年12月14日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/scheduler-plugins/pull/1034" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/scheduler-plugins#1034</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="scheduler-plugins-podgroup-namespace"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+<li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#what-changed">変更内容 </a></li><li><a href="#how-the-review-shaped-it">レビューの経緯 </a></li><li><a href="#verification-and-its-conditions">検証とその条件 </a></li><li><a href="#what-this-does-not-claim">この修正で主張しないこと </a></li><li><a href="#wrapping-up">まとめ </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <details class="summary-panel" aria-label="概要">
+                  <summary class="sp-head"><span class="sp-title">概要</span></summary>
+                  <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>scheduler-plugins の PodGroup Controller<ul><li><code>PodGroupReconciler.Reconcile</code> とその Pod の一覧取得</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li>PodGroup のステータスに別の namespace の Pod が集計される<ul><li>回帰テストでは Pod を持たない PodGroup が <span class="em-hot hl-bad">フェーズ Failed、失敗した Pod 2 個</span> と表示された</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">pod-group ラベルだけで一覧取得の対象となる Pod を選択</span><ul><li>2 つの namespace に同名の PodGroup が存在できる</li><li><code>Failed</code> は終端状態であるため Controller が修正しなかった</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>Pod の一覧取得に <code>client.InNamespace(pg.Namespace)</code> を追加<ul><li>同じパッケージ内の ElasticQuota Controller と同じ取得範囲の制限方法</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>回帰テスト<ul><li>変更前は <span class="em-hot hl-bad">フェーズ Failed、失敗した Pod 2 個</span> で失敗</li><li>変更後は <span class="em-hot hl-good">フェーズ Pending、失敗した Pod 0 個</span> で成功</li></ul></li></ul></dd></div></dl>
+                </details>
+
+                <p>scheduler-plugins の PodGroup Controller は所属する Pod から PodGroup のステータスを算出します。
+                Pod の選択には <code>scheduling.x-k8s.io/pod-group</code> ラベルを使用していましたが namespace は使用していませんでした。
+                そのため別の namespace にある同名の PodGroup に属する Pod も集計される可能性がありました。</p>
+
+                <p>別の namespace にある 2 個の失敗した Pod だけで自身の Pod を持たない PodGroup が <code>Failed</code> になりました。
+                <code>Failed</code> は終端状態であるため Controller はその状態を修正しませんでした。
+                PR #1034 では Pod の一覧取得に namespace オプションを 1 つ追加しました。</p>
+
+        <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+
+                <p>Issue <a href="https://github.com/kubernetes-sigs/scheduler-plugins/issues/1031">#1031</a> は私自身が報告したものです。
+                PodGroup は namespace に属するため 2 つのチームがそれぞれ <code>trainer</code> という名前の PodGroup を持つことができます。
+                どちらか一方の PodGroup の Reconcile が実行されると Controller は両方の Pod を集計していました。
+                実行中、成功、失敗の Pod 数とフェーズのすべてに別の namespace の Pod の状態が反映されていました。</p>
+
+                <p>kube-apiserver v1.37.0 を使用した kwok クラスタで問題を再現しました。
+                namespace <code>team-a</code> には PodGroup が存在し Pod は存在しませんでした。
+                namespace <code>team-b</code> には同名の PodGroup と 2 個の実行中の Pod が存在していました。
+                <code>team-a</code> の PodGroup には実行中の Pod が 2 個と表示されました。</p>
+
+                <figure class="diagram fig-play">
+        <svg viewBox="-2 0 726 200" role="img" aria-labelledby="pg1-t pg1-d" class="figure-svg">
+        <title id="pg1-t">修正前後で PodGroup Controller が集計する Pod の違い</title>
+        <desc id="pg1-d">2 つの namespace にはそれぞれ trainer という名前の PodGroup が存在します。team-a には Pod が存在せず team-b には実行中の Pod が 2 個存在します。修正前は Pod の一覧取得で両方の namespace の pod-group ラベルに一致する Pod が選択されて team-a/trainer には実行中の Pod が 2 個と表示されました。修正後は一覧取得の対象が team-a に限定されて Pod が 0 個と表示されます。</desc>
+        <defs><marker id="pg1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="pg1-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="pg1-fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="pg1-fi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a4a4a"/></marker></defs>
+        <g font-family="Inter, sans-serif"><g data-s="1"><text x="0" y="20" font-size="12" fill="#8a8a8a" text-anchor="start">namespace team-a</text><rect x="0" y="30" width="200" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="100" y="53.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">PodGroup trainer</text><text x="100" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Pod なし</text><text x="0" y="122" font-size="12" fill="#8a8a8a" text-anchor="start">namespace team-b</text><rect x="0" y="132" width="200" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="100" y="155.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">PodGroup trainer</text><text x="100" y="172.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">実行中の Pod 2 個</text></g><g data-s="2"><text x="250" y="20" font-size="12" fill="#8a8a8a" text-anchor="start">修正前: ラベルだけで Pod の一覧を取得</text><rect x="250" y="30" width="210" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="355" y="53.5" font-size="11.5" fill="#d62976" text-anchor="middle">pod-group=trainer</text><text x="355" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">両方の namespace の Pod に一致</text><path d="M464 58 L 515 58" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#pg1-a)"/><rect x="520" y="30" width="200" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="620" y="53.5" font-size="11.5" fill="#d62976" text-anchor="middle">team-a/trainer のステータス</text><text x="620" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">実行中の Pod 2 個</text></g><g data-s="3"><text x="250" y="122" font-size="12" fill="#8a8a8a" text-anchor="start">修正後: client.InNamespace(pg.Namespace) を追加</text><rect x="250" y="132" width="210" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="355" y="155.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">pod-group=trainer</text><text x="355" y="172.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">team-a 内のみ</text><path d="M464 160 L 515 160" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#pg1-a)"/><rect x="520" y="132" width="200" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="620" y="155.5" font-size="11.5" fill="#4f5bd5" text-anchor="middle">team-a/trainer のステータス</text><text x="620" y="172.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Pod 0 個</text></g></g>
+        </svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+        <ol class="fp-steps"><li><span>namespace team-a と team-b にはそれぞれ trainer という名前の PodGroup が存在します。<br>
+        team-a には Pod が存在せず team-b には実行中の Pod が 2 個存在します。</span></li><li><span>修正前は Pod の一覧取得で両方の namespace にある <code>pod-group=trainer</code> に一致する Pod が選択されました。<br>
+        team-a/trainer のステータスには実行中の Pod が 2 個と表示されました。</span></li><li><span>修正後は <code>client.InNamespace(pg.Namespace)</code> によって一覧取得の対象が team-a に限定されます。<br>
+        team-a/trainer のステータスには Pod が 0 個と表示されます。</span></li></ol>
+        <figcaption>Issue #1031 における kwok クラスタでの再現結果です。修正前はラベルだけで Pod が選択されていました。
+        team-a の PodGroup に team-b の 2 個の Pod が集計されていました。</figcaption>
+        </figure>
+
+        <p>次に <code>team-b</code> の Pod 1 個を <code>Failed</code> に設定して <code>team-a/trainer</code> の Reconcile を再度実行しました。
+                その結果は <code>Failed</code> となり失敗した Pod が 1 個と表示されました。
+                <code>team-b</code> の Pod を削除してもその状態は変わりませんでした。</p>
+
+                <figure class="diagram fig-play">
+        <svg viewBox="-2 0 744 125" role="img" aria-labelledby="pg2-t pg2-d" class="figure-svg">
+        <title id="pg2-t">別の namespace の Pod によって PodGroup が Failed のままになる仕組み</title>
+        <desc id="pg2-d">4 つの手順です。team-b の Pod 1 個を Failed に設定します。team-a/trainer の Reconcile が実行されると Failed になります。team-b の Pod を削除します。Reconcile は Failed の PodGroup に対して早期リターンするため team-a/trainer は Failed のままになります。</desc>
+        <defs><marker id="pg2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="pg2-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="pg2-fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="pg2-fi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a4a4a"/></marker></defs>
+        <g font-family="Inter, sans-serif"><text x="0" y="20" font-size="12" fill="#8a8a8a" text-anchor="start">修正前: Issue に記載された順序</text><g data-s="1"><rect x="0" y="30" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="82.5" y="53.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">team-b の Pod</text><text x="82.5" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Failed に設定</text></g><g data-s="2"><path d="M167 58 L 188 58" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#pg2-a)"/><rect x="191" y="30" width="165" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="273.5" y="53.5" font-size="11.5" fill="#d62976" text-anchor="middle">team-a/trainer</text><text x="273.5" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Reconcile 実行後: Failed</text></g><g data-s="3"><path d="M358 58 L 379 58" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#pg2-a)"/><rect x="382" y="30" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="464.5" y="53.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">team-b の Pod</text><text x="464.5" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">削除</text></g><g data-s="4"><path d="M549 58 L 570 58" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#pg2-a)"/><rect x="573" y="30" width="165" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/><text x="655.5" y="53.5" font-size="11.5" fill="#d62976" text-anchor="middle">team-a/trainer</text><text x="655.5" y="70.5" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Failed のまま</text><text x="0" y="112" font-size="11.5" fill="#8a8a8a" text-anchor="start">Reconcile は Finished と Failed の場合に早期リターンするため最後のボックスでは 2 番目のボックスの状態が修正されません</text></g></g>
+        </svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+        <ol class="fp-steps"><li><span>team-b の Pod 1 個を <code>Failed</code> に設定します。</span></li><li><span>team-a/trainer の PodGroup の Reconcile が実行されて <code>Failed</code> となり失敗した Pod が 1 個と表示されます。</span></li><li><span>team-b の Pod を削除します。</span></li><li><span>team-a/trainer の PodGroup は <code>Failed</code> のままです。<br>
+        <code>Reconcile</code> は <code>Finished</code> と <code>Failed</code> の場合に早期リターンするためフェーズは修正されません。</span></li></ol>
+        <figcaption>障害が team-a に反映されたのは Pod イベントの発生時ではなく次の Reconcile の実行時でした。Failed は終端状態です。
+        原因を取り除いてもその状態は変わりませんでした。</figcaption>
+        </figure>
+
+        <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+
+                <ul>
+                  <li>namespace を指定していない Pod の一覧取得
+                    <ul><li>ラベルセレクタのみを設定</li></ul></li>
+                  <li>終端状態である <code>Failed</code> フェーズ
+                    <ul><li><code>Finished</code> と <code>Failed</code> の場合は <a href="https://github.com/kubernetes-sigs/scheduler-plugins/blob/08e47fb6df55b4c5edda8a74489871e2344bb465/pkg/controllers/podgroup_controller.go#L79-L82"><code>Reconcile</code> が早期リターン</a></li></ul></li>
+                  <li>Pod 数に基づいて <code>Failed</code> を設定するルール
+                    <ul><li>失敗、実行中、成功の Pod 数の合計が <code>minMember</code> に達すると失敗した Pod が 1 個あるだけで Failed になる</li></ul></li>
+                </ul>
+
+                <p>Issue では Pod イベントハンドラが Pod を自身の namespace 内にある PodGroup に対応付けることも指摘しています。
+                別の namespace の PodGroup の状態が変化したのは Pod イベントの発生時ではなく次の Reconcile の実行時でした。</p>
+
+                <h2 id="what-changed">変更内容 <a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
+
+                <p><a href="https://github.com/kubernetes-sigs/scheduler-plugins/blob/08e47fb6df55b4c5edda8a74489871e2344bb465/pkg/controllers/podgroup_controller.go#L92-L99">Pod の一覧取得</a> ではラベルセレクタの前に <code>client.InNamespace(pg.Namespace)</code> を渡すように変更しました。</p>
+
+        <pre data-lang="go"><code>if err := r.List(ctx, podList,
+	// The added line limits the Pod list to the namespace of the PodGroup.
+	client.InNamespace(pg.Namespace),
+	// Before the fix this label selector alone chose the Pods in every namespace.
+	client.MatchingLabelsSelector{
+		Selector: labels.Set(map[string]string{
+			schedv1alpha1.PodGroupLabel: pg.Name}).AsSelector(),
+	}); err != nil {</code></pre>
+
+                <p>追加したのは 1 行です。
+                同じパッケージ内の ElasticQuota Controller では既にこの方法で Pod の取得範囲を制限していました。
+                <a href="https://github.com/kubernetes-sigs/scheduler-plugins/blob/08e47fb6df55b4c5edda8a74489871e2344bb465/pkg/controllers/podgroup_controller_test.go#L198-L228"><code>TestReconcileIgnoresPodsInOtherNamespaces</code></a> を追加しました。
+                このテストは <code>default</code> に Pod を持たない PodGroup を作成し別の namespace に同じラベルを持つ 2 個の失敗した Pod を作成します。</p>
+
+                <h2 id="how-the-review-shaped-it">レビューの経緯 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
+
+                <p>レビュアーから変更の要求はありませんでした。
+                googs1025 は 11 月 19 日に承認し別の namespace の Pod が同名の PodGroup に集計される可能性があるとコメントしました。
+                この承認では <code>lgtm</code> ラベルは追加されませんでした。
+                私は <code>/lgtm</code> を 2 回依頼し googs1025 が 11 月 22 日にコメントしました。</p>
+
+                <p>変更には引き続き <code>OWNERS</code> に記載された承認者による承認が必要でした。
+                12 月 2 日に Huang-Wei に依頼しました。
+                Huang-Wei が 12 月 14 日に <code>/approve</code> とコメントし同日に PR がマージされました。</p>
+
+                <h2 id="verification-and-its-conditions">検証とその条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+
+                <p>変更を適用しない場合は新しいテストが失敗し次の 2 行が出力されました。</p>
+
+        <pre data-lang="text"><code>want phase Pending, got Failed
+want 0 failed pods, got 2</code></pre>
+
+                <ul>
+                  <li>変更適用後
+                    <ul><li>新しいテストが成功</li><li><code>go test ./pkg/controllers/</code> と <code>go vet ./pkg/controllers/</code> が成功</li></ul></li>
+                  <li>Issue におけるクラスタでの実行
+                    <ul><li>同じシナリオを以前に実行した際は <code>client.InNamespace(pg.Namespace)</code> を追加することで <code>team-a</code> の PodGroup が <code>Pending</code> のままであることを確認</li></ul></li>
+                </ul>
+
+                <h2 id="what-this-does-not-claim">この修正で主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+
+                <ul>
+                  <li>スケジューリングの判断に変更なし
+                    <ul><li>Issue には coscheduling プラグインがフェーズを参照しないと記載</li><li>PreFilter と Permit は namespace に限定された Pod の一覧に基づいて動作</li></ul></li>
+                  <li>既に <code>Failed</code> となった PodGroup の修復なし
+                    <ul><li>このフェーズは終端状態であり今回の変更ではリセットされない</li></ul></li>
+                  <li>タグ付きリリースにおける修正の確認は未実施
+                    <ul><li>Issue では v0.35.7 にも同じコードが含まれていると記載</li></ul></li>
+                  <li>後続の変更は確認されず
+                    <ul><li>確認したリポジトリの履歴では 11 月 1 日以降の <code>podgroup_controller.go</code> に対するコミットは私の PR のみ</li></ul></li>
+                </ul>
+
+                <h2 id="wrapping-up">まとめ <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+
+                <ul>
+                  <li>PodGroup は自身の namespace 内の Pod のみを集計</li>
+                  <li>1 行の追加と 1 件の回帰テスト</li>
+                  <li>未解決の課題: 以前のバージョンで既に <code>Failed</code> となった PodGroup</li>
+                </ul>
+
+                <p>最後までお読みいただきありがとうございます。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=4c935472e1"></script>
+  <script src="../../assets/figplay.js?v=2709439622"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
