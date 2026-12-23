@@ -16,6 +16,7 @@
     if (!svg || !n) return;
     var parts = svg.querySelectorAll("[data-s],[data-only]");
     var btn = fig.querySelector(".fp-toggle");
+    var reset = fig.querySelector(".fp-reset");
     var k = n;
     var timer = null;
     var playing = !reduce;
@@ -58,6 +59,13 @@
     if (btn) {
       btn.hidden = false;
       btn.addEventListener("click", function () { setPlaying(!playing); });
+    }
+    if (reset) {
+      reset.hidden = false;
+      reset.addEventListener("click", function () {
+        show(1);
+        setPlaying(true);
+      });
     }
     for (var j = 0; j < n; j++) {
       (function (idx) {
