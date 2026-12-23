@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KWOK のノードの GPU Counter はなぜ CPU Counter と同じ速度で増えたのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/kwok-cumulative-usage-per-resource.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/kwok-cumulative-usage-per-resource.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/kwok-cumulative-usage-per-resource.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/kwok-cumulative-usage-per-resource.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="KWOK のノードの GPU Counter はなぜ CPU Counter と同じ速度で増えたのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/kwok #1816。KWOK はノード名だけを Key にしてノードごとに累積値を1つ持っていました。CPU と GPU の使用量を設定するとノードの GPU Counter は CPU Counter と同じ速度で増え Pod の GPU Counter は GPU 使用量に合った速度で増えました。修正後は Resource とノードを Key にします。Fake Getter を使った単体テストと GPU なしの模擬ノード1つで動かした修正前 Binary の結果を示します。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/kwok-cumulative-usage-per-resource.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="KWOK のノードの GPU Counter はなぜ CPU Counter と同じ速度で増えたのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/kwok #1816。KWOK はノード名だけを Key にしてノードごとに累積値を1つ持っていました。CPU と GPU の使用量を設定するとノードの GPU Counter は CPU Counter と同じ速度で増え Pod の GPU Counter は GPU 使用量に合った速度で増えました。修正後は Resource とノードを Key にします。Fake Getter を使った単体テストと GPU なしの模擬ノード1つで動かした修正前 Binary の結果を示します。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/kwok #1816。KWOK はノード名だけを Key にしてノードごとに累積値を1つ持っていました。CPU と GPU の使用量を設定するとノードの GPU Counter は CPU Counter と同じ速度で増え Pod の GPU Counter は GPU 使用量に合った速度で増えました。修正後は Resource とノードを Key にします。Fake Getter を使った単体テストと GPU なしの模擬ノード1つで動かした修正前 Binary の結果を示します。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/kwok-cumulative-usage-per-resource.html", "ko": "../../ko/open-source/kwok-cumulative-usage-per-resource.html", "ja": "kwok-cumulative-usage-per-resource.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>KWOK のノードの GPU Counter はなぜ CPU Counter と同じ速度で増えたのか？</h1>
+        <p class="article-date">2026年11月19日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/kwok/pull/1816" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/kwok#1816</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="kwok-cumulative-usage-per-resource"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#who-this-is-for">対象読者 </a></li><li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">変更点：採用しなかった代替案 </a></li><li><a href="#why-this-change">レビューで変わったこと </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>KWOK は実際の Workload を実行せずに Kubernetes のノードと Pod を模擬します。
+                KWOK の Metric Endpoint はノード、Pod、Container ごとに CPU-seconds などの Resource 使用量の累積値を提供できます。
+                <code>Metric</code> オブジェクトは <code>node.CumulativeUsage("cpu")</code> または Pod 用や Container 用の呼び出しでその累積値を取得します。</p>
+                <p>模擬 GPU ノードの CPU Counter に加えて GPU-seconds Counter を追加していたところノードの GPU Counter が CPU Counter と同じ速度で増加しました。
+                一方で隣の Pod の GPU Counter は設定した GPU 使用量に応じた速度で増加しました。
+                再現には1台の Linux x86_64 Machine と <code>kwokctl</code> の Binary Runtime を使いました。
+                GPU は Capacity に <code>nvidia.com/gpu: "8"</code> と記載されたノードで表現していました。
+                そのため実際の GPU Hardware も Workload も使用していません。</p>
+                <p>この記事では Scrape で見つかった不具合から修正の Merge までを説明します。
+                修正では Maintainer が提案した Struct を Key とする Map にノードごとの Resource 別累積値を保持します。
+                レビューで変わったこととテストで確認できることやできないことも説明します。
+                PR では3ファイルにわたって155行を追加し13行を削除しています。
+                追加した行のうち125行は新しいテストです。</p>
+                <h2 id="who-this-is-for">対象読者 <a class="anchor" href="#who-this-is-for" aria-label="この節へのリンク">#</a></h2>
+                <ul class="callout">
+                  <li>KWOK の Resource 使用量 Metric を使って CPU と Memory 以外の使用量も報告するノードを模擬している方</li>
+                  <li>Map に累積値を保持しており Key の構成要素が欠けたときにエラーが発生せずに値が誤る過程を確認したい方</li>
+                  <li>Open Source の PR を読んで小さな修正の再現方法、修正範囲の決め方、テスト方法を評価する方</li>
+                </ul>
+
+                <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+                <p>1つの <code>Metric</code> から同じノード上の2つの Resource に対して <code>node.CumulativeUsage</code> を呼び出すと両方の呼び出しが同じ累積値に加算します。
+                各時系列の最終的な値は評価順序によって変わります。
+                私の実行では2番目の Resource が1番目の Resource の値に従いました。</p>
+                <p><code>kwokctl</code> を main の <code>40ebe25c</code> から Build しました。
+                Binary Runtime を使用し <code>Metric</code>、<code>ClusterResourceUsage</code>、<code>ResourceUsage</code> の CRD を有効にして再現しました。
+                1つの <code>ClusterResourceUsage</code> で全 Container に <code>cpu: 1</code> と <code>nvidia.com/gpu: 100</code> を設定しました。
+                1つの模擬ノードの Capacity と Allocatable に <code>nvidia.com/gpu: "8"</code> を設定し Container を1つ持つ Pod を1つこのノードに Bind しました。
+                <code>Metric</code> でノードと Pod の両方の CPU および GPU の累積値を公開して5秒ごとに Endpoint を Scrape しました。
+                以下の数値は <a href="https://github.com/kubernetes-sigs/kwok/issues/1815">Issue #1815</a> から転載したものです。</p>
+                <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+                <table>
+                  <caption class="sr-only">main で Binary Runtime を使い Pod を1つ持つ模擬ノード1つを対象に5秒間隔で2回 Scrape した結果</caption>
+                  <thead><tr><th scope="col">時系列</th><th scope="col">1回目の Scrape</th><th scope="col">2回目の Scrape</th><th scope="col">増加量</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>node_cpu_usage_seconds_total</code></td><td>10.06</td><td>15.07</td><td>約5</td></tr>
+                    <tr><td><code>node_gpu_usage_seconds_total</code></td><td>10.06</td><td>15.07</td><td>約5</td></tr>
+                    <tr><td><code>pod_cpu_usage_seconds_total</code></td><td>5.01</td><td>10.02</td><td>約5</td></tr>
+                    <tr><td><code>pod_gpu_usage_seconds_total</code></td><td>501.13</td><td>1001.87</td><td>約500</td></tr>
+                  </tbody>
+                </table>
+                </div>
+                </div>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 190" role="img" aria-labelledby="kw3-t kw3-d" class="figure-svg">
+                    <title id="kw3-t">5秒あたりの増加量：ノード GPU と Pod GPU の比較</title>
+                    <desc id="kw3-d">0から500までの共通の線形目盛りに3本の横棒が並んでいます。ノードの GPU Counter の増加量である約5は短い棒で表示されます。ノードの CPU Counter の増加量である約5も同じ長さで表示されます。Pod の GPU Counter の増加量である約500は目盛りの全幅を占めます。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="40" font-size="11.5" fill="#4a4a4a">ノード GPU（約5）</text>
+                      <rect x="170" y="26" width="5" height="22" fill="#d62976"/>
+                      <text x="0" y="90" font-size="11.5" fill="#4a4a4a">ノード CPU（約5）</text>
+                      <rect x="170" y="76" width="5" height="22" fill="#8a8a8a"/>
+                      <text x="0" y="140" font-size="11.5" fill="#4a4a4a">Pod GPU（約500）</text>
+                      <rect x="170" y="126" width="540" height="22" fill="#4f5bd5"/>
+                      <path d="M170 160 H 710" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <text x="170" y="180" font-size="10.5" fill="#8a8a8a">0</text>
+                      <text x="710" y="180" font-size="10.5" fill="#8a8a8a" text-anchor="end">5秒あたり500</text>
+                    </g>
+                  </svg>
+                  <figcaption>Issue #1815に記録された main での2回の Scrape の間の増加量です。ノードの GPU Counter は同じノード上の Pod の GPU Counter ではなくノード自身の CPU Counter と同じように増加しました。</figcaption>
+                </figure>
+                <p>クラスタにはノードが1つしかなく Pod も1つだけでした。
+                そのためノードの GPU Counter は Pod の GPU Counter と同様に5秒ごとに約500増えるはずでした。
+                実際には約5しか増えませんでした。
+                ノードの時系列は Pod の時系列よりも Scrape 1回分早く始まっています。
+                そのため表では絶対値ではなく増加量を比較しています。</p>
+                <p>同梱の <code>metrics-resource.yaml</code> は <code>node.CumulativeUsage("cpu")</code> だけを使っています。
+                そのため Default 設定は影響を受けません。
+                ノード単位で2番目の Resource を追加するとすぐに不具合が現れます。</p>
+
+                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+                <p><code>nodeResourceCumulativeUsage</code> は Server 上の Map に累積値を保持します。
+                既存の Entry がある場合は呼び出しのたびに <code>elapsed seconds * current usage</code> を加算します。
+                Container 単位の Key は <code>resource/namespace/pod/container</code> でした。
+                Pod 単位の値は各 Container の値の合計です。
+                そのためこの2つの単位ではすでに Resource ごとに累積値を保持していました。
+                ノード単位の Key はノード名だけでした。</p>
+                <pre><code class="language-go">now := time.Now()
+        key := nodeName
+        s.cumulativesMut.Lock()
+        defer s.cumulativesMut.Unlock()
+        c, ok := s.cumulatives[key]
+        if ok {
+        	c.value += now.Sub(c.time).Seconds() * sum
+        }</code></pre>
+
+                <p>そのため同じノードの2つの Resource が同じ Entry を読み書きしていました。
+                その Entry に格納された Timestamp も共有されていました。
+                影響を受けたのはノード単位だけです。</p>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="kw-t kw-d" class="figure-svg">
+                    <title id="kw-t">変更前後のノードの累積値</title>
+                    <desc id="kw-d">2つの行があります。変更前を示す上段では node-0 に対する cpu の呼び出しと gpu の呼び出しがどちらもノード名を Key とする1つの Entry を参照しています。変更後を示す下段では cpu の呼び出しが cpu と node-0 を Key とする Entry を参照しています。gpu の呼び出しは nvidia.com/gpu と node-0 を Key とする別の Entry を参照しています。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前</text>
+                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
+                      <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
+                      <path d="M194 64 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
+                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="360" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">1つの Entry</text>
+                      <text x="360" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">Key: node-0</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
+                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
+                      <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
+                      <path d="M194 164 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
+                      <path d="M194 184 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
+                      <rect x="265" y="146" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="390" y="163" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: cpu, node-0</text>
+                      <rect x="265" y="176" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="390" y="193" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: nvidia.com/gpu, node-0</text>
+                    </g>
+                    <defs>
+                      <marker id="kw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>変更前はノード上のすべての Resource が1つの累積値を共有していました。変更後はノードの Resource ごとに個別の Entry を持ちます。</figcaption>
+                </figure>
+                <h2 id="alternatives-i-did-not-take">変更点：採用しなかった代替案 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+                <p><strong>書式指定で生成する String Key。</strong>
+                Issue では <code>fmt.Sprintf("%s/%s", resourceName, nodeName)</code> を提案して PR を作成すると申し出ました。
+                wzshiming は不具合であり PR を歓迎すると回答し代わりに <code>struct {resource, node string}</code> の Key を提案しました。
+                私は Struct を採用しました。
+                PR 本文にはその結果が1つ記載されています。
+                ノードの累積値を独立した Map に保持するためノードの Key と Container の Key が衝突しなくなります。
+                Issue のやり取りには Struct を選んだ理由がほかに記載されていないため私も理由を付け加えません。</p>
+                <p><strong>より広範囲な修正。</strong>
+                Issue では同じファイルにある関連する問題を2つ挙げましたが修正はしませんでした。
+                1つは Pod やノードが消えても Entry が削除されないことです。
+                もう1つは Key が UID ではなく名前を使うため同じ名前で再作成した Pod が以前の累積値を引き継ぐことです。
+                どちらも今回の修正範囲外であり PR では変更していません。</p>
+
+                <h2 id="why-this-change">レビューで変わったこと <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+                <p>レビューで wzshiming は Container の Key にも「同じ Refactoring を行うべき」と指摘しました。
+                また「両方の Lock を分離すべき」と指摘しました。
+                <code>6795efd</code> で両方を反映しました。
+                Merge された構成は型付き Key が2つ、Map が2つ、Mutex が2つです。</p>
+
+                <pre><code class="language-go">type containerCumulativeKey struct {
+        	resource  string
+        	namespace string
+        	pod       string
+        	container string
+        }
+
+        type nodeCumulativeKey struct {
+        	resource string
+        	node     string
+        }</code></pre>
+                <p>ノードの処理経路では現在 <code>s.nodeCumulatives[nodeCumulativeKey{resource:
+                resourceName, node: nodeName}]</code> を <code>nodeCumulativesMut</code> で Lock して読み書きしています。
+                Container の処理経路でも独自の Map と Lock を使って同様に処理します。
+                Container の変更では書式指定で生成する String を同じ4つの構成要素を持つ Struct に置き換えています。
+                そのため変わるのは Key の型と Lock でありどの Container がどの累積値を共有するかは変わりません。</p>
+                <p>3番目のコミット（<code>c2370b9</code>）ではテストに <code>go fix</code> を適用しています。
+                GitHub は Merge 時に3つのコミットを1つに Squash しました。</p>
+
+                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+                <p>回帰テストは <code>TestNodeResourceCumulativeUsagePerResource</code> です。
+                1つの <code>ClusterResourceUsage</code> に <code>cpu: 1</code> と <code>nvidia.com/gpu: 100</code> を設定し Fake Getter と1つのノードおよび1つの Pod を保持する Fake Data Source を使って Server を構築します。
+                Resource ごとにノード用の関数を1回ずつ呼び出します。
+                この時点では開始時刻だけを記録します。
+                次に記録したすべての開始時刻を1秒前に戻して再度呼び出し2つの累積値を確認します。</p>
+                <ul>
+                  <li><code>cpu</code> は1以上2未満</li>
+                  <li><code>nvidia.com/gpu</code> は100以上200未満で実行が遅くなる場合に備えて両方の上限に余裕を持たせています。</li>
+                </ul>
+                <p>PR の説明によると main では <code>nvidia.com/gpu: want between
+                100 and 200, got 1.0001</code> となってテストが失敗しました。
+                修正後は成功し Key から <code>resource</code> を除くと再び失敗しました。
+                Sleep する代わりに開始時刻を戻すことでテスト中に実際の1秒間を待つ必要がなくなります。</p>
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 200" role="img" aria-labelledby="kw2-t kw2-d" class="figure-svg">
+                    <title id="kw2-t">各検証方法の対象範囲</title>
+                    <desc id="kw2-d">左から Metric の式、ノード用の関数、累積値を保持する Map、Scrape 対象の Endpoint を示す4つの枠が並んでいます。中央の2つの枠の下には Fake Getter を使った単体テストと記された括弧があります。4つの枠すべての下には Issue に記録された1つの模擬 GPU ノードでの kwokctl Binary 実行と記されたより長い括弧があります。</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="80" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Metric</text>
+                      <text x="80" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">の式</text>
+                      <rect x="186" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="266" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">ノード使用量</text>
+                      <text x="266" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">の関数</text>
+                      <rect x="372" y="20" width="160" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="452" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">累積値</text>
+                      <text x="452" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Map</text>
+                      <rect x="558" y="20" width="162" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="639" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Scrape 対象</text>
+                      <text x="639" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Endpoint</text>
+                      <path d="M186 96 V 106 H 532 V 96" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="359" y="126" font-size="11.5" fill="#4f5bd5" text-anchor="middle">単体テスト（Fake Getter と Data Source）</text>
+                      <path d="M0 146 V 156 H 720 V 146" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="360" y="178" font-size="11.5" fill="#d62976" text-anchor="middle">模擬 GPU ノード1つで kwokctl Binary を実行（Issue #1815）</text>
+                    </g>
+                  </svg>
+                  <figcaption>単体テストは関数と Map を検証します。Issue に記録された実行だけが Scrape 対象の Endpoint まで到達しますが実際の GPU ではなく模擬ノードを使っています。</figcaption>
+                </figure>
+                <p>Issue には同じ設定で Key に Resource を追加した結果も記録されています。
+                このとき使ったのは最初に私が提案した String Key であり Merge された Struct Key ではありません。
+                Scrape の結果は <code>node_cpu_usage_seconds_total</code> が10.02で <code>node_gpu_usage_seconds_total</code> が1001.68でした。
+                つまりノードの GPU 累積値は CPU 累積値の約100倍であり <code>cpu: 1</code> と <code>nvidia.com/gpu: 100</code> の設定に一致します。
+                Merge された Struct Key を使って Endpoint の検証を再実行してはいません。</p>
+                <p>wzshiming は2026年11月19日に2件のコメントで変更を求めました。
+                同日に私は <code>6795efd</code> を Push しその後 wzshiming は <code>/ok-to-test</code> とコメントしました。
+                私は <code>/retest</code> を2回実行しました。
+                wzshiming が <code>/approve</code> と <code>/lgtm</code> をコメントして Merge Bot が UTC 09:16に PR を <a href="https://github.com/kubernetes-sigs/kwok/commit/00884199a588d5dee530cc456312a63fc5780f53"><code>0088419</code></a> として Merge しました。
+                PR ページに掲載された23件の Check はすべて成功しました。</p>
+                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li><strong>GPU は使用していません。</strong> GPU は模擬ノードの Capacity と <code>ClusterResourceUsage</code> に設定された数値です。KWOK は実際の使用率を Sampling していません。今回の変更で模擬 Counter が何かを測定するようになるわけでもありません。Counter が各 Resource に設定した値を反映するようにする変更です。</li>
+                  <li>修正前の Endpoint の数値は1台の Machine で Scrape を2回行った1回の実行結果であり公開 Issue から転載したものです。影響の大きさを示すものであり分布を示すものではありません。</li>
+                  <li>修正後の Endpoint の検証では Merge された Struct Key ではなく String Key を使いました。Merge された Code は単体テストで検証されており PR ページには23件の成功した Check が掲載されています。件数だけでは各 Check が何を検証したかは分かりません。</li>
+                  <li>単体テストは Fake Getter を使って記録した時刻を過去に戻します。実際のクラスタや実際の Scrape Loop は実行していません。</li>
+                  <li>ここで示した内容は処理速度の向上、Cost の削減、Production クラスタへの影響を示すものではありません。同梱の <code>metrics-resource.yaml</code> は2番目の Resource に対してノードの処理経路を使っていません。</li>
+                  <li>Struct Key の採用は wzshiming の提案です。Container と Lock に関する追加の変更も wzshiming のレビューでの指摘に基づいています。公開記録には Issue のやり取りと PR 本文に記載された内容以外にその理由は示されていません。</li>
+                </ul>
+                <div class="wrapup">
+                <h2 id="wrapping-up">おわりに <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+                <ul>
+                  <li>ノードの累積値はノード名だけを Key としていました。そのためノード単位の2番目の Resource が1番目の Resource の累積値を共有しておりノード単位だけが影響を受けていました。</li>
+                  <li>修正では Maintainer が提案した Struct Key を使い Resource とノードを Key として独立した Map にノードの累積値を保持するようにしました。レビューを経て Container の累積値にも同じ構成を適用し Map ごとに Lock を持たせました。</li>
+                  <li>単体テストは実際の1秒間を待たずに Resource ごとの累積値を検証します。Endpoint の検証結果は実際の GPU ではなく模擬 GPU ノードから得られたものです。</li>
+                </ul>
+                <p>Key の構成要素が1つ欠けていてもエラーは発生せず妥当そうな数値が返ります。
+                2番目の Resource が現れるまでは正しく見えました。
+                そのためこの不具合を検出するには同じノード上の2つの Resource を指定して検証する必要があります。</p>
+                <p>読んでいただきありがとうございました。</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=7116caa092"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
