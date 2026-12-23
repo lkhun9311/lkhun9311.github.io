@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeaderWorkerSet을 Update 도중 Rollback하면 왜 두 번째 ControllerRevision이 생겼을까 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/lws-rollback-reuses-revision.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/lws-rollback-reuses-revision.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/lws-rollback-reuses-revision.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="LeaderWorkerSet을 Update 도중 Rollback하면 왜 두 번째 ControllerRevision이 생겼을까 | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/lws #1341. Rolling Update가 끝나기 전에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 두 번째 ControllerRevision이 생겼고 이후 그 Revision을 조회할 때마다 ERROR Log가 한 줄씩 남았습니다. 병합된 수정은 기존 Revision을 다시 씁니다. Unit Test와 envtest로 확인했고 kind에서는 pause Container로 GPU 없이 수정의 이전 버전을 확인했습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ko/open-source/lws-rollback-reuses-revision.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LeaderWorkerSet을 Update 도중 Rollback하면 왜 두 번째 ControllerRevision이 생겼을까 | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/lws #1341. Rolling Update가 끝나기 전에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 두 번째 ControllerRevision이 생겼고 이후 그 Revision을 조회할 때마다 ERROR Log가 한 줄씩 남았습니다. 병합된 수정은 기존 Revision을 다시 씁니다. Unit Test와 envtest로 확인했고 kind에서는 pause Container로 GPU 없이 수정의 이전 버전을 확인했습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/lws #1341. Rolling Update가 끝나기 전에 LeaderWorkerSet을 이전 Template으로 되돌리면 같은 Template의 두 번째 ControllerRevision이 생겼고 이후 그 Revision을 조회할 때마다 ERROR Log가 한 줄씩 남았습니다. 병합된 수정은 기존 Revision을 다시 씁니다. Unit Test와 envtest로 확인했고 kind에서는 pause Container로 GPU 없이 수정의 이전 버전을 확인했습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=e7a4d38781" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/lws-rollback-reuses-revision.html", "ko": "lws-rollback-reuses-revision.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>LeaderWorkerSet을 Update 도중 Rollback하면 왜 두 번째 ControllerRevision이 생겼을까</h1>
+        <p class="article-date">2026년 11월 23일</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/lws/pull/1341" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/lws#1341</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="lws-rollback-reuses-revision"></aside>
+              <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#who-this-is-for">대상 독자</a></li><li><a href="#problem">문제</a></li><li><a href="#cause">원인</a></li><li><a href="#alternatives-i-did-not-take">선택하지 않은 대안</a></li><li><a href="#why-this-change">바뀐 점</a></li><li><a href="#verification-and-its-conditions">검증과 조건</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것</a></li><li><a href="#wrapping-up">마치며</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <p>LeaderWorkerSet(LWS)는 그룹마다 Leader 1개와 그에 속한 Worker를 둔 Pod 그룹으로 Model Server를 실행하는 Kubernetes API입니다.
+                Controller는 적용하는 각 Template을 ControllerRevision으로 저장하며 Rolling Update는 그룹을 한 Revision에서 다음 Revision으로 전환합니다.</p>
+
+                <p>GPU가 없고 <code>pause</code> Container를 Workload로 실행하는 kind Cluster에서 Rolling Update가 끝나기 전에 LeaderWorkerSet을 이전 Template으로 되돌리면 Controller가 동일한 Template에 대해 두 번째 ControllerRevision을 생성한다는 사실을 발견했습니다.
+                이후 Manager는 해당 Revision을 조회하는 모든 Reconcile에서 같은 ERROR Log를 남겼습니다.
+                Workload 자체에는 영향이 없었습니다.</p>
+
+                <p>이번 수정은 Rollback으로 되돌린 Template에 해당하는 Revision이 이미 있으면 새로 생성하지 않고 기존 Revision을 재사용합니다.</p>
+
+                <p>이 글에서는 오류 재현부터 병합된 변경 사항까지의 과정과 수정 후 다르게 처리되는 경우를 살펴봅니다.
+                Test와 kind 실행으로 확인한 것과 확인하지 못한 것도 함께 설명합니다.
+                병합된 Diff에는 392줄이 추가되고 4줄이 삭제되었으며 추가된 줄 중 351줄은 Test입니다.</p>
+
+                <h2 id="who-this-is-for">대상 독자<a class="anchor" href="#who-this-is-for" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <ul class="callout">
+                  <li>LeaderWorkerSet을 운영하며 Rollback이 ControllerRevision에 미치는 영향을 알고 싶은 사람</li>
+                  <li>자체 Revision을 관리하는 Kubernetes Controller를 개발하며 새 Revision을 생성할 시점을 결정해야 하는 사람</li>
+                  <li>Open Source PR을 읽으며 작성자가 오류를 재현하고 수정 범위를 정하고 검증하는 방법과 리뷰 의견으로 수정이 어떻게 달라졌는지 평가하는 사람</li>
+                </ul>
+
+                <h2 id="problem">문제<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <p>Template A를 사용하는 LeaderWorkerSet을 Template B로 Update합니다.
+                Rolling Update가 끝나기 전에 A로 되돌립니다.
+                Revision 정리는 Update가 완료될 때만 이루어지므로 A의 Revision이 아직 남아 있는데도 Controller는 A에 대한 새 ControllerRevision을 생성했습니다.</p>
+
+                <p>Rollback이 완료되자 Revision 정리 과정에서 B의 Revision은 삭제되고 A의 Revision 2개는 모두 남았습니다.
+                다른 Key에 속한 Revision만 삭제하기 때문입니다.
+                이후 A의 Key로 <code>GetRevision</code>을 호출할 때마다 Revision 2개를 찾아냈으며 반환하는 Error는 nil이지만 다음 ERROR 수준의 Log를 남겼습니다.</p>
+
+                <pre><code>ERROR  More than one revision exists for the given template hash; returning the latest revision</code></pre>
+
+                <p>Kubernetes v1.37.0을 사용하는 kind v0.33.0에서 main의 <code>b869a69</code>로 Build하고 <code>config/default</code>에서 설치한 LWS로 오류를 재현했습니다.
+                이 구성에서는 Leader Election으로 Manager Replica 2개를 실행합니다.
+                Issue에 첨부된 Script는 B의 Revision이 생성되고 Leader StatefulSet에 B의 Hash가 기록될 때까지 기다린 뒤 A로 되돌립니다.
+                따라서 Controller가 Leader Workload에 B를 적용한 상태입니다.
+                Workload는 <code>registry.k8s.io/pause</code>입니다.
+                B는 시작되지 않는 Image Tag이므로 Rollout이 진행 중인 상태로 유지됩니다.
+                실행 결과는 다음과 같습니다.</p>
+
+                <ul>
+                  <li>Rollback 후 LWS에는 Template A에 해당하는 <code>rb-5d46b5b8df-1</code>과 <code>rb-5d46b5b8df-3</code>이 모두 남았으며 Event에서 A의 Key에 대해 2번 생성했음을 확인했습니다.</li>
+                  <li>Lease를 보유한 Manager만 Error Log를 남겼습니다. Rollback 완료 시 22줄이었고 이후 Label을 변경하자 25줄이 되었습니다(leaderworkerset Controller에서 18줄, Pod Controller에서 7줄).</li>
+                  <li>대기 중인 Manager는 Error Log를 남기지 않았으므로 <code>kubectl logs deploy/lws-controller-manager</code>가 대기 중인 Manager를 선택하면 0줄로 표시될 수 있습니다.</li>
+                  <li><code>groupIdentity: Hash</code>도 동일하게 동작했습니다. <code>rbh-5d46b5b8df-1</code>과 <code>rbh-5d46b5b8df-3</code>이 남았으며 <code>rbh</code>에 대한 같은 Error Log가 25줄 기록되었습니다.</li>
+                </ul>
+
+                <p>이 실행에서는 Workload에 미치는 영향을 발견하지 못했습니다.
+                두 Revision은 동일한 Data를 보유하며 <code>GetRevision</code>은 Revision 번호가 더 높은 것을 반환합니다.
+                따라서 그룹은 올바른 Template, Size, Restart Policy를 유지합니다.
+                확인할 수 있는 영향은 추가 ControllerRevision 객체와 반복되는 Log입니다.
+                이후 Update 도중 Rollback할 때마다 Revision이 하나씩 추가되며 다른 Template으로의 Update가 완료될 때까지 중복이 남습니다.</p>
+
+                <h2 id="cause">원인<a class="anchor" href="#cause" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <p>원인은 기본 Ordinal Identity의 <code>Reconcile</code>과 Hash의 <code>reconcileHash</code>에 있습니다.
+                Controller는 Leader Workload에 기록된 Key로 현재 Revision을 조회합니다.
+                Rollback 중에는 B의 Key입니다.
+                <code>getUpdatedRevision</code>은 새 Spec을 B와만 비교합니다.
+                A는 B와 다릅니다.
+                따라서 Controller는 항상 <code>revisionutils.CreateRevision</code>을 호출했으며 A의 Key에 해당하는 Revision이 이미 있는지 확인하지 않았습니다.</p>
+
+                <p>StatefulSet Controller는 같은 상황에서 Data가 동일한 Revision을 재사용합니다.
+                재현 과정에서 Leader StatefulSet이 소유한 A의 Revision(<code>rb-5865cd9d64</code>)은 재사용되었으며 Revision 번호가 3으로 올라갔지만 LWS가 소유한 A의 Revision은 중복 생성되었습니다.</p>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="lw-t lw-d" class="figure-svg">
+                    <title id="lw-t">A에서 B로 Update한 뒤 A로 Rollback했을 때 수정 전후 LWS 소유 Revision</title>
+                    <desc id="lw-d">2개의 행이 있습니다. 위쪽의 수정 전 행에 있는 3개의 상자는 Template A의 rb-5d46b5b8df-1, Template B의 rb-69c4f4c6d8-2, Template A의 두 번째 Revision인 rb-5d46b5b8df-3을 나타냅니다. 아래쪽의 수정 후 행에서는 처음 2개의 상자가 같고 세 번째 점선 상자는 Rollback에서 Revision 1을 재사용함을 나타냅니다. 재현에는 GPU 없이 kind Cluster와 pause Container를 사용했습니다.</desc>
+                    <g font-family="Inter, sans-serif">
+                      <text x="0" y="24" font-size="12" fill="#8a8a8a">수정 전: A에서 B를 거쳐 A로</text>
+                      <rect x="0" y="36" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="105" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">rb-5d46b5b8df-1</text>
+                      <text x="105" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Template A</text>
+                      <rect x="255" y="36" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">rb-69c4f4c6d8-2</text>
+                      <text x="360" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Template B</text>
+                      <rect x="510" y="36" width="210" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="615" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">rb-5d46b5b8df-3</text>
+                      <text x="615" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">Template A 중복 생성(두 번째)</text>
+                      <text x="0" y="134" font-size="12" fill="#8a8a8a">수정 후: A에서 B를 거쳐 A로</text>
+                      <rect x="0" y="146" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="105" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">rb-5d46b5b8df-1</text>
+                      <text x="105" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Template A</text>
+                      <rect x="255" y="146" width="210" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="360" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">rb-69c4f4c6d8-2</text>
+                      <text x="360" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Template B</text>
+                      <rect x="510" y="146" width="210" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6" stroke-dasharray="5 4"/>
+                      <text x="615" y="170" font-size="11.5" fill="#4f5bd5" text-anchor="middle">새 Revision 없음</text>
+                      <text x="615" y="187" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Rollback 시 -1 재사용</text>
+                    </g>
+                  </svg>
+                  <figcaption>Revision 이름은 kind에서 재현했을 때의 이름입니다. Rollback이 완료되면 B가 정리됩니다. 수정 전에는 A의 Key에 Revision 2개가 남고 수정 후에는 1개가 남습니다.</figcaption>
+                </figure>
+
+                <h2 id="alternatives-i-did-not-take">선택하지 않은 대안<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <p><strong>Rollback 계획 방식 변경.</strong>
+                이번 수정에서는 <code>lwsUpdated</code>를 변경하지 않습니다.
+                따라서 Rollback은 여전히 Update로 처리되어 Rollout 계획을 거칩니다.
+                Issue에서는 KEP-238이 Rollback 지원을 목표에서 제외했다고 언급하며 Update 경로에서 기존 Revision을 조회하지 않았던 이유일 수 있다고 설명합니다.
+                저는 Update 경로에서 최종적으로 선택하는 Revision만 변경했습니다.</p>
+
+                <p><strong>이미 존재하는 중복 정리.</strong>
+                PR에서는 이미 중복된 Revision은 이번 수정에서 정리하지 않는다고 명시합니다.
+                기존과 마찬가지로 다른 Revision Key로의 Update가 완료되면 삭제됩니다.
+                <code>TestGetRevisionAndTruncate</code>는 여전히 정리 과정에서 현재 Key의 모든 Revision이 유지되어야 한다고 검증하며 저는 이 부분을 변경하지 않았습니다.</p>
+
+                <p>Data가 동일한 모든 Revision 재사용.
+                Issue에서 저는 Data가 동일하고 배치 정보를 기록한 Revision만 재사용하고 이전 형식의 Revision은 기존 경로에서 처리하자고 제안했습니다.
+                <code>recordPlacementInRevision</code>이 해당 Revision을 별도로 처리하기 때문입니다.
+                이 방식에는 누락된 경우가 있었고 리뷰에서 이를 발견했습니다.</p>
+
+                <h2 id="why-this-change">바뀐 점<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <p>이제 <code>Reconcile</code>과 <code>reconcileHash</code>는 모두 <code>createUpdatedRevision</code>을 호출합니다.
+                실제 동작 코드의 변경은 2개 파일에서 41줄 추가와 4줄 삭제입니다.
+                Update할 Revision의 Key로 Revision을 조회하고 Data가 동일하며 배치 정보를 기록하고 있으면 반환합니다.
+                그렇지 않으면 기존처럼 생성합니다.
+                Data가 동일하지만 Marker가 없는 Revision은 유일한 예외이며 아래에서 설명합니다.
+                이제 <code>CreatingRevision</code> Event는 실제로 Revision을 생성할 때만 기록하며 재사용은 V(2) 수준으로 Log를 남깁니다.</p>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="lw2-t lw2-d" class="figure-svg">
+                    <title id="lw2-t">createUpdatedRevision이 대상 Key의 Revision을 처리하는 방식</title>
+                    <desc id="lw2-d">왼쪽에서 오른쪽으로 상자 3개가 배치되어 있습니다. 대상 Key의 Revision 조회, Data가 동일한지 확인, 배치 정보 기록 여부 확인입니다. 각 단계에서 조건을 충족하면 다음 상자로 이동하며 마지막 상자에서는 재사용으로 이어집니다. 처음 두 단계에서 조건을 충족하지 않으면 아래의 Revision 생성 상자로 이동합니다. 세 번째 단계에서 조건을 충족하지 않으면 아래의 Revision을 생성한 뒤 Marker가 없는 Revision을 삭제하는 상자로 이동합니다.</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="75" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">대상 Key의</text>
+                      <text x="75" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Revision</text>
+                      <path d="M154 48 H 194" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lw2-a)"/>
+                      <rect x="200" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="275" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Data가 동일함</text>
+                      <path d="M354 48 H 394" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lw2-a)"/>
+                      <rect x="400" y="20" width="150" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="475" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">배치 정보 기록</text>
+                      <path d="M554 48 H 594" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#lw2-a)"/>
+                      <rect x="600" y="20" width="120" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="660" y="53" font-size="11.5" fill="#4f5bd5" text-anchor="middle">재사용</text>
+                      <text x="172" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">예</text>
+                      <text x="372" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">예</text>
+                      <text x="572" y="40" font-size="10.5" fill="#8a8a8a" text-anchor="middle">예</text>
+                      <path d="M75 76 V 126 M275 76 V 126" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <rect x="0" y="126" width="350" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="175" y="159" font-size="11.5" fill="#4a4a4a" text-anchor="middle">기존처럼 Revision 생성</text>
+                      <path d="M475 76 V 126" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
+                      <rect x="400" y="126" width="320" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="560" y="150" font-size="11.5" fill="#d62976" text-anchor="middle">Revision 생성 후</text>
+                      <text x="560" y="167" font-size="11.5" fill="#d62976" text-anchor="middle">Marker 없는 Revision 삭제</text>
+                      <text x="0" y="214" font-size="10.5" fill="#8a8a8a">Revision이 없거나 첫 번째 또는 두 번째 조건을 충족하지 않으면 왼쪽 분기로 이동</text>
+                    </g>
+                    <defs>
+                      <marker id="lw2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      </marker>
+                    </defs>
+                  </svg>
+                  <figcaption>빨간색 분기는 Key에 해당하는 Revision의 Data가 동일하고 배치 Marker가 없는 경우에만 적용됩니다. 그 밖의 경우에는 기존처럼 Revision을 생성합니다.</figcaption>
+                </figure>
+
+                <p>리뷰를 통해 Fallback이 바뀌었습니다.
+                11월 23일 anneheartrecord는 main과 <code>c69df9e</code>를 비교한 뒤 Mutation 4개를 실행했습니다.
+                그중 2개는 Test를 계속 통과했으며 임시 Test에서 세 번째 누락을 발견했습니다.
+                이를 통해 3가지 동작이 Test로 검증되지 않았음을 확인했습니다.</p>
+
+                <ul>
+                  <li><code>EqualRevision</code> 검사를 제거해도 Controller와 Revision Unit Test가 통과했습니다.</li>
+                  <li><code>CreateRevision</code>을 <code>reconcileHash</code>에 다시 넣어도 Unit Test와 전체 Integration Test Suite가 통과했습니다. 따라서 Hash 호출 지점은 PR 설명에 있는 kind 실행으로만 검증한 상태였습니다.</li>
+                  <li>Marker가 없는 A에서 B로 Update한 뒤 A로 Rollback하는 임시 Test에서 A의 Key에 <code>-1</code>(Marker 없음)과 <code>-3</code>(Marker 있음)이 남았으며 정리 과정에서도 둘 다 유지되었습니다.</li>
+                </ul>
+
+                <p>리뷰어는 배포된 버전의 Controller가 기록한 Revision에는 Marker가 없다고 지적했습니다.
+                따라서 Exclusive Placement를 사용하지 않는 LWS에서 Rollout 도중 Controller를 Upgrade하고 LWS를 Rollback하면 해당 경로를 거치며 이후 다른 Update가 완료될 때까지 모든 Reconcile에서 Error Log를 남기게 됩니다.
+                리뷰어는 Fallback에서도 <code>recordPlacementInRevision</code>처럼 이전 Revision을 삭제할 수 있는지 물었습니다.</p>
+
+                <p>저도 이전 Revision을 유지할 이유가 없다는 데 동의했습니다.
+                이제 Fallback은 새 Revision을 먼저 생성한 다음 Marker가 없는 Revision을 삭제하고 NotFound는 무시합니다.
+                이는 Key에 해당하는 Revision의 Data가 동일하고 Marker가 없을 때만 수행합니다.
+                <code>GetRevision</code>은 이미 새 Revision을 반환했으며 Data가 동일하다는 것은 <code>placementPolicy</code>가 없다는 뜻입니다.
+                따라서 Marker를 추가해도 배치는 달라지지 않습니다.
+                삭제에 실패하면 Error를 반환하고 다음 Reconcile에서 Marker가 있는 Revision을 재사용합니다.
+                이 변경은 <code>d9f4099</code>에 반영되었고 <code>6ead8ef8</code>에서는 Hash Rollback Test를 추가했습니다.
+                앞선 <code>c69df9e</code>에서는 11월 20일 리뷰 의견에서 요청한 Event 검사를 추가했습니다.</p>
+
+                <h2 id="verification-and-its-conditions">검증과 조건<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <p>검증은 3가지 수준에서 이루어지며 각각 확인하는 내용이 다릅니다.</p>
+
+                <ul>
+                  <li>Unit Test. <code>TestCreateUpdatedRevisionOnRollback</code>은 Revision 재사용과 배치 Marker가 없는 Revision의 Fallback을 검증합니다. <code>TestCreateUpdatedRevisionDeleteFailure</code>는 삭제 실패를 검증합니다. Event Test는 Revision 생성 시 <code>CreatingRevision</code> Event가 1번 발생하고 재사용 시에는 발생하지 않음을 검증합니다. 새 <code>TestReconcileHash</code> 하위 Test는 Deployment 완료 전에 A, B, A 순서로 전환합니다.</li>
+                  <li>envtest 1.37.0에서의 Integration Test. 새 Test Case는 Replica 4개인 LWS를 A에서 B로 Rollout하고 그룹 3을 B로 Update한 뒤 A로 되돌려 Rollout을 완료합니다. main에서는 되돌리는 단계에서 <code>expected 2 revisions, got 3 instead</code>로 실패합니다. 수정 후에는 통과합니다.</li>
+                  <li>kind. 새 Cluster에서 수정 사항을 적용해 Issue의 Ordinal과 Hash Script를 다시 실행했습니다.</li>
+                </ul>
+
+                <figure class="diagram">
+                  <svg viewBox="0 0 720 250" role="img" aria-labelledby="lw3-t lw3-d" class="figure-svg">
+                    <title id="lw3-t">검증 방식별로 확인하는 경로의 범위</title>
+                    <desc id="lw3-d">왼쪽에서 오른쪽으로 Revision Helper, Reconcile 호출 지점, 실제 API Server, kind에서 실행 중인 Manager를 나타내는 상자 4개가 배치되어 있습니다. 처음 2개 상자 아래의 괄호에는 Unit Test라고 표시되어 있습니다. 처음 3개 상자 아래의 더 긴 괄호에는 envtest Integration Test라고 표시되어 있습니다. 4개 상자 전체 아래의 괄호에는 수정 사항의 첫 Local Commit으로 kind 실행, pause Container, GPU 없음이라고 표시되어 있습니다.</desc>
+                    <g font-family="Inter, sans-serif">
+                      <rect x="0" y="20" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="82" y="53" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Revision Helper</text>
+                      <rect x="185" y="20" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="267" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Reconcile 및</text>
+                      <text x="267" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">reconcileHash</text>
+                      <rect x="370" y="20" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="452" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">API Server 및</text>
+                      <text x="452" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Revision 정리</text>
+                      <rect x="555" y="20" width="165" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                      <text x="637" y="44" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Manager 2개</text>
+                      <text x="637" y="61" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Log</text>
+                      <path d="M0 96 V 106 H 350 V 96" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                      <text x="175" y="126" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Unit Test</text>
+                      <path d="M0 146 V 156 H 535 V 146" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                      <text x="267" y="176" font-size="11.5" fill="#8a8a8a" text-anchor="middle">envtest Integration Test(Pod 실행 없음)</text>
+                      <path d="M0 196 V 206 H 720 V 196" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                      <text x="360" y="228" font-size="11.5" fill="#d62976" text-anchor="middle">kind 실행(수정의 첫 Local Commit, pause Container, GPU 없음)</text>
+                    </g>
+                  </svg>
+                  <figcaption>Unit Test와 envtest Test Suite는 최종 코드를 검증합니다. Log와 Manager Replica 2개를 확인한 것은 kind 실행뿐이며 마지막 2개 Commit 이전에 수행했습니다.</figcaption>
+                </figure>
+
+                <p>PR을 올리기 전에 새 Integration Test Case를 main의 Controller 파일과 수정된 코드에서 차례로 실행했습니다.
+                앞서 설명한 실패를 확인한 뒤 통과하는 것을 확인했습니다.
+                이후 리뷰 과정에서 추가된 Commit 2개는 Fallback을 변경하고 Test를 추가했습니다.
+                PR 본문은 검증 명령으로 <code>go test ./pkg/... ./cmd/... -count=1</code>과 <code>go test ./test/integration/controllers/ -count=1</code>을 명시하며 E2E Test는 Local에서 실행하지 않았다고 설명합니다.
+                리뷰 답변에서는 이후 Commit 2개를 반영한 뒤 <code>./pkg/...</code>과 Integration Test Suite가 통과했으며 Hash Test는 <code>revisions under key 7bdcf6cbd6 = [test-sample-7bdcf6cbd6-1 test-sample-7bdcf6cbd6-3], want only the first revision</code>로 실패한다고 보고했습니다.
+                그 실패는 <code>CreateRevision</code>을 다시 넣었을 때 발생합니다.</p>
+
+                <p>kind 실행에는 재현 때와 같은 Cluster 구성인 kind v0.33.0, Kubernetes v1.37.0, Manager Replica 2개와 <code>pause</code> Workload를 사용했습니다.
+                수치는 각 Manager Pod에 기록된 ERROR Log의 줄 수이며 수정 사항을 적용한 실행은 PR을 Push하기 전의 제 Local Commit에서 이루어졌습니다.</p>
+
+                <div class="table-scroll">
+        <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+                <table>
+                  <caption class="sr-only">kind에서 A에서 B로 Update한 뒤 A로 Rollback했을 때 main과 수정 후의 Revision 수와 Error Log 줄 수 비교</caption>
+                  <thead><tr><th scope="col">kind 실행</th><th scope="col">main <code>b869a69</code></th><th scope="col">수정 후</th></tr></thead>
+                  <tbody>
+                    <tr><td>LWS 소유 A의 Revision 수(Ordinal)</td><td>2 (<code>-1</code>과 <code>-3</code>)</td><td>1 (<code>-1</code>)</td></tr>
+                    <tr><td><code>CreatingRevision</code> Event 수(Ordinal)</td><td>3 (최초 생성 시 A, B, 다시 A)</td><td>2 (최초 생성 시 A, B)</td></tr>
+                    <tr><td>Rollback 후와 Label 변경 후 Lease 보유 Manager의 Error Log 줄 수(Ordinal)</td><td>22에서 25(대기 중인 Manager 0)</td><td>0에서 0(두 Pod 모두)</td></tr>
+                    <tr><td>LWS 소유 A의 Revision 수(Hash)</td><td>2 (<code>-1</code>과 <code>-3</code>)</td><td>1</td></tr>
+                    <tr><td>Lease 보유 Manager의 <code>rbh</code> Error Log 줄 수(Hash)</td><td>25</td><td>0</td></tr>
+                  </tbody>
+                </table>
+                </div>
+                </div>
+
+                <p>수정 사항을 적용한 실행은 main 실행과 같은 Script 및 Cluster 구성을 사용했지만 별도의 새 Cluster에서 진행했습니다.</p>
+
+                <h2 id="what-this-does-not-claim">주장하지 않는 것<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <ul>
+                  <li><strong>GPU와 실제 Model Server를 사용하지 않았습니다.</strong> kind 실행에서는 <code>pause</code> Container를 사용했으며 B는 시작되지 않는 Image였습니다. 이 실행은 존재하는 Revision 수와 기록된 Error Log 줄 수만 보여 줍니다. Serving Latency, Throughput, Rollout 속도에 대해서는 아무것도 입증하지 않습니다.</li>
+                  <li><strong>kind 실행은 최종 코드를 검증하지 않습니다.</strong> 제 Local에 있는 수정 사항의 첫 Commit을 대상으로 수행했습니다. Marker가 없는 Revision을 삭제하는 Fallback과 추가 Test는 그 뒤에 반영되었으며 Unit Test로 검증합니다. envtest Test Suite는 최종 코드에서 통과했지만 kind 실행은 다시 수행하지 않았습니다.</li>
+                  <li>표의 수치는 각각 Cluster 1개에서 1회 실행한 결과입니다. 분포가 아니라 집계 수치입니다.</li>
+                  <li>이번 수정은 이미 존재하는 중복을 정리하지 않습니다. 이전과 마찬가지로 다른 Revision Key로의 Update가 완료될 때만 삭제합니다.</li>
+                  <li>Marker가 없는 Revision의 경우는 배포된 버전의 Controller 동작에 대한 리뷰어의 분석입니다. 리뷰어의 임시 Test와 제가 추가한 Unit Test로 확인했습니다. Cluster에서 Rollout 도중 배포된 버전의 Controller를 Upgrade하지는 않았습니다.</li>
+                  <li>PR에 명시한 대로 E2E Test는 Local에서 실행하지 않았습니다.</li>
+                  <li>ahg-g는 PR을 승인했으며 실제 오류라고 적었습니다. 공개 논의에서는 설계에 대한 Maintainer의 추가 의견이 확인되지 않습니다. 첫 번째 수정의 설계, 호출 지점, 범위는 제가 정했으며 Fallback은 리뷰를 통해 변경되었습니다.</li>
+                </ul>
+
+                <div class="wrapup">
+                <h2 id="wrapping-up">마치며<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 링크">#</a></h2>
+
+                <ul>
+                  <li>Update 도중 Rollback하면 동일한 Template에 대해 두 번째 ControllerRevision이 생성되었으며 다른 Template으로의 Update가 완료될 때까지 해당 Revision을 조회할 때마다 ERROR Log가 기록되었습니다. Workload는 올바른 Template을 유지했습니다.</li>
+                  <li>이번 수정은 Ordinal 경로와 Hash 경로 모두에서 대상 Key에 해당하는 Revision을 먼저 조회하고 Data가 동일하며 배치 정보를 기록하고 있으면 재사용합니다.</li>
+                  <li>리뷰에서는 배포된 버전의 Controller에서 생성한 Marker 없는 Revision도 결국 중복된다는 사실을 발견했습니다. 따라서 이제 해당 Fallback은 이전 Revision을 새 Revision으로 교체하며 Test로 검증하지 않았던 동작에도 Test를 추가했습니다.</li>
+                </ul>
+
+                <p>변경할 때마다 Revision을 생성하고 기존 Revision을 재사용하지 않는 저장소는 Update가 중단되기 전까지 올바르게 동작합니다.
+                생성하기 전에 Key를 조회하면 아직 남아 있는 Revision으로 Rollback했을 때 해당 Template의 Revision이 1개만 남습니다.</p>
+
+                <p>읽어 주셔서 감사합니다.</p>
+                </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=21ba69ec4d"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
