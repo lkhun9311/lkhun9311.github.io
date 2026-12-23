@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>なぜvLLMのHF3FSコネクタはプリエンプトされたリクエストのブロックハッシュで別のリクエストのKVを保存できてしまったのか？ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="なぜvLLMのHF3FSコネクタはプリエンプトされたリクエストのブロックハッシュで別のリクエストのKVを保存できてしまったのか？ | Kwanghun Lee" />
+  <meta property="og:description" content="vllm-project/vllm #69271。キューに入ったHF3FSの保存タスクがプリエンプションによって解放されて別のリクエストによって上書きされたブロックを収集する可能性がありました。ステップの実行前にプリエンプトされたリクエストの保存タスクのgatherだけを待機して3FSへの書き込みは待機しないようにhandle_preemptionsを追加しました。GPUテストでは修正前に保存された15ページのうち14ページが参照値と異なっていました。修正後は全15ページの相対誤差が0.0と出力されました。約51回のプリエンプションが発生するモッククライアントでの実行では待機時間の合計が1回の実行あたり25～29 msでした。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/vllm-hf3fs-preempted-save-fence.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="なぜvLLMのHF3FSコネクタはプリエンプトされたリクエストのブロックハッシュで別のリクエストのKVを保存できてしまったのか？ | Kwanghun Lee" />
+  <meta name="twitter:description" content="vllm-project/vllm #69271。キューに入ったHF3FSの保存タスクがプリエンプションによって解放されて別のリクエストによって上書きされたブロックを収集する可能性がありました。ステップの実行前にプリエンプトされたリクエストの保存タスクのgatherだけを待機して3FSへの書き込みは待機しないようにhandle_preemptionsを追加しました。GPUテストでは修正前に保存された15ページのうち14ページが参照値と異なっていました。修正後は全15ページの相対誤差が0.0と出力されました。約51回のプリエンプションが発生するモッククライアントでの実行では待機時間の合計が1回の実行あたり25～29 msでした。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="vllm-project/vllm #69271。キューに入ったHF3FSの保存タスクがプリエンプションによって解放されて別のリクエストによって上書きされたブロックを収集する可能性がありました。ステップの実行前にプリエンプトされたリクエストの保存タスクのgatherだけを待機して3FSへの書き込みは待機しないようにhandle_preemptionsを追加しました。GPUテストでは修正前に保存された15ページのうち14ページが参照値と異なっていました。修正後は全15ページの相対誤差が0.0と出力されました。約51回のプリエンプションが発生するモッククライアントでの実行では待機時間の合計が1回の実行あたり25～29 msでした。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=7fd2d011e4" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/vllm-hf3fs-preempted-save-fence.html", "ko": "../../ko/open-source/vllm-hf3fs-preempted-save-fence.html", "ja": "vllm-hf3fs-preempted-save-fence.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=vllm-project">#vLLM</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>なぜvLLMのHF3FSコネクタはプリエンプトされたリクエストのブロックハッシュで別のリクエストのKVを保存できてしまったのか？</h1>
+        <p class="article-date">2026年12月8日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/vllm-project/vllm/pull/69271" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>vllm-project/vllm#69271</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="vllm-hf3fs-preempted-save-fence"></aside>
+              <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+<li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#what-changed">変更内容 </a></li><li><a href="#how-the-review-shaped-it">レビューによる修正内容の変化 </a></li><li><a href="#verification-and-its-conditions">検証とその条件 </a></li><li><a href="#what-this-does-not-claim">この修正で確認していないこと </a></li><li><a href="#wrapping-up">まとめ </a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <details class="summary-panel" aria-label="概要">
+          <summary class="sp-head"><span class="sp-title">概要</span></summary>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>vLLM の HF3FS KV コネクタ<ul><li><code>HF3FSKVConnector</code> とそのバックグラウンド保存 Thread</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>プリエンプトされたリクエストのブロックハッシュで保存されたページに別のリクエストの KV が格納されていた<ul><li>GPU テストで対象リクエストのみを実行した参照値と比較して<span class="em-hot hl-bad">15ページ中14ページが不一致</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">キューに入った保存タスクがプリエンプションによって解放された後のブロックを収集していた</span><ul><li><code>Scheduler._preempt_request</code> は <code>request_finished</code> を呼び出さずにブロックを解放</li><li><code>handle_preemptions</code> は何も処理しない実装を継承</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>HF3FS 向けの <code>handle_preemptions</code><ul><li>プリエンプトされたリクエストの保存タスクの gather を待機</li><li>3FS への書き込みとメタデータの確定は待機しない</li></ul></li><li>gather 開始後に保存が失敗した場合の保存ストリームの Fencing</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>対象リクエストのハッシュで保存された15ページの相対誤差<ul><li>最大1.2084 → <span class="em-hot hl-good">全15ページで0.0に減少</span></li></ul></li><li>約51回のプリエンプションが発生するモッククライアントでの待機時間<ul><li>gather のみを待機する修正版で1回の実行あたり25～29 ms</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>vLLM の HF3FS コネクタはバックグラウンド Thread で KV ブロックを保存します。
+        プリエンプションはリクエストのブロックを即座に解放してその Thread の完了を待機しません。
+        そのためキューに残っていた保存タスクが同じステップですでに別のリクエストに割り当てられたブロックをコピーする可能性がありました。
+        PR #69271ではステップの実行前にコネクタがこれらのコピーの完了を待機するようにしました。</p>
+
+        <p>修正前はプリエンプトされたリクエストの保存済みページに別のリクエストの KV が格納されていました。
+        この PR のテストでは15ページ中14ページで1.0049～1.2084の相対誤差が出力されました。
+        修正後は全15ページで0.0が出力されました。</p>
+
+        <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a> にこの不具合が記載されています。
+        私は1基の A10G でコネクタのエンドツーエンド実行を行っているときにこの不具合を発見しました。
+        3FS の代わりにリポジトリ内のモックファイルクライアントとメタデータサーバーを使用しました。</p>
+
+        <p><code>wait_for_save</code> は保存タスクをキューに入れます。
+        保存 Thread は後からブロックを収集します。
+        gather の前に待機するのはタスクがキューに入った時点で記録された CUDA イベントだけです。</p>
+
+        <p>その間にリクエストがプリエンプトされるとブロックはプールに返却されます。
+        別のリクエストが同じステップでそれらのブロックを取得できます。
+        そのリクエストの forward がブロックに書き込みます。
+        その後にキューに入っていた保存タスクが gather を実行して別のリクエストの KV を読み取ります。
+        その KV をプリエンプトされたリクエストのブロックハッシュで保存します。
+        後続のリクエストが同じプレフィックスを持つ場合は Cache ヒットとして誤った KV を読み込む可能性があります。</p>
+
+        <p>再現テストでは48個の GPU ブロックと253トークンのプロンプト2つを使用してそれぞれ greedy decoding で480トークンを生成しました。
+        対象リクエストは2番目に到着してプリエンプトされる側でした。
+        テストでは対象リクエストの最初の保存を保留してその後に保存されたページを対象リクエストだけを実行して得られたページと比較しました。
+        保留された保存タスクの対象はブロック32～46でした。
+        保存が保留されている間に別のリクエストにブロック33～46が割り当てられました。</p>
+
+                <figure class="diagram fig-play">
+        <svg viewBox="-2 0 744 174" role="img" aria-labelledby="hf1-t hf1-d" class="figure-svg">
+        <title id="hf1-t">キューに入った HF3FS の保存タスクが別のリクエストの KV を保存した仕組み</title>
+        <desc id="hf1-d">4段階の処理。対象リクエストがブロック32～46に KV を書き込みます。wait_for_save が後から gather を実行する保存タスクをキューに入れます。プリエンプションがブロックを解放して別のリクエストがブロック33～46に書き込みます。キューに入っていた保存タスクがその KV を収集して対象リクエストのハッシュで保存します。15ページ中14ページが対象リクエストだけを実行した場合と異なります。</desc>
+        <defs><marker id="hf1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="hf1-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="hf1-fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="hf1-fi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a4a4a"/></marker></defs>
+        <g font-family="Inter, sans-serif"><text x="0" y="44" font-size="13" fill="#8a8a8a" text-anchor="start">GPU ブロック</text><rect x="120" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="158" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="196" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="234" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="272" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="310" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="348" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="386" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="424" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="462" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="500" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="538" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="576" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="614" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><rect x="652" y="26" width="34" height="26" rx="4" fill="#fff" stroke="#cfc8d8" stroke-width="1.4"/><g data-s="1"><rect x="120" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="158" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="196" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="234" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="272" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="310" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="348" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="386" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="424" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="462" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="500" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="538" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="576" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="614" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><rect x="652" y="26" width="34" height="26" rx="4" fill="#eef0fc" stroke="#4f5bd5" stroke-width="1.4"/><text x="120" y="18" font-size="12.5" fill="#4f5bd5" text-anchor="start">対象リクエストの KV</text></g><g data-s="3"><rect x="158" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="196" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="234" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="272" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="310" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="348" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="386" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="424" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="462" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="500" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="538" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="576" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="614" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><rect x="652" y="26" width="34" height="26" rx="4" fill="#fdeef5" stroke="#d62976" stroke-width="1.4"/><text x="686" y="18" font-size="12.5" fill="#d62976" text-anchor="end">33～46には別のリクエストの KV が格納されている</text></g><text x="137" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">32</text><text x="175" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">33</text><text x="213" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">34</text><text x="251" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">35</text><text x="289" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">36</text><text x="327" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">37</text><text x="365" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">38</text><text x="403" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">39</text><text x="441" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">40</text><text x="479" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">41</text><text x="517" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">42</text><text x="555" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">43</text><text x="593" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">44</text><text x="631" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">45</text><text x="669" y="43" font-size="11.5" fill="#4a4a4a" text-anchor="middle">46</text><g data-s="2"><path d="M120 60 L 120 68 L 686 68 L 686 60" fill="none" stroke="#4a4a4a" stroke-width="1.4" stroke-dasharray="4 3"/><text x="403" y="84" font-size="12.5" fill="#4a4a4a" text-anchor="middle">保留中の保存: 対象リクエストのハッシュを保持したまま gather は未実行</text></g><g data-s="4"><path class="fp-flow" d="M403 90 L 403 114" fill="none" stroke="#d62976" stroke-width="2" marker-end="url(#hf1-fb)"/><rect x="30" y="118" width="680" height="52" rx="10" fill="#fdeef5" stroke="#d62976" stroke-width="1.6"/><text x="370" y="138" font-size="13" fill="#d62976" text-anchor="middle">対象リクエストのハッシュで3FS に保存</text><text x="370" y="156" font-size="12.5" fill="#4a4a4a" text-anchor="middle">15ページ中14ページが対象リクエストだけを実行した場合と不一致 (相対誤差は最大1.2084)</text></g></g>
+        </svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+        <ol class="fp-steps"><li><span>対象リクエストが GPU ブロック32～46に自身の KV を書き込みます。</span></li><li><span><code>wait_for_save</code> が対象リクエストのブロックハッシュを持つ保存タスクをキューに入れます。<br>
+        ブロックを読み取る gather はまだ実行されていません。</span></li><li><span>プリエンプションがブロックを解放します。<br>
+        別のリクエストがブロック33～46を取得して自身の KV を書き込みます。<br>
+        ブロック32は再利用されません。</span></li><li><span>キューに入っていた保存タスクがここで gather を実行します。<br>
+        別のリクエストの KV を対象リクエストのハッシュで保存します。<br>
+        15ページ中14ページが対象リクエストだけを実行した場合と異なります。</span></li></ol>
+        <figcaption>PR で1基の A10G を使用した再現テスト。実行順序を強制するために保存を保留しました。</figcaption>
+        </figure>
+
+
+        <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>ブロックを書き込んだステップの後に gather を実行する非同期保存
+            <ul><li>gather はステップ内ではなく保存 Thread で実行される</li></ul></li>
+          <li><code>request_finished</code> を呼び出さずにブロックを解放するプリエンプション
+            <ul><li><code>Scheduler._preempt_request</code> がブロックを直接解放する</li></ul></li>
+          <li>HF3FS が実装していなかったコネクタフック
+            <ul><li><code>KVConnectorBase_V1.handle_preemptions</code> は非同期保存を使用するコネクタ向けのフックとして文書化されている</li><li>HF3FS は何も処理しない実装を継承していた</li></ul></li>
+        </ul>
+
+        <p>Issue #61248の説明ではすでにこの問題が指摘されていました。
+        通常の推論処理中にバックグラウンドの gather が開始される前にリクエストのコピー元ブロックを保護する必要があると記載されていました。
+        この記述が問題を特定する手掛かりになりました。</p>
+
+        <h2 id="what-changed">変更内容 <a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
+
+        <p><code>build_connector_meta</code> はステップ内で <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883">プリエンプトされたリクエストの ID をコピーして</a> コネクタのメタデータに格納します。
+        <code>handle_preemptions</code> はステップが forward を実行する前または読み込みを開始する前に <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705">それらの ID を保存マネージャーに渡します</a>。</p>
+
+        <p>各保存タスクは小さな <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L115-L123">gather レコード</a> を保持します。
+        レコードには <code>threading.Event</code> と CUDA イベントが格納されます。
+        保存 Thread は gather の後に保存ストリーム上で CUDA イベントを記録してから <code>Event</code> をセットします。
+        gather を実行せずに終了したタスクも <code>Event</code> をセットします。</p>
+
+        <pre data-lang="python"><code>def wait_for_gathers(self, request_ids: set[str]) -&gt; None:
+    # Stop at once if an earlier save-stream error left the reads unfenced.
+    self._raise_if_unfenced()
+    # request_ids are the requests preempted in this step.
+    for request_id in request_ids:
+        # Every queued save of that request still holds its gather record.
+        for gather in self._save_gathers.get(request_id, ()):
+            # Wait until the save thread has enqueued the gather, or ended the task without one.
+            gather.enqueued.wait()
+            # The save thread may have failed while this thread waited.
+            self._raise_if_unfenced()
+            # A task that ended without a gather has no CUDA event to wait on.
+            if gather.cuda_event is not None:
+                # Block the host until the gather has finished reading the KV blocks.
+                # The 3FS write and the metadata confirm are not waited for.
+                gather.cuda_event.synchronize()</code></pre>
+
+        <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code></a> はシグナルを待機してからホスト上で CUDA イベントを同期します。
+        3FS への書き込みとメタデータの確定は待機しません。
+        これらの処理はデバイスバッファのみを読み取ります。</p>
+
+        <p>この待機は現在のストリーム上での待機ではなくホストでの同期です。
+        HF3FS の読み込み処理は独自のストリーム上で KV Cache への scatter を実行します。
+        現在のストリーム上で待機するだけでは再利用されたブロックへの読み込みを gather の後に実行する順序を保証できません。</p>
+
+                <figure class="diagram fig-play">
+        <svg viewBox="-2 0 730 250" role="img" aria-labelledby="hf2-t hf2-d" class="figure-svg">
+        <title id="hf2-t">マージされた修正は保存処理全体ではなく gather のみを待機</title>
+        <desc id="hf2-d">保存タスクには3段階の処理があります。KV ブロックからデバイスバッファへの gather、3FS への書き込み、メタデータの確定です。KV ブロックを読み取るのは gather だけなのでその完了後は安全に再利用できます。最初の修正版は保存処理全体を待機していました。マージされた修正はプリエンプトされたリクエストの ID を指定して handle_preemptions を呼び出してステップの実行前にそれらの gather をホスト上で待機します。</desc>
+        <defs><marker id="hf2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="hf2-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="hf2-fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="hf2-fi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a4a4a"/></marker></defs>
+        <g font-family="Inter, sans-serif"><text x="0" y="16" font-size="12.5" fill="#8a8a8a" text-anchor="start">保存 Thread 上の1つの保存タスク</text><g data-s="1"><rect x="0" y="26" width="226" height="54" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="113" y="48.5" font-size="13" fill="#4f5bd5" text-anchor="middle">gather</text><text x="113" y="65.5" font-size="13" fill="#4a4a4a" text-anchor="middle">KV ブロックからデバイスバッファへ</text><path d="M230 53 L 256 53" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#hf2-a)"/><rect x="262" y="26" width="204" height="54" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="364" y="48.5" font-size="13" fill="#4a4a4a" text-anchor="middle">3FS への書き込み</text><text x="364" y="65.5" font-size="13" fill="#4a4a4a" text-anchor="middle">バッファから読み取り</text><path d="M470 53 L 494 53" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#hf2-a)"/><rect x="500" y="26" width="220" height="54" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/><text x="610" y="57" font-size="13" fill="#4a4a4a" text-anchor="middle">メタデータの確定</text></g><g data-s="2"><path d="M244 22 L 244 150" stroke="#4f5bd5" stroke-width="2" stroke-dasharray="5 4"/><text x="250" y="106" font-size="12.5" fill="#4f5bd5" text-anchor="start">ここからブロックを安全に再利用可能</text></g><g data-s="3"><path d="M724 22 L 724 150" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="5 4"/><text x="718" y="134" font-size="12.5" fill="#8a8a8a" text-anchor="end">最初の修正版はここまで待機</text></g><g data-s="4"><text x="0" y="178" font-size="12.5" fill="#8a8a8a" text-anchor="start">次のステップの forward と読み込みの開始前</text><rect x="0" y="188" width="226" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="113" y="211.5" font-size="13" fill="#4f5bd5" text-anchor="middle">handle_preemptions</text><text x="113" y="228.5" font-size="13" fill="#4a4a4a" text-anchor="middle">プリエンプトされたリクエストの ID</text><path d="M230 216 L 262 216" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#hf2-a)"/><rect x="268" y="188" width="456" height="56" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/><text x="496" y="211.5" font-size="13" fill="#4f5bd5" text-anchor="middle">ホスト上での wait_for_gathers</text><text x="496" y="228.5" font-size="13" fill="#4a4a4a" text-anchor="middle">enqueued.wait()の後に cuda_event.synchronize()</text><path class="fp-flow" d="M496 186 C 496 160, 244 170, 244 152" fill="none" stroke="#4f5bd5" stroke-width="2" marker-end="url(#hf2-fg)"/></g></g>
+        </svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+        <ol class="fp-steps"><li><span>保存タスクは保存 Thread 上で3段階の処理を実行します。<br>
+        KV ブロックを読み取るのは gather だけです。</span></li><li><span>gather の完了後はブロックを安全に再利用できます。<br>
+        3FS への書き込みとメタデータの確定はデバイスバッファのみを読み取ります。</span></li><li><span>最初の修正版は保存処理全体の完了を待機していました。</span></li><li><span>マージされた修正はプリエンプトされたリクエストの ID を <code>handle_preemptions</code> に渡します。<br>
+        <code>wait_for_gathers</code> はそれらの gather が完了するまでホスト上で待機します。</span></li></ol>
+        <figcaption>レビューではブロックを読み取るのは gather だけであると指摘されました。HF3FS の読み込み処理は独自のストリーム上で scatter を実行するためホスト上で待機します。</figcaption>
+        </figure>
+
+
+        <p>保存処理はいくつかの gather を開始した後に失敗する可能性があります。
+        それらの gather は引き続きブロックを読み取って保存バッファに書き込んでいる可能性があります。
+        現在の <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L409-L427">失敗時の処理経路</a> ではバッファをプールに返却する前に保存ストリームを同期します。
+        その同期が失敗した場合はバッファをプールに返却しません。
+        エラーが記録されて <code>wait_for_gathers</code> と完了確認のポーリング処理が例外を送出します。
+        その後にエンジンは停止してまだ読み取られている可能性があるブロックを再利用しません。
+        バッファを早期に返却する処理はこの PR 以前から存在していました。</p>
+
+        <h2 id="how-the-review-shaped-it">レビューによる修正内容の変化 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
+
+        <p>私の最初の修正版はプリエンプトされた各リクエストの保存処理全体の完了を待機していました。
+        これには3FS への書き込みとメタデータの確定も含まれていました。</p>
+
+        <p>almogtavor は11月23日にブロックを再利用する前に完了する必要があるのは gather だけだとコメントしました。
+        almogtavor は gather イベントを待機する方法を提案しました。
+        私は同意してコミット <code>23884c5e</code> で待機処理を変更しました。
+        当初は現在のストリームに gather イベントを待機させる予定でした。
+        読み込み経路を確認した結果、前述の理由からホスト上での待機を採用しました。</p>
+
+        <p>bzsuni は同じコードにある2つ目の問題を指摘しました。
+        ブロックごとの2回目の gather の起動で例外が発生した場合は <code>cuda_event</code> が <code>None</code> の状態でも最初の gather が KV を読み取り続けている可能性がありました。
+        その場合は待機していた処理が再開してしまいます。
+        コミット <code>7528cc07</code> でこの問題を修正してコミット <code>9f017618</code> で失敗時の処理経路にストリームの Fencing を追加しました。
+        同じ push で主要なテストも変更してプリエンプションを実行するステップが <code>wait_for_gathers</code> を呼び出した時点で保留中の保存を再開するようにしました。
+        Timeout による再開は廃止しました。</p>
+
+        <p>almogtavor は12月4日に承認して gather のみを待機する処理と gather 失敗時の処理の両方に問題がないと記述しました。
+        bzsuni は12月1日のコメントで修正を確認しました。
+        orozery は CI を実行して12月8日に承認しました。</p>
+
+        <p>main をブランチにマージした後に CI で2件の失敗が発生しました。
+        失敗時の処理を確認するテストでは <code>torch.cuda.Stream.synchronize</code> にパッチを適用していました。
+        #66969以降はマネージャーが汎用の <code>torch.Stream</code> を使用しています。
+        そのためパッチが機能しなくなりました。
+        mypy もテストファイル内の10件のエラーを検出しました。
+        私は orozery に2つの選択肢を提示しました。
+        1つはマネージャーに小さな <code>_fence_save_stream()</code> メソッドを追加することでした。
+        もう1つはテスト内で保存ストリームをサブクラスに置き換えることでした。
+        コネクタのコードを変更せずに済むようにコミット <code>1c90031b</code> で2つ目の方法を選択しました。</p>
+
+        <h2 id="verification-and-its-conditions">検証とその条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+
+        <p>すべての GPU テストでは1基の A10G (g5.xlarge) と torch 2.14.0+cu130 を使用しました。
+        各検証条件は個別のプロセスで実行しました。
+        ベースは main のコミット <code>0e3c8dbd</code> でした。</p>
+
+        <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <thead><tr><th>検証条件</th><th>pytest の結果</th><th>対象リクエストのハッシュで保存されたページ</th></tr></thead>
+          <tbody>
+            <tr><td>main + テスト</td><td>1 failed in 179.02 s</td><td>15ページ中14ページが不一致 (0.7346～1.2084)</td></tr>
+            <tr><td>最初の修正版 <code>4ec2f316</code></td><td>1 passed in 51.90 s</td><td>全15ページで0.0</td></tr>
+            <tr><td>gather のみの待機 <code>23884c5e</code></td><td>1 passed in 204.89 s</td><td>全15ページで0.0</td></tr>
+            <tr><td><code>9f017618</code></td><td>2 passed in 35.75 s</td><td>全15ページで0.0</td></tr>
+            <tr><td><code>wait_for_gathers</code> が即座に戻る場合</td><td>1 failed in 24.14 s</td><td>待機が早期に終了</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+                <figure class="diagram">
+        <svg viewBox="-2 0 720 250" role="img" aria-labelledby="hf3-t hf3-d" class="figure-svg">
+        <title id="hf3-t">修正前後における保存された15ページの相対誤差</title>
+        <desc id="hf3-d">対象リクエストのハッシュで保存された15ページそれぞれの相対誤差を対象リクエストだけを実行した参照値と比較した棒グラフ。main に新しいテストを追加した場合はページ0が0.0でページ1～14が0.7346～1.2084です。修正後は全15ページで0.0です。相対誤差が0.05を超えるとテストは失敗します。</desc>
+        <g font-family="Inter, sans-serif"><path d="M44 200 L 716 200" stroke="#ece3f7" stroke-width="1"/><text x="38" y="204" font-size="10.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M44 157.5 L 716 157.5" stroke="#ece3f7" stroke-width="1"/><text x="38" y="161.5" font-size="10.5" fill="#7d5fa3" text-anchor="end">0.35</text><path d="M44 115 L 716 115" stroke="#ece3f7" stroke-width="1"/><text x="38" y="119" font-size="10.5" fill="#7d5fa3" text-anchor="end">0.7</text><path d="M44 72.5 L 716 72.5" stroke="#ece3f7" stroke-width="1"/><text x="38" y="76.5" font-size="10.5" fill="#7d5fa3" text-anchor="end">1.05</text><path d="M44 30 L 716 30" stroke="#ece3f7" stroke-width="1"/><text x="38" y="34" font-size="10.5" fill="#7d5fa3" text-anchor="end">1.4</text><path d="M44 193.929 L 716 193.929" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="68.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="67.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">0</text><path d="M94.8 200 L 94.8 81.9764 Q 94.8 77.9764 98.8 77.9764 L 107.2 77.9764 Q 111.2 77.9764 111.2 81.9764 L 111.2 200 Z" fill="#ef99ad"/><rect x="113.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="112.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">1</text><path d="M139.6 200 L 139.6 80.3371 Q 139.6 76.3371 143.6 76.3371 L 152 76.3371 Q 156 76.3371 156 80.3371 L 156 200 Z" fill="#ef99ad"/><rect x="158" y="198" width="16.4" height="2" fill="#7266bc"/><text x="157" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">2</text><path d="M184.4 200 L 184.4 58.225 Q 184.4 54.225 188.4 54.225 L 196.8 54.225 Q 200.8 54.225 200.8 58.225 L 200.8 200 Z" fill="#ef99ad"/><rect x="202.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="201.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">3</text><path d="M229.2 200 L 229.2 57.2657 Q 229.2 53.2657 233.2 53.2657 L 241.6 53.2657 Q 245.6 53.2657 245.6 57.2657 L 245.6 200 Z" fill="#ef99ad"/><rect x="247.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="246.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">4</text><path d="M274 200 L 274 58.3343 Q 274 54.3343 278 54.3343 L 286.4 54.3343 Q 290.4 54.3343 290.4 58.3343 L 290.4 200 Z" fill="#ef99ad"/><rect x="292.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="291.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">5</text><path d="M318.8 200 L 318.8 65.0736 Q 318.8 61.0736 322.8 61.0736 L 331.2 61.0736 Q 335.2 61.0736 335.2 65.0736 L 335.2 200 Z" fill="#ef99ad"/><rect x="337.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="336.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">6</text><path d="M363.6 200 L 363.6 76.5364 Q 363.6 72.5364 367.6 72.5364 L 376 72.5364 Q 380 72.5364 380 76.5364 L 380 200 Z" fill="#ef99ad"/><rect x="382" y="198" width="16.4" height="2" fill="#7266bc"/><text x="381" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">7</text><path d="M408.4 200 L 408.4 86.3721 Q 408.4 82.3721 412.4 82.3721 L 420.8 82.3721 Q 424.8 82.3721 424.8 86.3721 L 424.8 200 Z" fill="#ef99ad"/><rect x="426.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="425.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">8</text><path d="M453.2 200 L 453.2 114.799 Q 453.2 110.799 457.2 110.799 L 465.6 110.799 Q 469.6 110.799 469.6 114.799 L 469.6 200 Z" fill="#ef99ad"/><rect x="471.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="470.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">9</text><path d="M498 200 L 498 107.282 Q 498 103.282 502 103.282 L 510.4 103.282 Q 514.4 103.282 514.4 107.282 L 514.4 200 Z" fill="#ef99ad"/><rect x="516.4" y="198" width="16.4" height="2" fill="#7266bc"/><text x="515.4" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">10</text><path d="M542.8 200 L 542.8 108.193 Q 542.8 104.193 546.8 104.193 L 555.2 104.193 Q 559.2 104.193 559.2 108.193 L 559.2 200 Z" fill="#ef99ad"/><rect x="561.2" y="198" width="16.4" height="2" fill="#7266bc"/><text x="560.2" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">11</text><path d="M587.6 200 L 587.6 104.489 Q 587.6 100.489 591.6 100.489 L 600 100.489 Q 604 100.489 604 104.489 L 604 200 Z" fill="#ef99ad"/><rect x="606" y="198" width="16.4" height="2" fill="#7266bc"/><text x="605" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">12</text><path d="M632.4 200 L 632.4 100.895 Q 632.4 96.895 636.4 96.895 L 644.8 96.895 Q 648.8 96.895 648.8 100.895 L 648.8 200 Z" fill="#ef99ad"/><rect x="650.8" y="198" width="16.4" height="2" fill="#7266bc"/><text x="649.8" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">13</text><path d="M677.2 200 L 677.2 88.74 Q 677.2 84.74 681.2 84.74 L 689.6 84.74 Q 693.6 84.74 693.6 88.74 L 693.6 200 Z" fill="#ef99ad"/><rect x="695.6" y="198" width="16.4" height="2" fill="#7266bc"/><text x="694.6" y="216" font-size="10.5" fill="#7d5fa3" text-anchor="middle">14</text><path d="M44 200 L 716 200" stroke="#6b4a94" stroke-width="1.2"/><text x="380" y="234" font-size="11" fill="#7d5fa3" text-anchor="middle">対象リクエストのハッシュで保存されたページ</text><text x="8" y="14" font-size="11" fill="#7d5fa3" text-anchor="start">相対誤差</text><path d="M326 10 L 350 10" stroke="#a58fe0" stroke-width="1.4" stroke-dasharray="4 3"/><text x="356" y="14" font-size="11" fill="#4a4a4a" text-anchor="start">テストの上限値 0.05</text><rect x="466" y="4" width="12" height="12" rx="2" fill="#ef99ad"/><text x="483" y="14" font-size="11" fill="#4a4a4a" text-anchor="start">main + テスト</text><rect x="596" y="4" width="12" height="12" rx="2" fill="#7266bc"/><text x="613" y="14" font-size="11" fill="#4a4a4a" text-anchor="start">修正後</text><rect class="tip-hit" x="44" y="30" width="44.8" height="170" data-tip="ページ0&#10;main + テスト: 0.0&#10;修正後: 0.0"/><rect class="tip-hit" x="88.8" y="30" width="44.8" height="170" data-tip="ページ1&#10;main + テスト: 1.0049&#10;修正後: 0.0"/><rect class="tip-hit" x="133.6" y="30" width="44.8" height="170" data-tip="ページ2&#10;main + テスト: 1.0184&#10;修正後: 0.0"/><rect class="tip-hit" x="178.4" y="30" width="44.8" height="170" data-tip="ページ3&#10;main + テスト: 1.2005&#10;修正後: 0.0"/><rect class="tip-hit" x="223.2" y="30" width="44.8" height="170" data-tip="ページ4&#10;main + テスト: 1.2084&#10;修正後: 0.0"/><rect class="tip-hit" x="268" y="30" width="44.8" height="170" data-tip="ページ5&#10;main + テスト: 1.1996&#10;修正後: 0.0"/><rect class="tip-hit" x="312.8" y="30" width="44.8" height="170" data-tip="ページ6&#10;main + テスト: 1.1441&#10;修正後: 0.0"/><rect class="tip-hit" x="357.6" y="30" width="44.8" height="170" data-tip="ページ7&#10;main + テスト: 1.0497&#10;修正後: 0.0"/><rect class="tip-hit" x="402.4" y="30" width="44.8" height="170" data-tip="ページ8&#10;main + テスト: 0.9687&#10;修正後: 0.0"/><rect class="tip-hit" x="447.2" y="30" width="44.8" height="170" data-tip="ページ9&#10;main + テスト: 0.7346&#10;修正後: 0.0"/><rect class="tip-hit" x="492" y="30" width="44.8" height="170" data-tip="ページ10&#10;main + テスト: 0.7965&#10;修正後: 0.0"/><rect class="tip-hit" x="536.8" y="30" width="44.8" height="170" data-tip="ページ11&#10;main + テスト: 0.789&#10;修正後: 0.0"/><rect class="tip-hit" x="581.6" y="30" width="44.8" height="170" data-tip="ページ12&#10;main + テスト: 0.8195&#10;修正後: 0.0"/><rect class="tip-hit" x="626.4" y="30" width="44.8" height="170" data-tip="ページ13&#10;main + テスト: 0.8491&#10;修正後: 0.0"/><rect class="tip-hit" x="671.2" y="30" width="44.8" height="170" data-tip="ページ14&#10;main + テスト: 0.9492&#10;修正後: 0.0"/></g><defs><marker id="hf3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/></marker></defs>
+        </svg>
+        <figcaption>PR で小数点以下4桁まで出力された値。ページ0は再利用されなかったため修正前も0.0でした。修正後はすべてのページで0.0が出力されて棒は軸上に位置しています。</figcaption>
+        </figure>
+
+
+        <p>最後の行は待機処理が早期に戻る場合をテストが検出できることを示しています。
+        2つ目のテストである <code>test_failed_gather_still_fences_its_reads</code> はコミット <code>23884c5e</code> で「Fencing の完了前に待機処理が戻った」というエラーによって失敗しました。
+        両方のテストは実行順序を強制するために private メソッドにパッチを適用しています。
+        PR にはそのことと <code>tests/AGENTS.md</code> がその方法を使用しないよう求めていることを記載しています。
+        この実行順序を制御するための public フックは見つかりませんでした。</p>
+
+        <p>待機によるコストも測定しました。
+        負荷条件はモックファイルクライアントを使用した128個の GPU ブロック上での64リクエストで入力256トークンと出力256トークンでした。
+        1回の実行あたり約51回のプリエンプションが発生しました。</p>
+
+        <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <thead><tr><th>指標</th><th>保存処理全体の待機 <code>4ec2f316</code></th><th>gather のみの待機 <code>23884c5e</code></th></tr></thead>
+          <tbody>
+            <tr><td>1回の実行あたりの待機回数</td><td>51</td><td>51</td></tr>
+            <tr><td>1回の実行あたりの合計待機時間</td><td>0.040～0.044 s</td><td>0.025～0.029 s</td></tr>
+            <tr><td>1回の待機の最大時間</td><td>28～32 ms</td><td>21～25 ms</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>モッククライアントはローカルファイルに書き込みます。
+        これらの数値から実際の3FS について判断することはできません。</p>
+
+        <p>最終的な Buildkite のビルド <a href="https://buildkite.com/vllm/ci/builds/109114">#109114</a> はコミット <code>ece8d0d9</code> で成功してその V1 KV Connectors ステップも成功しました。
+        12月8日に kamb-code はこの HEAD を#61248の修正とともに A100 で実行しました。
+        ライフサイクル、プリエンプション、コネクタ、メタデータサーバーのテストスイートで全62件のテストが成功しました。</p>
+
+        <h2 id="what-this-does-not-claim">この修正で確認していないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>後続の Cache ヒットのテストは未実施
+            <ul><li>テストは保存されたページのみを確認</li></ul></li>
+          <li>実際の3FS 環境でのテストは未実施
+            <ul><li>モッククライアントとモックメタデータサーバーのみを使用</li></ul></li>
+          <li>待機処理に Timeout は未設定
+            <ul><li>待機対象の gather より前にある割り当て処理や gather が停止するとステップもブロックされる</li></ul></li>
+          <li>gather と書き込みの分離は未実施
+            <ul><li>保存 Thread は一度に1つのタスクを実行するため gather は先行する書き込みとメタデータの確定の完了を待機する</li><li>この PR の対象外とした</li></ul></li>
+          <li>以下の3つのケースはテスト対象外
+            <ul><li>同じステップ内で再利用されたブロックへの読み込み</li><li>保存処理が複数のタスクにまたがるリクエスト</li><li>プリエンプトされたリクエスト自身の進行中の読み込み</li></ul></li>
+          <li>このコードに対する後続修正のマージは未確認
+            <ul><li>確認時点で関連 PR #61248と#69095はまだオープンだった</li><li><code>hf3fs_connector.py</code> でこの修正に関係する後続の変更は見つからなかった</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">まとめ <a class="anchor" href="#wrapping-up" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li>先行する保存処理によって待機が長引く可能性を許容してプリエンプトされたリクエストの gather をホスト上で待機</li>
+          <li>GPU テストで参照値と一致したページが15ページ中1ページから全15ページに増加</li>
+          <li>未解決の課題: 実際の3FS 環境での待機コスト</li>
+        </ul>
+
+        <p>最後までお読みいただきありがとうございます。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=eb82652c98"></script>
+  <script src="../../assets/figplay.js?v=2709439622"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
