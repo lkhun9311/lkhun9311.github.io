@@ -16,7 +16,7 @@ import os
 import re
 import sys
 
-FIG = re.compile(r'<figure class="[^"]*\bfig-play\b[^"]*">.*?</figure>', re.S)
+FIG = re.compile(r'<figure class="[^"]*\bfig-play\b[^"]*"[^>]*>.*?</figure>', re.S)
 
 
 def figs_of(s):
@@ -64,7 +64,8 @@ def editions(path):
     out = []
     for lang in ("ko", "ja"):
         for cand in ("%s/%s.%s.html" % (d, stem, lang), "%s/%s/%s" % (lang, d, b)):
-            if os.path.exists(cand):
+            # A moved-to page only redirects to the edition under ko/ or ja/.
+            if os.path.exists(cand) and "moved-to" not in io.open(cand, encoding="utf-8").read():
                 out.append(cand)
                 break
     return out

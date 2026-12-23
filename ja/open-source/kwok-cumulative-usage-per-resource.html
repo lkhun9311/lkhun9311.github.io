@@ -136,6 +136,9 @@
                       <path d="M170 160 H 710" fill="none" stroke="#c9c9c9" stroke-width="1.6"/>
                       <text x="170" y="180" font-size="10.5" fill="#8a8a8a">0</text>
                       <text x="710" y="180" font-size="10.5" fill="#8a8a8a" text-anchor="end">5秒あたり500</text>
+                      <rect class="tip-hit" x="0" y="12" width="720" height="50" data-tip="ノード GPU&#10;5秒あたりの増加量: 約5"/>
+                      <rect class="tip-hit" x="0" y="62" width="720" height="50" data-tip="ノード CPU&#10;5秒あたりの増加量: 約5"/>
+                      <rect class="tip-hit" x="0" y="112" width="720" height="50" data-tip="Pod GPU&#10;5秒あたりの増加量: 約500"/>
                     </g>
                   </svg>
                   <figcaption>Issue #1815に記録された main での2回の Scrape の間の増加量です。ノードの GPU Counter は同じノード上の Pod の GPU Counter ではなくノード自身の CPU Counter と同じように増加しました。</figcaption>
@@ -156,48 +159,60 @@
                 Pod 単位の値は各 Container の値の合計です。
                 そのためこの2つの単位ではすでに Resource ごとに累積値を保持していました。
                 ノード単位の Key はノード名だけでした。</p>
-                <pre><code class="language-go">now := time.Now()
+                <pre data-lang="go"><code class="language-go">now := time.Now()
+// Key が Node 名だけなので Node のすべての Resource が1つの Entry を共有します。
 key := nodeName
 s.cumulativesMut.Lock()
 defer s.cumulativesMut.Unlock()
 c, ok := s.cumulatives[key]
 if ok {
+	// 経過秒数に現在の使用量を掛けた値を累計に加えます。
 	c.value += now.Sub(c.time).Seconds() * sum
 }</code></pre>
 
                 <p>そのため同じノードの2つの Resource が同じ Entry を読み書きしていました。
                 その Entry に格納された Timestamp も共有されていました。
                 影響を受けたのはノード単位だけです。</p>
-                <figure class="diagram">
-                  <svg viewBox="0 0 720 230" role="img" aria-labelledby="kw-t kw-d" class="figure-svg">
+                <figure class="diagram fig-play">
+                  <svg viewBox="-2 0 724 230" role="img" aria-labelledby="kw-t kw-d" class="figure-svg">
                     <title id="kw-t">変更前後のノードの累積値</title>
                     <desc id="kw-d">2つの行があります。変更前を示す上段では node-0 に対する cpu の呼び出しと gpu の呼び出しがどちらもノード名を Key とする1つの Entry を参照しています。変更後を示す下段では cpu の呼び出しが cpu と node-0 を Key とする Entry を参照しています。gpu の呼び出しは nvidia.com/gpu と node-0 を Key とする別の Entry を参照しています。</desc>
                     <g font-family="Inter, sans-serif">
                       <text x="0" y="24" font-size="12" fill="#8a8a8a">変更前</text>
-                      <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
-                      <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
-                      <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
-                      <path d="M194 64 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
-                      <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
-                      <text x="360" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">1つの Entry</text>
-                      <text x="360" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">Key: node-0</text>
+                      <g data-s="1">
+                        <rect x="0" y="36" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                        <text x="95" y="60" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
+                        <text x="95" y="77" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
+                      </g>
+                      <g data-s="2">
+                        <path d="M194 64 H 259" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#kw-a)"/>
+                        <rect x="265" y="36" width="190" height="56" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                        <text x="360" y="60" font-size="11.5" fill="#d62976" text-anchor="middle">1つの Entry</text>
+                        <text x="360" y="77" font-size="11.5" fill="#d62976" text-anchor="middle">Key: node-0</text>
+                      </g>
                       <text x="0" y="134" font-size="12" fill="#8a8a8a">変更後</text>
-                      <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
-                      <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
-                      <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
-                      <path d="M194 164 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
-                      <path d="M194 184 H 259" fill="none" stroke="#c9c9c9" stroke-width="1.6" marker-end="url(#kw-a)"/>
-                      <rect x="265" y="146" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-                      <text x="390" y="163" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: cpu, node-0</text>
-                      <rect x="265" y="176" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-                      <text x="390" y="193" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: nvidia.com/gpu, node-0</text>
+                      <g data-s="1">
+                        <rect x="0" y="146" width="190" height="56" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                        <text x="95" y="170" font-size="11.5" fill="#4a4a4a" text-anchor="middle">node.CumulativeUsage</text>
+                        <text x="95" y="187" font-size="11.5" fill="#4a4a4a" text-anchor="middle">cpu と nvidia.com/gpu</text>
+                      </g>
+                      <g data-s="2">
+                        <path d="M194 164 H 259" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#kw-a)"/>
+                        <path d="M194 184 H 259" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#kw-a)"/>
+                        <rect x="265" y="146" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                        <text x="390" y="163" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: cpu, node-0</text>
+                        <rect x="265" y="176" width="250" height="26" rx="8" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                        <text x="390" y="193" font-size="11.5" fill="#4f5bd5" text-anchor="middle">Key: nvidia.com/gpu, node-0</text>
+                      </g>
                     </g>
                     <defs>
-                      <marker id="kw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                        <path d="M0 0 L10 5 L0 10 z" fill="#c9c9c9"/>
+                      <marker id="kw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto">
+                        <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
                       </marker>
                     </defs>
                   </svg>
+                  <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+                  <ol class="fp-steps"><li><span>両方の行で node-0について cpu と nvidia.com/gpu で node.CumulativeUsage を呼び出します。</span></li><li><span>変更前は2つの呼び出しが node-0を Key とする1つの Entry を指します。<br>変更後は Resource ごとに Resource と node-0を Key とする別の Entry があります。</span></li></ol>
                   <figcaption>変更前はノード上のすべての Resource が1つの累積値を共有していました。変更後はノードの Resource ごとに個別の Entry を持ちます。</figcaption>
                 </figure>
                 <h2 id="alternatives-i-did-not-take">変更点：採用しなかった代替案 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
@@ -220,13 +235,15 @@ if ok {
                 <code>6795efd</code> で両方を反映しました。
                 Merge された構成は型付き Key が2つ、Map が2つ、Mutex が2つです。</p>
 
-                <pre><code class="language-go">type containerCumulativeKey struct {
+                <pre data-lang="go"><code class="language-go">// Container の累計は専用の型付き Key を使います。
+type containerCumulativeKey struct {
 	resource  string
 	namespace string
 	pod       string
 	container string
 }
 
+// Node の Key に Resource が入ったので Node の Resource ごとに別の Entry ができます。
 type nodeCumulativeKey struct {
 	resource string
 	node     string
@@ -320,6 +337,7 @@ type nodeCumulativeKey struct {
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bbeb94ffbb"></script>
+  <script src="../../assets/figplay.js?v=2709439622"></script>
   <script src="../../assets/lang.js?v=f26358a3c6"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
