@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LRU Promotion은 왜 llm-d KV Block Index의 읽기를 직렬화했을까 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/llm-d-router-sieve-eviction.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/llm-d-router-sieve-eviction.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/llm-d-router-sieve-eviction.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/llm-d-router-sieve-eviction.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="LRU Promotion은 왜 llm-d KV Block Index의 읽기를 직렬화했을까 | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-router #5632. Router의 KV Block Index는 읽기가 끝날 때마다 방문한 Key를 Exclusive Lock 아래에서 Promotion했습니다. 저는 LRU 목록을 SIEVE Eviction으로 바꿔 읽기가 Atomic Visited Bit만 설정하게 했습니다. Reader 8개의 동시 Walk Benchmark는 75,952에서 4,464 ns/op로 줄었습니다. Key당 메모리는 217.1에서 185.1 B로 줄었습니다. Hot Key 적중률은 Replay Trace에서 정확한 LRU보다 1.3~2.2%p 낮았습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ko/open-source/llm-d-router-sieve-eviction.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="LRU Promotion은 왜 llm-d KV Block Index의 읽기를 직렬화했을까 | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-router #5632. Router의 KV Block Index는 읽기가 끝날 때마다 방문한 Key를 Exclusive Lock 아래에서 Promotion했습니다. 저는 LRU 목록을 SIEVE Eviction으로 바꿔 읽기가 Atomic Visited Bit만 설정하게 했습니다. Reader 8개의 동시 Walk Benchmark는 75,952에서 4,464 ns/op로 줄었습니다. Key당 메모리는 217.1에서 185.1 B로 줄었습니다. Hot Key 적중률은 Replay Trace에서 정확한 LRU보다 1.3~2.2%p 낮았습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-router #5632. Router의 KV Block Index는 읽기가 끝날 때마다 방문한 Key를 Exclusive Lock 아래에서 Promotion했습니다. 저는 LRU 목록을 SIEVE Eviction으로 바꿔 읽기가 Atomic Visited Bit만 설정하게 했습니다. Reader 8개의 동시 Walk Benchmark는 75,952에서 4,464 ns/op로 줄었습니다. Key당 메모리는 217.1에서 185.1 B로 줄었습니다. Hot Key 적중률은 Replay Trace에서 정확한 LRU보다 1.3~2.2%p 낮았습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=a370ddf3b3" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/llm-d-router-sieve-eviction.html", "ko": "llm-d-router-sieve-eviction.html", "ja": "../../ja/open-source/llm-d-router-sieve-eviction.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>LRU Promotion은 왜 llm-d KV Block Index의 읽기를 직렬화했을까</h1>
+        <p class="article-date">2026년 12월 21일</p>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-sieve-eviction"></aside>
+              <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#who-this-is-for">대상 독자</a></li><li><a href="#problem">문제</a></li><li><a href="#cause">원인</a></li><li><a href="#what-changed">바뀐 점</a></li><li><a href="#how-the-review-shaped-it">리뷰에서 바뀐 것</a></li><li><a href="#verification-and-its-conditions">검증과 조건</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것</a></li><li><a href="#wrapping-up">마치며</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+        <section class="info-panel" aria-label="정보">
+          <div class="sp-head"><span class="sp-title">정보</span></div>
+          <dl><div class="sp-row"><dt>저장소</dt><dd><ul><li><a href="https://github.com/llm-d/llm-d-router">llm-d/llm-d-router</a></li></ul></dd></div><div class="sp-row"><dt>Pull Request</dt><dd><ul><li><a class="repo-link" href="https://github.com/llm-d/llm-d-router/pull/5632" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-router#5632</span></a><ul><li>perf: evict InMemoryIndex with SIEVE instead of promoting under the exclusive lock</li></ul></li></ul></dd></div><div class="sp-row"><dt>관련 Issue</dt><dd><ul><li><a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a><ul><li>Router 성능 개선 Track 5: Hot Path의 KV Index Write Lock 제거</li></ul></li></ul></dd></div><div class="sp-row"><dt>병합</dt><dd><ul><li>2026-12-21<ul><li>ahg-g의 승인 후 병합</li></ul></li></ul></dd></div><div class="sp-row"><dt>병합 Commit</dt><dd><ul><li><a href="https://github.com/llm-d/llm-d-router/commit/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb"><code>8e7d926</code></a></li></ul></dd></div></dl>
+        </section>
+
+        <details class="summary-panel" aria-label="요약">
+          <summary class="sp-head"><span class="sp-title">요약</span></summary>
+          <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>llm-d Router의 In-Memory KV Block Index<ul><li><code>InMemoryIndex</code>와 그 저장소 <code>lruStore</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>읽기마다 끝에서 LRU를 갱신하는 단계에서 동시 Index 읽기 직렬화<ul><li>Reader 8개의 동시 Walk Benchmark <span class="em-hot hl-bad">75,952 ns/op</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li><span class="em-hot hl-key">Exclusive Lock 아래에서 방문한 모든 Key의 LRU Promotion</span><ul><li><code>Lookup</code>과 <code>WalkKeys</code>마다 끝에서 실행하는 <code>defer Promote</code></li><li>방문한 Key마다 한 번 더 하는 Map 조회</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>LRU 목록을 SIEVE Eviction으로 교체<ul><li>Reader가 Exclusive Lock 없이 설정하는 Atomic Visited Bit</li><li>Bit를 지우며 지나가다 방문 표시가 없는 첫 Key를 제거하는 Eviction Hand</li></ul></li><li>한 번의 <code>Add</code>가 삽입하는 Key 보호</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>Reader 8개와 Writer 없음 조건의 Walk<ul><li>75,952 → <span class="em-hot hl-good">4,464 ns/op 감소</span></li></ul></li><li>Key당 메모리<ul><li>217.1 → 185.1 B 감소</li></ul></li><li>Hot Key 적중률<ul><li>정확한 LRU보다 1.3~2.2%p 낮음</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>llm-d Router는 요청을 어느 Model Server로 보낼지 정합니다.
+        Precise Prefix Cache Scoring을 쓰면 KV Block Index를 읽습니다.
+        이 Index는 Prompt Block마다 그 Hash를 해당 Block을 KV Cache에 가진 Server와 연결합니다.
+        KV Tensor 자체가 아니라 Block이 어디에 Cache되어 있는지를 저장합니다.</p>
+
+        <p>기존에는 읽기가 끝날 때마다 방문한 모든 Key를 LRU 목록의 맨 앞으로 옮겼습니다.
+        목록의 요소를 옮기려면 저장소의 Exclusive Lock이 필요합니다.
+        그래서 Shared Lock 아래에서 병렬로 진행되던 읽기도 마지막 단계에서는 서로를 기다렸습니다.
+        PR #5632에서 저는 LRU 목록을 SIEVE Eviction으로 바꾸고 정확한 LRU와 비교해 측정했습니다.
+        이제 읽기는 방문한 Key에 Bit만 설정하고 Exclusive Lock을 잡지 않습니다.</p>
+
+        <h2 id="who-this-is-for">대상 독자<a class="anchor" href="#who-this-is-for" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul class="callout">
+          <li>동시 요청이 많은 환경에서 Precise Prefix Cache Scoring으로 llm-d Router를 운영하는 사람</li>
+          <li>Lock 하나 뒤에 있는 읽기 위주 Cache의 Eviction 정책을 고르는 사람</li>
+        </ul>
+
+        <h2 id="problem">문제<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Issue <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a>은 Router의 Hot Path 비용을 정리합니다.
+        첫 항목은 <code>InMemoryIndex</code>가 Cache Hit마다 <code>defer Promote(...)</code>에서 Exclusive Lock을 잡는다는 것입니다.</p>
+
+        <p><code>Lookup</code>과 <code>WalkKeys</code>는 Shared Lock 아래에서 Index를 읽었습니다.
+        두 함수는 반환할 때 방문한 Key를 넘겨 <code>Promote</code>를 호출했습니다.
+        <code>Promote</code>는 Write Lock을 잡고 각 Key를 다시 조회해 맨 앞으로 옮겼습니다.
+        리뷰에서 ahg-g는 코드 경로로 계산해 32K Token Prompt에서 Map 조회가 512번 더 일어난다고 짚었습니다.</p>
+
+        <p>저는 Writer가 있을 때와 없을 때 Reader를 병렬로 돌리는 Benchmark를 추가했습니다.
+        Reader 8개와 Writer가 없는 조건에서 기존 저장소의 Walk Benchmark는 75,952 ns/op였습니다.
+        이 수치는 병렬 Benchmark의 작업당 비용이며 요청 하나의 Latency가 아닙니다.</p>
+
+        <h2 id="cause">원인<a class="anchor" href="#cause" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li>읽을 때마다 바뀌는 LRU 목록
+            <ul><li>요소를 옮기므로 읽기도 쓰기가 되는 구조</li></ul></li>
+          <li>저장소의 Exclusive Lock 아래에서 하는 Promotion
+            <ul><li>호출이 끝날 때마다 직렬화되는 Reader</li><li>같은 Lock 뒤에서 기다리는 Writer</li></ul></li>
+          <li>방문한 Key마다 한 번 더 하는 조회
+            <ul><li>Reader가 이미 <code>Peek</code>이나 <code>PeekInto</code>로 받아 둔 Entry</li></ul></li>
+        </ul>
+
+        <h2 id="what-changed">바뀐 점<a class="anchor" href="#what-changed" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>이제 저장소는 <a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/lru_store.go#L25-L56">SIEVE 목록</a>입니다.
+        Key는 삽입 순서대로 남고 읽기는 Key를 옮기지 않습니다.
+        Node마다 <code>visited</code> Bit가 있습니다.</p>
+
+<pre><code>type sieveNode struct {
+	key        BlockHash
+	value      *PodCache
+	prev, next *sieveNode
+	seq        uint64
+	visited    atomic.Bool
+}</code></pre>
+
+        <p>여러 Reader가 동시에 Shared Lock을 잡고 같은 Bit를 설정할 수 있습니다.
+        그래서 이 Bit는 일반 <code>bool</code>이 아니라 <code>atomic.Bool</code>입니다.
+        Reader는 먼저 값을 읽고 아직 설정되지 않았을 때만 씁니다.
+        이미 표시된 Hot Node에는 쓰기가 더 생기지 않습니다.</p>
+
+        <p><a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/lru_store.go#L222-L249">Eviction</a>은 Hand가 지난번에 멈춘 자리에서 다시 시작해 더 새로운 Key 쪽으로 움직입니다.
+        가장 새로운 Key에 닿으면 가장 오래된 Key로 돌아갑니다.
+        지나가는 Visited Bit를 지우고 Bit가 없던 첫 Key를 제거합니다.
+        읽힌 Key는 목록의 제자리에 남고 보통 한 번 더 살아남습니다.
+        LRU와 달리 Cache Hit가 Key를 가장 새로운 쪽으로 옮기지 않습니다.</p>
+
+        <p><code>Lookup</code>은 이제 <code>Get</code>으로 읽고 <code>Get</code>은 Shared Lock을 쥔 채로 Node를 표시합니다.
+        <code>WalkKeys</code>는 <code>PeekInto</code>가 Lock을 놓은 뒤에 <code>PeekInto</code>가 돌려준 <a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/walk.go#L103-L114">Node를 표시합니다</a>.
+        Atomic Bit라서 Lock을 다시 잡지 않아도 안전합니다.
+        <code>Promote</code>는 없앴습니다.</p>
+
+        <p>저는 기본 SIEVE를 두 군데 바꿨습니다.</p>
+
+        <p>첫째는 상한입니다.
+        Eviction 한 번은 Visited Bit를 최대 1,024개까지 지우고 그다음에는 읽힌 Key라도 Hand 위치의 Key를 제거합니다.
+        상한이 없으면 모든 Key가 Hot인 Index에 Key 하나를 넣을 때 모든 Bit를 지운 뒤에야 제거할 수 있습니다.
+        Replay Trace에서 이 상한은 상한 없는 Hand보다 Hot Key 적중률을 0.3~0.7%p 낮췄습니다.</p>
+
+        <p>둘째는 <code>Add</code> 한 번이 삽입하는 Chain의 보호입니다.
+        조회는 Prefix Chain에서 처음 빠진 Key를 만나면 멈춥니다.
+        Chain의 첫 Block이 제거되면 뒤의 Block은 Index에 남아 있어도 일치할 수 없습니다.
+        Hand가 Head 바로 뒤에 있으면 <code>Add</code>가 다음 Key를 넣다가 자기 Chain의 첫 Key를 제거할 수 있었습니다.
+        저는 Node마다 삽입 순번을 넣었습니다.
+        <code>Add</code>는 시작할 때의 순번을 넘기고 Hand는 더 오래된 Node가 남아 있는 동안 그 뒤에 삽입된 Node를 건너뜁니다.
+        저장소 전체보다 큰 <code>Add</code>는 여전히 자기가 넣은 Key 중 가장 오래된 것을 제거합니다.
+        <code>TestInMemoryIndexAddKeepsItsOwnChain</code>은 <code>Add</code> 직후 새 Chain을 읽어 이 동작을 고정합니다.</p>
+
+        <h2 id="how-the-review-shaped-it">리뷰에서 바뀐 것<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>저는 12월 20일에 더 작은 변경으로 PR을 열었습니다.
+        기존 LRU 목록은 두고 읽을 때의 Promotion을 Reference Bit로 바꾼 것입니다.
+        Eviction 때 Second Chance 탐색이 Bit가 설정된 Key를 목록 맨 앞으로 옮겼습니다.
+        읽기 경로에서 Exclusive Lock은 빠졌지만 Eviction 때의 목록 이동은 남았습니다.</p>
+
+        <p>같은 날 ahg-g가 세 가지를 짚어 변경을 요청했습니다.</p>
+
+        <ul>
+          <li><code>Promote</code>를 없애고 <code>Lookup</code>과 <code>WalkKeys</code>에서 Entry를 직접 표시
+            <ul><li>두 호출자 모두 이미 Entry Pointer를 쥐고 있음</li></ul></li>
+          <li><code>KeyWalker</code>와 <code>WalkKeys</code> 주석 다시 쓰기
+            <ul><li>위치 순서대로 Promotion한다는 옛 약속이 남아 있음</li></ul></li>
+          <li>LRU 목록을 SIEVE 목록과 Eviction Hand로 교체
+            <ul><li>Clock 버전은 한 번만 읽힌 Key도 Eviction 때 맨 앞으로 옮김</li><li>제 Replay Benchmark에서 이 때문에 Hot Key 적중률 2.7~4.2%p 손실</li><li>LRU Entry 80 Byte 대비 SIEVE Node 48 Byte</li></ul></li>
+        </ul>
+
+        <p>SIEVE는 Reviewer의 제안이었습니다.
+        저는 Commit 4개를 더해 이를 구현했습니다.
+        Hand가 Head 바로 뒤에 있으면 새 Chain의 시작을 제거할 수 있다는 점도 찾아 마지막 Commit에서 삽입 순번을 넣었습니다.
+        같은 Trace로 정확한 LRU와 Clock과 SIEVE의 Replay Benchmark와 메모리 Benchmark를 다시 돌려 수치를 올렸습니다.
+        ahg-g가 12월 21일에 승인했고 PR은 같은 날 병합되었습니다.</p>
+
+        <h2 id="verification-and-its-conditions">검증과 조건<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>모든 수치는 GPU Cluster가 아니라 제 컴퓨터에서 돌린 Go Benchmark 결과입니다.
+        읽기 Benchmark는 <code>-benchtime=200ms</code>와 GOMAXPROCS 64로 3번 돌린 값의 중앙값입니다.
+        Replay Benchmark는 Key 8,192개짜리 Index에 Seed를 고정한 Trace를 씁니다.
+        Trace는 공유 Zipf Prefix와 한 번만 오는 대화로 이루어집니다.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table>
+          <thead><tr><th>동시 읽기 조건</th><th>정확한 LRU</th><th>SIEVE</th></tr></thead>
+          <tbody>
+            <tr><td>Walk, Reader 8개, Writer 없음</td><td>75,952 ns/op</td><td>4,464 ns/op</td></tr>
+            <tr><td>Walk, Reader 8개, Writer 4개</td><td>89,672 ns/op (Writer Batch 초당 약 104개)</td><td>25,012 ns/op (Writer Batch 초당 약 263개)</td></tr>
+            <tr><td>Lookup, Reader 8개, Writer 없음</td><td>193,122 ns/op</td><td>95,376 ns/op</td></tr>
+            <tr><td>Lookup, Reader 8개, Writer 4개</td><td>348,123 ns/op (Writer Batch 초당 약 221개)</td><td>634,031 ns/op (Writer Batch 초당 약 653개)</td></tr>
+            <tr><td>Eviction 한 주기</td><td>6,874 ns/op</td><td>6,230 ns/op</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <p>가장 크게 좋아진 것은 Writer가 없는 Walk였습니다.
+        Writer가 있는 Lookup은 반대로 갔습니다.
+        Reader 비용은 348,123에서 634,031 ns/op로 늘었고 Writer가 초당 마친 Batch는 약 221개에서 653개로 늘었습니다.
+        이 수치는 Lock을 누가 잡는지가 바뀌었다는 설명과 맞습니다.
+        Lock 대기 시간은 재지 않았으므로 대기가 어떻게 옮겨 갔는지는 이 수치로 알 수 없습니다.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table>
+          <thead><tr><th>Hot Key 비율</th><th>정확한 LRU 적중률</th><th>Clock 적중률</th><th>SIEVE 적중률</th></tr></thead>
+          <tbody>
+            <tr><td>25%</td><td>0.9707</td><td>0.9435</td><td>0.9579</td></tr>
+            <tr><td>50%</td><td>0.8993</td><td>0.8599</td><td>0.8805</td></tr>
+            <tr><td>75%</td><td>0.8470</td><td>0.8055</td><td>0.8253</td></tr>
+            <tr><td>87.5%</td><td>0.8286</td><td>0.7865</td><td>0.8073</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <p>SIEVE는 Clock 버전과 정확한 LRU 사이 차이의 약 절반을 메웠습니다.
+        이 Trace에서 SIEVE는 정확한 LRU보다 1.3~2.2%p 낮았습니다.
+        한 번만 오는 대화의 적중률은 SIEVE가 0.997~0.9995였고 나머지 둘은 1.000이었습니다.</p>
+
+        <ul>
+          <li>Key 100만 개에서 요청 Key당 메모리
+            <ul><li>정확한 LRU 217.1 B, Clock 233.1 B, SIEVE 185.1 B</li><li>Router가 Index 메모리를 추정하는 상수 <code>inMemoryBytesPerKey</code>를 161에서 129로 변경</li></ul></li>
+          <li>Test
+            <ul><li><code>go test -race -count=1 ./pkg/kvcache/...</code> 통과</li><li>Second Chance Eviction, Wrap-around, Batch 보호, 1,024 상한, Writer와 함께 도는 동시 Reader를 다루는 저장소 Test 추가</li></ul></li>
+        </ul>
+
+        <h2 id="what-this-does-not-claim">주장하지 않는 것<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li>End-to-End Routing Latency 미측정
+            <ul><li>Index의 Go Benchmark만 수행</li></ul></li>
+          <li>정확한 LRU 순서 아님
+            <ul><li>Replay Trace에서 정확한 LRU보다 낮은 Hot Key 적중률</li></ul></li>
+          <li>동시 쓰기 아래에서 Lookup이 빨라지지 않음
+            <ul><li>그 조건에서 Writer 처리량은 늘고 읽기는 느려짐</li></ul></li>
+          <li>Writer 쪽 Lock 경합은 그대로
+            <ul><li><code>InMemoryIndex.mu</code> Sharding은 <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a>의 별도 항목</li></ul></li>
+          <li>이전 Chain은 보호하지 않음
+            <ul><li><code>Add</code>는 여전히 Chain을 Head부터 넣었고 Hand는 이전 Chain의 첫 Key에 먼저 닿음</li><li>sohom-cs가 Chain을 Tail부터 넣는 방식으로 <a href="https://github.com/llm-d/llm-d-router/pull/5713">#5713</a>에서 수정했고 12월 22일에 병합됨</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">마치며<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li>정확한 LRU 순서를 내주고 읽기 쪽 Promotion을 Exclusive Lock에서 뺀 변경</li>
+          <li>Replay Trace에서 정확한 LRU보다 1.3~2.2%p 낮은 Hot Key 적중률</li>
+          <li>남은 질문: 실제 Traffic에서 Routing 품질과 Latency에 주는 영향</li>
+        </ul>
+
+        <p>읽어 주셔서 감사합니다.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=086128cd90"></script>
+  <script src="../../assets/content.js?v=9b8ff143c3"></script>
+  <script src="../../assets/lang.js?v=5ca1604f7e"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

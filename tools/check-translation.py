@@ -116,16 +116,22 @@ def diff(label, src, dst):
 
 def check(slug, root=ROOT):
     """Problems for one slug, as a list of lines; an empty list means the editions agree."""
-    src_path = os.path.join(root, "writing", slug + ".html")
+    # An open source page is given as open-source/<slug> and keeps its editions under ko/ and ja/.
+    oss = slug.startswith("open-source/")
+    src_rel = slug + ".html" if oss else os.path.join("writing", slug + ".html")
+    src_path = os.path.join(root, src_rel)
     if not os.path.exists(src_path):
-        return ["source missing: writing/%s.html" % slug]
+        return ["source missing: %s" % src_rel]
     src = article(src_path)
     if src is None:
-        return ["no <article> in writing/%s.html" % slug]
+        return ["no <article> in %s" % src_rel]
     problems = []
     rules = fixed_terms()
     for lang in ("ko", "ja"):
-        path = os.path.join(root, "writing", "%s.%s.html" % (slug, lang))
+        if oss:
+            path = os.path.join(root, lang, slug + ".html")
+        else:
+            path = os.path.join(root, "writing", "%s.%s.html" % (slug, lang))
         if not os.path.exists(path) and not sitefiles.moved_target(os.path.relpath(path, root)):
             problems.append("%s: translation missing" % lang)
             continue
