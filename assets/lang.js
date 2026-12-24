@@ -613,3 +613,19 @@ if (typeof module !== "undefined" && module.exports) module.exports = LangRoute;
     if (e.target.closest && e.target.closest(SEL)) e.preventDefault();
   });
 })();
+
+// Links to source code on GitHub open in a new tab so the reader keeps the article (user request, 2026-12-24).
+// They are the same links the code link style marks: a file, a tree or a commit.
+(function () {
+  function mark() {
+    var links = document.querySelectorAll('.article-body a[href*="github.com/"]');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      if (!/github\.com\/[^?#]*\/(?:blob|tree|commit)\//.test(a.getAttribute("href") || "")) continue;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mark);
+  else mark();
+})();
