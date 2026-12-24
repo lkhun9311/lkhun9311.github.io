@@ -2871,7 +2871,24 @@
         var tb = (NOTES_NAV[b][lang] || NOTES_NAV[b].en).t;
         return ta.localeCompare(tb);
       });
-      var rows = slugs.map(function (sl) {
+      /* 노트는 분야별로 묶는다(사용자 지시, 2026-12-24 「태그 기준으로 분류 … 그 안에서 문자순」).
+         분야는 목록 데이터에서 그 노트의 마지막 태그다.
+         목록 데이터에 없는 노트는 「기타」로 맨 끝에 둔다. */
+      var FIELD_ORDER = ["Inference", "Kubernetes", "Infrastructure", "Backend", "Testing"];
+      var fieldOf = {};
+      (DATA.notes ? DATA.notes.items : []).forEach(function (it) {
+        var m = (it.url || "").match(/notes\/([^\/]+?)(?:\.(?:ko|ja))?\.html$/);
+        if (m && it.tags && it.tags.length) fieldOf[m[1]] = it.tags[it.tags.length - 1];
+      });
+      var otherLabel = ({ ko: "기타", ja: "その他" })[lang] || "Other";
+      var groups = {};
+      slugs.forEach(function (sl) {
+        var g = fieldOf[sl] || otherLabel;
+        (groups[g] = groups[g] || []).push(sl);
+      });
+      var order = FIELD_ORDER.filter(function (g) { return groups[g]; });
+      Object.keys(groups).forEach(function (g) { if (order.indexOf(g) < 0) order.push(g); });
+      var rowOf = function (sl) {
         var e = NOTES_NAV[sl][lang] || NOTES_NAV[sl].en;
         /* 이 용어의 어느 쪽에 있어도 그 용어는 펴 둔다. */
         var here = slug === sl || (slug || "").indexOf(sl + "-") === 0;
@@ -2893,6 +2910,10 @@
         }
         return '<li><details class="term"' + (here ? " open" : "") + ">" +
                "<summary>" + esc(e.t) + "</summary><ul>" + pages + "</ul></details></li>";
+      };
+      var rows = order.map(function (g) {
+        return '<li class="term-field"><p class="term-field-label notranslate">' + esc(g) + "</p><ul>" +
+               groups[g].map(rowOf).join("") + "</ul></li>";
       }).join("");
       html += '<div class="aside-group aside-terms"><p class="aside-label">' + esc(treeLabel) +
               "</p><ul>" + rows + "</ul></div>";
