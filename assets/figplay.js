@@ -95,10 +95,10 @@
       reset.setAttribute("aria-label", label);
       reset.title = label;
       reset.classList.add("fp-icon");
-      // Two thin arcs with filled arrowheads (user choice, 2026-12-24).
-      reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-        '<path d="M3.43 10.49A8.7 8.7 0 0 1 19.31 7.28"/><path d="M20.84 10.86 22.24 6.21 16.38 8.35z" fill="currentColor" stroke="none"/>' +
-        '<path d="M20.57 13.51A8.7 8.7 0 0 1 4.69 16.72"/><path d="M3.16 13.14 1.76 17.79 7.62 15.65z" fill="currentColor" stroke="none"/></svg>';
+      // Two arcs on one circle centred in the button, each ending in a filled arrowhead (user choice, 2026-12-24).
+      reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3.14 10.44A9 9 0 0 1 19.65 7.26"/><path d="M21.09 10.66 22.36 6.27 16.94 8.25z" fill="currentColor" stroke="none"/>' +
+        '<path d="M20.86 13.56A9 9 0 0 1 4.35 16.74"/><path d="M2.91 13.34 1.64 17.73 7.06 15.75z" fill="currentColor" stroke="none"/>' + '</svg>';
       reset.hidden = false;
       reset.addEventListener("click", function () {
         // Restart returns to the resting picture and waits for play (user request, 2026-12-24).
