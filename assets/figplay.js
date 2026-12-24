@@ -7,7 +7,7 @@
    The markup holds the final state, so the figure reads the same without JavaScript or with reduced motion.
      data-draw    a line draws from its start to its end in blue and gets its arrowhead when done
      data-reveal  a line is drawn from top to bottom
-     data-pulse   an icon grows a little and settles
+     data-pulse   an icon wobbles a little in place
      data-turn    an icon turns half a circle
      data-swap-on / data-swap-off  one icon fades in while another fades out (the -off part carries opacity="0")
    data-badge="k" shows a number badge only while step k plays, and every badge shows at rest.
@@ -88,11 +88,17 @@
         }
         var kf = {
           "data-reveal": [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
-          "data-pulse": [{ transform: "scale(1)" }, { transform: "scale(1.18)", offset: 0.5 }, { transform: "scale(1)" }],
+          "data-pulse": [{ transform: "rotate(0deg)" }, { transform: "rotate(-9deg)", offset: 0.25 }, { transform: "rotate(7deg)", offset: 0.55 }, { transform: "rotate(-3deg)", offset: 0.8 }, { transform: "rotate(0deg)" }],
           "data-turn": [{ transform: "rotate(0deg)" }, { transform: "rotate(180deg)" }],
           "data-swap-on": [{ opacity: 0 }, { opacity: 1 }],
           "data-swap-off": [{ opacity: 1 }, { opacity: 0 }]
         }[f.kind];
+        if (f.kind === "data-pulse" || f.kind === "data-turn") {
+          // Turn about the icon's own centre in user units, because fill-box is not honoured on <use> and the icon would swing away.
+          var bb = el.getBBox();
+          el.style.transformBox = "view-box";
+          el.style.transformOrigin = (bb.x + bb.width / 2) + "px " + (bb.y + bb.height / 2) + "px";
+        }
         var x = el.animate(kf, o);
         running.push(x.cancel.bind(x));
       }
