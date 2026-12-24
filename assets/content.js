@@ -2950,9 +2950,17 @@
       }
     }
     /* 용어 노트에는 태그도 관련 글도 안 붙인다 — 나무 하나로 끝낸다(사용자 지시, 2026-09-12). */
+    /* 노트도 글처럼 목차 아래에 태그와 관련 노트를 둔다(사용자 지시 2026-12-25 「태그의 위치 … 최신화가 안 되었네」).
+       2026-09-12 의 「나무 하나로 끝낸다」를 대신한다.
+       나무는 왼쪽 레일에 남고 태그와 관련 노트는 목차 안 끝에 붙여 목차와 함께 움직인다. */
+    var treeHtml = "";
     if (key === "notes") {
-      if (html) el.innerHTML = html;
-      return;
+      treeHtml = html;
+      html = "";
+      if (!me) {
+        if (treeHtml) el.innerHTML = treeHtml;
+        return;
+      }
     }
     if (tags.length) {
       html += '<div class="aside-group"><p class="aside-label notranslate">' + esc(L.tags) + '</p><ul>' +
@@ -3020,6 +3028,17 @@
         }).join("") + "</ul></div>";
     }
 
+    if (key === "notes") {
+      if (treeHtml) el.innerHTML = treeHtml;
+      var toc = document.querySelector(".article-toc");
+      if (html && toc) {
+        var extra = document.createElement("div");
+        extra.className = "article-aside toc-extra";
+        extra.innerHTML = html;
+        toc.appendChild(extra);
+      }
+      return;
+    }
     if (!html) return;
     el.innerHTML = html;
   };
