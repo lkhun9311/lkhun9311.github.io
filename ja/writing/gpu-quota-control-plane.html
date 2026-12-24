@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/gpu-quota-control-plane.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/writing/gpu-quota-control-plane.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/writing/gpu-quota-control-plane.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/gpu-quota-control-plane.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee" />
+  <meta property="og:description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/writing/gpu-quota-control-plane.html" />
+  <meta property="og:locale" content="ja_JP" /><meta property="og:locale:alternate" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee" />
+  <meta name="twitter:description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=b5cdf42713" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" data-authored='{"en": "../../writing/gpu-quota-control-plane.html", "ko": "../../ko/writing/gpu-quota-control-plane.html", "ja": "gpu-quota-control-plane.html"}' class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+               >
+          <option value="ja" selected>日本語</option><option value="en">English</option><option value="ko">한국어</option><!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="index.html" class="active">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag side notranslate">Personal Project</span><a class="project-tag notranslate" href="index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後</h1>
+        <p class="article-date">2026年 09月</p>
+      </section>
+      <aside class="article-aside" data-aside="writing" data-slug="gpu-quota-control-plane"></aside>
+                        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#where-the-budget-is-enforced">割り当て量を適用する場所</a></li>
+            <li><a href="#the-knob-that-has-two-answers">2つの結果を持つ設定項目</a></li>
+            <li><a href="#the-correction">同日に公開した訂正</a></li>
+            <li><a href="#the-same-question-on-hardware">実機での同じ検証</a></li>
+            <li><a href="#what-this-does-not-claim">本記事で主張しないこと</a></li>
+            <li><a href="#おわりに">おわりに</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <p>GPUの割り当て量を宣言することは容易ですが適用する場所を決めることは困難です。1つのオブジェクトで宣言しても割り当て量を超える処理を拒否する別の仕組みが必要です。その仕組みは1つではありません。学習ジョブのAdmissionはキューが担当します。推論リクエストのAdmissionはエッジで行われます。両方を同じ場所で計上すると同じGPUを二重に計上することになります。</p>
+
+        <p>そのためテナントの割り当て量を<code>GPUQuotaPolicy</code>で1度だけ宣言してそれぞれの処理を担当するエンジンで適用します。学習にはKueueを使用して推論にはゲートウェイのトークンバケットを使用します。</p>
+
+        <p>Kueueの<code>reclaimWithinCohort</code>設定について同じ台帳を使って有効時と無効時を測定しました。Reclaimを無効にすると無駄は発生せず所有者は10.1 s待機しました。Reclaimを有効にすると約120 msで所有者のAdmissionが行われ、39.3 GPU秒が無駄になりました。<strong>後者の測定値について最初に公開した解釈はその原因を誤っていました</strong>。この誤りを訂正した対照実験は批判的なレビューをきっかけに実施されました。</p>
+
+<figure class="diagram fig-play">
+          <svg viewBox="-2 0 724 200" role="img" aria-labelledby="ql-t ql-d" class="figure-svg">
+            <title id="ql-t">GPUの割り当て量を適用する場所：宣言から推論サービングのエッジまで</title>
+            <desc id="ql-d">4つのボックスが左から右へ並び、灰色の矢印で接続されています。GPUQuotaPolicyオブジェクト、同期先のKueue ClusterQueue、学習ジョブのAdmission、推論の手前にあるゲートウェイのトークンバケットです。下部のピンク色の行には学習と推論が異なる場所で計上されることが示されています。</desc>
+            <g font-family="Inter, sans-serif">
+              <g data-s="1">
+                <rect x="0" y="62" width="150" height="76" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                <text x="75" y="52" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPUQuotaPolicy</text>
+                <text x="75" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">テナント別の予算</text>
+              </g>
+              <g data-s="2">
+                <path d="M154 100 H 184" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#ql-a)"/>
+                <rect x="190" y="62" width="150" height="76" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                <text x="265" y="52" font-size="11.5" fill="#d62976" text-anchor="middle">Kueue ClusterQueue</text>
+                <text x="265" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">Admissionエンジン</text>
+              </g>
+              <g data-s="3">
+                <path d="M344 100 H 374" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#ql-a)"/>
+                <rect x="380" y="62" width="150" height="76" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
+                <text x="455" y="52" font-size="11.5" fill="#4f5bd5" text-anchor="middle">MLTrainingJob</text>
+                <text x="455" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">Admissionまたは待機</text>
+              </g>
+              <g data-s="4">
+                <path d="M534 100 H 564" fill="none" stroke="#8f86a0" stroke-width="2.4" marker-end="url(#ql-a)"/>
+                <rect x="570" y="62" width="150" height="76" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
+                <text x="645" y="52" font-size="11.5" fill="#4a4a4a" text-anchor="middle">トークンバケット</text>
+                <text x="645" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">推論は別に計上</text>
+                <text x="360" y="174" font-size="11.5" fill="#d62976" text-anchor="middle">学習と推論は異なる場所で計上</text>
+              </g>
+            </g>
+            <defs>
+              <marker id="ql-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto">
+                <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
+              </marker>
+            </defs>
+          </svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span><code>GPUQuotaPolicy</code>でテナントごとの割り当て量を宣言します。</span></li><li><span>KueueのClusterQueueに同期します。<br>
+ClusterQueueはAdmissionを担当するエンジンです。</span></li><li><span>そこで<code>MLTrainingJob</code>のAdmissionまたはキューへの登録が行われます。</span></li><li><span>推論はゲートウェイのトークンバケットを経由して学習とは別に計上されます。<br>
+学習と推論は異なる場所で計上されます。</span></li></ol>
+          <figcaption>割り当て量を1度だけ宣言してそれぞれの処理を担当するエンジンで適用します。<strong>学習用GPUのAdmissionはKueueが担当します。推論リクエストはゲートウェイが制限します。</strong> 両方を1つの名前空間の<code>ResourceQuota</code>に設定すると同じGPUを二重に計上することになります。</figcaption>
+        </figure>
+
+<h2 id="where-the-budget-is-enforced">割り当て量を適用する場所<a class="anchor" href="#where-the-budget-is-enforced" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p><code>GPUQuotaPolicy</code>はクラスタスコープのリソースです。マルチテナントのクォータは名前空間が所有するものではなくクラスタ管理者が宣言するものだからです。そのstatusには<code>NodeHealth</code>と同じ形式でphase、conditions、<code>observedGeneration</code>を保持しています。そのため2つのオブジェクトを同じ方法で読み取ることができます。</p>
+
+        <p>議論すべき点は同期先です。まず考えられるのは名前空間の<code>ResourceQuota</code>ですが学習用GPUに関してはその選択は誤りです。<strong>それらのジョブのAdmissionクォータはすでにKueueが管理しています。</strong> 同じGPU数を<code>ResourceQuota</code>にも設定すると2つの管理主体が1枚のGPUを計上することになります。どちらが先に拒否するかで結果が決まり、その理由を追跡できなくなります。そのためポリシーは代わりにKueueの<code>ClusterQueue</code>と<code>ResourceFlavor</code>に同期します。</p>
+
+        <p>推論は異なる経路を通り、障害の発生形態も異なります。ゲートウェイでトークンバケットを使ってAPIキーごとに制限します。<strong>この制限機構は実装済みで単体テストも完了していますがデプロイされたことはありません</strong>。アーキテクチャの説明ではこの点を明示する必要があります。</p>
+
+        <h2 id="the-knob-that-has-two-answers">2つの結果を持つ設定項目<a class="anchor" href="#the-knob-that-has-two-answers" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>KueueのCohort内の借用機能を使うとテナントは別のテナントの未使用リソースを利用できます。所有者が再びリソースを必要としたときの動作は<code>reclaimWithinCohort</code>で決まります。<code>Never</code>では所有者を待機させ、<code>Any</code>ではリソースを回収します。</p>
+
+        <p>kind上で実際のKueueを動かして2つの実験条件を比較しました。打ち切りを考慮したライフサイクル台帳を使用してタイムスタンプから推測するのではなくControllerのUIDでイベントを関連付けました。</p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 720 300" role="img" aria-labelledby="rc-t rc-d" class="figure-svg">
+            <title id="rc-t">同じ台帳で測定した2つのreclaimポリシー</title>
+            <desc id="rc-d">4本の横棒が2組に分かれています。最初の組はreclaimを無効にしたポリシーです。無駄は0 GPU秒で所有者のAdmissionレイテンシは10.1秒です。2番目の組はreclaimを有効にしたポリシーです。無駄は39.3 GPU秒でAdmissionレイテンシは120ミリ秒です。下部のピンク色の行にはAdmissionだけを測定した場合に4つの数値のうち1つしか見えないことが示されています。</desc>
+            <g font-family="Inter, sans-serif">
+              <text x="176" y="70" font-size="11.5" fill="#4f5bd5" text-anchor="end">reclaim無効時の無駄</text>
+              <rect x="190" y="50" width="18" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
+              <text x="218" y="70" font-size="11.5" fill="#4a4a4a">0.0 GPU秒</text>
+              <text x="176" y="122" font-size="11.5" fill="#4f5bd5" text-anchor="end">reclaim無効時の所有者のAdmission</text>
+              <rect x="190" y="102" width="430" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
+              <text x="630" y="122" font-size="11.5" fill="#4a4a4a">10.1 s</text>
+              <text x="176" y="174" font-size="11.5" fill="#d62976" text-anchor="end">reclaim有効時の無駄</text>
+              <rect x="190" y="154" width="369" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
+              <text x="569" y="174" font-size="11.5" fill="#4a4a4a">39.3 GPU秒</text>
+              <text x="176" y="226" font-size="11.5" fill="#d62976" text-anchor="end">reclaim有効時の所有者のAdmission</text>
+              <rect x="190" y="206" width="18" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
+              <text x="218" y="226" font-size="11.5" fill="#4a4a4a">約120 ms</text>
+              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Admissionだけを測定するとreclaim有効時がコストなしで優位になる</text>
+              <rect class="tip-hit" x="0" y="40" width="720" height="52" data-tip="reclaim無効時の無駄&#10;0.0 GPU秒"/>
+              <rect class="tip-hit" x="0" y="92" width="720" height="52" data-tip="reclaim無効時の所有者のAdmission&#10;10.1 s"/>
+              <rect class="tip-hit" x="0" y="144" width="720" height="52" data-tip="reclaim有効時の無駄&#10;39.3 GPU秒"/>
+              <rect class="tip-hit" x="0" y="196" width="720" height="52" data-tip="reclaim有効時の所有者のAdmission&#10;約120 ms"/>
+            </g>
+          </svg>
+          <figcaption>キューポリシーの比較では多くの場合2番目と4番目の棒だけが報告されます。その解釈ではreclaimの有効時が2桁の差で優れています。<strong>1番目と3番目の棒はその代償を示しており、同じ台帳から得られたものです。</strong></figcaption>
+        </figure>
+
+        <p>無駄になった処理時間は<strong>プリエンプションの決定時点ではなく借用者のPodが実際に終了した時点まで</strong>測定します。猶予期間内に行われた処理も破棄されます。そのため決定時点で測定を終了すると猶予期間の長さだけreclaimを行うポリシーが有利に評価されてしまいます。</p>
+
+        <h2 id="the-correction">同日に公開した訂正<a class="anchor" href="#the-correction" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>この結果の初版では39.3 GPU秒についてプリエンプションによって中断された実行中の処理と説明していました。3回の批判的なレビューでその説明に疑問が示されました。その後に再現実験と対照実験を行った結果、実際の仕組みは異なることが判明しました。</p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="-2 0 724 216" role="img" aria-labelledby="pr-t pr-d" class="figure-svg">
+            <title id="pr-t">訂正前後におけるreclaimの測定値の意味</title>
+            <desc id="pr-d">2つのボックスが横に並んでいます。左側は最初に公開した解釈です。プリエンプションによって借用者の処理が中断され、約40 GPU秒が破棄されたという説明です。右側は対照実験で判明した内容です。借用者は停止信号を無視して処理を完了しましたが実績として計上されなかったため最初から再実行しました。下部のピンク色の行には測定値は正しいままでしたが仕組みについての説明は誤っていたことが示されています。</desc>
+            <g font-family="Inter, sans-serif">
+              <g data-s="1">
+                <rect x="40" y="54" width="328" height="112" rx="12" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
+                <text x="204" y="44" font-size="12" fill="#8a8a8a" text-anchor="middle" font-weight="700">最初に公開した解釈</text>
+                <text x="204" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">プリエンプションによって借用者の処理が停止</text>
+                <text x="204" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">約40 GPU秒が破棄</text>
+                <text x="204" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">所有者は120 msの時点でデバイスを取得</text>
+              </g>
+              <g data-s="2">
+                <rect x="392" y="54" width="328" height="112" rx="12" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                <text x="556" y="44" font-size="12" fill="#d62976" text-anchor="middle" font-weight="700">対照実験で判明した内容</text>
+                <text x="556" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">PID 1がSIGTERMを無視</text>
+                <text x="556" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">処理は完了したが実績として未計上</text>
+                <text x="556" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">所有者は10 s後にデバイスを取得</text>
+                <text x="360" y="192" font-size="11.5" fill="#d62976" text-anchor="middle">測定値は正しかったが仕組みについての説明は誤っていた</text>
+              </g>
+            </g>
+          </svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>最初に公開した解釈ではプリエンプションによって借用者の処理が停止して約40 GPU秒が破棄されたと説明していました。<br>
+所有者は120 msの時点でデバイスを取得したと説明していました。</span></li><li><span>対照実験ではPID 1が<code>SIGTERM</code>を無視していたことが判明しました。<br>
+処理は完了しましたが実績として計上されませんでした。<br>
+所有者がデバイスを取得したのは10 s後でした。<br>
+測定値は正しいままでしたが仕組みについての説明は誤っていました。</span></li></ol>
+          <figcaption>待機処理は<code>sh -c "sleep N"</code>として実行されたため<code>sleep</code>がPID 1になりました。PID 1はハンドラがない場合に<code>SIGTERM</code>を無視します。<strong>Kueueのプリエンプションは何も停止させていませんでした。</strong> 無駄は実際に発生していました。その原因は中断ではなく再実行でした。</figcaption>
+        </figure>
+
+        <p>これには2つの結果があります。無駄の測定値は仕組みに依存しないタイムスタンプから算出されているため依然として有効です。<strong>Admissionの測定値は当初の解釈とは異なる意味を持っていました</strong>。再現実験では所有者の<code>Workload</code>のAdmissionが111 msで行われました。しかし借用者がデバイスを解放していなかったため所有者のPodがReadyになったのはその約10秒後でした。</p>
+
+        <p>3つ目の結果は実験手順に関するものです。最初の2回の実験は<code>-out</code>を指定せずに実行したため<strong>台帳が保存されていませんでした</strong>。そのため元の記録を読み直すのではなく再実行によって結論を出す必要がありました。現在は台帳の保存が実験結果の受け入れ条件になっています。</p>
+
+        <h2 id="the-same-question-on-hardware">実機での同じ検証<a class="anchor" href="#the-same-question-on-hardware" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>実験ランナー独自の判定条件を満たしたkind上の12回の実験には<code>device: NOT OBSERVED</code>という表示がありました。つまりこれらの実験におけるすべてのGPU秒は予約時間を表しています。その後の有料セッションでは4枚のA10Gを使ってさらに8回の実験を行い、<code>-require-device</code>の条件を満たしました。</p>
+
+        <p>所有者の待機時間の差はkind上では<strong>29.0 s</strong>、実機上では<strong>28.8 s</strong>でした。測定環境を変更しても結果は維持されました。その後の追加調査では予約時間と使用時間を直接分けて測定しました。2組の実験における予約時間は51.084 GPU秒と50.802 GPU秒でした（下限値の20分の1以内の差で一致しています）。一方で実測されたGPUのデバイス稼働時間は48.115デバイス秒と12.193デバイス秒でした。予約に基づくすべての測定値が変わらない一方で4倍の差がありました。</p>
+
+        <h2 id="what-this-does-not-claim">本記事で主張しないこと<a class="anchor" href="#what-this-does-not-claim" aria-label="このセクションへのリンク">#</a></h2>
+
+        <ul>
+          <li>以下の数値は模擬デバイスプラグインを使用したkindクラスタ上の実験とその後の有料セッションで4枚のA10Gを使用した実験から得られたものです。シミュレーションされたリソース容量に基づく測定値については本記事内で明記しています。</li>
+
+          <li><strong>クォータの同期機構はスケジューラではありません。</strong> AdmissionはKueueが担当します。
+          本プロジェクトはその上に<code>MLTrainingJob</code>の抽象化とstatusの変換機能を提供します。</li>
+          <li>ゲートウェイの制限機構はデプロイされたことがありません。
+          実装と単体テストは完了しています。
+          リクエスト経路上にこの機構を描いたアーキテクチャ図は稼働中のシステムではなく設計を説明しています。</li>
+          <li>reclaimに関する2つの測定値はいずれも分布を表すものではありません。
+          借用者の処理時間を固定した1組の実験条件から得られた値です。特に39.3という値は借用者がそれまでに実行していた時間に応じて変化します。</li>
+          <li><strong>120 msはデバイスへのアクセスに要した時間ではありません。</strong> これは上述の訂正内容です。
+          この値をデバイスへのアクセスレイテンシとして引用すると本記事が記録しようとしている誤りを繰り返すことになります。</li>
+          <li>制約を適用することとその制約が破られないことは同じではありません。
+          このクォータに基づいて構築した4つの保証は後に攻撃によって破られました。
+          いずれもテナントが書き込むフィールドを検証処理が読み取っていたことが原因でした。</li>
+          <li>台帳とCLIは設計のみです。
+          どちらもコードは存在しません。</li>
+        </ul>
+
+        <div class="wrapup">
+        <h2 id="おわりに">おわりに<a class="anchor" href="#おわりに" aria-label="このセクションへのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>割り当て量は1度だけ宣言して処理のAdmissionを担う場所で適用します。</strong> 学習と推論のAdmissionは異なるエンジンが担当します。1つの共通カウンタを使用するとGPUを二重に計上することになります。</li>
+          <li><strong>Admissionレイテンシだけでキューポリシーを比較すると常にreclaimを行うポリシーが選ばれます。</strong> そのコストは同じ台帳の別の列に記録されています。</li>
+          <li>無駄になった処理時間は決定時点ではなく実際の停止時点まで測定します。
+          猶予期間内にも処理は行われています。</li>
+          <li>Admissionは予約です。
+          別の利用者がデバイスを保持している間にもワークロードのAdmissionは行われることがあります。その間は予約に基づくすべての測定値が変わりません。</li>
+        </ul>
+
+        <p>訂正後も測定値は正しいままでしたが説明は誤っていました。これは誤った理由付けによって正しい測定値が説明されていた典型的な事例です。初版と訂正内容を併せて残すことが次の読者にどの部分が結論の根拠となっていたのかを判断してもらう唯一の方法です。</p>
+
+        <p>最後までお読みいただきありがとうございます。</p>
+        </div>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=f3e0769932"></script>
+  <script src="../../assets/figplay.js?v=cda0d1b5fe"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

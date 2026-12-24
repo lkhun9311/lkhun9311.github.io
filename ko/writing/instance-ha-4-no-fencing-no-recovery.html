@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instance HA 4. The Design Asked for Fencing and the Build Kills Processes | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/instance-ha-4-no-fencing-no-recovery.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/writing/instance-ha-4-no-fencing-no-recovery.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/writing/instance-ha-4-no-fencing-no-recovery.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/instance-ha-4-no-fencing-no-recovery.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Instance HA 4. The Design Asked for Fencing and the Build Kills Processes" />
+  <meta property="og:description" content="원본이 살아 있는데 복제본이 같은 볼륨에 붙으면 파일시스템이 깨집니다. 그래서 설계는 전원을 내리고 내려갔는지 확인한 뒤에만 옮기라고 요구했습니다. 그런데 현재 구현에는 그 확인이 없고 대신 Node 자신이 장애를 확정했을 때 로컬 VM Process를 종료하는 장치가 들어가 있습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ko/writing/instance-ha-4-no-fencing-no-recovery.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Instance HA 04. Process 종료만으로는 Fencing이 아니다" />
+  <meta name="twitter:description" content="설계는 전원 확인을 요구했고 구현은 Process를 종료합니다. 그 차이를 그대로 적었습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="원본이 살아 있는데 복제본이 같은 볼륨에 붙으면 파일시스템이 깨집니다. 그래서 설계는 전원을 내리고 내려갔는지 확인한 뒤에만 옮기라고 요구했습니다. 그런데 현재 구현에는 그 확인이 없고 대신 Node 자신이 장애를 확정했을 때 로컬 VM Process를 종료하는 장치가 들어가 있습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=b5cdf42713" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../writing/instance-ha-4-no-fencing-no-recovery.html", "ko": "instance-ha-4-no-fencing-no-recovery.html", "ja": "../../ja/writing/instance-ha-4-no-fencing-no-recovery.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="index.html" class="active">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag company notranslate">Company Work</span><a class="project-tag notranslate" href="index.html?tag=IaaS">#IaaS</a><a class="project-tag notranslate" href="index.html?tag=Backend">#Backend</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Instance HA 4. The Design Asked for Fencing and the Build Kills Processes</h1>
+        <p class="article-date">2026년 09월</p>
+      </section>
+      <aside class="article-aside" data-aside="writing" data-slug="instance-ha-4-no-fencing-no-recovery"></aside>
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            
+            
+            
+            
+            <li><a href="#설계가-요구한-것">설계는 확인 없이는 옮기지 말라고 했습니다</a></li>
+            <li><a href="#전원-확인">명령과 확인 사이에 5초를 넣었습니다</a></li>
+            <li><a href="#storage-정리">Storage 유형마다 정리 조건이 다릅니다</a></li>
+            <li><a href="#구현은-다릅니다">구현에는 그 확인이 없습니다</a></li>
+            <li><a href="#Process-종료">대신 Node가 자기 VM을 종료합니다</a></li>
+            <li><a href="#주장하지-않는-것">한계: 이 글이 주장하지 않는 것</a></li>
+            <li><a href="#마치며">마치며</a></li>
+          </ul>
+        </nav>
+      <article>
+        <p><a href="seven-of-eight-should-not-recover.html">③편</a>에서 여덟 시나리오 가운데 하나만
+        복구로 넘어갔습니다. 판정이 섰다고 해서 바로 옮기지는 않습니다.</p>
+
+        <p>이유는 ①편에서 본 것과 같습니다. 원본이 아직 살아서 디스크를 쓰고 있는데 복제본이 같은 볼륨에
+        붙으면 파일시스템이 깨집니다. 그래서 설계는 <strong>원본의 전원이 확실히 내려갔다는 확인 없이는
+        옮기지 않는다</strong>를 원칙으로 세웠습니다.</p>
+
+        <p>그런데 자료를 다시 읽고 나서 이 편을 고쳐 씁니다. <strong>현재 구현에는 그 확인이
+        없습니다.</strong> 원칙은 설계서의 것이고 제품이 그렇게 동작한다는 뜻이 아니었는데 이전 판은
+        그 차이를 적지 않았습니다.</p>
+
+<h2 id="설계가-요구한-것">설계는 확인 없이는 옮기지 말라고 했습니다<a class="anchor" href="#설계가-요구한-것" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>복구는 VM을 다른 Host에서 다시 띄우는 일입니다. 원본이 죽지 않았는데 재기동된 쪽이 같은 볼륨에
+        붙어 두 쪽이 동시에 쓰도록 허용되면 <strong>깨지는 것은 VM 하나가 아니라 볼륨 전체가 될 수
+        있습니다.</strong></p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="0 0 720 150" role="img" aria-labelledby="step-t step-d" class="figure-svg">
+            <title id="step-t">복구 절차 네 단계</title>
+            <desc id="step-d">Detect와 Verify는 판단 단계라 언제든 멈출 수 있고 Fence부터는 서비스에 실제 영향을 줍니다. 마지막 Recover는 되돌릴 수 없습니다.</desc>
+            <g font-family="Inter, sans-serif">
+              <g data-s="1">
+                <rect x="70" y="60" width="130" height="46" rx="8" fill="none" stroke="#5b7fa6" stroke-width="1.7"/>
+                <text x="135" y="88" font-size="11.5" fill="#5b7fa6" text-anchor="middle">Detect</text>
+              </g>
+              <g data-s="2">
+                <path d="M200 83 H 240" stroke="#8f86a0" stroke-width="2.4" fill="none"/>
+                <rect x="240" y="60" width="130" height="46" rx="8" fill="none" stroke="#5b7fa6" stroke-width="1.7"/>
+                <text x="305" y="88" font-size="11.5" fill="#5b7fa6" text-anchor="middle">Verify</text>
+              </g>
+              <g data-s="3">
+                <path d="M370 83 H 410" stroke="#8f86a0" stroke-width="2.4" fill="none"/>
+                <rect x="410" y="60" width="130" height="46" rx="8" fill="none" stroke="#b8860b" stroke-width="1.7"/>
+                <text x="475" y="88" font-size="11.5" fill="#b8860b" text-anchor="middle">Fence</text>
+              </g>
+              <g data-s="4">
+                <path d="M540 83 H 580" stroke="#8f86a0" stroke-width="2.4" fill="none"/>
+                <rect x="580" y="60" width="130" height="46" rx="8" fill="none" stroke="#d62976" stroke-width="1.7"/>
+                <text x="645" y="88" font-size="11.5" fill="#d62976" text-anchor="middle">Recover</text>
+              </g>
+              <g data-s="1">
+                <text x="135" y="132" font-size="10" fill="#666" text-anchor="middle">멈출 수 있음</text>
+              </g>
+              <g data-s="2">
+                <text x="305" y="132" font-size="10" fill="#666" text-anchor="middle">멈출 수 있음</text>
+              </g>
+              <g data-s="3">
+                <text x="475" y="132" font-size="10" fill="#666" text-anchor="middle">멈출 수 있음</text>
+              </g>
+              <g data-s="4">
+                <text x="645" y="132" font-size="10" fill="#d62976" text-anchor="middle">되돌릴 수 없음</text>
+              </g>
+            </g>
+          </svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+          <ol class="fp-steps"><li><span>Detect는 판단 단계라 멈출 수 있습니다.</span></li><li><span>Verify도 판단 단계라 멈출 수 있습니다.</span></li><li><span>Fence부터는 서비스에 실제 영향을 줍니다.<br>여기서도 아직 멈출 수 있습니다.</span></li><li><span>마지막 Recover는 되돌릴 수 없습니다.</span></li></ol>
+          <figcaption>되돌릴 수 없는 동작을 맨 끝에 몰아 두었습니다. 앞의 셋은 기본값이 멈춤입니다.</figcaption>
+        </figure>
+
+        <div class="table-scroll">
+          <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+          <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+          <table>
+            <caption class="sr-only">복구 절차 네 단계.</caption>
+            <thead><tr><th>단계</th><th>하는 일</th></tr></thead>
+            <tbody><tr><td>Detect</td><td>HeartBeat TTL 만료와 Phase 1 판정 완료</td></tr><tr><td>Verify</td><td>Phase 2의 실행 조건을 모두 충족하는지 확인</td></tr><tr><td>Fence</td><td>전원을 내리고 내려갔는지 확인</td></tr><tr><td>Recover</td><td>Nova Evacuate 실행</td></tr></tbody>
+          </table>
+          </div>
+        </div>
+
+        <p>네 단계로 가른 이유는 서비스에 실제 영향을 주는 동작을 뒤로 몰기 위해서입니다. Detect와 Verify는
+        판단 단계라 확신이 서지 않으면 언제든 멈출(Hold) 수 있고 Fence부터는 전원을 내리므로 서비스에 실제
+        영향을 주기 시작합니다. 그중에서도 되돌릴 수 없는 것은 맨 끝의 Recover입니다.</p>
+
+        <p>그리고 전원을 내릴 경로가 장애와 함께 끊기면 원칙 자체가 성립하지 않습니다. 그래서 전용 물리
+        Switch를 전제 조건으로 요구했습니다.</p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 720 250" role="img" aria-labelledby="bmc-t bmc-d" class="figure-svg">
+            <title id="bmc-t">BMC 결선 세 구성과 장애 때의 결과</title>
+            <desc id="bmc-d">BMC와 관리망이 같은 Switch이거나 VLAN으로만 나뉜 구성은 Switch가 죽을 때 전원을 내릴 경로까지 함께 사라집니다. 전용 물리 Switch만 남습니다.</desc>
+            <g font-family="Inter, sans-serif">
+              <rect x="40" y="45" width="290" height="46" rx="8" fill="none" stroke="#d62976" stroke-width="1.7"/>
+              <text x="185" y="73" font-size="11" fill="#d62976" text-anchor="middle">BMC와 MGMT 같은 Switch</text>
+              <text x="530" y="73" font-size="11" fill="#d62976" text-anchor="middle">IPMI 동시 차단</text>
+              <rect x="40" y="115" width="290" height="46" rx="8" fill="none" stroke="#d62976" stroke-width="1.7"/>
+              <text x="185" y="143" font-size="11" fill="#d62976" text-anchor="middle">BMC VLAN 분리</text>
+              <text x="530" y="143" font-size="11" fill="#d62976" text-anchor="middle">Switch 소실 시 VLAN 소실</text>
+              <rect x="40" y="185" width="290" height="46" rx="8" fill="none" stroke="#2e9e5b" stroke-width="1.7"/>
+              <text x="185" y="213" font-size="11" fill="#2e9e5b" text-anchor="middle">BMC 전용 물리 Switch</text>
+              <text x="530" y="213" font-size="11" fill="#2e9e5b" text-anchor="middle">MGMT 차단, IPMI 유지</text>
+            </g>
+          </svg>
+          <figcaption>VLAN 분리는 논리적 분리라 Switch가 통째로 죽는 경우를 막지 못합니다.</figcaption>
+        </figure>
+
+        <h2 id="전원-확인">명령과 확인 사이에 5초를 넣었습니다<a class="anchor" href="#전원-확인" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Fence 단계에서는 전원 차단 명령 직후에 상태를 확인하는 실수를 하기 쉽습니다. <strong>명령을 보낸
+        직후에는 상태를 조회해도 아직 off가 아닙니다.</strong> 명령이 전달되는 것과 실제로 전원이 내려가는
+        것 사이에 시간이 있기 때문입니다.</p>
+
+        <pre data-lang="shell"><code># BMC 전용 물리 Switch 경로로 전원을 내린다
+ipmitool chassis power off
+
+# 최소 5초 대기. 즉시 조회하면 아직 off 가 아니다
+sleep 5
+
+# 반드시 off 로 읽히는지 확인한다
+ipmitool chassis power status
+
+# Storage 유형별 잔여 연결 정리를 확인한 뒤에야
+# Nova Evacuate 로 넘어간다</code></pre>
+
+        <p>대기 시간을 두지 않으면 두 가지 문제가 생깁니다. 정상적으로 진행 중인 Fencing을 실패로 판단해
+        복구를 막거나 반대로 서버가 아직 꺼지지 않았는데도 VM을 옮겨 버립니다. 5초는 하한이고 상한은
+        따로 둡니다.</p>
+
+        <h2 id="storage-정리">Storage 유형마다 정리 조건이 다릅니다<a class="anchor" href="#storage-정리" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>전원이 내려갔다고 해서 바로 옮길 수 있는 것은 아닙니다. 원본 VM이 잡고 있던 스토리지 연결을
+        먼저 정리해야 합니다. 확인하고 정리할 대상이 Storage 유형마다 다릅니다.</p>
+
+        <div class="table-scroll">
+          <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+          <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+          <table>
+            <caption class="sr-only">Storage 유형별 추가 확인.</caption>
+            <thead><tr><th>Storage</th><th>확인할 것</th></tr></thead>
+            <tbody><tr><td>iSCSI</td><td>session 종료와 SCSI PR 해제</td></tr><tr><td>LVM</td><td>VG Lock 해제</td></tr><tr><td>NFS</td><td>mount 해제</td></tr><tr><td>Cinder</td><td>volume attachment 정리 완료</td></tr></tbody>
+          </table>
+          </div>
+        </div>
+
+        <p class="table-note">네 항목을 한 줄로 묶지 않은 이유는 확인하는 시스템 계층이 서로 다르기 때문입니다.
+        전송 규약, Volume 계층, 관리 서비스에서 각각 상태를 확인해야 해서 하나의 조건으로는 덮이지 않습니다.</p>
+
+        <h2 id="구현은-다릅니다">구현에는 그 확인이 없습니다<a class="anchor" href="#구현은-다릅니다" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>여기까지가 설계입니다. 구현은 다릅니다. 지금 제품은 <strong>전원을 내리지도 확인하지도 않고
+        복구합니다.</strong> 원본이 살아 있지 않다는 근거를 전원 상태가 아니라 통신 상태에서 얻습니다.</p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="0 0 720 272" role="img" aria-labelledby="gap-t gap-d" class="figure-svg">
+            <title id="gap-t">설계가 요구한 단계와 구현이 하는 단계</title>
+            <desc id="gap-d">장애 판정과 옮기기는 양쪽에 다 있습니다. 전원 차단과 전원 확인 두 칸이 구현 쪽에만 비어 있고 그 자리에 다른 장치가 들어가 있습니다.</desc>
+            <g font-family="Inter, sans-serif">
+              <text x="180" y="34" font-size="11.5" fill="#2e9e5b" text-anchor="middle">설계가 요구한 것</text>
+              <text x="540" y="34" font-size="11.5" fill="#d62976" text-anchor="middle">구현이 하는 것</text>
+              <text x="360" y="74" font-size="10.5" fill="#333" text-anchor="middle">장애 판정</text>
+              <text x="360" y="122" font-size="10.5" fill="#333" text-anchor="middle">전원 차단</text>
+              <text x="360" y="170" font-size="10.5" fill="#333" text-anchor="middle">전원 확인</text>
+              <text x="360" y="218" font-size="10.5" fill="#333" text-anchor="middle">옮기기</text>
+              <g data-s="1">
+                <rect x="125" y="59" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="180" y="79" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+                <rect x="485" y="59" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="540" y="79" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+              </g>
+              <g data-s="2">
+                <rect x="125" y="107" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="180" y="127" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+                <rect x="485" y="107" width="110" height="30" rx="6" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                <text x="540" y="127" font-size="13" fill="#d62976" text-anchor="middle">✕</text>
+              </g>
+              <g data-s="3">
+                <rect x="125" y="155" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="180" y="175" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+                <rect x="485" y="155" width="110" height="30" rx="6" fill="none" stroke="#d62976" stroke-width="1.6"/>
+                <text x="540" y="175" font-size="13" fill="#d62976" text-anchor="middle">✕</text>
+              </g>
+              <g data-s="4">
+                <rect x="125" y="203" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="180" y="223" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+                <rect x="485" y="203" width="110" height="30" rx="6" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="540" y="223" font-size="13" fill="#2e9e5b" text-anchor="middle">○</text>
+              </g>
+              <g data-s="3">
+                <text x="540" y="256" font-size="10" fill="#b8860b" text-anchor="middle">빠진 두 칸 자리에 다른 장치</text>
+              </g>
+            </g>
+          </svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+          <ol class="fp-steps"><li><span>장애 판정은 양쪽에 다 있습니다.</span></li><li><span>전원 차단은 설계가 요구했습니다.<br>구현 쪽에서는 비어 있습니다.</span></li><li><span>전원 확인도 구현 쪽에서 비어 있습니다.<br>빠진 두 칸 자리에는 다른 장치가 들어가 있습니다.</span></li><li><span>옮기기는 양쪽에 다 있습니다.</span></li></ol>
+          <figcaption>비어 있는 칸이 이 글의 주제입니다. 나머지는 이미 코드에 반영돼 있습니다.</figcaption>
+        </figure>
+
+        <div class="table-scroll">
+          <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+          <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+          <table>
+            <caption class="sr-only">설계 요소가 코드에 어디까지 들어갔나.</caption>
+            <thead><tr><th>설계 요소</th><th>상태</th><th>코드에서 확인되는 것</th></tr></thead>
+            <tbody><tr><td>관측자가 자기 상태를 먼저 본다</td><td>활성</td><td>복구 배치가 자기 Node 상태를 먼저 확인하고 비정상이면 복구를 넘김</td></tr><tr><td>복구 대상 선별 두 겹</td><td>활성</td><td>Host 제어 속성과 Instance 메타데이터를 함께 사용</td></tr><tr><td>복구 방식 미설정 시 차단</td><td>활성</td><td>방식이 없으면 복구를 건너뜀</td></tr><tr><td>Fencing</td><td><strong>골격만, 비활성</strong></td><td>전원 대기와 재시도 설정이 주석 골격으로만 존재</td></tr><tr><td>분산 합의 실행 제어</td><td>골격만, 비활성</td><td>같은 골격에 딸려 있음</td></tr><tr><td>Phase 1과 Phase 2 분리</td><td>코드에 없음</td><td>해당 구조가 확인되지 않음</td></tr></tbody>
+          </table>
+          </div>
+        </div>
+
+        <p class="table-note">설계 요소를 코드와 맞춰 보면 세 층으로 갈립니다. 미반영이 아니라
+        도입 대기인 쪽이 있어서 그렇게 적었습니다. 전원 대기와 재시도 설정이 주석 골격으로
+        들어가 있습니다.</p>
+
+        <h2 id="Process-종료">대신 Node가 자기 VM을 종료합니다<a class="anchor" href="#Process-종료" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>그러면 원본이 계속 디스크를 쓰는 것은 무엇이 막을까요. 이 구현에서는 Node 자신이 막습니다. 각
+        Node에서 도는 Agent가 스스로 장애를 확정하면 <strong>자기 위에 있는 VM Process를 종료합니다.</strong></p>
+
+        <pre data-lang="text"><code># Node가 스스로 장애를 확정하는 조건. 어느 하나만 걸려도 장애다
+  관리 쪽에서 상태 확인 요청이 일정 시간 오지 않음
+  지정된 Gateway 로 ping 이 닿지 않음
+  지정된 IP 와 Port 로 TCP 연결이 되지 않음
+  지정된 Network Interface 가 up 이 아니거나 loopback 임
+
+# 확정이 일정 시간 이어지면
+  자기 위의 VM Process를 찾아 종료
+  단, 이주 중으로 표시된 VM 은 제외</code></pre>
+
+        <p>조건은 네 가지이고 어느 하나만 걸려도 장애로 봅니다. 관리 쪽 요청이 끊긴 것, Gateway에 ping이
+        닿지 않는 것, 지정한 IP와 Port로 TCP 연결이 안 되는 것, Network Interface가 내려간 것입니다.</p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="0 0 720 215" role="img" aria-labelledby="kill-t kill-d" class="figure-svg">
+            <title id="kill-t">장애 확정 뒤의 Process 종료와 이주 이벤트</title>
+            <desc id="kill-d">Node가 장애를 확정하면 잠시 기다린 뒤 자기 위의 VM Process를 종료합니다. 그 사이에 이주 시작 이벤트가 오면 해당 VM은 종료 제외 목록에 들어가고 이주가 끝나면 목록에서 빠집니다.</desc>
+            <g font-family="Inter, sans-serif">
+              <path d="M50 80 H 670" stroke="#666" stroke-width="1.3" fill="none"/>
+              <g data-s="1">
+                <circle cx="110" cy="80" r="5" fill="#d62976"/>
+                <text x="110" y="62" font-size="10" fill="#d62976" text-anchor="middle">장애 확정</text>
+              </g>
+              <g data-s="2">
+                <circle cx="330" cy="80" r="5" fill="#666"/>
+                <text x="330" y="62" font-size="10" fill="#666" text-anchor="middle">대기</text>
+              </g>
+              <g data-s="3">
+                <circle cx="560" cy="80" r="5" fill="#d62976"/>
+                <text x="560" y="62" font-size="10" fill="#d62976" text-anchor="middle">Process 종료</text>
+              </g>
+              <g data-s="2">
+                <rect x="240" y="120" width="300" height="34" rx="7" fill="none" stroke="#2e9e5b" stroke-width="1.6"/>
+                <text x="390" y="142" font-size="10.5" fill="#2e9e5b" text-anchor="middle">이주 시작, 종료 제외 목록에 추가</text>
+              </g>
+              <g data-s="3">
+                <rect x="240" y="168" width="300" height="34" rx="7" fill="none" stroke="#5b7fa6" stroke-width="1.6"/>
+                <text x="390" y="190" font-size="10.5" fill="#5b7fa6" text-anchor="middle">이주 완료, 목록에서 제거</text>
+              </g>
+              <g data-s="2">
+                <path d="M390 120 V 96" stroke="#8f86a0" stroke-width="2.4" stroke-dasharray="3 3" fill="none"/>
+              </g>
+            </g>
+          </svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+          <ol class="fp-steps"><li><span>Node가 자기 장애를 확정합니다.</span></li><li><span>잠시 기다립니다.<br>그 사이에 이주 시작 이벤트가 오면 해당 VM이 종료 제외 목록에 들어갑니다.</span></li><li><span>기다린 뒤 자기 위의 VM Process를 종료합니다.<br>이주가 끝나면 그 VM은 목록에서 빠집니다.</span></li></ol>
+          <figcaption>종료가 이주보다 빠를 수 있어서 제외 목록이 따로 필요합니다.</figcaption>
+        </figure>
+
+        <p>그런데 종료가 이주보다 빠를 수 있습니다. 옮기는 중인 VM을 종료해 버리면 복구가 실패합니다.
+        그래서 이주 시작과 완료를 메시지로 받아 <strong>종료 제외 목록을 따로 둡니다.</strong></p>
+
+        <p>Agent가 VM을 종료하는 이 방식은 밖에서 상태를 확인하는 전원 차단과는 다릅니다. Node 내부의
+        판단에 기대므로 Node가 자기 상태를 잘못 읽으면 종료 자체가 일어나지 않습니다.</p>
+
+        <h2 id="주장하지-않는-것">한계: 이 글이 주장하지 않는 것<a class="anchor" href="#주장하지-않는-것" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul class="callout">
+          <li>⚠️ 이 연작의 산출물은 설계서입니다. 저는 절차를 설계하고 전제 조건을 요구했을 뿐이고 BMC 망을
+          구축하거나 이 절차를 운영에서 실행한 것은 아닙니다.</li>
+          <li>「도입 대기」는 주석 골격과 진행 중인 업그레이드에서 미루어 본 것입니다. 채택 여부를 정한
+          기록으로 확인한 것이 아닙니다.</li>
+          <li>5초는 제안값입니다. 장비별로 전원이 내려가는 시간을 재서 고른 값이 아닙니다.</li>
+          <li>Storage 네 항목은 배타적인 분류가 아닙니다. 한 구성에서 둘이 함께 나타날 수 있습니다.</li>
+          <li>사내 자료라 제품명과 고객사와 주소와 계정과 Host명은 쓰지 않았습니다.</li>
+        </ul>
+
+        <div class="wrapup">
+        <h2 id="마치며">마치며<a class="anchor" href="#마치며" aria-label="이 절로 가는 링크">#</a></h2>
+        <p>이 편의 결론은 한 줄입니다. <strong>설계가 요구한 것과 구현이 하는 것을 같은 문장으로 적으면
+        읽는 사람이 속습니다.</strong> 이전 판의 제목이 그랬고 그래서 제목부터 바꿨습니다.</p>
+        <p>가장 위험한 차이는 하나입니다. 전원 차단은 밖에서 확인하고 Process 종료는 안에서 판단합니다.
+        관측자가 자기를 잘못 읽으면 두 번째 방법은 작동하지 않습니다.</p>
+        <p>다음 편은 이 절차를 누가 실행할지 정하는 이야기입니다.</p>
+        <p>읽어 주셔서 감사합니다.</p>
+        </div></article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=f3e0769932"></script>
+  <script src="../../assets/figplay.js?v=cda0d1b5fe"></script>
+  <script src="../../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
