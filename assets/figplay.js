@@ -83,13 +83,16 @@
       reset.setAttribute("aria-label", label);
       reset.title = label;
       reset.classList.add("fp-icon");
-      reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
-        '<path d="M4.7 10.4A7.6 7.6 0 0 1 18.6 8.6"/><path d="M19.5 4.6 18.9 8.9 14.6 8.4"/>' +
-        '<path d="M19.3 13.6A7.6 7.6 0 0 1 5.4 15.4"/><path d="M4.5 19.4 5.1 15.1 9.4 15.6"/></svg>';
+      reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3.5 12a8.5 8.5 0 0 1 14.6-5.9L20.5 8.5"/><path d="M20.5 3.5v5h-5"/>' +
+        '<path d="M20.5 12a8.5 8.5 0 0 1-14.6 5.9L3.5 15.5"/><path d="M3.5 20.5v-5h5"/></svg>';
       reset.hidden = false;
       reset.addEventListener("click", function () {
+        // Restart goes back to step 1 and waits, so the toggle shows the play triangle (user request, 2026-12-24).
+        clearTimeout(timer);
+        if (!reduce) fig.classList.remove("fp-all");
         show(1);
-        setPlaying(true);
+        setPlaying(false);
       });
     }
     for (var j = 0; j < n; j++) {
