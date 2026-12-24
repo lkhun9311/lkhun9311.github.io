@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Four GPU Quota Defences Broke the Same Way | Kwanghun Lee</title>
+  <title>Tenant가 직접 쓰는 값에서 시작된 GPU Quota 우회 4건 | Kwanghun Lee</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
@@ -16,8 +16,8 @@
   <!-- og:start -->
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
-  <meta property="og:title" content="Four GPU Quota Defences Broke the Same Way | Kwanghun Lee" />
-  <meta property="og:description" content="같은 방식으로 뚫린 방어 4건. 전부 읽어서가 아니라 공격해서 찾았습니다. 검사는 자기가 읽은 것에 대해 옳았고 틀린 것은 테넌트가 쓰는 값을 테넌트에 관한 증거로 읽은 쪽이었습니다." />
+  <meta property="og:title" content="Tenant가 직접 쓰는 값에서 시작된 GPU Quota 우회 4건 | Kwanghun Lee" />
+  <meta property="og:description" content="kubectl로 직접 공격해 찾은 GPU Quota Guard 우회 4건입니다. 위조된 ownerReferences, Controller를 거쳐 닿는 예외, 선점되는 Pod가 정하는 Grace Period, 모든 Pod가 거부되는 Job의 Quota 예약을 다룹니다." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -26,10 +26,10 @@
   <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="GPU 쿼터 방어 4건이 같은 방식으로 뚫렸습니다 | Kwanghun Lee" />
-  <meta name="twitter:description" content="검사는 자기가 읽은 것에 대해 옳았습니다. 틀린 것은 테넌트가 쓰는 값을 테넌트에 관한 증거로 읽은 쪽이었습니다." />
+  <meta name="twitter:title" content="Tenant가 직접 쓰는 값에서 시작된 GPU Quota 우회 4건 | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubectl로 직접 공격해 찾은 GPU Quota Guard 우회 4건입니다. 위조된 ownerReferences, Controller를 거쳐 닿는 예외, 선점되는 Pod가 정하는 Grace Period, 모든 Pod가 거부되는 Job의 Quota 예약을 다룹니다." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="같은 방식으로 뚫린 방어 4건. 전부 읽어서가 아니라 공격해서 찾았습니다. 검사는 자기가 읽은 것에 대해 옳았고 틀린 것은 테넌트가 쓰는 값을 테넌트에 관한 증거로 읽은 쪽이었습니다." />
+  <meta name="description" content="kubectl로 직접 공격해 찾은 GPU Quota Guard 우회 4건입니다. 위조된 ownerReferences, Controller를 거쳐 닿는 예외, 선점되는 Pod가 정하는 Grace Period, 모든 Pod가 거부되는 Job의 Quota 예약을 다룹니다." />
   <!-- og:end -->
   <link rel="stylesheet" href="../../assets/styles.css?v=710fd5139c" />
 </head>
@@ -73,108 +73,216 @@
         <div class="article-meta"><span class="source-tag side notranslate">개인 프로젝트</span><a class="project-tag notranslate" href="index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
       </div>
       <section class="page-hero">
-        <h1>Four GPU Quota Defences Broke the Same Way<br><span class="h1-sub">검사가 읽은 필드를 테넌트가 직접 쓸 수 있었습니다.</span></h1>
+        <h1>Tenant가 직접 쓰는 값에서 시작된 GPU Quota 우회 4건</h1>
         <p class="article-date">2026년 09월</p>
       </section>
+    <details class="summary-panel" aria-label="요약">
+      <summary class="sp-head"><span class="sp-title">요약</span></summary>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>개인 Kubernetes GPU Control Plane의 GPU Quota Admission Guard</li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>초기 GPU Admission 제어 부재<ul><li>Kueue Workload 없이 GPU 2개를 점유하고 Running 상태인 일반 Pod</li></ul></li><li><span class="em-hot hl-bad">이를 방지하기 위해 작성한 Quota Guard의 우회 4건</span><ul><li>위조된 <code>ownerReferences</code> 허용</li><li><code>quota-exempt</code> Annotation에 따른 면제 허용</li><li>삭제 시작 뒤 301s 동안 장치 점유</li><li>Pod가 거부되는 Job의 최소 240s 동안 Quota 점유</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li><span class="em-hot hl-key">Tenant가 작성한 값을 증거로 사용하는 검사</span></li><li>요청을 허용하는 분기 2개보다 뒤에 배치된 Grace 검사</li><li>Kueue의 Quota 예약 이후 Job 규칙 적용</li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>API Server가 제공하는 요청자 식별 정보를 소유자 검사에 추가</li><li>예외 제한 뒤 제거</li><li>Grace 상한 120s 설정과 우선 검사</li><li>Quota 예약 전 Job과 Pod Template 검증</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>Pod가 모두 거부될 Job<ul><li><span class="em-hot hl-good">Job 단계에서 Forbidden</span></li><li>Quota <code>used</code> 1 유지</li></ul></li><li>Serving에 대한 Quota 적용<ul><li>거부 0건으로 Serving Pod 허용</li><li>Kueue를 사용하는 Namespace에서 Label이 없는 GPU Pod는 여전히 Forbidden</li></ul></li></ul></dd></div></dl>
+    </details>
+
       <aside class="article-aside" data-aside="writing" data-slug="every-guarantee-ends-at-a-writable-field"></aside>
         <nav class="article-toc" aria-label="목차">
           <p class="toc-label">목차</p>
           <ul>
-            <li><a href="#처음엔-아무것도-막지-않았다">처음엔 아무것도 막지 않았습니다</a></li>
-            <li><a href="#ownerreference는-주장이지-사실이-아니다">ownerReference는 주장이지 사실이 아닙니다</a></li>
-            <li><a href="#아무나-줄-수-있는-면제">아무나 줄 수 있는 면제는 면제가 아닙니다</a></li>
-            <li><a href="#피해자가-고르는-숫자">회수 보장은 피해자가 고르는 숫자에 묶여 있습니다</a></li>
-            <li><a href="#존재할-수-없는-pod">존재할 수 없는 Pod를 위한 예약</a></li>
-            <li><a href="#네-수리의-형태가-다르다">네 수리의 형태가 다른 이유</a></li>
-            <li><a href="#이-문서의-한-주장이-거짓이었다">이 문서의 한 주장이 거짓이었고 가드는 그 위에 지어졌습니다</a></li>
-            <li><a href="#이-글이-주장하지-않는-것">이 글이 주장하지 않는 것</a></li>
-            <li><a href="#마치며">마치며</a></li>
-          </ul>
+<li><a href="#what-the-tests-missed">Test 통과를 시작점으로 삼은 검증</a></li>
+<li><a href="#at-first-nothing-stopped-it">어느 Queue에도 속하지 않은 GPU Pod</a></li>
+<li><a href="#an-ownerreference-is-a-claim">위조된 소유자 참조</a></li>
+<li><a href="#an-exemption-anyone-can-grant">Controller를 통한 예외 우회</a></li>
+<li><a href="#a-number-the-victim-chooses">종료 Grace Period와 자원 회수</a></li>
+<li><a href="#a-reservation-for-pods-that-cannot-exist">실행할 수 없는 Job의 Quota 예약</a></li>
+<li><a href="#why-the-four-fixes-differ">서로 다른 4가지 수정 방식</a></li>
+<li><a href="#a-claim-in-this-document-was-false">Serving에 대한 Quota 적용</a></li>
+<li><a href="#what-this-does-not-claim">검증 결과의 한계</a></li>
+<li><a href="#마치며">마치며</a></li>
+</ul>
         </nav>
       <article class="article-body">
 
-        <p>개인 프로젝트로 <a href="../projects/gpuaas-control-plane.html">Kubernetes 네이티브 GPU
-        Control Plane</a>을 만들고 있습니다. 테넌트가 GPU를 몇 장까지 쓸 수 있는지 강제하는 쿼터
-        가드를 제가 직접 공격해 봤습니다.</p>
+        <h2 id="what-the-tests-missed">Test 통과를 시작점으로 삼은 검증<a class="anchor" href="#what-the-tests-missed" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p><strong>네 번 뚫렸습니다.</strong> 그리고 뚫린 자리가 전부 같은 모양이었습니다.
-        검사가 읽은 값을 테넌트가 직접 쓸 수 있었습니다.</p>
+        <p>개인 프로젝트로 <a href="../projects/gpuaas-control-plane.html">Kubernetes-native GPU Control Plane</a>을 개발하고 있습니다.
+        Quota Guard는 Tenant가 GPU를 몇 개까지 점유할 수 있는지 판정합니다.
+        Quota Guard의 첫 버전은 <span class="em-hot">Unit Test 10개와 실제 실행 사례 4개</span>를 통과했습니다.</p>
 
-        <p>검사 코드에는 버그가 없었습니다. 검사는 자기가 읽은 것에 대해 옳았고 틀린 것은 그 값을
-        테넌트에 관한 증거로 읽은 쪽이었습니다.</p>
+        <p>Test 통과를 통해 Quota Guard가 제가 고려한 대로 동작한다는 것을 확인했습니다.
+        하지만 제가 고려하지 않은 방법으로 Tenant가 무엇을 할 수 있는지는 알 수 없었습니다.
+        그래서 Quota Guard의 코드를 읽는 대신 Tenant 입장에서 <code>kubectl</code>만 사용해 공격했습니다.</p>
 
-        <p>네 건을 한자리에 모으는 이유가 그것입니다. 발견은 각각이 아니라 그 패턴입니다.</p>
+        <p><span class="em-hot hl-bad">4번의 우회가 발생했습니다.</span> 모든 사례는 Tenant가 작성하는 값에서 시작됐습니다.
+        2개 사례에서 Quota Guard는 해당 값을 Tenant에 관한 증거로 받아들였습니다.
+        3번째 사례에서는 상한 없이 설정값을 받아들였습니다.
+        4번째 사례에서는 규칙 자체는 올바랐지만 Kueue가 Tenant의 Job에 Quota를 예약한 뒤에야 검사했습니다.
+        이러한 공통점 때문에 4개 사례를 함께 정리했습니다.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table>
-          <caption class="sr-only">뚫린 보장 4건과 각각에서 테넌트가 쓰는 필드.</caption>
-          <thead><tr><th scope="col">보장</th><th scope="col">테넌트가 쓰는 필드</th><th scope="col">공격자가 얻은 것</th></tr></thead>
+          <caption class="sr-only">지켜지지 않은 4가지 보장 사항과 각 사례에서 Tenant가 제어하는 입력값.</caption>
+          <thead><tr><th scope="col">보장 사항</th><th scope="col">Tenant가 제어하는 입력</th><th scope="col">공격자가 얻은 결과</th></tr></thead>
           <tbody>
-            <tr><td>GPU 쿼터가 강제된다</td><td><code>ownerReferences</code></td><td>계상되지 않은 장치 2개</td></tr>
-            <tr><td>GPU 쿼터가 강제된다</td><td><code>quota-exempt</code> 어노테이션</td><td>장치 수 제한 없음</td></tr>
-            <tr><td>회수된 장치는 돌아온다</td><td><code>terminationGracePeriodSeconds</code></td><td>회수된 장치를 301s</td></tr>
-            <tr><td>예산은 쓸 수 있는 쪽에 간다</td><td>Pod이 전부 거부되는 Job</td><td>예산 전체를 무기한</td></tr>
+            <tr><td>GPU Quota 적용</td><td><code>ownerReferences</code></td><td>Quota에 계산되지 않은 장치 2개</td></tr>
+            <tr><td>GPU Quota 적용</td><td><code>quota-exempt</code> Annotation</td><td>Quota 계산 대상에서 벗어난 장치</td></tr>
+            <tr><td>회수 대상 장치의 반환</td><td><code>terminationGracePeriodSeconds</code></td><td>삭제 시작 뒤 301s 동안 장치 점유</td></tr>
+            <tr><td>사용 가능한 작업에 Quota 할당</td><td>Pod가 모두 거부되는 Job</td><td>실행 없이 Quota 예약</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-<figure class="diagram fig-play">
-          <svg viewBox="0 0 720 230" role="img" aria-labelledby="tb-t tb-d" class="figure-svg">
-            <title id="tb-t">테넌트가 쓰는 필드를 가드가 증거로 읽는 구조</title>
-            <desc id="tb-d">왼쪽 상자에 테넌트가 직접 쓰는 필드 셋이 분홍색으로 적혀 있습니다. 가운데 세로 점선이 신뢰 경계입니다. 분홍 화살표가 그 경계를 넘어 오른쪽 파란 상자인 가드로 들어갑니다. 가드는 그 값을 읽어 판정을 냅니다. 오른쪽 끝에 판정 결과가 적혀 있습니다.</desc>
-            <g font-family="Inter, sans-serif">
-              <g data-s="1">
-                <rect x="16" y="46" width="150" height="132" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.4"/>
-                <text x="91" y="36" font-size="11.5" fill="#8a8a8a" text-anchor="middle">테넌트가 쓰는 곳</text>
-                <text x="91" y="72" font-size="11" fill="#4a4a4a" text-anchor="middle">Pod, Job 명세</text>
-                <text x="91" y="102" font-size="11" fill="#d62976" text-anchor="middle"><tspan font-family="ui-monospace, monospace">ownerReferences</tspan></text>
-                <text x="91" y="128" font-size="11" fill="#d62976" text-anchor="middle"><tspan font-family="ui-monospace, monospace">quota-exempt</tspan></text>
-                <text x="91" y="154" font-size="11" fill="#d62976" text-anchor="middle"><tspan font-family="ui-monospace, monospace">Grace Period</tspan></text>
-
-              </g>
-              <path d="M330 20 V 206" fill="none" stroke="#c9c9c9" stroke-width="1.4" stroke-dasharray="5 4"/>
-              <text x="330" y="14" font-size="11" fill="#8a8a8a" text-anchor="middle">신뢰 경계</text>
-
-              <g data-s="2">
-                <path d="M170 112 H 384" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#tb-ar)"/>
-
-                <rect x="392" y="72" width="150" height="80" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-                <text x="467" y="62" font-size="11.5" fill="#4f5bd5" text-anchor="middle">가드(입장 제어)</text>
-                <text x="467" y="118" font-size="11" fill="#4a4a4a" text-anchor="middle">읽은 값 = 증거</text>
-
-              </g>
-              <g data-s="3">
-                <path d="M546 112 H 664" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#tb-ab)"/>
-                <text x="620" y="102" font-size="11" fill="#4f5bd5" text-anchor="middle">판정</text>
-              </g>
-            </g>
-            <defs>
-              <marker id="tb-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto">
-                <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-              </marker>
-              <marker id="tb-ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto">
-                <path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/>
-              </marker>
-            </defs>
-          </svg>
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 452" role="img" aria-labelledby="egw1-t egw1-d" class="figure-svg"><title id="egw1-t">Tenant가 제공한 4가지 입력과 수정 전 결과</title><desc id="egw1-d">가짜 Device Plugin이 GPU를 제공하는 kind Cluster에서 Namespace serving의 Tenant가 ownerReferences, quota-exempt, terminationGracePeriodSeconds, spec.template이 포함된 Pod와 Job의 Manifest를 작성합니다. 불충분하거나 늦은 검사라는 문구가 붙은 분홍색 화살표가 Quota Guard로 이어집니다. 사례별 결과 패널에서는 위조된 ownerReferences를 통해 Workload 없이 GPU 2개를 사용하는 Pod가 Running이 됐습니다. quota-exempt Annotation은 코드상 우회 경로가 있었으며 Cluster에서 재현하지 않았습니다. Grace Period가 300s일 때 삭제 시작 뒤 301s 동안 장치를 점유했습니다. Pod가 모두 거부되는 Job은 Quota를 예약했으며 240s 시점에 실행 중인 Pod는 없었습니다.</desc><defs><marker id="egw1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="egw1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="egw1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="egw1-i0" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.egw1-i0-cls-1{fill:#fff}.egw1-i0-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="egw1-i0-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="egw1-i0-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="egw1-i0-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="egw1-i0-cls-1"/></symbol><symbol id="egw1-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="egw1-i1-defs13820" />
+  <sodipodi:namedview
+     id="egw1-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="egw1-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="egw1-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="egw1-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="egw1-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="egw1-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <rect
+       y="6.5793304"
+       x="6.1734986"
+       height="6.6900792"
+       width="7.6735892"
+       id="egw1-i1-rect8790"
+       style="opacity:1;fill:none;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:0.40000001;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:0.80000001, 0.4;stroke-dashoffset:3.44000006;stroke-opacity:1" />
+  </g>
+</symbol><symbol id="egw1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol><symbol id="egw1-i3" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="egw1-i3-defs13820" />
+  <sodipodi:namedview
+     id="egw1-i3-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="16.847496"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="egw1-i3-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="egw1-i3-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="egw1-i3-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="egw1-i3-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="egw1-i3-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <path
+       sodipodi:nodetypes="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccscccccccccccccccc"
+       id="egw1-i3-path1994"
+       d="M 9.9921803,5.0101759 C 9.8538505,5.0057759 5.9970805,6.902049 5.9466504,6.999295 c -0.12117,0.233682 -0.9989,4.281827 -0.94731,4.369074 0.03,0.05065 0.66219,0.851861 1.40458,1.780327 l 1.3498201,1.688014 2.2211901,9.31e-4 2.2216404,9.31e-4 1.41321,-1.765731 1.41365,-1.765228 -0.49479,-2.1685759 C 14.256441,7.946271 14.012981,6.950423 13.988111,6.926433 13.918611,6.859553 10.067151,5.0126389 9.9921803,5.0102179 Z m 0.1961407,0.947753 0.90893,0.2635771 -0.90893,0.263576 -0.9089209,-0.263576 z m -0.9089209,0.36452 0.8511209,0.2532261 -0.004,1.183289 -0.8468109,-0.469347 z m 1.8178509,0 0,0.9671681 -0.84679,0.469347 -0.004,-1.183289 z M 8.8997705,7.937127 9.8087101,8.2007027 8.8997705,8.4642797 7.9908504,8.2007027 Z m 2.2087005,0 0.90894,0.2635757 -0.90894,0.263577 -0.90893,-0.263577 z m -3.1176206,0.3645197 0.8511202,0.252792 -0.004,1.1832908 -0.8468199,-0.468915 z m 1.8178597,0 0,0.9671678 -0.8468098,0.468915 -0.004,-1.1832908 z m 0.3908309,0 0.85113,0.252792 -0.004,1.1832908 -0.84682,-0.468915 z m 1.81787,0 0,0.9671678 -0.84682,0.468915 -0.004,-1.1832908 z m -3.4496605,1.515028 c 0.2706299,0.0096 0.0611,0.2819093 0.3684101,0.4279353 0.3277495,0.155764 0.3953995,-0.235354 0.6013395,0.06341 0.20599,0.298766 -0.18339,0.223239 -0.15443,0.584957 0.029,0.361718 0.40165,0.224858 0.24589,0.552606 -0.15575,0.327746 -0.28532,-0.04764 -0.5840895,0.158317 -0.2987401,0.205957 0.006,0.460208 -0.35546,0.489192 -0.3617401,0.02898 -0.1015001,-0.270447 -0.42924,-0.426208 -0.32775,-0.155765 -0.3953801,0.234921 -0.6013402,-0.06385 -0.2059599,-0.298767 0.1838299,-0.22281 0.15485,-0.584528 -0.029,-0.361718 -0.4016499,-0.224859 -0.24587,-0.552604 0.1557501,-0.327749 0.2848801,0.04764 0.5836502,-0.15832 0.2987898,-0.205956 -0.006,-0.4602083 0.3559099,-0.4891903 0.022499,-0.0018 0.0424,-0.0023 0.0604,-0.0018 z m 2.3359605,0.3627943 c 0.48335,0.01358 0.0146,0.467218 0.45596,0.664766 0.44144,0.197548 0.46714,-0.454103 0.79937,-0.102669 0.33221,0.351432 -0.31997,0.34064 -0.14753,0.792455 0.17243,0.451813 0.65163,0.0092 0.63802,0.49264 -0.0137,0.483411 -0.46723,0.01456 -0.66477,0.455977 -0.19755,0.441412 0.4541,0.467143 0.10266,0.799357 -0.35141,0.332212 -0.34021,-0.319974 -0.79202,-0.147534 -0.45183,0.172437 -0.009,0.65161 -0.49265,0.638019 -0.48339,-0.01358 -0.0146,-0.467216 -0.45596,-0.664764 -0.4414105,-0.197551 -0.4675805,0.454102 -0.7997909,0.102669 -0.3322097,-0.351431 0.3199804,-0.340209 0.14754,-0.792025 -0.17245,-0.451815 -0.6516296,-0.0092 -0.6380295,-0.492642 0.013699,-0.483408 0.4672095,-0.01499 0.6647795,-0.456405 0.1975204,-0.441414 -0.45411,-0.467143 -0.10269,-0.799357 0.3514505,-0.332213 0.3406505,0.319971 0.7924609,0.147534 0.45184,-0.17244 0.009,-0.651611 0.49265,-0.638021 z m -2.3148207,0.253655 c -0.2936499,9e-5 -0.5316098,0.238249 -0.5314498,0.531898 7.99e-5,0.293481 0.2379701,0.531377 0.5314498,0.531467 0.2936602,1.59e-4 0.5318202,-0.23781 0.5319,-0.531467 1.601e-4,-0.293825 -0.2380699,-0.532057 -0.5319,-0.531898 z m 2.2643607,0.480564 c -0.58689,-1.96e-4 -1.0627109,0.475614 -1.0625209,1.062502 5e-5,0.586719 0.4758009,1.062267 1.0625209,1.062071 0.58654,-5.8e-5 1.06201,-0.475531 1.06206,-1.062071 1.9e-4,-0.586708 -0.47535,-1.062444 -1.06206,-1.062502 z"
+       style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1"
+       inkscape:connector-curvature="0" />
+  </g>
+</symbol><symbol id="egw1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="egw1-i5" viewBox="0 0 16 16"><path fill="#3a3340" d="M4.456 8h7.088l1.607 6H2.848ZM5 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697l-1.072-4ZM8 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 8 2"/></symbol><symbol id="egw1-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m8 2.009 5.978 1.601.021.361v.003L14 3.98l.001.021.003.077q.004.102.006.286c.002.245-.002.594-.027 1.016a16 16 0 0 1-.5 3.188c-.645 2.384-2.102 5.102-5.362 5.917l-.121.03-.121-.03c-3.26-.815-4.717-3.533-5.362-5.917a16 16 0 0 1-.501-3.188 16 16 0 0 1-.026-1.016q.002-.184.006-.286l.003-.077L2 3.98l.001-.006v-.002L2.5 4l-.499-.029.021-.361ZM2.99 4.386c-.002.226.002.547.025.937.045.798.167 1.871.468 2.984.596 2.208 1.86 4.455 4.517 5.176 2.657-.721 3.921-2.968 4.517-5.176.301-1.113.423-2.186.468-2.984.022-.39.026-.711.025-.937L8 3.044ZM13.5 4l.499-.029z"/></symbol><symbol id="egw1-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="egw1-i8" viewBox="0 0 16 16"><path fill="#d62976" d="M5 3.629 12.492 8 5 12.37ZM6 5.37v5.26L10.508 8Z"/></symbol><symbol id="egw1-i9" viewBox="0 0 16 16"><path fill="#3a3340" d="M8.293 2h3.414L14 4.293v3.414l-6.5 6.5L1.793 8.5Zm.414 1-5.5 5.5L7.5 12.793l5.5-5.5V4.707L11.293 3ZM9 5.5a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9 5.5m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="egw1-i10" viewBox="0 0 16 16"><path fill="#d62976" d="M7.5 6.5a2 2 0 0 1 1.723 3.016l1.63 1.63-.707.708-1.63-1.631A2 2 0 1 1 7.5 6.5m-1 2a1 1 0 1 0 2 0 1 1 0 0 0-2 0"/><path fill="#d62976" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="egw1-i11" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="egw1-i12" viewBox="0 0 16 16"><path fill="#d62976" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m-.5 2h1v3.616l3.494.937-.259.966L7.5 8.384Z"/></symbol><symbol id="egw1-i13" viewBox="0 0 16 16"><path fill="#3a3340" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="446" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#egw1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind Cluster</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">개인 프로젝트, 가짜 Device Plugin GPU</tspan></text><rect x="13" y="36" width="336" height="178" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4"/><use href="#egw1-i1" x="17" y="39" width="20" height="20"/><text x="47" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">Namespace serving</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Tenant Namespace</tspan></text><rect x="366" y="36" width="404" height="398" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="366" y="36" width="26" height="26" fill="#8a8a8a"/><use href="#egw1-i2" x="371" y="41" width="16" height="16"/><text x="400" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">사례별 결과</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">수정 전</tspan></text><text x="446" y="88" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Tenant 입력</text><text x="660" y="88" font-size="11.5" fill="#8a8a8a" text-anchor="middle">결과</text><rect x="13" y="360" width="336" height="74" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1"/><use href="#egw1-i3" x="21" y="368" width="22" height="22"/><text x="49" y="384" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">platform-worker2</text><text x="23" y="420" font-size="11" fill="#8a8a8a" text-anchor="start">가짜 Device Plugin이 보고한 nvidia.com/gpu</text><rect x="276" y="368" width="28" height="28" rx="5" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><use href="#egw1-i4" x="281" y="373" width="18" height="18"/><rect x="310" y="368" width="28" height="28" rx="5" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><use href="#egw1-i4" x="315" y="373" width="18" height="18"/><g data-s="1"><g><use href="#egw1-i5" x="44.0" y="98" width="36" height="36" data-pulse="1:0"/><text x="62" y="152" font-size="13" fill="#3a3340" text-anchor="middle">Tenant</text><text x="62" y="168" font-size="11.5" fill="#8a8a8a" text-anchor="middle">kubectl</text></g><path d="M90 116 H 116" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#egw1-a)" data-draw="1:300"/><g data-pulse="1:700"><rect x="120" y="70" width="218" height="130" rx="6" fill="#fdf3f7" stroke="#d62976" stroke-width="1.4"/><text x="132" y="92" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">Pod와 Job Manifest</text><text x="130" y="118" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ownerReferences</text><text x="130" y="139" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">quota-exempt</text><text x="130" y="160" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">terminationGracePeriodSeconds</text><text x="130" y="181" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">spec.template</text></g><g data-badge="1"><circle cx="120" cy="70" r="9" fill="#5b2a86"/><text x="120" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M229 202 V 254" fill="none" stroke="#d62976" stroke-width="2" marker-end="url(#egw1-p)" data-draw="2:0"/><text x="221" y="234" font-size="11.5" fill="#d62976" text-anchor="end" font-weight="600">불충분하거나 늦은 검사</text><g><use href="#egw1-i6" x="211.0" y="262" width="36" height="36" data-pulse="2:500"/><text x="229" y="316" font-size="13" fill="#3a3340" text-anchor="middle">Quota Guard</text><text x="229" y="332" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Validating Webhook</text></g><g data-badge="2"><circle cx="249" cy="260" r="9" fill="#5b2a86"/><text x="249" y="264" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M259 280 H 360" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw1-p)" data-draw="2:900"/></g><g data-s="3"><g><use href="#egw1-i7" x="428.0" y="104" width="36" height="36"/><text x="446" y="158" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">ownerReferences</text><text x="446" y="174" font-size="11.5" fill="#8a8a8a" text-anchor="middle">위조</text></g><path d="M474 122 H 610" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw1-p)" data-draw="3:0"/><g><use href="#egw1-i8" x="642.0" y="104" width="36" height="36" data-pulse="3:500"/><text x="660" y="158" font-size="13" fill="#3a3340" text-anchor="middle">Running</text><text x="660" y="174" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 2개, Workload 없음</text></g><g data-badge="3"><circle cx="464" cy="102" r="9" fill="#5b2a86"/><text x="464" y="106" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g><use href="#egw1-i9" x="428.0" y="184" width="36" height="36"/><text x="446" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">quota-exempt</text><text x="446" y="254" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Annotation</text></g><path d="M474 202 H 610" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw1-p)" data-draw="4:0"/><g><use href="#egw1-i10" x="642.0" y="184" width="36" height="36" data-pulse="4:500"/><text x="660" y="238" font-size="13" fill="#3a3340" text-anchor="middle">코드상 우회 경로</text><text x="660" y="254" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Cluster에서 재현 안 함</text></g><g data-badge="4"><circle cx="464" cy="182" r="9" fill="#5b2a86"/><text x="464" y="186" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g><g data-s="5"><g><use href="#egw1-i11" x="428.0" y="264" width="36" height="36"/><text x="446" y="318" font-size="13" fill="#3a3340" text-anchor="middle">Grace 300s</text></g><path d="M474 282 H 610" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw1-p)" data-draw="5:0"/><g><use href="#egw1-i12" x="642.0" y="264" width="36" height="36" data-pulse="5:500"/><text x="660" y="318" font-size="13" fill="#3a3340" text-anchor="middle">장치 301s 점유</text><text x="660" y="334" font-size="11.5" fill="#8a8a8a" text-anchor="middle">삭제 시작 뒤</text></g><g data-badge="5"><circle cx="464" cy="262" r="9" fill="#5b2a86"/><text x="464" y="266" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g></g><g data-s="6"><g><use href="#egw1-i13" x="428.0" y="344" width="36" height="36"/><text x="446" y="398" font-size="13" fill="#3a3340" text-anchor="middle">Pod가 모두 거부되는 Job</text></g><path d="M474 362 H 610" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw1-p)" data-draw="6:0"/><g><use href="#egw1-i12" x="642.0" y="344" width="36" height="36" data-pulse="6:500"/><text x="660" y="398" font-size="13" fill="#3a3340" text-anchor="middle">Quota 예약</text><text x="660" y="414" font-size="11.5" fill="#8a8a8a" text-anchor="middle">240s에 실행 중인 Pod 없음</text></g><g data-badge="6"><circle cx="464" cy="342" r="9" fill="#5b2a86"/><text x="464" y="346" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text></g></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
-          <ol class="fp-steps"><li><span>테넌트는 Pod와 Job 명세에 <code>ownerReferences</code>, <code>quota-exempt</code>, Grace Period 세 필드를 씁니다.</span></li><li><span>그 값이 신뢰 경계를 넘어 가드로 들어갑니다.<br>가드는 그 값을 증거로 읽습니다.</span></li><li><span>가드는 그 값으로 판정을 내립니다.</span></li></ol>
-          <figcaption>가드 넷이 전부 <strong>왼쪽 상자의 값</strong>을 증거로 읽었습니다. 검사 코드는 옳았고 틀린 것은 그 값이 경계 왼쪽에서 왔다는 사실을 세지 않은 쪽입니다.</figcaption>
+          <ol class="fp-steps"><li><span>Tenant가 자신의 Namespace에 Pod와 Job의 Manifest를 작성합니다.</span></li><li><span>Quota Guard의 검사가 불충분하거나 너무 늦게 실행됩니다.</span></li><li><span>위조된 <code>ownerReferences</code>를 통해 Kueue Workload 없이 GPU 2개를 사용하는 Pod가 실행됐습니다.</span></li><li><span>코드에서 Controller를 통한 <code>quota-exempt</code> Annotation의 우회 경로가 발견됐습니다.<br>Cluster에서는 재현하지 않았습니다.</span></li><li><span>Grace Period가 300초일 때 삭제 시작 뒤 301초 동안 장치를 점유했습니다.</span></li><li><span>Pod가 모두 거부되는 Job도 Quota를 예약했습니다.<br>240초 시점에 실행 중인 것은 없었습니다.</span></li></ol>
+          <figcaption>4개 사례는 모두 Tenant가 작성하는 값에서 시작됩니다.
+          Quota Guard는 처음 2개의 값을 신뢰했고 3번째 값에는 상한을 설정하지 않았으며 4번째 사례는 너무 늦게 검사했습니다.</figcaption>
         </figure>
 
-        <h2 id="처음엔-아무것도-막지-않았다">처음엔 아무것도 막지 않았습니다<a class="anchor" href="#처음엔-아무것도-막지-않았다" aria-label="이 절로 가는 링크">#</a></h2>
+        <h2 id="at-first-nothing-stopped-it">어느 Queue에도 속하지 않은 GPU Pod<a class="anchor" href="#at-first-nothing-stopped-it" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>설계는 이렇습니다. 테넌트별 GPU 예산의 단일 권위는 Kueue의 ClusterQueue이고 Controller는 같은 장치가
-        두 번 계상되지 않도록 네임스페이스 <code>ResourceQuota</code>가 GPU를 막는 것을 <strong>일부러</strong>
-        중단시킵니다.</p>
+        <p><code>GPUQuotaPolicy</code>에서 학습 Quota를 설정한 Namespace에서는 Kueue의 ClusterQueue만 GPU 사용량을 제한합니다.
+        Controller는 <span class="em-hot hl-key">Namespace의 <code>ResourceQuota</code>가 GPU 사용량을 제한하지 않도록 의도적으로 설정합니다</span>.
+        동일한 장치를 2개의 Quota 관리 방식에서 동시에 계산하지 않도록 선택한 구성입니다.</p>
 
-        <p>그런데 <strong>Kueue는 자기 큐에 들어온 것만 봅니다.</strong> 그러면 테넌트가 Pod를 직접 만드는 것은
-        무엇이 막는가.</p>
+        <p>하지만 이 구성에는 제가 간과한 문제가 있습니다.
+        Kueue는 자신의 Queue에 들어오는 작업만 확인합니다.
+        그래서 처음으로 시도한 것은 어느 Queue에도 속하지 않은 Pod였습니다.</p>
 
-<pre data-lang="bash"><code># 큐 Label 없이 Pod를 직접 만들고 GPU 2개를 요청합니다.
+        <pre data-lang="bash"><code># Create a Pod directly with no queue label and ask for 2 GPUs.
 kubectl apply -f - &lt;&lt;'EOF'
 apiVersion: v1
 kind: Pod
@@ -190,108 +298,105 @@ bypass-probe   Running   platform-worker2   2
 $ kubectl -n serving get workloads
 (none)</code></pre>
 
-        <p>생성됐고 스케줄됐고 실행 중이고 장치 두 개를 쥐고 있는데 Kueue Workload는 어디에도
-        없습니다. 아무것도 입장시키지 않았고 아무것도 세지 않고 있습니다.</p>
+        <p>Pod가 생성되고 Scheduling을 거쳐 장치 2개를 점유한 상태로 Running이 됐습니다.
+        해당 Namespace에는 Kueue Workload가 없었습니다.
+        Kueue는 Pod를 허용하는 판정을 내리지 않았고 GPU도 계산하지 않았습니다.
+        "Multi-tenant GPU Quota"는 제가 작성한 Controller만 따르는 규칙이었으며 보안 경계는 아니었습니다.</p>
 
-        <p>즉 "멀티테넌트 GPU 쿼터"는 경계가 아니라 플랫폼 자신의 Controller가 따르던 관습이었습니다.
-        관습은 그것을 따를 생각이 없는 쪽에는 아무 구속력이 없습니다.</p>
+        <h2 id="an-ownerreference-is-a-claim">위조된 소유자 참조<a class="anchor" href="#an-ownerreference-is-a-claim" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <h2 id="ownerreference는-주장이지-사실이-아니다">ownerReference는 주장이지 사실이 아닙니다<a class="anchor" href="#ownerreference는-주장이지-사실이-아니다" aria-label="이 절로 가는 링크">#</a></h2>
+        <p>그래서 Admission Webhook을 작성했습니다.
+        첫 번째 규칙은 타당해 보였습니다.
+        Controller가 Queue에 속한 Job인 Pod를 허용하는 규칙입니다.</p>
 
-        <p>그래서 입장 웹훅을 만들었습니다. 첫 버전의 규칙은 자연스러웠습니다. <strong>Pod의 Controller가 큐에 들어간
-        Job이면 통과</strong>. 유닛 스펙 열 개와 라이브 케이스 네 개를 통과했습니다.</p>
-
-<pre data-lang="bash"><code># 진짜 큐에 진짜 Job을 하나 만든다
+        <pre data-lang="bash"><code># create a real Job in a real queue
 kubectl apply -f (Job "decoy", labels: {kueue.x-k8s.io/queue-name: gpu-premium})
 
-# 그리고 그 Job을 내 Pod의 Controller라고 주장한다
+# then claim that Job as your Pod's controller
 kubectl apply -f (Pod, ownerReferences: [{kind: Job, name: decoy,
-                        uid: &lt;decoy의 uid&gt;, controller: true}],
+                        uid: &lt;decoy's uid&gt;, controller: true}],
                   limits: {"nvidia.com/gpu": "2"})
 
 pod/forged-owner created
 forged-owner   1/1   Running</code></pre>
 
-        <p><code>ownerReferences</code>는 <strong>객체를 만드는 쪽이 써 넣는 필드</strong>이고 쿠버네티스는
-        거기 적힌 소유자가 실제로 그 객체와 관계가 있는지 검사하지 않습니다. 위조에 필요한 것은 진짜 Job의 UID
-        하나뿐인데 그건 같은 네임스페이스에서 읽을 수 있습니다.</p>
+        <p><code>ownerReferences</code>는 Object를 생성하는 주체가 작성합니다.
+        Kubernetes는 지정된 소유자가 해당 Object의 생성에 실제로 관여했는지 확인하지 않습니다.
+        위조에 필요한 것은 Test Tenant가 조회할 수 있는 실제 Job의 UID였습니다.</p>
 
-        <p>수정했습니다. 그 참조를 Job Controller가 제시할 때만 믿습니다.
-        <code>req.UserInfo.Username</code>. 입장 요청 안에서 테넌트가 쓸 수 없는 필드를 봅니다.</p>
+        <p>제가 간과한 부분은 증거의 출처였습니다.
+        지정된 Job이 존재하고 Queue에 속하는지 확인하면 실제 Job이라는 사실을 증명할 수 있습니다.
+        하지만 해당 Job이 Pod를 생성했다는 사실은 증명할 수 없습니다.
+        그래서 Tenant가 작성하는 값이 아닌 API Server가 제공하는 증거를 찾았습니다.
+        바로 요청자 식별 정보(<span class="em-hot hl-key"><code>req.UserInfo.Username</code></span>)입니다.
+        이제 Quota Guard는 요청자가 Job Controller인 경우에만 소유자 참조를 신뢰합니다.
+        지정된 Job이 Queue에 속하는지도 계속 확인합니다.</p>
 
-        <p>여기에 구현상의 결과가 하나 붙습니다. 타입이 붙은 <code>Validator</code> 인터페이스는
-        객체만 넘겨줍니다. 그런데 믿을 수 없는 것이 바로 그 객체입니다. 그래서 원시
-        <code>admission.Handler</code>로 내려가 요청 자체를 받아야 했습니다. 편한 추상화가 넘겨주는 것이
-        신뢰 경계와 맞지 않으면 그 추상화를 쓸 수 없습니다.</p>
+        <p>이를 위해 코드를 변경해야 했습니다.
+        Type이 지정된 <code>Validator</code> Interface는 Object만 전달받습니다.
+        필요한 요청자 정보는 Object에 포함되지 않습니다.
+        그래서 기존 Interface 대신 요청 자체를 전달받는 <code>admission.Handler</code>를 직접 작성했습니다.</p>
+        <div class="cf-panel cf-panel--decide" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">소유 관계를 증명하는 정보의 출처</p><dl><dt>채택</dt><dd><ul><li>Admission 요청의 요청자 식별 정보(<code>req.UserInfo.Username</code>)</li></ul></dd><dt>채택 이유</dt><dd><ul><li>API Server가 인증 결과를 바탕으로 제공</li><li>Tenant가 작성하는 Object에 포함되지 않는 정보</li></ul></dd><dt>미채택</dt><dd><ul><li>지정된 Job의 존재 여부와 Queue 소속 여부 확인</li></ul></dd><dt>미채택 이유</dt><dd><ul><li>실제 Job이라는 사실은 증명하지만 Pod를 생성했다는 사실은 증명하지 못함</li><li>첫 버전에서 조회 가능한 Job UID 1개로 위조</li></ul></dd></dl></div>
 
-        <figure class="diagram fig-play">
-          <svg viewBox="-2 0 724 200" role="img" aria-labelledby="or-t or-d" class="figure-svg">
-            <title id="or-t">요청자가 쓴 소유 표시를 가드가 그대로 믿는 흐름</title>
-            <desc id="or-d">왼쪽부터 상자가 넷 있고 회색 화살표로 이어집니다. 첫째는 테넌트가 만든 Pod, 둘째는 그 Pod 안에 테넌트가 직접 적은 소유 표시, 셋째는 그것을 소유 관계로 읽는 가드, 넷째는 그래서 계상되지 않은 장치 2개입니다. 아래에 분홍색으로 자기 신고라고 적혀 있습니다.</desc>
-            <g font-family="Inter, sans-serif">
-              <g data-s="1">
-                <rect x="0" y="62" width="150" height="76" rx="10" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
-                <text x="75" y="52" font-size="11.5" fill="#8a8a8a" text-anchor="middle">테넌트</text>
-                <text x="75" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">Pod 생성 요청</text>
-              </g>
-              <g data-s="2">
-                <path d="M154 100 H 184" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#or-a)"/>
-                <rect x="190" y="62" width="150" height="76" rx="10" fill="none" stroke="#d62976" stroke-width="1.6"/>
-                <text x="265" y="52" font-size="11.5" fill="#d62976" text-anchor="middle">자기 신고</text>
-                <text x="265" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle"><tspan font-family="ui-monospace, monospace">ownerReferences</tspan></text>
-              </g>
-              <g data-s="3">
-                <path d="M344 100 H 374" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#or-a)"/>
-                <rect x="380" y="62" width="150" height="76" rx="10" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-                <text x="455" y="52" font-size="11.5" fill="#4f5bd5" text-anchor="middle">가드</text>
-                <text x="455" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">소유자 = Job으로 읽음</text>
-              </g>
-              <g data-s="4">
-                <path d="M534 100 H 564" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#or-a)"/>
-                <rect x="570" y="62" width="150" height="76" rx="10" fill="none" stroke="#4a4a4a" stroke-width="1.6"/>
-                <text x="645" y="52" font-size="11.5" fill="#4a4a4a" text-anchor="middle">결과</text>
-                <text x="645" y="106" font-size="11" fill="#4a4a4a" text-anchor="middle">계상 안 된 장치 2개</text>
-              </g>
-              <g data-s="3">
-                <text x="360" y="174" font-size="11.5" fill="#d62976" text-anchor="middle">주장을 사실로 읽은 한 칸</text>
-              </g>
-            </g>
-            <defs>
-              <marker id="or-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto">
-                <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-              </marker>
-            </defs>
-          </svg>
+        <p>같은 Field에서 또 다른 문제가 발견됐습니다.
+        2026-10-29 코드 검토에서 Kueue의 Pod Webhook도 작성된 소유자 값을 그대로 읽는다는 사실을 발견했습니다.
+        지정된 소유자가 Queue에 속한 Job이면 해당 Job에서 Quota를 계산한다고 가정하고 Pod를 처리 대상에서 제외합니다.
+        따라서 Queue Label을 설정하고 소유자를 위조한 Pod는 Workload 생성을 건너뛸 수 있었습니다.
+        이제 Quota Guard는 <code>kube-system</code> Controller가 생성한 Pod에 한해서만 Queue Label이 있는 Pod의 소유자 참조를 허용합니다.
+        해당 수정 사항은 Unit Test로 검증했으며 Cluster에서는 재현하지 않았습니다.</p>
+
+
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 312" role="img" aria-labelledby="egw2-t egw2-d" class="figure-svg"><title id="egw2-t">수정 전후의 소유자 검사</title><desc id="egw2-d">kind Cluster 틀 안에 2개 행이 있습니다. 첫 번째 규칙을 보여 주는 행은 Tenant에서 Tenant가 작성한 ownerReferences Field와 Queue에 속한 Job으로 판정하는 Quota Guard를 거쳐 어느 Quota에도 계산되지 않는 GPU 2개로 이어집니다. 전체 경로는 분홍색입니다. 수정 뒤를 보여 주는 행은 Tenant에서 API Server가 설정하는 요청자 식별 정보와 Job Controller를 요구하는 Quota Guard를 거쳐 Forbidden으로 이어집니다. 전체 경로는 파란색입니다.</desc><defs><marker id="egw2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="egw2-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="egw2-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="egw2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="egw2-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M4.456 8h7.088l1.607 6H2.848ZM5 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697l-1.072-4ZM8 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 8 2"/></symbol><symbol id="egw2-i2" viewBox="0 0 16 16"><path fill="#d62976" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="egw2-i3" viewBox="0 0 16 16"><path fill="#d62976" d="m8 2.009 5.978 1.601.021.361v.003L14 3.98l.001.021.003.077q.004.102.006.286c.002.245-.002.594-.027 1.016a16 16 0 0 1-.5 3.188c-.645 2.384-2.102 5.102-5.362 5.917l-.121.03-.121-.03c-3.26-.815-4.717-3.533-5.362-5.917a16 16 0 0 1-.501-3.188 16 16 0 0 1-.026-1.016q.002-.184.006-.286l.003-.077L2 3.98l.001-.006v-.002L2.5 4l-.499-.029.021-.361ZM2.99 4.386c-.002.226.002.547.025.937.045.798.167 1.871.468 2.984.596 2.208 1.86 4.455 4.517 5.176 2.657-.721 3.921-2.968 4.517-5.176.301-1.113.423-2.186.468-2.984.022-.39.026-.711.025-.937L8 3.044ZM13.5 4l.499-.029z"/></symbol><symbol id="egw2-i4" viewBox="0 0 16 16"><path fill="#d62976" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="egw2-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7 5a3 3 0 1 1 1.262 2.445L6.707 9l1.647 1.646-.708.708L6 9.707l-.793.793 1.647 1.646-.708.708L4.5 11.207l-1.146 1.147-.708-.708 4.909-4.908A3 3 0 0 1 7 5m3-2a2 2 0 1 0-.001 3.999A2 2 0 0 0 10 3"/></symbol><symbol id="egw2-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m8 2.009 5.978 1.601.021.361v.003L14 3.98l.001.021.003.077q.004.102.006.286c.002.245-.002.594-.027 1.016a16 16 0 0 1-.5 3.188c-.645 2.384-2.102 5.102-5.362 5.917l-.121.03-.121-.03c-3.26-.815-4.717-3.533-5.362-5.917a16 16 0 0 1-.501-3.188 16 16 0 0 1-.026-1.016q.002-.184.006-.286l.003-.077L2 3.98l.001-.006v-.002L2.5 4l-.499-.029.021-.361ZM2.99 4.386c-.002.226.002.547.025.937.045.798.167 1.871.468 2.984.596 2.208 1.86 4.455 4.517 5.176 2.657-.721 3.921-2.968 4.517-5.176.301-1.113.423-2.186.468-2.984.022-.39.026-.711.025-.937L8 3.044ZM13.5 4l.499-.029z"/></symbol><symbol id="egw2-i7" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#4f5bd5" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="egw2-i8" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.egw2-i8-cls-1{fill:#fff}.egw2-i8-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="egw2-i8-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="egw2-i8-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="egw2-i8-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="egw2-i8-cls-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="306" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#egw2-i8" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind Cluster</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">개인 프로젝트, 가짜 GPU</tspan></text><rect x="14" y="36" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="36" width="26" height="26" fill="#8a8a8a"/><use href="#egw2-i0" x="19" y="41" width="16" height="16"/><text x="48" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">처음 규칙</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">적힌 소유자를 믿음</tspan></text><rect x="14" y="176" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="176" width="26" height="26" fill="#8a8a8a"/><use href="#egw2-i0" x="19" y="181" width="16" height="16"/><text x="48" y="194" font-size="13" fill="#3a3340"><tspan font-weight="600">수정 뒤</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">요청을 보낸 주체를 믿음</tspan></text><g data-s="1"><g><use href="#egw2-i1" x="86.0" y="72" width="36" height="36" data-pulse="1:400"/><text x="104" y="126" font-size="13" fill="#3a3340" text-anchor="middle">Tenant</text><text x="104" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Pod 생성 요청</text></g><g data-badge="1"><circle cx="126" cy="70" r="9" fill="#5b2a86"/><text x="126" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M134 90 H 266" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw2-p)" data-draw="1:600"/><g><use href="#egw2-i2" x="278.0" y="72" width="36" height="36" data-pulse="1:1000"/><text x="296" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">ownerReferences</text><text x="296" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Tenant가 직접 씀</text></g></g><g data-s="2"><path d="M326 90 H 458" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw2-p)" data-draw="2:0"/><g><use href="#egw2-i3" x="470.0" y="72" width="36" height="36" data-pulse="2:400"/><text x="488" y="126" font-size="13" fill="#3a3340" text-anchor="middle">Quota Guard</text><text x="488" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Queue에 속한 Job으로 판정</text></g><g data-badge="2"><circle cx="510" cy="70" r="9" fill="#5b2a86"/><text x="510" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M518 90 H 650" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw2-p)" data-draw="2:600"/><g><use href="#egw2-i4" x="662.0" y="72" width="36" height="36" data-pulse="2:1000"/><text x="680" y="126" font-size="13" fill="#3a3340" text-anchor="middle">GPU 2개</text><text x="680" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">어느 Quota에도 계상 안 됨</text></g></g><g data-s="3"><g><use href="#egw2-i1" x="86.0" y="212" width="36" height="36" data-pulse="3:400"/><text x="104" y="266" font-size="13" fill="#3a3340" text-anchor="middle">Tenant</text><text x="104" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Pod 생성 요청</text></g><g data-badge="3"><circle cx="126" cy="210" r="9" fill="#5b2a86"/><text x="126" y="214" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M134 230 H 266" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw2-b)" data-draw="3:600"/><g><use href="#egw2-i5" x="278.0" y="212" width="36" height="36" data-pulse="3:1000"/><text x="296" y="266" font-size="13" fill="#3a3340" text-anchor="middle">요청자</text><text x="296" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">API Server가 채움</text></g></g><g data-s="4"><path d="M326 230 H 458" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw2-b)" data-draw="4:0"/><g><use href="#egw2-i6" x="470.0" y="212" width="36" height="36" data-pulse="4:400"/><text x="488" y="266" font-size="13" fill="#3a3340" text-anchor="middle">Quota Guard</text><text x="488" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Job Controller 요청만 허용</text></g><g data-badge="4"><circle cx="510" cy="210" r="9" fill="#5b2a86"/><text x="510" y="214" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><path d="M518 230 H 650" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw2-b)" data-draw="4:600"/><g><use href="#egw2-i7" x="662.0" y="212" width="36" height="36" data-pulse="4:1000"/><text x="680" y="266" font-size="13" fill="#3a3340" text-anchor="middle">Forbidden</text><text x="680" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Tenant의 Pod 생성 요청</text></g></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
-          <ol class="fp-steps"><li><span>테넌트가 Pod 생성 요청을 보냅니다.</span></li><li><span>테넌트는 그 안에 <code>ownerReferences</code>를 직접 씁니다.<br>Kubernetes는 그 값이 사실인지 확인하지 않습니다.</span></li><li><span>가드는 소유자를 Job으로 읽습니다.<br>주장을 사실로 읽은 한 칸이 여기입니다.</span></li><li><span>결과는 계상되지 않은 장치 2개입니다.</span></li></ol>
-          <figcaption><code>ownerReferences</code>는 <strong>요청자가 채우는 칸</strong>입니다. 쿠버네티스는 그 값이 참인지 확인하지 않으므로 이것을 소유 관계의 증거로 쓰면 테넌트가 자기 쿼터를 스스로 빠져나갑니다.</figcaption>
+          <ol class="fp-steps"><li><span>Tenant가 Pod를 생성하면서 실제로 Queue에 속한 Job을 지정한 <code>ownerReferences</code>를 작성합니다.</span></li><li><span>첫 번째 규칙은 해당 소유자를 Queue에 속한 Job으로 판정하고 Pod를 허용했습니다.<br>GPU 2개는 어느 Quota에서도 계산하지 않았습니다.</span></li><li><span>수정된 규칙은 요청자 식별 정보를 읽습니다.<br>API Server가 인증 결과를 바탕으로 설정하는 값입니다.</span></li><li><span>이 경로에서 Quota Guard는 요청자가 Job Controller여야 하는 조건을 적용합니다.<br>Tenant의 Pod 생성 요청은 <code>Forbidden</code>으로 거부됩니다.</span></li></ol>
+          <figcaption><code>ownerReferences</code>는 Pod를 생성하는 주체가 작성합니다.
+          수정 후에는 API Server가 설정하는 요청자 식별 정보를 증거로 사용합니다.</figcaption>
         </figure>
 
-        <h2 id="아무나-줄-수-있는-면제">아무나 줄 수 있는 면제는 면제가 아닙니다<a class="anchor" href="#아무나-줄-수-있는-면제" aria-label="이 절로 가는 링크">#</a></h2>
+        <h2 id="an-exemption-anyone-can-grant">Controller를 통한 예외 우회<a class="anchor" href="#an-exemption-anyone-can-grant" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>같은 가드가 <code>quota-exempt</code> 어노테이션을 <strong>어떤 Pod에서든</strong> 존중했습니다.</p>
+        <p>같은 Quota Guard는 모든 Pod에서 <code>quota-exempt</code> Annotation을 허용했습니다.
+        Device Plugin과 같은 기반 구성 요소에는 어느 Tenant의 Quota에도 포함되지 않는 장치가 필요할 수 있기 때문에 추가한 기능이었습니다.
+        하지만 Tenant도 자신의 Pod에 Annotation을 설정할 수 있었습니다.
+        Annotation을 추가하는 것만으로 Quota를 우회할 수 있었습니다.</p>
 
-        <p>이 어노테이션은 필요해서 있는 것입니다. Device Plugin처럼 인프라가 테넌트 예산 밖에서 장치를 쥐어야 하는
-        경우가 있습니다. 그런데 <strong>테넌트도 자기 Pod에 어노테이션을 달 수 있습니다.</strong> 그러면 이건 우회에
-        단계를 하나 더한 것뿐입니다.</p>
+        <p>첫 번째 수정에서는 예외를 사용할 수 있는 주체를 제한했습니다.
+        요청자가 <code>kube-system</code> Service Account인 경우에만 Annotation의 효력을 인정했습니다.
+        Tenant는 해당 Service Account의 권한을 사용할 수 없다고 판단했습니다.</p>
 
-        <p>수리. <code>kube-system</code> 서비스 계정이 요청할 때만 존중합니다. 테넌트가 될 수
-        없는 집합입니다. 그리고 면제로 통과한 Pod는 그 어노테이션을 이름으로 지목하는 경고를 남깁니다.
-        예산 밖으로 나가는 장치가 스스로를 알리게 한 것입니다.</p>
+        <p><span class="em-hot hl-bad">해당 수정에도 같은 결함이 있었습니다</span>.
+        2026-10-12 유료 환경에서 실행하기 전 코드 검토 중에 발견했습니다.
+        Tenant 자신이 <code>kube-system</code> Account일 필요는 없습니다.
+        이 Cluster에서 Kubernetes의 기본 Workload Controller는 <code>kube-system</code> Service Account로 실행됩니다.
+        Deployment Controller는 ReplicaSet을 생성하고 ReplicaSet Controller는 Pod를 생성합니다.
+        DaemonSet과 StatefulSet에도 각각의 Controller가 있습니다.
+        각 Controller는 Pod Template의 Annotation을 Pod에 복사합니다.
+        따라서 Tenant는 Pod Template을 통해 Annotation을 지정할 수 있었습니다.
+        요청자 정보는 어느 Controller가 Pod 생성을 요청했는지 증명했습니다.
+        하지만 누가 Annotation을 지정했는지는 증명하지 못했습니다.</p>
 
-        <h2 id="피해자가-고르는-숫자">회수 보장은 피해자가 고르는 숫자에 묶여 있습니다<a class="anchor" href="#피해자가-고르는-숫자" aria-label="이 절로 가는 링크">#</a></h2>
+        <p>신뢰하는 요청자의 범위를 더 좁힐 수도 있었습니다.
+        먼저 어떤 구성 요소에 예외가 필요한지 확인했습니다.
+        저장소에는 예외가 필요한 구성 요소가 없었습니다. Device Plugin 2개는 모두 장치를 요청하지 않고 Webhook의 적용 대상 Namespace 밖에서 실행되기 때문입니다.
+        그래서 <span class="em-hot hl-good">예외를 제거했습니다</span>. 이제 Annotation은 어떠한 면제도 부여하지 않습니다.
+        이 문제는 코드와 해당 Cluster의 거부 Log에 기록된 Controller 식별 정보를 검토해 발견했습니다.
+        Cluster에서는 우회를 재현하지 않았습니다.</p>
+        <div class="cf-panel cf-panel--decide" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">예외 처리 방식</p><dl><dt>채택</dt><dd><ul><li>예외 제거</li><li>Annotation에 따른 면제 없음</li></ul></dd><dt>채택 이유</dt><dd><ul><li>저장소에 예외가 필요한 구성 요소 없음</li><li>Device Plugin 2개 모두 장치를 요청하지 않고 적용 대상 Namespace 밖에서 실행</li></ul></dd><dt>미채택</dt><dd><ul><li>신뢰하는 요청자 범위의 추가 제한</li></ul></dd><dt>미채택 이유</dt><dd><ul><li>첫 번째 제한을 Controller를 통해 우회할 수 있음을 코드 검토에서 발견</li></ul></dd></dl></div>
+<h2 id="a-number-the-victim-chooses">종료 Grace Period와 자원 회수<a class="anchor" href="#a-number-the-victim-chooses" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>쿼터 회수는 선점으로 동작하고 선점은 종료를 기다립니다. 그리고 종료는
-        <code>terminationGracePeriodSeconds</code>를 기다립니다. 선점당하는 Pod가 스스로 정하는 값입니다.</p>
-
-        <p>직접 쟀습니다.</p>
+        <p>Quota 회수는 선점을 통해 이루어집니다.
+        선점 대상 Pod는 정상적으로 종료되는 동안 장치를 계속 점유할 수 있습니다.
+        Kubernetes는 이를 위해 최대 <code>terminationGracePeriodSeconds</code>만큼 기다립니다.
+        해당 값은 선점 대상 Pod가 설정합니다.
+        그래서 장치를 점유한 Pod의 삭제가 시작된 뒤 장치를 얼마나 오래 점유하는지 측정했습니다.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table>
-          <caption class="sr-only">Grace 설정에 따른 장치 점유 시간.</caption>
-          <thead><tr><th scope="col">Grace</th><th scope="col">장치를 쥐고 있던 시간</th></tr></thead>
+          <caption class="sr-only">Grace Period에 따른 장치 점유 시간.</caption>
+          <thead><tr><th scope="col">Grace Period</th><th scope="col">장치 점유 시간</th></tr></thead>
           <tbody>
             <tr><td>30s</td><td>32s</td></tr>
             <tr><td>300s</td><td><strong>301s</strong></td></tr>
@@ -300,162 +405,285 @@ forged-owner   1/1   Running</code></pre>
         </div>
         </div>
 
-        <p>남은 작업량을 43s로 고정하고 파라미터를 훑으면 모델이 나오고 예측한 자리에 무릎이 생깁니다.         <code>점유 = min(남은 작업, grace)</code>.</p>
+        <p>남은 작업 시간을 43초로 고정하고 여러 값을 바꿔 측정한 결과
+        <code>held = min(remaining, grace)</code>와 일치하는 변화가 나타났습니다.
+        Queue 실험에서도 반대 관점에서 같은 경계를 측정했습니다.
+        SIGTERM을 무시하는 Workload는 남은 작업 시간이 Grace Period 이내일 때 해당 작업 시간 동안 장치를 계속 점유합니다.
+        남은 작업 시간이 더 길면 Grace Period가 끝날 무렵 강제 종료됩니다.</p>
 
-        <p>같은 경계를 반대쪽에서도 쟀습니다. SIGTERM에 반응하지 않는 워크로드는 남은 작업이 Grace 안에
-        들어가는 동안에는 회수를 완전히 무력화하고 그 범위를 넘어서는 순간 정확히 Grace에서 잘립니다.</p>
+        <p>이 문제는 다른 방식으로 수정해야 했습니다.
+        종료 전 Checkpoint를 생성하는 데 시간이 필요하므로 Grace Period는 Workload가 설정해야 하는 값입니다.
+        신뢰할 수 있는 다른 값으로 대체하거나 설정 권한을 특정 주체로 제한할 수 없었습니다.
+        그래서 <span class="em-hot hl-key">장치를 점유하는 Pod의 Grace Period 상한을 120초로 설정했습니다</span>.</p>
 
-        <p>이 수리는 앞의 둘과 다릅니다. Grace는 진짜로 워크로드의 것입니다.
-        체크포인트를 남기고 죽으려면 시간이 필요하고 그 필요는 정당합니다. 그래서 신뢰할 수 있는 값으로 바꿀 수도
-        쓸 수 있는 쪽을 제한할 수도 없었습니다. <strong>대신 상한을 뒀습니다. 장치를 쥔 Pod는 종료 유예 시간을 120s로 제한했습니다.</strong></p>
+        <p>30초는 채택하지 않았습니다.
+        SIGTERM을 받았을 때 Checkpoint를 생성하는 학습 Step에는 더 긴 시간이 필요할 수 있다고 판단했습니다.
+        상한이 너무 짧으면 Tenant가 SIGTERM을 무시하게 될 수 있습니다.
+        Queue 실험에서 SIGTERM을 무시하는 Workload는 자원 회수를 가장 많이 지연시키는 사례였습니다.
+        120초는 정책적으로 선택한 값이며 계산을 통해 도출한 값이 아닙니다.
+        이를 산정할 수 있는 Checkpoint 소요 시간 측정값은 없었습니다.</p>
+        <div class="cf-panel cf-panel--decide" aria-label="Decision"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">장치를 점유한 Pod에 허용할 종료 시간</p><dl><dt>채택</dt><dd><ul><li>장치를 점유하는 Pod의 Grace Period 상한 120s</li></ul></dd><dt>미채택</dt><dd><ul><li>30s 상한</li></ul></dd><dt>미채택 이유</dt><dd><ul><li>SIGTERM을 받았을 때 Checkpoint를 생성하는 학습 Step에는 부족할 수 있는 시간</li><li>Tenant가 SIGTERM을 무시하게 될 가능성</li></ul></dd><dt>미결 사항</dt><dd><ul><li>산정 근거 없이 정책적으로 선택한 120s</li></ul></dd></dl></div>
 
-        <p>왜 30이 아닌가. SIGTERM에서 체크포인트를 쓰는 학습 스텝은 30s로 부족하고 그걸 거부하면 테넌트는
-        SIGTERM을 무시하는 쪽으로 갑니다. 그리고 측정이 보여준 바로는 소유자에게 가장 비싼 것이
-        정확히 그 경우입니다.</p>
 
-        <h2 id="존재할-수-없는-pod">존재할 수 없는 Pod를 위한 예약<a class="anchor" href="#존재할-수-없는-pod" aria-label="이 절로 가는 링크">#</a></h2>
+        <p>상한 검사에도 1번의 우회가 발생했습니다.
+        2026-08-20 상한 검사가 <span class="em-hot hl-bad">요청을 허용하는 분기 2개보다 뒤에 배치된 사실</span>을 발견했습니다.
+        Queue Label이 있고 장치 2개를 요청하며 Grace Period를 3600으로 설정한 일반 Pod는 상한 검사 없이 허용됐습니다.
+        Grace Period를 검사하는 Test 2개 모두 Job Controller를 요청자로 사용했고 Queue Label을 검사하는 Test에는 Grace Period를 설정하지 않았기 때문에 이 문제를 발견하지 못했습니다.</p>
 
-        <p>세 번째 수리를 테스트하다 네 번째가 나왔습니다. 같은 모양입니다. <strong>Pod를 거부하는 것은 이미 늦습니다.</strong></p>
+        <p>원인은 검사 순서였습니다.
+        저는 Grace Period를 어느 주체의 Quota에서 장치를 계산할지 판정하는 과정의 일부로 취급했습니다.
+        하지만 Grace Period는 선점이 시작된 뒤 장치가 얼마나 오래 할당된 상태로 남는지에 관한 별도의 문제입니다.
+        Grace Period 검사를 요청을 허용하는 모든 분기보다 앞으로 옮겼습니다.
+        이제 Quota Guard는 어느 주체의 Quota에서 장치를 계산할지 판정하기 전에 상한을 검사합니다.</p>
 
-        <p>Kueue는 <strong>Job을 보고</strong> Job을 입장시킵니다. 그런데 그 Job의 Pod이 이후에 거부되면
-        Job의 입장은 유지됩니다. Job Controller는 재시도하고 모든 Pod이 거부되고 Workload는 입장된 채로 쿼터를
-        쥐고 앉아 있습니다.</p>
+        <h2 id="a-reservation-for-pods-that-cannot-exist">실행할 수 없는 Job의 Quota 예약<a class="anchor" href="#a-reservation-for-pods-that-cannot-exist" aria-label="이 절로 가는 링크">#</a></h2>
 
-<pre data-lang="text"><code>t=20s    used=2  admitted=2  job.status.failed=0
+        <p>4번째 사례는 3번째 사례를 Test하는 중에 발견했습니다.
+        Kueue는 Job을 확인해 해당 Job의 허용 여부를 판정합니다.
+        이후 해당 Job의 Pod가 거부되더라도 Job은 Admission 상태를 유지합니다.
+        Job Controller는 Pod 생성을 재시도하고 모든 Pod 생성 요청은 거부되지만 Workload는 Admitted 상태로 Quota를 계속 점유합니다.</p>
+
+        <pre data-lang="text"><code>t=20s    used=2  admitted=2  job.status.failed=0
 t=240s   used=2  admitted=2  job.status.failed=0</code></pre>
 
-        <p><code>backoffLimit</code>이 이걸 끝내지 못합니다. 입장 거부는 Pod 실패가 아니기 때문에
-        <code>failed</code>가 0을 벗어나지 않고 그래서 재시도가 멈추지 않습니다. 이런 Job을 넣는 테넌트는
-        아무것도 실행하지 않으면서 예산을 무기한 쥡니다.</p>
+        <p><code>backoffLimit</code>으로는 이를 종료할 수 없습니다.
+        Admission 거부는 Pod 실패가 아니므로 <code>failed</code>는 계속 0으로 유지됩니다.
+        이 Test에서 Job은 <span class="em-hot hl-bad">240초 시점에도 아무것도 실행하지 않으면서 Quota를 점유하고 있었습니다</span>.
+        해당 경로에는 Quota 예약을 해제하는 처리가 없습니다.</p>
 
-        <p>수리. Pod의 운명을 정하는 규칙을 그 Pod를 만들어 낼 템플릿에 예약이
-        일어나는 시점에 적용합니다. 장치를 요구하는 Job은 템플릿의 Grace가 상한을 넘거나 큐 라벨이
-        없으면 거부됩니다.</p>
+        <p>Pod에 적용하는 규칙 자체는 이미 올바르므로 해당 규칙을 더 엄격하게 만들어도 도움이 되지 않습니다.
+        문제는 규칙을 적용하는 시점이 너무 늦었다는 것입니다.
+        그래서 Kueue가 Quota를 예약하기 전인 Job 생성 시점에 Job과 Pod Template을 검증하도록 수정했습니다.
+        장치를 요청하는 Job의 Pod Template에서 Grace Period가 상한을 초과하면 거부합니다.
+        Job 자체에 Queue Label이 없는 경우에도 거부합니다.</p>
 
-        <p>여기서 라벨은 Job에서 검사합니다. Kueue가 그 라벨을 읽는 곳이 거기이고 Pod에서
-        거부하면 사용자에게 자기 Pod에 없는 필드를 고치라고 말하는 셈이 되기 때문입니다.</p>
+        <p>Kueue는 Job에서 Queue Label을 읽으므로 Pod가 아닌 Job에서 해당 Label을 확인합니다.
+        Pod 단계에서 거부하면 사용자에게 자신의 Pod에는 없는 Field를 수정하라고 안내하게 됩니다.
+        배포한 뒤 다시 공격했습니다.
+        Job 2개 모두 <code>Forbidden</code>으로 거부됐고 <code>used</code>는 <span class="em-hot hl-good">1로 유지됐습니다</span>.
+        Queue에 속하고 Grace Period를 90으로 설정한 일반 Job은 정상적으로 실행됐습니다.</p>
 
-        <p>배포 후 다시 공격했습니다. 두 Job 모두 <code>Forbidden</code>이었고 <code>used</code>는 1에서 변하지 않았고
-        Grace 90인 평범한 큐 Job은 그대로 돌았습니다.</p>
+        <h2 id="why-the-four-fixes-differ">서로 다른 4가지 수정 방식<a class="anchor" href="#why-the-four-fixes-differ" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <h2 id="네-수리의-형태가-다르다">네 수리의 형태가 다른 이유<a class="anchor" href="#네-수리의-형태가-다르다" aria-label="이 절로 가는 링크">#</a></h2>
-
-        <p>네 보장 모두 <strong>공격자가 공급하는 값으로 표현</strong>돼 있었습니다. 검사의 버그가 아닙니다.         검사는 <strong>자기가 읽은 것에 대해서는 옳았습니다.</strong> 틀린 것은 테넌트가 쓰는 것을 읽고
-        그것을 테넌트에 관한 증거로 취급한 것입니다.</p>
-
-        <p>그리고 수리가 네 가지 서로 다른 형태로 나왔다는 것이 이 글에서 제일 쓸모 있는 부분입니다.</p>
+        <p>4개 사례는 모두 Tenant가 제공하는 값에서 시작됐습니다.
+        하지만 수정 방식은 서로 달랐으며 각각의 방식을 선택한 이유가 있습니다.</p>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table>
-          <caption class="sr-only">네 가지 수리와 각각이 취한 형태.</caption>
-          <thead><tr><th scope="col">건</th><th scope="col">형태</th><th scope="col">무엇을 했나</th></tr></thead>
+          <caption class="sr-only">4가지 수정 사항과 각각의 수정 방식 및 선택 이유.</caption>
+          <thead><tr><th scope="col">사례</th><th scope="col">수정 방식</th><th scope="col">선택 이유</th></tr></thead>
           <tbody>
-            <tr><td>① ownerReference</td><td>대체</td><td>믿을 수 없는 입력을 믿을 수 있는 입력으로 바꿨다. 요청자는 인증되고 객체는 아니다</td></tr>
-            <tr><td>② 면제 어노테이션</td><td>제한</td><td>그 입력을 줄 수 있는 쪽을 테넌트가 낄 수 없는 집합으로 좁혔다</td></tr>
-            <tr><td>③ Grace</td><td>상한</td><td>둘 다 못 해서 <em>피해를 묶었다.</em> 가장 약하고 가장 정직한 수리다</td></tr>
-            <tr><td>④ Job 예약</td><td>위치 이동</td><td>규칙은 그대로 두고 약속이 일어나는 지점으로 검사를 옮겼다</td></tr>
+            <tr><td>① ownerReference</td><td>신뢰할 입력 추가</td><td>요청자 식별 정보는 인증을 거치지만 소유자 참조는 요청자가 제공하는 값</td></tr>
+            <tr><td>② 예외 Annotation</td><td>제한 뒤 제거</td><td>Controller를 통해 제한된 주체의 권한을 사용할 수 있음을 코드 검토에서 발견했으며 예외가 필요한 구성 요소도 없었음</td></tr>
+            <tr><td>③ Grace Period</td><td>값에 상한 설정</td><td>Workload가 설정해야 하는 값이므로 상한만 설정할 수 있었음</td></tr>
+            <tr><td>④ Job 예약</td><td>검사 시점 이동</td><td>규칙 자체는 올바르지만 Quota 예약 이후에 적용됐음</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>③ 을 강조하고 싶습니다. 회수는 여전히 즉시가 아니고 그렇게 만들어 주는 쿠버네티스 기제는
-        없습니다. 상한은 문제를 해결한 것이 아니라 얼마나 나빠질 수 있는지를 유한하게 만든 것입니다.
-        해결과 상한을 같은 칸에 적으면 다음 사람은 해결된 줄 압니다.</p>
+        <p>③은 가장 제한적인 수정이며 그 차이를 명시해 두었습니다.
+        자원 회수는 여전히 즉시 이루어지지 않으며 Kubernetes에는 즉시 회수를 보장하는 기능이 없습니다.
+        상한은 장치를 점유하는 Pod가 요청할 수 있는 Grace Period를 120초로 제한합니다.
+        지연을 줄이지만 없애지는 못합니다.</p>
 
-        <p>④ 는 다른 이야기를 합니다. 규칙은 처음부터 옳았고 적용되는 시점이 틀렸습니다. 막으려던
-        일이 이미 벌어진 뒤에 검사하고 있었습니다. 이런 결함은 규칙을 아무리 정교하게 다듬어도 안 없어집니다.</p>
+        <p>④는 다른 종류의 결함입니다.
+        방지해야 할 상황이 발생한 뒤에 규칙을 실행한다면 규칙 자체를 아무리 개선해도 문제를 해결할 수 없습니다.</p>
 
-        <figure class="diagram">
-          <svg viewBox="0 0 720 230" role="img" aria-labelledby="rp-t rp-d" class="figure-svg">
-            <title id="rp-t">수리 세 형태를 강한 순서로 세운 사다리</title>
-            <desc id="rp-d">왼쪽에 세로축이 있고 위가 강함, 아래가 약함입니다. 축 오른쪽에 상자가 셋 위에서 아래로 놓여 있습니다. 첫째는 입력 교체, 둘째는 제공자 축소, 셋째는 피해 상한입니다. 상자마다 오른쪽으로 화살표가 나가 무엇을 바꾸는지가 적혀 있습니다.</desc>
-            <g font-family="Inter, sans-serif">
-              <path d="M40 34 V 196" fill="none" stroke="#c9c9c9" stroke-width="1.4"/>
-              <text x="40" y="26" font-size="11" fill="#8a8a8a" text-anchor="middle">강함</text>
-              <text x="40" y="214" font-size="11" fill="#8a8a8a" text-anchor="middle">약함</text>
-              <rect x="64" y="48" width="248" height="40" rx="9" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-              <text x="188" y="73" font-size="11.5" fill="#4f5bd5" text-anchor="middle">① 입력 교체</text>
-              <path d="M318 68 H 372" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#rp-a)"/>
-              <text x="384" y="73" font-size="11.5" fill="#4a4a4a">못 믿을 값 → 믿을 값</text>
-              <rect x="64" y="104" width="248" height="40" rx="9" fill="none" stroke="#d62976" stroke-width="1.6"/>
-              <text x="188" y="129" font-size="11.5" fill="#d62976" text-anchor="middle">② 제공자 축소</text>
-              <path d="M318 124 H 372" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#rp-a)"/>
-              <text x="384" y="129" font-size="11.5" fill="#4a4a4a">누구나 → 테넌트가 없는 집합</text>
-              <rect x="64" y="160" width="248" height="40" rx="9" fill="none" stroke="#8a8a8a" stroke-width="1.6"/>
-              <text x="188" y="185" font-size="11.5" fill="#8a8a8a" text-anchor="middle">③ 피해 상한</text>
-              <path d="M318 180 H 372" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#rp-a)"/>
-              <text x="384" y="185" font-size="11.5" fill="#4a4a4a">무제한 → 120s</text>
-            </g>
-            <defs>
-              <marker id="rp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto">
-                <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-              </marker>
-            </defs>
-          </svg>
-          <figcaption>①과 ②는 <strong>공격 자체를 없앱니다.</strong> ③은 공격을 남겨 둔 채 값만 줄이므로 둘 다 못 할 때의 마지막 수단입니다. 네 건 중 셋이 ①이나 ②로 끝났습니다.</figcaption>
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 452" role="img" aria-labelledby="egw3-t egw3-d" class="figure-svg"><title id="egw3-t">수정 후 동일한 Tenant 입력 4가지</title><desc id="egw3-d">동일한 kind Cluster와 Namespace 및 Manifest를 사용합니다. 검사와 상한 적용이라는 문구가 붙은 파란색 화살표가 Quota Guard로 이어집니다. 사례별 결과 패널에서 위조된 ownerReferences는 요청자가 Job Controller가 아니므로 Forbidden입니다. quota-exempt Annotation의 예외 기능은 2026-10-12에 제거했으므로 면제를 부여하지 않습니다. Grace Period가 120s를 초과하면 Forbidden입니다. 회수 지연은 남으므로 분홍색으로 표시합니다. Pod가 모두 거부될 Job은 Job 단계에서 Forbidden이며 사용 Quota는 1로 유지됩니다.</desc><defs><marker id="egw3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="egw3-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="egw3-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="egw3-i0" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.egw3-i0-cls-1{fill:#fff}.egw3-i0-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="egw3-i0-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="egw3-i0-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="egw3-i0-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="egw3-i0-cls-1"/></symbol><symbol id="egw3-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="egw3-i1-defs13820" />
+  <sodipodi:namedview
+     id="egw3-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="egw3-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="egw3-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="egw3-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="egw3-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="egw3-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <rect
+       y="6.5793304"
+       x="6.1734986"
+       height="6.6900792"
+       width="7.6735892"
+       id="egw3-i1-rect8790"
+       style="opacity:1;fill:none;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:0.40000001;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:0.80000001, 0.4;stroke-dashoffset:3.44000006;stroke-opacity:1" />
+  </g>
+</symbol><symbol id="egw3-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol><symbol id="egw3-i3" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="egw3-i3-defs13820" />
+  <sodipodi:namedview
+     id="egw3-i3-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="16.847496"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="egw3-i3-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="egw3-i3-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="egw3-i3-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="egw3-i3-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="egw3-i3-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <path
+       sodipodi:nodetypes="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccscccccccccccccccc"
+       id="egw3-i3-path1994"
+       d="M 9.9921803,5.0101759 C 9.8538505,5.0057759 5.9970805,6.902049 5.9466504,6.999295 c -0.12117,0.233682 -0.9989,4.281827 -0.94731,4.369074 0.03,0.05065 0.66219,0.851861 1.40458,1.780327 l 1.3498201,1.688014 2.2211901,9.31e-4 2.2216404,9.31e-4 1.41321,-1.765731 1.41365,-1.765228 -0.49479,-2.1685759 C 14.256441,7.946271 14.012981,6.950423 13.988111,6.926433 13.918611,6.859553 10.067151,5.0126389 9.9921803,5.0102179 Z m 0.1961407,0.947753 0.90893,0.2635771 -0.90893,0.263576 -0.9089209,-0.263576 z m -0.9089209,0.36452 0.8511209,0.2532261 -0.004,1.183289 -0.8468109,-0.469347 z m 1.8178509,0 0,0.9671681 -0.84679,0.469347 -0.004,-1.183289 z M 8.8997705,7.937127 9.8087101,8.2007027 8.8997705,8.4642797 7.9908504,8.2007027 Z m 2.2087005,0 0.90894,0.2635757 -0.90894,0.263577 -0.90893,-0.263577 z m -3.1176206,0.3645197 0.8511202,0.252792 -0.004,1.1832908 -0.8468199,-0.468915 z m 1.8178597,0 0,0.9671678 -0.8468098,0.468915 -0.004,-1.1832908 z m 0.3908309,0 0.85113,0.252792 -0.004,1.1832908 -0.84682,-0.468915 z m 1.81787,0 0,0.9671678 -0.84682,0.468915 -0.004,-1.1832908 z m -3.4496605,1.515028 c 0.2706299,0.0096 0.0611,0.2819093 0.3684101,0.4279353 0.3277495,0.155764 0.3953995,-0.235354 0.6013395,0.06341 0.20599,0.298766 -0.18339,0.223239 -0.15443,0.584957 0.029,0.361718 0.40165,0.224858 0.24589,0.552606 -0.15575,0.327746 -0.28532,-0.04764 -0.5840895,0.158317 -0.2987401,0.205957 0.006,0.460208 -0.35546,0.489192 -0.3617401,0.02898 -0.1015001,-0.270447 -0.42924,-0.426208 -0.32775,-0.155765 -0.3953801,0.234921 -0.6013402,-0.06385 -0.2059599,-0.298767 0.1838299,-0.22281 0.15485,-0.584528 -0.029,-0.361718 -0.4016499,-0.224859 -0.24587,-0.552604 0.1557501,-0.327749 0.2848801,0.04764 0.5836502,-0.15832 0.2987898,-0.205956 -0.006,-0.4602083 0.3559099,-0.4891903 0.022499,-0.0018 0.0424,-0.0023 0.0604,-0.0018 z m 2.3359605,0.3627943 c 0.48335,0.01358 0.0146,0.467218 0.45596,0.664766 0.44144,0.197548 0.46714,-0.454103 0.79937,-0.102669 0.33221,0.351432 -0.31997,0.34064 -0.14753,0.792455 0.17243,0.451813 0.65163,0.0092 0.63802,0.49264 -0.0137,0.483411 -0.46723,0.01456 -0.66477,0.455977 -0.19755,0.441412 0.4541,0.467143 0.10266,0.799357 -0.35141,0.332212 -0.34021,-0.319974 -0.79202,-0.147534 -0.45183,0.172437 -0.009,0.65161 -0.49265,0.638019 -0.48339,-0.01358 -0.0146,-0.467216 -0.45596,-0.664764 -0.4414105,-0.197551 -0.4675805,0.454102 -0.7997909,0.102669 -0.3322097,-0.351431 0.3199804,-0.340209 0.14754,-0.792025 -0.17245,-0.451815 -0.6516296,-0.0092 -0.6380295,-0.492642 0.013699,-0.483408 0.4672095,-0.01499 0.6647795,-0.456405 0.1975204,-0.441414 -0.45411,-0.467143 -0.10269,-0.799357 0.3514505,-0.332213 0.3406505,0.319971 0.7924609,0.147534 0.45184,-0.17244 0.009,-0.651611 0.49265,-0.638021 z m -2.3148207,0.253655 c -0.2936499,9e-5 -0.5316098,0.238249 -0.5314498,0.531898 7.99e-5,0.293481 0.2379701,0.531377 0.5314498,0.531467 0.2936602,1.59e-4 0.5318202,-0.23781 0.5319,-0.531467 1.601e-4,-0.293825 -0.2380699,-0.532057 -0.5319,-0.531898 z m 2.2643607,0.480564 c -0.58689,-1.96e-4 -1.0627109,0.475614 -1.0625209,1.062502 5e-5,0.586719 0.4758009,1.062267 1.0625209,1.062071 0.58654,-5.8e-5 1.06201,-0.475531 1.06206,-1.062071 1.9e-4,-0.586708 -0.47535,-1.062444 -1.06206,-1.062502 z"
+       style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1"
+       inkscape:connector-curvature="0" />
+  </g>
+</symbol><symbol id="egw3-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="egw3-i5" viewBox="0 0 16 16"><path fill="#3a3340" d="M4.456 8h7.088l1.607 6H2.848ZM5 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697l-1.072-4ZM8 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 8 2"/></symbol><symbol id="egw3-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m8 2.009 5.978 1.601.021.361v.003L14 3.98l.001.021.003.077q.004.102.006.286c.002.245-.002.594-.027 1.016a16 16 0 0 1-.5 3.188c-.645 2.384-2.102 5.102-5.362 5.917l-.121.03-.121-.03c-3.26-.815-4.717-3.533-5.362-5.917a16 16 0 0 1-.501-3.188 16 16 0 0 1-.026-1.016q.002-.184.006-.286l.003-.077L2 3.98l.001-.006v-.002L2.5 4l-.499-.029.021-.361ZM2.99 4.386c-.002.226.002.547.025.937.045.798.167 1.871.468 2.984.596 2.208 1.86 4.455 4.517 5.176 2.657-.721 3.921-2.968 4.517-5.176.301-1.113.423-2.186.468-2.984.022-.39.026-.711.025-.937L8 3.044ZM13.5 4l.499-.029z"/></symbol><symbol id="egw3-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="egw3-i8" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#4f5bd5" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="egw3-i9" viewBox="0 0 16 16"><path fill="#3a3340" d="M8.293 2h3.414L14 4.293v3.414l-6.5 6.5L1.793 8.5Zm.414 1-5.5 5.5L7.5 12.793l5.5-5.5V4.707L11.293 3ZM9 5.5a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9 5.5m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="egw3-i10" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M5 5a3 3 0 1 1 6 0v2h1v7H4V7h1Zm0 3v5h6V8Zm5-1V5a2 2 0 1 0-4 0v2Z"/></symbol><symbol id="egw3-i11" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="egw3-i12" viewBox="0 0 16 16"><path fill="#d62976" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#d62976" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="egw3-i13" viewBox="0 0 16 16"><path fill="#3a3340" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="446" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#egw3-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind Cluster</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">개인 프로젝트, 가짜 Device Plugin GPU</tspan></text><rect x="13" y="36" width="336" height="178" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4"/><use href="#egw3-i1" x="17" y="39" width="20" height="20"/><text x="47" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">Namespace serving</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Tenant Namespace</tspan></text><rect x="366" y="36" width="404" height="398" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="366" y="36" width="26" height="26" fill="#8a8a8a"/><use href="#egw3-i2" x="371" y="41" width="16" height="16"/><text x="400" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">사례별 결과</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">수정 후</tspan></text><text x="446" y="88" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Tenant 입력</text><text x="660" y="88" font-size="11.5" fill="#8a8a8a" text-anchor="middle">결과</text><rect x="13" y="360" width="336" height="74" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1"/><use href="#egw3-i3" x="21" y="368" width="22" height="22"/><text x="49" y="384" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">platform-worker2</text><text x="23" y="420" font-size="11" fill="#8a8a8a" text-anchor="start">가짜 Device Plugin이 보고한 nvidia.com/gpu</text><rect x="276" y="368" width="28" height="28" rx="5" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><use href="#egw3-i4" x="281" y="373" width="18" height="18"/><rect x="310" y="368" width="28" height="28" rx="5" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><use href="#egw3-i4" x="315" y="373" width="18" height="18"/><g data-s="1"><g><use href="#egw3-i5" x="44.0" y="98" width="36" height="36" data-pulse="1:0"/><text x="62" y="152" font-size="13" fill="#3a3340" text-anchor="middle">Tenant</text><text x="62" y="168" font-size="11.5" fill="#8a8a8a" text-anchor="middle">kubectl</text></g><path d="M90 116 H 116" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#egw3-a)" data-draw="1:300"/><g data-pulse="1:700"><rect x="120" y="70" width="218" height="130" rx="6" fill="#fdf3f7" stroke="#d62976" stroke-width="1.4"/><text x="132" y="92" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">Pod와 Job Manifest</text><text x="130" y="118" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ownerReferences</text><text x="130" y="139" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">quota-exempt</text><text x="130" y="160" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">terminationGracePeriodSeconds</text><text x="130" y="181" font-size="10.8" fill="#d62976" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">spec.template</text></g><g data-badge="1"><circle cx="120" cy="70" r="9" fill="#5b2a86"/><text x="120" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M229 202 V 254" fill="none" stroke="#4f5bd5" stroke-width="2" marker-end="url(#egw3-b)" data-draw="2:0"/><text x="221" y="234" font-size="11.5" fill="#4f5bd5" text-anchor="end" font-weight="600">검사와 상한 적용</text><g><use href="#egw3-i6" x="211.0" y="262" width="36" height="36" data-pulse="2:500"/><text x="229" y="316" font-size="13" fill="#3a3340" text-anchor="middle">Quota Guard</text><text x="229" y="332" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Validating Webhook</text></g><g data-badge="2"><circle cx="249" cy="260" r="9" fill="#5b2a86"/><text x="249" y="264" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M259 280 H 360" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw3-b)" data-draw="2:900"/></g><g data-s="3"><g><use href="#egw3-i7" x="428.0" y="104" width="36" height="36"/><text x="446" y="158" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">ownerReferences</text><text x="446" y="174" font-size="11.5" fill="#8a8a8a" text-anchor="middle">위조</text></g><path d="M474 122 H 610" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw3-b)" data-draw="3:0"/><g><use href="#egw3-i8" x="642.0" y="104" width="36" height="36" data-pulse="3:500"/><text x="660" y="158" font-size="13" fill="#3a3340" text-anchor="middle">Forbidden</text><text x="660" y="174" font-size="11.5" fill="#8a8a8a" text-anchor="middle">요청자가 Job Controller가 아님</text></g><g data-badge="3"><circle cx="464" cy="102" r="9" fill="#5b2a86"/><text x="464" y="106" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g><use href="#egw3-i9" x="428.0" y="184" width="36" height="36"/><text x="446" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">quota-exempt</text><text x="446" y="254" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Annotation</text></g><path d="M474 202 H 610" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw3-b)" data-draw="4:0"/><g><use href="#egw3-i10" x="642.0" y="184" width="36" height="36" data-pulse="4:500"/><text x="660" y="238" font-size="13" fill="#3a3340" text-anchor="middle">Annotation에 따른 면제 없음</text><text x="660" y="254" font-size="11.5" fill="#8a8a8a" text-anchor="middle">2026-10-12 제거</text></g><g data-badge="4"><circle cx="464" cy="182" r="9" fill="#5b2a86"/><text x="464" y="186" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g><g data-s="5"><g><use href="#egw3-i11" x="428.0" y="264" width="36" height="36"/><text x="446" y="318" font-size="13" fill="#3a3340" text-anchor="middle">Grace 300s</text></g><path d="M474 282 H 610" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#egw3-p)" data-draw="5:0"/><g><use href="#egw3-i12" x="642.0" y="264" width="36" height="36" data-pulse="5:500"/><text x="660" y="318" font-size="13" fill="#3a3340" text-anchor="middle">120s 초과는 Forbidden</text><text x="660" y="334" font-size="11.5" fill="#8a8a8a" text-anchor="middle">회수 지연은 남음</text></g><g data-badge="5"><circle cx="464" cy="262" r="9" fill="#5b2a86"/><text x="464" y="266" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g></g><g data-s="6"><g><use href="#egw3-i13" x="428.0" y="344" width="36" height="36"/><text x="446" y="398" font-size="13" fill="#3a3340" text-anchor="middle">Pod가 모두 거부되는 Job</text></g><path d="M474 362 H 610" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#egw3-b)" data-draw="6:0"/><g><use href="#egw3-i8" x="642.0" y="344" width="36" height="36" data-pulse="6:500"/><text x="660" y="398" font-size="13" fill="#3a3340" text-anchor="middle">Job 단계에서 Forbidden</text><text x="660" y="414" font-size="11.5" fill="#8a8a8a" text-anchor="middle">사용 Quota 1 유지</text></g><g data-badge="6"><circle cx="464" cy="342" r="9" fill="#5b2a86"/><text x="464" y="346" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text></g></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+          <ol class="fp-steps"><li><span>Tenant가 동일한 Manifest를 작성합니다.</span></li><li><span>이제 Quota Guard는 입력값을 검사하고 Grace Period에 상한을 적용합니다.</span></li><li><span>소유자를 위조한 Pod는 요청자가 Job Controller가 아니므로 <code>Forbidden</code>으로 거부됩니다.</span></li><li><span>Annotation은 더 이상 면제를 부여하지 않습니다.<br>2026-10-12에 예외 기능을 제거했습니다.</span></li><li><span>Grace Period가 120초를 초과하면 <code>Forbidden</code>으로 거부됩니다.<br>회수 지연은 남습니다.</span></li><li><span>Pod가 모두 거부될 Job은 Job 단계에서 <code>Forbidden</code>으로 거부됩니다.<br>사용 Quota는 1로 유지됩니다.</span></li></ol>
+          <figcaption>사례 1, 2, 4는 우회 경로를 차단했습니다.
+          사례 3은 요청할 수 있는 Grace Period를 120초로 제한했으며 회수 지연을 없애지는 못했습니다.</figcaption>
         </figure>
 
-        <h2 id="이-문서의-한-주장이-거짓이었다">이 문서의 한 주장이 거짓이었고 가드는 그 위에 지어졌습니다<a class="anchor" href="#이-문서의-한-주장이-거짓이었다" aria-label="이 절로 가는 링크">#</a></h2>
+        <h2 id="a-claim-in-this-document-was-false">Serving에 대한 Quota 적용<a class="anchor" href="#a-claim-in-this-document-was-false" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>이 작업의 원본 문서에는 이런 문장이 있었습니다. <em>"여기서는 Kueue의 Pod와 Deployment 통합이 켜져 있지
-        않으므로 관리 대상이 될 수 있는 것은 Job 뿐이고 서빙 Pod은 어떻게 라벨을 붙이든 Kueue에게 보이지 않는다."</em></p>
+        <p>이 작업에 관한 이전 기록에는 Kueue의 <code>pod</code>와 <code>deployment</code> 연동 기능이 활성화되지 않았다고 적혀 있었습니다.
+        이를 근거로 Job에만 Quota를 적용할 수 있으며 Kueue는 Serving Pod를 확인하지 못한다고 결론 내렸습니다.</p>
 
-        <p><strong>거짓입니다.</strong> 열일곱 개 프레임워크가 켜져 있고 그중에 <code>pod</code>,
-        <code>deployment</code>, <code>statefulset</code>이 있습니다. 이 결론은 <strong>잘린
-        <code>grep</code> 출력의 첫 열두 줄을 읽고</strong> 나온 것이고 그대로 가드의 설계와 코드 주석과 문서까지
-        살아남았습니다.</p>
+        <p><span class="em-hot hl-bad">잘못된 결론이었습니다</span>.
+        <code>pod</code>, <code>deployment</code>, <code>statefulset</code>을 포함한 Framework 17개가 활성화돼 있었습니다.
+        제가 <span class="em-hot hl-key">잘린 <code>grep</code> 출력의 처음 12줄만 읽었습니다</span>.
+        잘못된 결론은 Quota Guard의 설계와 코드 주석에까지 남았습니다.
+        그 결과 Quota Guard는 Serving Pod를 거부했고 <code>serving</code> Namespace에는 Label을 설정하지 않았습니다.</p>
 
-        <p>이게 바꾸는 것은 라벨의 의미입니다. 큐 라벨은 테넌트가 자기에게 주는 권한이 아니라
-        청구서입니다. 그 큐의 예산에 달아 달라는 요청입니다. 그러면 "라벨이 붙었으니 통과"라는 규칙은
-        가드가 대체하려던 바로 그 문자열 검사와 같은 것이 됩니다.</p>
+        <p>이 사실을 바로잡으면서 Queue Label의 의미도 달라졌습니다.
+        Label은 Tenant가 스스로에게 부여하는 권한이 아닙니다.
+        Kueue가 Quota를 계산할 대상 Queue를 지정하는 값입니다.
+        해당 Label이 있는 일반 Pod에는 Kueue Workload가 생성되며 Kueue가 이를 허용하면 해당 Queue의 Quota를 사용합니다.</p>
 
-        <p>그리고 여기서 이 프로젝트의 현재 상태가 나옵니다. 가드는 서빙 Pod을 거부하는데 서빙 Pod은 ReplicaSet이
-        소유하고 가드는 Job만 받기 때문입니다. 그래서 <code>serving</code> 네임스페이스의 라벨을 다시
-        떼어 냈습니다. 지금 이 리포에서 이 가드의 통제를 받는 네임스페이스는 없습니다.</p>
+        <p>그래서 같은 날 Serving에도 Quota를 적용했습니다.
+        이제 <code>InferenceDeployment</code> Controller는 자신이 생성하는 Deployment에 Queue Label을 설정합니다.
+        InferenceDeployment의 spec이 아니라 Namespace의 <code>GPUQuotaPolicy</code>에서 Queue를 결정합니다.
+        Serving이 어느 Quota를 사용할지 직접 선택해서는 안 되므로 spec에서 Queue를 가져오는 방식은 채택하지 않았습니다.</p>
 
-        <p>정직한 상태는 이렇습니다. 강제 기제는 만들어졌고 위조에 대해 테스트됐고 서빙이 진짜로 청구될
-        쿼터를 갖기 전까지는 켤 수 없습니다. 다음 단계는 가드를 약하게 만드는 것이 아니라 서빙을 쿼터 경로에
-        올리는 것입니다.</p>
+        <p>적용 순서도 중요했습니다.
+        기존 Serving Deployment에는 Controller가 Reconcile을 수행하기 전까지 Label이 없습니다.
+        Quota Guard를 먼저 활성화하면 해당 시간 동안 Serving Pod의 생성 요청을 거부하게 됩니다.
+        그래서 Serving을 먼저 Reconcile한 뒤 Namespace에 Label을 설정했습니다.
+        이후 측정한 결과 Serving Pod에 <code>gpu-premium</code>의 Admitted 상태인 Kueue Workload가 생성됐습니다.
+        Webhook은 <span class="em-hot hl-good">거부 0건으로 해당 Pod를 허용했으며</span> Label이 없는 GPU Pod는 여전히 <code>Forbidden</code>으로 거부됐습니다.</p>
 
-        <h2 id="이-글이-주장하지-않는-것">이 글이 주장하지 않는 것<a class="anchor" href="#이-글이-주장하지-않는-것" aria-label="이 절로 가는 링크">#</a></h2>
+        <p>일반 Pod의 거부 규칙은 2026-10-12에 다시 변경했습니다.
+        일부 Namespace는 Kueue Queue 대신 <code>ResourceQuota</code>로 GPU Quota를 관리합니다.
+        이러한 Namespace에서는 Kubernetes가 모든 Pod의 자원 사용량을 이미 Quota에 계산합니다.
+        그래서 이제 해당 <code>ResourceQuota</code>의 초기화가 완료되면 Quota Guard는 Queue Label이 없는 GPU Pod도 허용합니다.
+        위의 Serving 측정 결과는 Kueue를 사용하는 경우에 해당합니다.</p>
 
-        <ul>
-          <li>여기의 GPU는 가짜 Device Plugin이 광고하는 시뮬레이션 장치입니다. 그러므로 이 글의 발견은 쿠버네티스 입장 제어와 신뢰 경계에 관한 것이지 장치 동작에 관한 것이 아닙니다.</li>
+        <h2 id="what-this-does-not-claim">검증 결과의 한계<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
 
-          <li>이 가드가 지금 무언가를 지키고 있다는 주장이 아닙니다. 위에 적었듯 현재 어떤
-          네임스페이스도 이 가드의 통제를 받지 않습니다.</li>
-          <li>GPU는 시뮬레이션입니다. 가짜 Device Plugin이 <code>nvidia.com/gpu</code>를
-          광고하고 "장치 2개"는 그 가짜 장치입니다. 이 글의 발견은 입장 제어와 신뢰 경계에 관한
-          것이지 실제 장치가 어떻게 점유되는지에 관한 것이 아닙니다.</li>
-          <li><strong>32s와 301s는 이 클러스터에서의 관측</strong>이고 모델은 남은 작업을 43s로 고정한 스윕에서
-          나왔습니다. 다른 작업 길이와 다른 kubelet 설정에서 같은 상수가 나온다는 뜻이 아닙니다.</li>
-          <li><strong>120s는 측정에서 유도한 값이 아닙니다.</strong> 두 실패 방식(체크포인트를 못 쓰게 하는 것 대
-          장치를 오래 쥐는 것) 사이의 판단이고 측정이 뒷받침하는 것은 "SIGTERM을 무시하는 쪽이 소유자에게 가장
-          비싸다"는 부분까지입니다.</li>
-          <li>4건이 전부라는 뜻이 아닙니다. 공격해서 찾은 것이 넷이고 공격하지 않은 표면은
-          그대로 남아 있습니다. 첫 가드가 유닛 스펙 열 개와 라이브 케이스 네 개를 통과했다는 사실이 그 이유입니다. 테스트는 제가 생각한 것만 검사합니다.</li>
-        </ul>
+        <div class="cf-panel cf-panel--caution" aria-label="Limits"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M10 5.5v5.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="14.3" r="1.1" fill="#fff"/></svg><p class="co-title">검증 결과로 확인할 수 없는 사항</p><ul><li>가짜 GPU<ul><li><code>nvidia.com/gpu</code>를 보고하는 가짜 Device Plugin</li><li>가짜 장치를 사용한 Admission 동작과 회수 시간 측정</li><li>물리 GPU에서 검증하지 않음</li></ul></li><li>32s와 301s<ul><li>해당 Cluster에서 관측한 값</li><li>남은 작업 시간을 43s로 고정하고 여러 값을 바꿔 측정한 결과를 바탕으로 한 Model</li><li>다른 작업 시간과 kubelet 설정에서는 측정하지 않음</li></ul></li><li>120s 상한<ul><li>Checkpoint를 완료하지 못하게 할 가능성과 장치를 더 오래 점유하게 할 가능성 사이의 판단</li><li>수치에 대한 측정 근거 없음</li></ul></li><li>Controller를 통한 예외 우회<ul><li>코드와 거부 Log 검토</li><li>Cluster에서 재현하지 않음</li></ul></li><li>Label이 있는 Pod의 소유자 위조<ul><li>코드 검토에서 발견</li><li>Unit Test로 검증했으며 Cluster에서 재현하지 않음</li></ul></li><li>Serving 결과<ul><li>기록 당시의 Cluster 상태</li><li>이 글을 작성하면서 현재 Cluster 상태를 다시 확인하지 않음</li></ul></li><li>우회 4건<ul><li>공격을 통해 발견한 사례</li><li>공격하지 않은 경로는 아직 확인하지 않음</li></ul></li></ul></div>
 
         <div class="wrapup">
         <h2 id="마치며">마치며<a class="anchor" href="#마치며" aria-label="이 절로 가는 링크">#</a></h2>
 
         <ul>
-          <li><strong><code>ownerReference</code>는 주장이지 사실이 아닙니다.</strong> 요청자가 직접 쓰는 값이라
-          소유 관계의 증거가 될 수 없습니다.</li>
-          <li><strong>아무나 붙일 수 있는 어노테이션은 면제가 아닙니다.</strong> 면제를 줄 수 있는 쪽을
-          테넌트가 낄 수 없는 집합으로 좁혀야 면제입니다.</li>
-          <li>회수까지 걸리는 시간을 피해자가 고르게 두면 회수 보장이 아닙니다. 상한은
-          가드가 정해야 합니다.</li>
-          <li>테스트는 제가 생각한 것만 검사합니다. 첫 가드는 유닛 스펙 열 개와 라이브 케이스
-          네 개를 통과한 상태였고 그다음에 공격해서 넷이 더 나왔습니다.</li>
+          <li>Test를 통과했다고 해서 Quota Guard가 우회를 막을 수 있다는 사실이 증명되지는 않았습니다.<br>Quota Guard는 Unit Test 10개와 실제 실행 사례 4개를 통과했지만 공격을 통해 4건의 우회를 발견했습니다.</li>
+          <li><code>ownerReference</code>는 소유 관계에 대한 주장이지 확인된 사실이 아닙니다.<br>Tenant가 작성하지 않고 API Server가 제공하는 값이므로 요청자 식별 정보를 검사에 추가했습니다.</li>
+          <li>제가 적용한 수정에서도 같은 문제가 반복됐습니다.<br>제한된 예외를 Controller를 통해 사용할 수 있음을 코드 검토에서 발견했고 해당 예외가 필요한 구성 요소가 없다는 사실을 확인한 뒤 제거했습니다.</li>
+          <li>선점 대상 Workload는 자신이 요청한 Grace Period를 통해 자원 회수를 지연시킬 수 있습니다.<br>상한은 해당 시간을 제한하지만 자원을 즉시 회수하도록 만들지는 못합니다.</li>
         </ul>
 
-        <p>보장을 쓸 때는 그 문장이 어떤 값에 의존하는지를 적고 그 값을 누가
-        쓰는지를 그 옆에 적어야 합니다. 테넌트가 쓰는 값 위에 세운 보장은 검사가 아무리 정확해도 그
-        필드에서 끝납니다.</p>
+        <p>이제 보장 사항을 기록할 때는 어떤 값을 근거로 삼는지와 누가 해당 값을 제공하는지도 기록합니다.
+        Tenant가 작성하는 값을 권한의 증거로 사용하려면 독립적인 확인이 필요합니다.
+        설정값이라면 명시적인 제한이 필요합니다.</p>
 
         <p>읽어 주셔서 감사합니다.</p>
         </div>
@@ -470,7 +698,7 @@ t=240s   used=2  admitted=2  job.status.failed=0</code></pre>
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=ecc32d46cd"></script>
+  <script src="../../assets/content.js?v=15d2161e44"></script>
   <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

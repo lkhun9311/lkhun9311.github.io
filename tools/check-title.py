@@ -43,9 +43,6 @@ END = {"ko": re.compile(r"[다요]\.$"), "en": re.compile(r"[.?]$"), "ja": re.co
 SUBTITLE_GRANDFATHERED = {
     "a-schedule-that-failed-in-silence.html",
     "a-schedule-that-failed-in-silence.ja.html",
-    "every-guarantee-ends-at-a-writable-field.html",
-    "every-guarantee-ends-at-a-writable-field.ja.html",
-    "every-guarantee-ends-at-a-writable-field.ko.html",
     "four-fixes-that-were-not-there.html",
     "four-fixes-that-were-not-there.ja.html",
     "four-fixes-that-were-not-there.ko.html",
