@@ -2900,9 +2900,8 @@
             ? BASE + langPage("notes/" + x[0], lang)
             : BASE + langPage("notes/" + sl, lang) + "#" + x[0];
           var cur = isPage && slug === x[0];
-          var no = ("0" + (i + 1)).slice(-2);
           return '<li><a href="' + esc(href) + '"' + (cur ? ' aria-current="page" class="is-here"' : "") +
-                 '><span class="sec-no">' + no + "</span>" + esc(x[1]) + "</a></li>";
+                 '>' + esc(x[1]) + "</a></li>";
         }).join("");
         if (!pages) {
           return '<li class="term-leaf"><a href="' + esc(BASE + langPage("notes/" + sl, lang)) +
