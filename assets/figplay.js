@@ -70,10 +70,12 @@
           var L = el.getTotalLength ? el.getTotalLength() : 0;
           if (!L) continue;
           var ink = getComputedStyle(el).stroke;
+          // A neutral grey line draws in blue, and a line that already has a colour draws in its own colour.
+          var pen = ink === "rgb(143, 134, 160)" ? "#4f5bd5" : ink;
           var mk = el.getAttribute("marker-end");
           var an = el.animate([
-            { strokeDasharray: L + " " + L, strokeDashoffset: L, stroke: "#4f5bd5" },
-            { strokeDasharray: L + " " + L, strokeDashoffset: 0, stroke: "#4f5bd5", offset: 0.97 },
+            { strokeDasharray: L + " " + L, strokeDashoffset: L, stroke: pen },
+            { strokeDasharray: L + " " + L, strokeDashoffset: 0, stroke: pen, offset: 0.97 },
             { strokeDasharray: L + " " + L, strokeDashoffset: 0, stroke: ink }
           ], o);
           if (mk) {
