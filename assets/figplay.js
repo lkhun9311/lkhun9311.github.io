@@ -2,12 +2,30 @@
    A figure.fig-play holds one SVG whose parts carry data-s="k" (shown from step k on) or data-only="k" (shown at step k only).
    The ordered list .fp-steps under it names every step, so the text is readable and translatable without the motion.
    A figure.fig-play.fp-focus instead keeps every part on screen: parts with data-f="k" (or "k m") stay sharp at those steps and the rest dim.
-   At rest, and with no JavaScript or in print, the figure shows its last frame with every part visible; play starts from step 1. */
+   At rest, and with no JavaScript or in print, the figure shows its last frame with every part visible; play starts from step 1.
+   Motion is opt-in per part, and every value is "k:d" (run at step k, d ms after the step starts).
+   The markup holds the final state, so the figure reads the same without JavaScript or with reduced motion.
+     data-draw    a line draws from its start to its end in blue and gets its arrowhead when done
+     data-reveal  a line is drawn from top to bottom
+     data-pulse   an icon grows a little and settles
+     data-turn    an icon turns half a circle
+     data-swap-on / data-swap-off  one icon fades in while another fades out (the -off part carries opacity="0")
+   data-badge="k" shows a number badge only while step k plays, and every badge shows at rest.
+   A figure with the class fp-trail dims the parts of earlier steps while a later step plays. */
 (function () {
   "use strict";
   if (typeof document === "undefined") return;
   var STEP_MS = 2600;
   var LAST_MS = 4200;
+  var DRAW_MS = 700;
+  var FX = ["data-draw", "data-reveal", "data-pulse", "data-turn", "data-swap-on", "data-swap-off"];
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Reads "k:d" into a step and a delay.
+  function when(v) {
+    var m = /^(\d+):(\d+)$/.exec(v || "");
+    return m ? { k: +m[1], d: +m[2] } : null;
+  }
 
   function setup(fig) {
     var svg = fig.querySelector("svg");
@@ -20,6 +38,65 @@
     var reset = fig.querySelector(".fp-reset");
     var k = n;
     var timer = null;
+    var badges = svg.querySelectorAll("[data-badge]");
+    var fx = [];
+    for (var a = 0; a < FX.length; a++) {
+      var els = svg.querySelectorAll("[" + FX[a] + "]");
+      for (var b = 0; b < els.length; b++) {
+        var w = when(els[b].getAttribute(FX[a]));
+        if (w) fx.push({ el: els[b], kind: FX[a], k: w.k, d: w.d });
+      }
+    }
+    var running = [];
+    // Each step lasts long enough for its own motion to finish.
+    function stepMs(step) {
+      var end = 0;
+      for (var i = 0; i < fx.length; i++) if (fx[i].k === step) end = Math.max(end, fx[i].d + DRAW_MS);
+      return Math.max(step >= n ? LAST_MS : STEP_MS, end + (step >= n ? 2400 : 1400));
+    }
+    function stop() {
+      for (var i = 0; i < running.length; i++) running[i]();
+      running = [];
+    }
+    // Runs the motion of one step; the final state is the markup itself.
+    function run(step) {
+      stop();
+      if (reduce || !fx.length || !svg.animate) return;
+      for (var i = 0; i < fx.length; i++) {
+        var f = fx[i];
+        if (f.k !== step) continue;
+        var el = f.el, o = { duration: DRAW_MS, delay: f.d, easing: "ease-in-out", fill: "backwards" };
+        if (f.kind === "data-draw") {
+          var L = el.getTotalLength ? el.getTotalLength() : 0;
+          if (!L) continue;
+          var ink = getComputedStyle(el).stroke;
+          var mk = el.getAttribute("marker-end");
+          var an = el.animate([
+            { strokeDasharray: L + " " + L, strokeDashoffset: L, stroke: "#4f5bd5" },
+            { strokeDasharray: L + " " + L, strokeDashoffset: 0, stroke: "#4f5bd5", offset: 0.97 },
+            { strokeDasharray: L + " " + L, strokeDashoffset: 0, stroke: ink }
+          ], o);
+          if (mk) {
+            el.removeAttribute("marker-end");
+            (function (el, mk, an) {
+              var put = function () { el.setAttribute("marker-end", mk); };
+              an.onfinish = put;
+              running.push(function () { an.cancel(); put(); });
+            })(el, mk, an);
+          } else running.push(an.cancel.bind(an));
+          continue;
+        }
+        var kf = {
+          "data-reveal": [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
+          "data-pulse": [{ transform: "scale(1)" }, { transform: "scale(1.18)", offset: 0.5 }, { transform: "scale(1)" }],
+          "data-turn": [{ transform: "rotate(0deg)" }, { transform: "rotate(180deg)" }],
+          "data-swap-on": [{ opacity: 0 }, { opacity: 1 }],
+          "data-swap-off": [{ opacity: 1 }, { opacity: 0 }]
+        }[f.kind];
+        var x = el.animate(kf, o);
+        running.push(x.cancel.bind(x));
+      }
+    }
     // Nothing plays until the reader presses play (user request, 2026-12-24).
     var playing = false;
     var inView = false;
@@ -40,13 +117,23 @@
         focus[f].classList.toggle("fp-hot", list.indexOf(" " + k + " ") >= 0);
       }
       for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === k - 1);
+      for (var b = 0; b < badges.length; b++) badges[b].classList.toggle("fp-badge-on", +badges[b].getAttribute("data-badge") === k);
+      if (fig.classList.contains("fp-trail")) {
+        for (var t = 0; t < parts.length; t++) {
+          var ps = parts[t].getAttribute("data-s");
+          parts[t].classList.toggle("fp-past", ps !== null && +ps < k);
+        }
+      }
       fig.setAttribute("data-step", String(k));
+      run(k);
     }
 
     // The resting picture: the figure is drawn in its last state with nothing dimmed and no step marked, and play starts from step 1 (user request, 2026-12-24).
     function overview() {
       clearTimeout(timer);
       show(n);
+      stop();
+      for (var t = 0; t < parts.length; t++) parts[t].classList.remove("fp-past");
       fig.classList.add("fp-all");
       for (var j = 0; j < n; j++) items[j].classList.remove("fp-cur");
       fig.setAttribute("data-step", "0");
@@ -59,7 +146,7 @@
       timer = setTimeout(function () {
         show(k >= n ? 1 : k + 1);
         schedule();
-      }, k >= n ? LAST_MS : STEP_MS);
+      }, stepMs(k));
     }
 
     function setPlaying(v) {
