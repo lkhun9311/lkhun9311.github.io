@@ -15,6 +15,9 @@ fails, checked = [], 0
 for f in sorted(glob.glob("**/*.html", recursive=True)):
     if f.startswith("tools/"):
         continue
+    # The not-found page only forwards old x.ko.html addresses and loads none of the site scripts on purpose.
+    if f == "404.html":
+        continue
     s = open(f, encoding="utf-8").read()
     # A forwarding page left at a moved page's old address loads no scripts on purpose.
     if '<meta name="moved-to"' in s:

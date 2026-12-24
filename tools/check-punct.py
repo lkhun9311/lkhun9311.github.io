@@ -17,6 +17,10 @@ import re
 import sys
 from html import unescape
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sitefiles  # noqa: E402  old x.ko.html names list and read the page that moved under ko/ (see tools/sitefiles.py)
+sitefiles.install()
+
 MASK = re.compile(r'(?is)<(pre|code|script|style|svg|kbd|samp)\b.*?</\1>')
 
 # Korean connective endings followed by a comma.
@@ -48,12 +52,8 @@ def main():
         # ja/ and ko/ hold pages built by tools/build-lang-pages.py or pages kept outside this pass.
         if f.startswith(('tools/', 'ja/', 'ko/', '_', 'node_modules/')) or '_preview' in f:
             continue
-        # An old x.ko.html name is a forwarding page once the article moved to ko/; read the moved article instead.
-        src = f
-        m = re.match(r'^([^/]+)/([^/]+)\.(ko|ja)\.html$', f)
-        if m and os.path.exists('%s/%s/%s.html' % (m.group(3), m.group(1), m.group(2))):
-            src = '%s/%s/%s.html' % (m.group(3), m.group(1), m.group(2))
-        files.append((f, prose(open(src, encoding='utf-8').read())))
+        # An old x.ko.html name reads the article that moved to ko/ (sitefiles).
+        files.append((f, prose(open(f, encoding='utf-8').read())))
     for f in ('assets/content.js', 'assets/i18n.js'):
         files.append((f, js_strings(open(f, encoding='utf-8').read())))
     totals = {'dot': 0, 'ko': 0, 'ja': 0, 'en': 0}

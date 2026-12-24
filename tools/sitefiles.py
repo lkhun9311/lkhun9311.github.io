@@ -7,8 +7,14 @@ Without this module every checker would read that small page, find nothing wrong
 `install()` makes `open()` on an old name read the moved page instead.
 So a checker sees the same files under the same names as before the move, and its output can be compared line for line.
 Only reads are redirected; writing to an old name still writes that file.
+
+The old pages were deleted on 2026-12-24 (user request), so the old names exist only here.
+`install()` also makes `glob.glob`, `glob.iglob`, `os.path.exists`, `os.path.isfile` and `os.listdir` list and find them.
+Without that a checker that globs `writing/*.ko.html` would find no page and pass in silence.
 """
 import builtins
+import fnmatch
+import glob as _globmod
 import io
 import os
 import re
@@ -28,13 +34,13 @@ def moved_target(path):
     if not m:
         return _marked_target(path)
     new = "{}/{}/{}.html".format(m.group("lang"), m.group("dir"), m.group("stem"))
-    return new if os.path.exists(new) else None
+    return new if _real_exists(new) else None
 
 
 def _marked_target(path):
     """The page a small redirect page names in MOVED_MARK, or None."""
     p = os.fspath(path)
-    if not p.endswith(".html") or not os.path.isfile(p):
+    if not p.endswith(".html") or not _real_isfile(p):
         return None
     with _real_open(p, encoding="utf-8") as fh:
         head = fh.read(600)
@@ -42,7 +48,7 @@ def _marked_target(path):
     if i < 0:
         return None
     target = head[i + len(MOVED_MARK):].split('"', 1)[0]
-    return target if os.path.exists(target) else None
+    return target if _real_exists(target) else None
 
 
 def legacy_name(path):
@@ -54,6 +60,92 @@ def legacy_name(path):
 
 
 _real_open = builtins.open
+_real_iglob = _globmod.iglob
+
+
+def _real_glob(*args, **kwargs):
+    # glob.glob calls the module's iglob, which install() replaces, so the real list comes from the saved iglob.
+    return list(_real_iglob(*args, **kwargs))
+
+
+_real_exists = os.path.exists
+_real_isfile = os.path.isfile
+_real_listdir = os.listdir
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def legacy_names():
+    """Every old name `dir/x.ko.html` whose page now lives at `ko/dir/x.html`, relative to the site root."""
+    out = []
+    for lang in ("ko", "ja"):
+        for p in _real_glob(os.path.join(_ROOT, lang, "*", "*.html")):
+            rel = os.path.relpath(p, _ROOT).replace(os.sep, "/")
+            name = legacy_name(rel)
+            if name != rel and not _real_exists(os.path.join(_ROOT, name)):
+                out.append(name)
+    return sorted(out)
+
+
+def _rel(path):
+    """`path` relative to the site root with forward slashes, or None when it is outside the site."""
+    a = os.path.abspath(os.fspath(path))
+    if a != _ROOT and not a.startswith(_ROOT + os.sep):
+        return None
+    return os.path.relpath(a, _ROOT).replace(os.sep, "/")
+
+
+def _glob(pattern, *args, **kwargs):
+    found = _real_glob(pattern, *args, **kwargs)
+    pat = os.fspath(pattern)
+    root_dir = kwargs.get("root_dir")
+    base = os.path.abspath(os.fspath(root_dir)) if root_dir else os.getcwd()
+    absolute = os.path.isabs(pat)
+    full = pat if absolute else os.path.join(base, pat)
+    rel_pat = _rel(full)
+    if rel_pat is None:
+        return found
+    extra = []
+    for name in legacy_names():
+        if fnmatch.fnmatchcase(name, rel_pat) or (rel_pat.startswith("**/") and fnmatch.fnmatchcase(name, rel_pat[3:])):
+            target = os.path.join(_ROOT, name)
+            if absolute:
+                extra.append(target)
+            else:
+                extra.append(os.path.relpath(target, base))
+    seen = set(found)
+    return sorted(found + [e for e in extra if e not in seen])
+
+
+def _iglob(pattern, *args, **kwargs):
+    return iter(_glob(pattern, *args, **kwargs))
+
+
+def _legacy_exists(path):
+    try:
+        return moved_target(os.fspath(path)) is not None
+    except (TypeError, ValueError):
+        return False
+
+
+def _exists(path):
+    return _real_exists(path) or _legacy_exists(path)
+
+
+def _isfile(path):
+    return _real_isfile(path) or _legacy_exists(path)
+
+
+def _listdir(path="."):
+    names = _real_listdir(path)
+    rel = _rel(path)
+    if rel is None:
+        return names
+    prefix = "" if rel == "." else rel + "/"
+    have = set(names)
+    for name in legacy_names():
+        if name.startswith(prefix) and "/" not in name[len(prefix):] and name[len(prefix):] not in have:
+            names.append(name[len(prefix):])
+    return names
 
 
 def _open(file, mode="r", *args, **kwargs):
@@ -67,3 +159,8 @@ def _open(file, mode="r", *args, **kwargs):
 def install():
     builtins.open = _open
     io.open = _open
+    _globmod.glob = _glob
+    _globmod.iglob = _iglob
+    os.path.exists = _exists
+    os.path.isfile = _isfile
+    os.listdir = _listdir
