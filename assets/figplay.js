@@ -2,11 +2,10 @@
    A figure.fig-play holds one SVG whose parts carry data-s="k" (shown from step k on) or data-only="k" (shown at step k only).
    The ordered list .fp-steps under it names every step, so the text is readable and translatable without the motion.
    A figure.fig-play.fp-focus instead keeps every part on screen: parts with data-f="k" (or "k m") stay sharp at those steps and the rest dim.
-   Reduced motion, no JavaScript and print all show the last frame with every part visible. */
+   At rest, and with no JavaScript or in print, the figure shows its last frame with every part visible; play starts from step 1. */
 (function () {
   "use strict";
   if (typeof document === "undefined") return;
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STEP_MS = 2600;
   var LAST_MS = 4200;
 
@@ -21,12 +20,13 @@
     var reset = fig.querySelector(".fp-reset");
     var k = n;
     var timer = null;
-    var playing = !reduce;
+    // Nothing plays until the reader presses play (user request, 2026-12-24).
+    var playing = false;
     var inView = false;
 
     function show(step) {
       k = step;
-      if (!reduce || playing) fig.classList.remove("fp-all");
+      fig.classList.remove("fp-all");
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i];
         var s = p.getAttribute("data-s");
@@ -41,6 +41,16 @@
       }
       for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === k - 1);
       fig.setAttribute("data-step", String(k));
+    }
+
+    // The resting picture: the figure is drawn in its last state with nothing dimmed, step 1 is marked as the next one, and play starts from step 1.
+    function overview() {
+      clearTimeout(timer);
+      show(n);
+      fig.classList.add("fp-all");
+      for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === 0);
+      fig.setAttribute("data-step", "0");
+      k = 0;
     }
 
     function schedule() {
@@ -70,12 +80,14 @@
     }
 
     fig.classList.add("fp-ready");
-    // With reduced motion nothing dims until the reader picks a step.
-    if (reduce) fig.classList.add("fp-all");
-    show(reduce ? n : 1);
+    overview();
     if (btn) {
       btn.hidden = false;
-      btn.addEventListener("click", function () { setPlaying(!playing); });
+      btn.addEventListener("click", function () {
+        // From the resting picture play begins at step 1.
+        if (!playing && k === 0) show(1);
+        setPlaying(!playing);
+      });
     }
     if (reset) {
       // The button shows a circular arrow; its written label stays as the accessible name and tooltip.
@@ -88,17 +100,14 @@
         '<path d="M20.5 12a8.5 8.5 0 0 1-14.6 5.9L3.5 15.5"/><path d="M3.5 20.5v-5h5"/></svg>';
       reset.hidden = false;
       reset.addEventListener("click", function () {
-        // Restart goes back to step 1 and waits, so the toggle shows the play triangle (user request, 2026-12-24).
-        clearTimeout(timer);
-        if (!reduce) fig.classList.remove("fp-all");
-        show(1);
+        // Restart returns to the resting picture and waits for play (user request, 2026-12-24).
+        overview();
         setPlaying(false);
       });
     }
     for (var j = 0; j < n; j++) {
       (function (idx) {
         items[idx].addEventListener("click", function () {
-          fig.classList.remove("fp-all");
           show(idx + 1);
           setPlaying(false);
         });
