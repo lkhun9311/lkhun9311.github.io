@@ -97,8 +97,8 @@
       reset.classList.add("fp-icon");
       // Two thin arcs with filled arrowheads (user choice, 2026-12-24).
       reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-        '<path d="M4.52 10.68A7.6 7.6 0 0 1 18.33 7.8"/><path d="M19.76 11.09 21.04 6.81 15.63 8.78z" fill="currentColor" stroke="none"/>' +
-        '<path d="M19.48 13.32A7.6 7.6 0 0 1 5.67 16.2"/><path d="M4.24 12.91 2.96 17.19 8.37 15.22z" fill="currentColor" stroke="none"/></svg>';
+        '<path d="M3.43 10.49A8.7 8.7 0 0 1 19.31 7.28"/><path d="M20.84 10.86 22.24 6.21 16.38 8.35z" fill="currentColor" stroke="none"/>' +
+        '<path d="M20.57 13.51A8.7 8.7 0 0 1 4.69 16.72"/><path d="M3.16 13.14 1.76 17.79 7.62 15.65z" fill="currentColor" stroke="none"/></svg>';
       reset.hidden = false;
       reset.addEventListener("click", function () {
         // Restart returns to the resting picture and waits for play (user request, 2026-12-24).
