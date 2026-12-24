@@ -62,7 +62,7 @@
         btn.setAttribute("aria-label", label);
         btn.title = label;
         btn.classList.add("fp-icon");
-        btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" fill="currentColor">' +
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor">' +
           (v ? '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>'
              : '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/>') + '</svg>';
       }
@@ -83,8 +83,9 @@
       reset.setAttribute("aria-label", label);
       reset.title = label;
       reset.classList.add("fp-icon");
-      reset.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-        '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+      reset.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M4.7 10.4A7.6 7.6 0 0 1 18.6 8.6"/><path d="M19.5 4.6 18.9 8.9 14.6 8.4"/>' +
+        '<path d="M19.3 13.6A7.6 7.6 0 0 1 5.4 15.4"/><path d="M4.5 19.4 5.1 15.1 9.4 15.6"/></svg>';
       reset.hidden = false;
       reset.addEventListener("click", function () {
         show(1);

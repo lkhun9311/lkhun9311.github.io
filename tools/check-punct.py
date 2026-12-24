@@ -12,6 +12,7 @@ Code windows, inline code, scripts and styles are left out, because quoted sourc
 Usage: python3 tools/check-punct.py [-v]
 """
 import glob
+import os
 import re
 import sys
 from html import unescape
@@ -47,7 +48,12 @@ def main():
         # ja/ and ko/ hold pages built by tools/build-lang-pages.py or pages kept outside this pass.
         if f.startswith(('tools/', 'ja/', 'ko/', '_', 'node_modules/')) or '_preview' in f:
             continue
-        files.append((f, prose(open(f, encoding='utf-8').read())))
+        # An old x.ko.html name is a forwarding page once the article moved to ko/; read the moved article instead.
+        src = f
+        m = re.match(r'^([^/]+)/([^/]+)\.(ko|ja)\.html$', f)
+        if m and os.path.exists('%s/%s/%s.html' % (m.group(3), m.group(1), m.group(2))):
+            src = '%s/%s/%s.html' % (m.group(3), m.group(1), m.group(2))
+        files.append((f, prose(open(src, encoding='utf-8').read())))
     for f in ('assets/content.js', 'assets/i18n.js'):
         files.append((f, js_strings(open(f, encoding='utf-8').read())))
     totals = {'dot': 0, 'ko': 0, 'ja': 0, 'en': 0}
