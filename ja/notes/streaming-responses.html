@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Streaming Responses | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/streaming-responses.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="LLMの回答を生成中に部分ごとに送信する方式です。ボディをバッファリングするプロキシは最後の部分が届くまで出力のすべての部分を保持します。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Streaming Responses" />
+  <meta property="og:description" content="LLMの回答を生成中に部分ごとに送信する方式です。ボディをバッファリングするプロキシは最後の部分が届くまで出力のすべての部分を保持します。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=5449c75e36" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/streaming-responses.html", "ko": "../../ko/notes/streaming-responses.html", "ja": "streaming-responses.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Streaming Responses</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="streaming-responses"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#무엇">概要</a></li>
+            <li><a href="#통로">代表的な2つのストリーミング方式</a></li>
+            <li><a href="#프록시">中間にあるプロキシの役割</a></li>
+            <li><a href="#사용량">usageブロック</a></li>
+            <li><a href="#오해">ストリーミングは生成速度を高めない</a></li>
+            <li><a href="#쓰인-곳">このサイトで使われている記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+        <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>ストリーミングレスポンスは生成中の回答を部分ごとに送信するためクライアントは最後のトークンが生成される前に最初のトークンを確認できます。</strong></p>
+
+        <p>LLMは<a href="prefill-decode.html">decode</a>の段階で回答のトークンを1つずつ生成します。
+        長い回答の生成には何秒もかかることがあります。
+        ストリーミングを使用しない場合はクライアントが回答全体の生成を待ってからまとめて確認します。
+        ストリーミングを使用するとサーバーは新しい出力が生成されるたびにその部分を送信します。
+        リクエストを送信してから生成された最初のトークンを受信するまでの時間をTTFT（Time to First Token）と呼びます。
+        最初のチャンクにはロールなどのメタデータだけが含まれる場合があります。
+        そのためクライアントは通常内容が空ではない最初のイベントを受信するまでの時間をTTFTとして測定します。</p>
+
+        <h2 id="통로">代表的な2つのストリーミング方式<a class="anchor" href="#통로" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>HTTPによるSSE。</strong> サーバーは<code>Content-Type: text/event-stream</code>で応答して接続を維持します。各イベントには1行以上の<code>data:</code>行が含まれ空行で終わります。OpenAI互換のチャットAPIはリクエストで<code>stream: true</code>を指定するとこの方式を使用します。プロトコル自体については<a href="sse.html">SSEのノート</a>で説明します。</li>
+          <li><strong>gRPCのサーバーストリーミング。</strong> クライアントは1つのリクエストを送信してサーバーは同じ呼び出しで複数のメッセージを返します。コンテンツタイプは<code>application/grpc</code>です。呼び出しは最終ステータスを含むトレーラーで終了します。</li>
+        </ul>
+
+        <p>NDJSON（1行に1つのJSONオブジェクト）などのほかの形式も同じように動作します。
+        共通しているのはボディがまとめて届くのではなく時間をかけてチャンク単位で届くことです。</p>
+
+        <h2 id="프록시">中間にあるプロキシの役割<a class="anchor" href="#프록시" aria-label="Link to this section">#</a></h2>
+
+        <p>モデルへのリクエストがクライアントからサーバーに直接送られることはまれです。
+        その間にはゲートウェイやルーターがあります。
+        各チャンクはそこを通過する必要があります。
+        チャンクを扱う対照的な2つの方式を比較すると違いが分かります。</p>
+
+        <ul>
+          <li><strong>バッファリング。</strong> プロキシはすべてのチャンクを保持してストリームが終了したときにボディを転送します。ボディ全体をまとめて読み取ったり書き換えたりするプロキシはこの方式を使用します。クライアントは最後にすべてのトークンを受信します。</li>
+          <li><strong>パススルー。</strong> プロキシは各チャンクを届いた順に変更せず転送します。クライアントはサーバーが最初のトークンを生成した直後に受信できます。</li>
+        </ul>
+
+        <p>実際のプロキシには2つの方式の中間にあたるものもあり複数のチャンクをまとめて保持したり検査したりすることもできます。</p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="-2 -2 788 342" role="img" aria-labelledby="sr1-t sr1-d" class="figure-svg"><title id="sr1-t">バッファリングするプロキシとパススルーするプロキシ</title><desc id="sr1-d">2つの行にそれぞれモデルサーバー、プロキシ、クライアントがあります。上の行ではプロキシがストリームの終了までボディ全体をバッファリングするためクライアントは最後にすべてのトークンを受信します。下の行ではプロキシが各チャンクを届くたびに変更せず転送するためクライアントは出力が生成されるそばから順に受信します。</desc><defs><marker id="sr1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="sr1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="sr1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="sr1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="sr1-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="sr1-i2" viewBox="0 0 16 16"><path fill="#d62976" d="M5 12V4h1v8Zm5 0V4h1v8Z"/></symbol><symbol id="sr1-i3" viewBox="0 0 16 16"><path fill="#d62976" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M10.793 8.5H3v-1h7.793L7.646 4.354l.708-.708L12.707 8l-4.353 4.354-.708-.708z"/></symbol><symbol id="sr1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i6" viewBox="0 0 16 16"><path fill="#ffffff" d="M6 3a2 2 0 1 1 2.5 1.937v1.626c.512.132.944.461 1.211.902l1.291-.387Q10.999 7.039 11 7a2 2 0 1 1 .289 1.035l-1.29.387L10 8.5c0 .513-.193.98-.51 1.334l.852 1.277a2 2 0 1 1-.832.555l-.852-1.277a2 2 0 0 1-1.316 0l-.852 1.277a2 2 0 1 1-.832-.555l.852-1.277A2 2 0 0 1 6 8.5l.001-.078-1.29-.387A2 2 0 1 1 5 7l-.001.078 1.29.387c.267-.441.699-.77 1.211-.902V4.937A2 2 0 0 1 6 3m2 4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m3 4.5a.997.997 0 0 0-1 1 1 1 0 1 0 1-1m-6 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2m8-6a1 1 0 1 0 0 2 1 1 0 0 0 0-2M3 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2m5-4a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="336" rx="4" fill="none" stroke="#3a3340" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#3a3340"/><use href="#sr1-i6" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">レスポンスの経路</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">モデルサーバー、プロキシ、クライアント</tspan></text><rect x="14" y="40" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">バッファリングするプロキシ</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">ボディ全体をバッファリング</tspan></text><rect x="14" y="188" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="188" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="193" width="16" height="16"/><text x="48" y="206" font-size="13" fill="#3a3340"><tspan font-weight="600">パススルーするプロキシ</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">ボディを変えずに転送</tspan></text><g data-s="1"><g><use href="#sr1-i1" x="72.0" y="84" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">モデルサーバー</text><text x="90.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">出力ができ次第送信</text></g><g data-badge="1"><circle cx="110.0" cy="82" r="9" fill="#5b2a86"/><text x="110.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g><use href="#sr1-i1" x="72.0" y="232" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">モデルサーバー</text><text x="90.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">出力ができ次第送信</text></g></g><g data-s="2"><path d="M116.0 102 H 344.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="2:0"/><g><use href="#sr1-i2" x="352.0" y="84" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">プロキシがチャンクをすべて保持</text><text x="370.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">ストリームが終わるまで</text></g><g data-badge="2"><circle cx="390.0" cy="82" r="9" fill="#5b2a86"/><text x="390.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M116.0 250 H 344.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="2:0"/><g><use href="#sr1-i4" x="352.0" y="232" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">プロキシが各チャンクを転送</text><text x="370.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">変えずに届いたそのとき</text></g></g><g data-s="3"><path d="M396.0 102 H 624.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="3:0"/><g><use href="#sr1-i3" x="632.0" y="84" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">クライアントがテキストを受信</text><text x="650.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">最後にまとめて</text></g><g data-badge="3"><circle cx="670.0" cy="82" r="9" fill="#5b2a86"/><text x="670.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M396.0 250 H 624.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="3:0"/><g><use href="#sr1-i5" x="632.0" y="232" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">クライアントが出力を順に受信</text><text x="650.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">生成されるそばから</text></g></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>どちらの行でもモデルサーバーは出力ができ次第チャンクを送信します。</span></li><li><span>バッファリング：プロキシはストリームが終了するまですべてのチャンクを保持します。<br>パススルー：プロキシは各チャンクを届くたびに変更せず転送します。</span></li><li><span>バッファリング：クライアントは最後にすべてのトークンを受信します。<br>パススルー：クライアントは出力が生成されるそばから順に受信します。</span></li></ol>
+          <figcaption>どちらの行でも回答は同じです。異なるのはクライアントがテキストを受信する時点です。</figcaption>
+        </figure>
+
+        <p>プロキシはレスポンスにどのような処理が必要かを判断する必要があります。
+        コンテンツタイプだけで判断するとSSEはストリーミングで処理してgRPCストリームはバッファリングすることがあります。
+        バッファリングされたストリームが終了すれば回答は完全かつ正確なままです。
+        最後にまとめて届くだけです。
+        長いストリームを保持している間にTimeoutが発生したりメモリの上限に達したりすることもあります。</p>
+
+        <h2 id="사용량">usageブロック<a class="anchor" href="#사용량" aria-label="Link to this section">#</a></h2>
+
+        <p>OpenAI互換のレスポンスにはトークン数を含む<code>usage</code>ブロックが含まれることがあります。
+        これには<code>prompt_tokens</code>と<code>completion_tokens</code>が含まれ場合によっては<code>cached_tokens</code>（<a href="prefix-cache.html">Prefix Cache</a>を再利用したプロンプトのトークン数）も含まれます。
+        OpenAI形式のチャット補完でストリーミングを使用する場合はクライアントが要求したときにのみusageブロックが届きます（<code>stream_options</code>で<code>include_usage</code>を指定）。
+        このブロックはストリームが正常に終了した場合にのみ<code>[DONE]</code>の直前の最後のチャンクで届きます。</p>
+
+        <p>usageチャンクを変更せずに転送することには問題がありません。
+        問題となるのはその内容を変更する場合です。
+        トークン数を変更するプロキシはストリームを読み取ってその値を含むチャンクを書き換える必要があります。
+        それ以外のすべてのチャンクは届いたときに転送できます。</p>
+
+        <h2 id="오해">ストリーミングは生成速度を高めない<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
+
+        <p>ストリーミングによってモデルの動作が速くなると考えがちです。
+        ストリーミング自体はモデルが回答を生成するための作業量を減らしません。
+        ストリーミングは最初の出力を確認できる時点を早めます。
+        そのためTTFTと総応答時間は別々に測定します。
+        チャンクがプロキシを通過する方法を変更するとTTFTが大きく変わっても総応答時間はほとんど変わらないことがあります。</p>
+
+        <h2 id="쓰인-곳">このサイトで使われている記事<a class="anchor" href="#쓰인-곳" aria-label="Link to this section">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/llm-d-router-passthrough-streaming.html">なぜ llm-d router は gRPC のストリーミングレスポンスをストリームの終了まで保持していたのか？</a> <code>text/event-stream</code>の場合にのみストリーミングを有効にしていたためgRPCストリームはバッファリングされていました。パススルーを使用すると最初のメッセージが届くまでの時間のp50は1454.0 msから83.2 msに減少しました。</li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">llm-d の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？</a> サイドカーはprefill Podのusageブロックを読み取ってdecodeのレスポンスに含まれる<code>cached_tokens</code>を書き換えます。</li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">隣のテナントが長いプロンプトを送ってもpremiumの最初のトークンは速く返せるのか？ Gateway holdとprefill capでTTFT p99はOffの0.28~0.31倍</a> ストリームで内容を含む最初のイベントを受信するまでの時間をTTFTとして測定しました。</li>
+          <li><a href="sse.html">SSE</a> 大半のトークンストリームに使われるプロトコルと接続が開いていても値が届いたことにはならない理由を説明します。</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=4ec0c662d4"></script>
+  <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Streaming Responses | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/streaming-responses.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/streaming-responses.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Sending an LLM answer in pieces while it is generated. A proxy that buffers the body hides every piece until the last one." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Streaming Responses" />
+  <meta property="og:description" content="Sending an LLM answer in pieces while it is generated. A proxy that buffers the body hides every piece until the last one." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=5449c75e36" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "streaming-responses.html", "ko": "../ko/notes/streaming-responses.html", "ja": "../ja/notes/streaming-responses.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Streaming Responses</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="streaming-responses"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">Overview</a></li>
+            <li><a href="#통로">Two common ways to stream</a></li>
+            <li><a href="#프록시">What a proxy in the middle has to do</a></li>
+            <li><a href="#사용량">The usage block</a></li>
+            <li><a href="#오해">Streaming does not make generation faster</a></li>
+            <li><a href="#쓰인-곳">Where it is used on this site</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+        <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>A streaming response sends the answer in pieces while it is being generated so the client sees the first tokens before the last one exists.</strong></p>
+
+        <p>An LLM writes its answer one token at a time in the <a href="prefill-decode.html">decode</a> step.
+        A long answer can take many seconds.
+        Without streaming the client waits for all of it and then sees everything at once.
+        With streaming the server sends each new piece as soon as it is made.
+        The time from sending the request to receiving the first generated token is called time to first token (TTFT).
+        The first chunk can carry only metadata such as the role.
+        So a client usually measures TTFT to the first event with non-empty content.</p>
+
+        <h2 id="통로">Two common ways to stream<a class="anchor" href="#통로" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>SSE over HTTP.</strong> The server answers with <code>Content-Type: text/event-stream</code> and keeps the connection open. Each event holds one or more <code>data:</code> lines and ends with a blank line. OpenAI-compatible chat APIs use this when the request sets <code>stream: true</code>. The <a href="sse.html">SSE note</a> covers the protocol itself.</li>
+          <li><strong>gRPC server streaming.</strong> The client sends one request and the server sends back many messages on the same call. The content type is <code>application/grpc</code>. The call ends with trailers that carry the final status.</li>
+        </ul>
+
+        <p>Other formats such as NDJSON (one JSON object per line) work the same way.
+        What they share is that the body arrives in chunks over time and not in one block.</p>
+
+        <h2 id="프록시">What a proxy in the middle has to do<a class="anchor" href="#프록시" aria-label="Link to this section">#</a></h2>
+
+        <p>A request to a model rarely goes straight from client to server.
+        A gateway or a router sits in between.
+        Each chunk has to pass through it.
+        Two opposite ways to treat the chunks show the difference.</p>
+
+        <ul>
+          <li><strong>Buffering.</strong> The proxy collects every chunk and sends the body on when the stream ends. A proxy that wants to read or rewrite the whole body at once does this. The client then gets every token at the end.</li>
+          <li><strong>Passthrough.</strong> The proxy forwards each chunk unchanged as it arrives. The client gets the first token almost as soon as the server makes it.</li>
+        </ul>
+
+        <p>Real proxies can also sit between the two and hold or inspect a few chunks at a time.</p>
+
+        <figure class="diagram fig-play">
+          <svg viewBox="-2 -2 788 342" role="img" aria-labelledby="sr1-t sr1-d" class="figure-svg"><title id="sr1-t">A buffering proxy and a passthrough proxy</title><desc id="sr1-d">Two rows show a model server, a proxy and a client. In the top row the proxy buffers the whole body until the stream ends, so the client gets every token at the end. In the bottom row the proxy forwards each chunk unchanged as it arrives and the client receives the output bit by bit as it is made.</desc><defs><marker id="sr1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="sr1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="sr1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="sr1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="sr1-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="sr1-i2" viewBox="0 0 16 16"><path fill="#d62976" d="M5 12V4h1v8Zm5 0V4h1v8Z"/></symbol><symbol id="sr1-i3" viewBox="0 0 16 16"><path fill="#d62976" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M10.793 8.5H3v-1h7.793L7.646 4.354l.708-.708L12.707 8l-4.353 4.354-.708-.708z"/></symbol><symbol id="sr1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i6" viewBox="0 0 16 16"><path fill="#ffffff" d="M6 3a2 2 0 1 1 2.5 1.937v1.626c.512.132.944.461 1.211.902l1.291-.387Q10.999 7.039 11 7a2 2 0 1 1 .289 1.035l-1.29.387L10 8.5c0 .513-.193.98-.51 1.334l.852 1.277a2 2 0 1 1-.832.555l-.852-1.277a2 2 0 0 1-1.316 0l-.852 1.277a2 2 0 1 1-.832-.555l.852-1.277A2 2 0 0 1 6 8.5l.001-.078-1.29-.387A2 2 0 1 1 5 7l-.001.078 1.29.387c.267-.441.699-.77 1.211-.902V4.937A2 2 0 0 1 6 3m2 4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m3 4.5a.997.997 0 0 0-1 1 1 1 0 1 0 1-1m-6 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2m8-6a1 1 0 1 0 0 2 1 1 0 0 0 0-2M3 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2m5-4a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="336" rx="4" fill="none" stroke="#3a3340" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#3a3340"/><use href="#sr1-i6" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">response path</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">model server, proxy, client</tspan></text><rect x="14" y="40" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">buffering proxy</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">buffers the whole body</tspan></text><rect x="14" y="188" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="188" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="193" width="16" height="16"/><text x="48" y="206" font-size="13" fill="#3a3340"><tspan font-weight="600">passthrough proxy</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">forwards the body unchanged</tspan></text><g data-s="1"><g><use href="#sr1-i1" x="72.0" y="84" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">model server</text><text x="90.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">chunks as output is ready</text></g><g data-badge="1"><circle cx="110.0" cy="82" r="9" fill="#5b2a86"/><text x="110.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g><use href="#sr1-i1" x="72.0" y="232" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">model server</text><text x="90.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">chunks as output is ready</text></g></g><g data-s="2"><path d="M116.0 102 H 344.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="2:0"/><g><use href="#sr1-i2" x="352.0" y="84" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">proxy holds every chunk</text><text x="370.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">until the stream ends</text></g><g data-badge="2"><circle cx="390.0" cy="82" r="9" fill="#5b2a86"/><text x="390.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M116.0 250 H 344.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="2:0"/><g><use href="#sr1-i4" x="352.0" y="232" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">proxy forwards each chunk</text><text x="370.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">unchanged, as it arrives</text></g></g><g data-s="3"><path d="M396.0 102 H 624.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="3:0"/><g><use href="#sr1-i3" x="632.0" y="84" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">client gets the text</text><text x="650.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">all at the end</text></g><g data-badge="3"><circle cx="670.0" cy="82" r="9" fill="#5b2a86"/><text x="670.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M396.0 250 H 624.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="3:0"/><g><use href="#sr1-i5" x="632.0" y="232" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">client receives the output</text><text x="650.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">bit by bit as it is made</text></g></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+          <ol class="fp-steps"><li><span>In both rows the model server sends chunks as output becomes available.</span></li><li><span>Buffering: the proxy holds every chunk until the stream ends.<br>Passthrough: the proxy forwards each chunk unchanged as it arrives.</span></li><li><span>Buffering: the client gets every token at the end.<br>Passthrough: the client receives the output bit by bit as it is made.</span></li></ol>
+          <figcaption>The answer is the same in both rows. What differs is when the client receives the text.</figcaption>
+        </figure>
+
+        <p>A proxy has to know which treatment a response needs.
+        If it decides by content type alone it may stream SSE and still buffer a gRPC stream.
+        If the buffered stream finishes the answer is still complete and correct.
+        It just arrives all at once at the end.
+        A long stream can also run into a timeout or a memory limit while it is held.</p>
+
+        <h2 id="사용량">The usage block<a class="anchor" href="#사용량" aria-label="Link to this section">#</a></h2>
+
+        <p>An OpenAI-compatible response can carry a <code>usage</code> block with token counts.
+        It includes <code>prompt_tokens</code> and <code>completion_tokens</code> and sometimes <code>cached_tokens</code> (prompt tokens served from the <a href="prefix-cache.html">prefix cache</a>).
+        In a streamed OpenAI-style chat completion the usage block comes only when the client asks for it (<code>stream_options</code> with <code>include_usage</code>).
+        It arrives in a last chunk just before <code>[DONE]</code> and only if the stream ends normally.</p>
+
+        <p>Passing the usage chunk on unchanged is no problem.
+        Changing it is.
+        A proxy that wants to change a count must read the stream and rewrite the chunk that carries it.
+        Every other chunk can still pass through as it arrives.</p>
+
+        <h2 id="오해">Streaming does not make generation faster<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
+
+        <p>It is easy to think streaming speeds up the model.
+        Streaming itself does not reduce the work the model does to generate the answer.
+        Streaming moves the first visible output earlier.
+        That is why TTFT and total response time are measured separately.
+        A change to how chunks pass through a proxy can move TTFT a lot and leave total time almost where it was.</p>
+
+        <h2 id="쓰인-곳">Where it is used on this site<a class="anchor" href="#쓰인-곳" aria-label="Link to this section">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/llm-d-router-passthrough-streaming.html">Why did the llm-d router hold gRPC streaming responses until the stream ended?</a> Only <code>text/event-stream</code> turned streaming on so a gRPC stream was buffered. With passthrough the first message arrived after 83.2 ms at p50 instead of 1454.0 ms.</li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">Why did llm-d's P2P connector report the decode pod's cached tokens to the client?</a> The sidecar reads the prefill pod's usage block and rewrites <code>cached_tokens</code> in decode's response.</li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">Can Premium's First Token Stay Fast When a Neighbour Sends Long Prompts? Gateway Hold and a Prefill Cap Put TTFT p99 at 0.28 to 0.31 of Off</a> TTFT was measured to the first content event of the stream.</li>
+          <li><a href="sse.html">SSE</a> The protocol behind most token streams and why an open connection is not an arrived value.</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=4ec0c662d4"></script>
+  <script src="../assets/figplay.js?v=c7e0f46a64"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
