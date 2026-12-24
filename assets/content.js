@@ -2912,8 +2912,10 @@
                "<summary>" + esc(e.t) + "</summary><ul>" + pages + "</ul></details></li>";
       };
       var rows = order.map(function (g) {
-        return '<li class="term-field"><p class="term-field-label notranslate">' + esc(g) + "</p><ul>" +
-               groups[g].map(rowOf).join("") + "</ul></li>";
+        /* 지금 보는 노트가 든 분야만 펴 둔다(목차처럼 접고 펴는 묶음, 2026-12-24). */
+        var cur = groups[g].some(function (sl) { return slug === sl || (slug || "").indexOf(sl + "-") === 0; });
+        return '<li><details class="term-field"' + (cur ? " open" : "") + '><summary class="notranslate">' + esc(g) +
+               "</summary><ul>" + groups[g].map(rowOf).join("") + "</ul></details></li>";
       }).join("");
       html += '<div class="aside-group aside-terms"><p class="aside-label">' + esc(treeLabel) +
               "</p><ul>" + rows + "</ul></div>";
