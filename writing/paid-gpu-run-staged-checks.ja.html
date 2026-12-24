@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kindでのリハーサルを通過した有料GPUセッションはなぜ失敗したのか？ GPU確保前の4段階の確認 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/paid-gpu-run-staged-checks.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/writing/paid-gpu-run-staged-checks.ko.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/writing/paid-gpu-run-staged-checks.ja.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/paid-gpu-run-staged-checks.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="kindでのリハーサルを通過した有料GPUセッションはなぜ失敗したのか？ GPU確保前の4段階の確認 | Kwanghun Lee" />
+  <meta property="og:description" content="有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の失敗が発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/writing/paid-gpu-run-staged-checks.ja.html" />
+  <meta property="og:locale" content="ja_JP" /><meta property="og:locale:alternate" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" /><meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="kindでのリハーサルを通過した有料GPUセッションはなぜ失敗したのか？ GPU確保前の4段階の確認 | Kwanghun Lee" />
+  <meta name="twitter:description" content="有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の失敗が発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の失敗が発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=74947952b6" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../ja/index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" data-authored='{"en":"paid-gpu-run-staged-checks.html","ko":"paid-gpu-run-staged-checks.ko.html","ja":"paid-gpu-run-staged-checks.ja.html"}' class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+               >
+          <option value="ja" selected>日本語</option><option value="en">English</option><option value="ko">한국어</option><!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../ja/open-source/index.html">Open Source</a>
+        <a href="../ja/projects/index.html">Work</a>
+        <a href="../ja/writing/index.html" class="active">Writing</a>
+        <a href="../ja/news/index.html">News</a>
+        <a href="../ja/notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="../ja/writing/index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag side notranslate">Personal Project</span><a class="project-tag notranslate" href="../ja/writing/index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
+      </div>
+              <section class="page-hero">
+          <h1>kindでのリハーサルを通過した有料GPUセッションはなぜ失敗したのか？ GPU確保前の4段階の確認</h1>
+          <p class="article-date">2026年 12月</p>
+        </section>
+    <details class="summary-panel" aria-label="요약">
+      <summary class="sp-head"><span class="sp-title">요약</span></summary>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>EKS 유료 GPU 세션 앞의 점검 절차</li><li>실험마다 kind 리허설 1번과 리뷰 1번</li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>테넌트 격리 세션의 실패 세 종류<ul><li>사전 점검 거부</li><li>Engine을 죽였는데 정상 종료된 stream</li><li>대조군 2건 시간 초과</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>Runner와 다른 실행 환경</li><li>dev 변경이 깬 장애 주입</li><li>aws-network-policy-agent v1.4.0의 정책 합산 결함</li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>유료 실행 전 점검 4단계<ul><li>S0 정적 점검</li><li>S1 하네스 변화</li><li>S2 같은 커밋의 kind 리허설</li><li>S3 EKS 전용 목록과 실패 지점별 비용</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>다음 실험에서 S1이 GPU 구매 전 <span class="em-hot hl-good">결함 2개 발견</span><ul><li>검증 대상 코드가 없는 바이너리에 붙을 명령</li><li>다른 Migration을 가리키는 버전 번호에 속은 Guard</li></ul></li></ul></dd></div></dl>
+    </details>
+
+        <aside class="article-aside" data-aside="writing" data-slug="paid-gpu-run-staged-checks"></aside>
+
+                    <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul class="toc-tree">
+            <li><a href="#observed-failures" title="確認された失敗：リハーサルとレビューを実施したセッションで発生した3種類の失敗">確認された失敗</a></li>
+            <li><a href="#improvements" title="改善：有料実行前の4段階の確認">改善</a></li>
+            <li><a href="#results" title="結果：GPUの確保前にS1で検出した2件の不具合">結果</a>
+              <ul>
+                <li><a href="#old-binary" title="セッション終了後のコマンドが検証対象のコードを含まないバイナリを参照しかけた">古いバイナリ</a></li>
+                <li><a href="#migration-version" title="ブランチ間で異なるMigrationを識別するバージョン番号">Migrationのバージョン番号</a></li>
+              </ul>
+            </li>
+            <li><a href="#analysis" title="分析：kindでは検証できないPod proxyのポート">分析</a></li>
+            <li><a href="#おわりに" title="おわりに">おわりに</a></li>
+          </ul>
+        </nav>
+
+        <article class="article-body">
+
+        <p>2026-12-13に1回の有料EKSセッション内で複数の実験を順次実行しました。
+        GPUにはA10G Spot Instanceを使用しセッションごとに最悪時の費用上限を設定しました。
+        各実験ではGPUの確保前に1回のkindリハーサルと1回のレビューを実施しました。
+        しかし最初の実験であるテナント分離セッションでは3種類の失敗が発生しました。
+        実行環境がリハーサル時と異なっていました。devにマージされた変更によってハーネスが破損しました。EKSでしか確認できない挙動もありました。</p>
+
+        <p>3種類の失敗はそれぞれ異なる段階で検出する必要があります。
+        そのため実行前の確認を4段階に分けて各段階で検証する内容を定義しました。</p>
+
+        <p>次の実験（Gateway HAと課金）をこの順序で確認したところ第2段階でGPUの確保前に2件の不具合を検出しました。
+        本記事では各確認を省略した場合に発生する問題を説明する実践的なヒントとしてその過程を紹介します。</p>
+
+        <h2 id="observed-failures">確認された失敗：リハーサルとレビューを実施したセッションで発生した3種類の失敗<a class="anchor" href="#observed-failures" aria-label="このセクションへのリンク">#</a></h2>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">テナント分離セッションで発生した3種類の失敗とその原因および対処方法。</caption>
+          <thead><tr><th>失敗</th><th>種類</th><th>原因</th><th>対処方法</th></tr></thead>
+          <tbody>
+            <tr><td>初回実行が事前チェックで拒否された</td><td>実行環境の違い</td><td>コミットのスナップショットのworktreeに<code>bin/</code>がなくバージョンを固定したkustomizeを見つけられなかった</td><td>Runnerがメインのチェックアウトの<code>bin/</code>をPATHに追加<br>AWSリソースが0件であることを確認してから再実行</td></tr>
+            <tr><td>Engineを終了させたにもかかわらずストリームが<code>[DONE]</code>で正常終了した</td><td>devの変更によるハーネスの破損</td><td>devのStubがSIGTERMの受信時に開いているストリームを正常終了させるように変更されていた<br>通常の<code>kubectl delete pod</code>はGraceful Terminationを使用するためストリームが11.8s後に正常終了した</td><td><code>--grace-period=0 --force</code>による強制削除<br>kindで再現してテストが通過することを確認</td></tr>
+            <tr><td>2件の対照ケースでTimeoutが発生した</td><td>EKSでしか確認できない挙動</td><td>aws-network-policy-agent v1.4.0では1つのポリシーの<code>ipBlock.except</code>が別のポリシーで許可された通信も遮断した</td><td>ポリシーの組み合わせを調べるプローブを失敗ではなく観測結果として分類<br>対照ケースではアドレス範囲のポリシーを削除してから復元</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>NetworkPolicyは複数のポリシーによる許可の集合を合成して適用する必要があります。
+        v1.4.0のエージェントは1つのポリシーの<code>except</code>によって他のポリシーで付与された許可を取り消していました。
+        この挙動はより多くの通信を遮断するためテナント分離を弱めるものではありません。
+        当初はVPC CNIのデフォルト拒否モードやIMDSのホップ制限を疑いました。
+        攻撃者Podが同一ノード上の同一Namespace内にある2つの対象へ同じ段階でアクセスしたケースを見つけて初めて唯一の違いがEngineのLabel 1つであることを特定できました。
+        原因はそのLabelによって選択されたポリシーの<code>except</code>でした。</p>
+
+        <div class="cf-panel cf-panel--decide" aria-label="ヒント"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">ヒント：条件が1つだけ異なる対照ケースを使って原因を特定する</p><ul><li>推測した原因をすぐに報告しない</li><li>条件が1つだけ異なるケースを見つけてその違いから原因を絞り込む</li></ul></div>
+
+        <p>同じセッションでは別のハーネスの不具合も発生しました。
+        このセッションではボリュームを作成していませんでしたが検証ロジックは「ボリュームの記録がない」ことを失敗と判定しました。
+        空の結果が期待される結果でした。
+        現在はすべてのCSIタグのクエリが成功して結果が0件の場合に限って確認を通過します。</p>
+
+        <div class="cf-panel cf-panel--decide" aria-label="ヒント"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">ヒント：対象が存在しないことと検証の失敗を同じ値で表現しない</p><ul><li>失敗したクエリを空の結果として解釈すると失敗を成功と判定したり成功を失敗と判定したりする可能性がある</li><li>クエリの成否と結果件数を別々に記録する</li></ul></div>
+
+        <h2 id="improvements">改善：有料実行前の4段階の確認<a class="anchor" href="#improvements" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>実験ごとに1回のkindリハーサルと1回のレビューを実施しても前述した3種類の失敗を検出できませんでした。
+        リハーサルはRunnerとは異なる環境で実行されたため実行環境の違いを検出できませんでした。
+        リハーサル時のコミットと有料実行時のコミットが異なっていたためdevのハーネスの変更を検出できませんでした。
+        kindには該当するコンポーネントが存在しないためEKS固有の挙動を検出できませんでした。
+        そのため有料実行をキューに登録する前に以下の4段階を個別に通過する必要があります。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">有料実行前の4段階の確認と各段階で検出できる失敗。</caption>
+          <thead><tr><th>段階</th><th>検証内容</th><th>この段階で検出できたはずの失敗</th></tr></thead>
+          <tbody>
+            <tr><td>S0 静的チェック</td><td>Runnerと同じスナップショットおよび環境を使用してキューに登録するコマンドを最初のAWSリソースを作成する直前まで実行する</td><td>kustomizeが存在しないことによる実行拒否</td></tr>
+            <tr><td>S1 ハーネスの変更</td><td>有料実行時のコミット、リハーサル時のコミット、その間のdevの変更を比較する<br>注入した各障害によって実際に失敗が発生することを検証する</td><td>Graceful Terminationによる削除に伴うストリームの正常終了</td></tr>
+            <tr><td>S2 kindリハーサル</td><td>有料実行と同じコミットおよびフラグでリハーサルを実行する</td><td>ボリュームが存在しないセッションに対する誤った検証</td></tr>
+            <tr><td>S3 EKS固有のチェックリスト</td><td>kindで検証できない前提条件ごとにセッションが失敗し得る最も早い時点とその時点までに発生する費用を特定する<br>可能な限りGPUの確保前に検証する</td><td>NetworkPolicyの組み合わせに関する不具合</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <figure class="diagram">
+          <img src="../assets/figures/staged-checks/four-stages.ja.svg" alt="図です。S0の静的チェック、S1のハーネスの変更、S2のkindリハーサル、S3のEKS固有のチェックリストの順に確認してからGPUを確保します。各段階にはテナント分離セッションで検出できたはずの失敗が記載されています。" loading="lazy" width="760" height="250">
+          <figcaption>4段階すべてをGPUの確保前に完了します。各段階で異なる種類の失敗を検出します。</figcaption>
+        </figure>
+
+        <p>S3の費用は段階によって異なります。
+        2026-12-13時点の見積もりではGPU確保前の段階でEKSのControl planeと2台のt3.large Instanceに1時間あたり約$0.37かかりました。GPUカードのSpot価格上限は1時間あたり$0.68でした。
+        2026-12-12にはapplyからイメージのpushまでの処理に約25分かかりdestroyには12分かかりました。
+        GPUの確保前に失敗を検出することで費用を抑えられます。
+        そのためS3のチェックリストではGPUの確保前に検証できる各項目について低コストの確認方法を設けています。
+        例えばapplyの直後にClient PodからGatewayとRedisへcurlでリクエストを送信してポリシーが通信を遮断するかどうかを検証します。</p>
+
+        <h2 id="results">結果：GPUの確保前にS1で検出した2件の不具合<a class="anchor" href="#results" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>次の有料実験ではGateway HAと課金障害の実験を1回のセッションにまとめました。
+        この実験の実行コマンドはすでに承認されておりS0を通過しました。
+        S1では失敗しました。</p>
+
+        <h3 id="old-binary">セッション終了後のコマンドが検証対象のコードを含まないバイナリを参照しかけた</h3>
+
+        <p>セッション終了後に課金障害実験を実行するコマンドは2つ目のworktreeで古いコミットをチェックアウトするように設定されていました。
+        コマンドが参照するバイナリは課金障害のコードが追加される前のコミットからビルドされたものでした。
+        コマンドをそのまま実行していた場合は検証対象のコードを実行せずにGPUの費用が発生することになっていました。
+        現在はセッション自体のスナップショットからコマンドを実行します。イメージのビルドに使用したコミットと同じコミットを使用します。</p>
+
+        <h3 id="migration-version">ブランチ間で異なるMigrationを識別するバージョン番号</h3>
+
+        <p>誤ったバイナリの使用を防ぐためのGuardにも不具合がありました。
+        Guardはcontrol APIのFlyway履歴にバージョン3が存在すれば課金障害のコードが含まれていると判定していました。
+        しかしこの実験ブランチのバージョン3は別のMigration（<code>usage trace id</code>）でした。
+        Guardは誤ったバイナリを許可する状態でした。</p>
+
+        <p>2つの修正を行いました。
+        競合していたMigrationのバージョン番号を4に変更しました。修正前はcontrol APIのテストが<code>Found more than one migration with version 3</code>で失敗していました。
+        Guardはバージョン番号ではなくMigrationの説明で検索するように変更しました。先に失敗するテストを作成し修正を元に戻すMutationによってテストが再び失敗することを確認しました。</p>
+
+        <figure class="diagram">
+          <img src="../assets/figures/staged-checks/migration-version.ja.svg" alt="図です。Migrationのバージョン3は課金障害ブランチではingest gapsであり統合ブランチではusage trace idでした。修正前のGuardはバージョン3が存在するかどうかだけを確認していたため2つのケースを区別できませんでした。" loading="lazy" width="760" height="270">
+          <figcaption>同じバージョン3が2つのブランチで異なるMigrationを識別していました。</figcaption>
+        </figure>
+
+        <div class="cf-panel cf-panel--decide" aria-label="ヒント"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">ヒント：バージョン番号はブランチによって異なる意味を持つ場合がある</p><ul><li>同じMigrationのバージョン番号が異なるブランチで別の変更を識別する場合がある</li><li>番号ではなく名前や説明を使ってコードの存在を検証する</li></ul></div>
+
+        <p>2件の不具合を修正した後に有料実行と同じコミットおよびフラグでS2のkindリハーサルを実行しました。
+        エンドツーエンドのトレースと課金の検証、Gateway HA、Redis障害、課金障害を対象とする9セルすべてが通過しました。課金障害の段階におけるFlyway履歴にはバージョン1から4までが順番に記録されていました。
+        これはGuardが実際のMigration履歴に対して機能したことを意味します。
+        リハーサルではCPU Stub Engineを使用したため所要時間とメトリクスは実験結果として使用しません。</p>
+
+        <h2 id="analysis">分析：kindでは検証できないPod proxyのポート<a class="anchor" href="#analysis" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>Pod proxyのポートはS3のチェックリストに含まれる前提条件の代表例です。
+        RunnerはAPI ServerのPod proxyを経由してノード上で動作するPodのポートにアクセスする場合があります。
+        EKSでAPI ServerがノードにアクセスするにはノードのSecurity GroupがControl planeから対象ポートへの通信を許可する必要があります。
+        リポジトリの<code>infra/aws/cluster/eks.tf</code>ではモジュールのデフォルトルール（443, 4443, 6443, 8443, 9443, 10250）に加えて8082（Kueue visibility API）と9400（dcgm-exporter）のみを開放しています。</p>
+
+        <p>kindのAPI Serverはすべてのポートを通じてPodにアクセスできます。
+        そのためkindリハーサルではこの前提条件を検証できません。
+        Servingフェイルオーバー実験の当初の事前チェックではプローブPodをポート8080で起動するように設定されていました。
+        変更をコミットする前に<code>eks.tf</code>で開放されているポートに合わせて9400に変更しました。
+        EKSでポート8080のテストは実施していません。</p>
+
+        <figure class="diagram">
+          <img src="../assets/figures/staged-checks/pod-proxy-ports.ja.svg" alt="図です。EKSではAPI ServerがノードのSecurity Groupで開放されたポートを通じてのみPodにアクセスできます。eks.tfではモジュールのデフォルトポートに加えて8082と9400を開放しています。API Serverはポート9400のプローブにはアクセスできますがポート8080のプローブにはアクセスできません。kindではすべてのポートにアクセスできます。" loading="lazy" width="760" height="260">
+          <figcaption>EKSのPod proxyはノードのSecurity Groupで開放されたポートを通じてのみPodにアクセスできます。kindにはこの制約がありません。</figcaption>
+        </figure>
+
+        <p>同じ実験のレビューではPod proxyを経由してポート8000からEngineのメトリクスを読み取るコードが見つかりました。
+        EKSではリクエストがTimeoutとなり<code>awk</code>が欠損値を0に変換することになります。
+        その結果フェイルオーバーが成功してもすべての反復実行でメトリクスの検証に失敗することになります。
+        レビューではexecまたは許可されたCollectorを経由してメトリクスを読み取りクエリの失敗と値が0であることを区別するよう推奨されました。
+        これも前述した対象の不存在と検証の失敗を区別する必要がある事例です。</p>
+
+        <div class="cf-panel cf-panel--decide" aria-label="ヒント"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">ヒント：Pod proxy経由でアクセスするポートは先にノードのSecurity Groupを確認する</p><ul><li>EKSのノードのSecurity GroupがControl planeに対して開放しているポートに限ってPod proxy経由でアクセスできる</li><li>kindではすべてのポートが開放されているためリハーサルではこの問題を検出できない</li><li>Timeoutが発生したクエリの値を0に変換しない</li></ul></div>
+
+        <div class="wrapup">
+
+        <h2 id="おわりに">おわりに<a class="anchor" href="#おわりに" aria-label="このセクションへのリンク">#</a></h2>
+
+        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">本記事では明らかにできないこと</p><ul><li>4段階の確認の有効性<ul><li>現時点で適用した実験は1件のみ</li><li>S1で検出した2件の不具合は記録で確認できるが今後この確認で見逃す失敗の割合は不明</li></ul></li><li>S3のチェックリストの網羅性<ul><li>kindで検証できない前提条件を手作業でまとめたリスト</li><li>チェックリストに含まれていないEKS固有の挙動が有料セッション中に初めて確認される可能性がある</li></ul></li><li>費用<ul><li>時間あたりの費用と最悪時の費用は単価から算出した見積もり</li><li>NATとデータ転送の費用は含まれておらず実際の請求額はCost Explorerで別途確認する必要がある</li></ul></li><li>8080のプローブ<ul><li>EKSでは実行しておらず失敗は<code>eks.tf</code>から推定したもの</li></ul></li></ul></div>
+
+        </div>
+</article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=84673f91b3"></script>
+  <script src="../assets/lang.js?v=f26358a3c6"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
