@@ -49,7 +49,15 @@
       playing = v;
       if (btn) {
         btn.setAttribute("aria-pressed", v ? "true" : "false");
-        btn.textContent = v ? btn.getAttribute("data-pause") : btn.getAttribute("data-play");
+        // The button draws two bars while the steps play and a triangle while they are paused.
+        // The written label stays as the accessible name and tooltip.
+        var label = v ? btn.getAttribute("data-pause") : btn.getAttribute("data-play");
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.classList.add("fp-icon");
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false" fill="currentColor">' +
+          (v ? '<rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/>'
+             : '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/>') + '</svg>';
       }
       schedule();
     }
