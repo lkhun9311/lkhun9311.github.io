@@ -43,12 +43,12 @@
       fig.setAttribute("data-step", String(k));
     }
 
-    // The resting picture: the figure is drawn in its last state with nothing dimmed, step 1 is marked as the next one, and play starts from step 1.
+    // The resting picture: the figure is drawn in its last state with nothing dimmed and no step marked, and play starts from step 1 (user request, 2026-12-24).
     function overview() {
       clearTimeout(timer);
       show(n);
       fig.classList.add("fp-all");
-      for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === 0);
+      for (var j = 0; j < n; j++) items[j].classList.remove("fp-cur");
       fig.setAttribute("data-step", "0");
       k = 0;
     }
