@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoRA and Parallelism | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/lora-and-parallelism.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Many LoRA adapters served on one base model and the requests that wait for them, then data parallel and tensor parallel ranks." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="LoRA and Parallelism" />
+  <meta property="og:description" content="Many LoRA adapters served on one base model and the requests that wait for them, then data parallel and tensor parallel ranks." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=5449c75e36" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "lora-and-parallelism.html", "ko": "../ko/notes/lora-and-parallelism.html", "ja": "../ja/notes/lora-and-parallelism.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>LoRA and Parallelism</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="lora-and-parallelism"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">Overview</a></li>
+            <li><a href="#lora">LoRA adapters on one base model</a></li>
+            <li><a href="#병렬">Data parallel and tensor parallel</a></li>
+            <li><a href="#오해">Common misunderstandings</a></li>
+            <li><a href="#쓰인-곳">Where it is used on this site</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>LoRA lets one server hold one base model and many small adapters at once, and parallelism decides how a model and its requests are spread over several GPUs or processes.</strong></p>
+
+        <p>Both are about using GPU memory and GPU time well when one model on one GPU is not enough.
+        LoRA shares the base model between fine-tuned variants.
+        Parallelism shares work between ranks.</p>
+
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 438" role="img" aria-labelledby="nlp1-t nlp1-d" class="figure-svg"><title id="nlp1-t">LoRA adapters on one base model, data parallel and tensor parallel</title><desc id="nlp1-d">Top: a request names an adapter and runs with adapters A and B on one base model while a request for C stays waiting. Bottom left: two data-parallel ranks each hold the full model. Bottom right: two GPUs each hold a shard of the weights and exchange partial results.</desc><defs><marker id="nlp1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nlp1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nlp1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nlp1-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nlp1-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nlp1-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nlp1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nlp1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i6" viewBox="0 0 16 16"><path fill="#8a8a8a" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nlp1-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="432" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nlp1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">Inference server</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">for example vLLM</tspan></text><rect x="14" y="40" width="756" height="170" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#nlp1-i1" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">LoRA</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">one base model, several adapters</tspan></text><rect x="14" y="222" width="756" height="198" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="222" width="26" height="26" fill="#8a8a8a"/><use href="#nlp1-i2" x="19" y="227" width="16" height="16"/><text x="48" y="240" font-size="13" fill="#3a3340"><tspan font-weight="600">parallelism</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">spreading work over GPUs</tspan></text><g data-s="1"><g><use href="#nlp1-i3" x="72.0" y="96" width="36" height="36" data-pulse="1:200"/><text x="90" y="150" font-size="13" fill="#3a3340" text-anchor="middle">request</text><text x="90" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">names an adapter</text></g><g data-badge="1"><circle cx="110" cy="94" r="9" fill="#5b2a86"/><text x="110" y="98" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M116 114 H 254" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:600"/><g><use href="#nlp1-i4" x="272.0" y="96" width="36" height="36" data-pulse="1:1100"/><text x="290" y="150" font-size="13" fill="#3a3340" text-anchor="middle">adapters in the batch</text><text x="290" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">A and B in use</text></g><path d="M316 114 H 454" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="1:1600"/><g><use href="#nlp1-i5" x="472.0" y="96" width="36" height="36" data-pulse="1:2100"/><text x="490" y="150" font-size="13" fill="#3a3340" text-anchor="middle">base model</text><text x="490" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">loaded once</text></g><g><use href="#nlp1-i6" x="662.0" y="96" width="36" height="36" data-pulse="1:3000"/><text x="680" y="150" font-size="13" fill="#3a3340" text-anchor="middle">request for C</text><text x="680" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">stays waiting</text></g><path d="M290 90 C 300 62, 660 62, 676 88" fill="none" stroke="#8a8a8a" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:2500"/><text x="560" y="66" font-size="11.5" fill="#8a8a8a" text-anchor="middle">batch adapter limit reached</text></g><g data-s="2"><text x="200" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">data parallel</text><text x="200" y="298" font-size="11.5" fill="#8a8a8a" text-anchor="middle">each rank serves its own requests</text><g><use href="#nlp1-i7" x="112.0" y="310" width="36" height="36" data-pulse="2:300"/><text x="130" y="364" font-size="13" fill="#3a3340" text-anchor="middle">rank 0</text><text x="130" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">full model</text></g><g><use href="#nlp1-i7" x="252.0" y="310" width="36" height="36" data-pulse="2:700"/><text x="270" y="364" font-size="13" fill="#3a3340" text-anchor="middle">rank 1</text><text x="270" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">full model</text></g><g data-badge="2"><circle cx="150" cy="308" r="9" fill="#5b2a86"/><text x="150" y="312" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><text x="580" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">tensor parallel</text><text x="580" y="298" font-size="11.5" fill="#8a8a8a" text-anchor="middle">one model split across GPUs</text><g><use href="#nlp1-i5" x="482.0" y="310" width="36" height="36" data-pulse="3:300"/><text x="500" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 0</text><text x="500" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">a shard of the weights</text></g><g><use href="#nlp1-i5" x="642.0" y="310" width="36" height="36" data-pulse="3:700"/><text x="660" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 1</text><text x="660" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">a shard of the weights</text></g><g data-badge="3"><circle cx="520" cy="308" r="9" fill="#5b2a86"/><text x="520" y="312" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M528 322 H 632" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="3:1100"/><path d="M632 334 H 528" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="3:1100"/><text x="580" y="398" font-size="11.5" fill="#4f5bd5" text-anchor="middle">exchange partial results</text></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+          <ol class="fp-steps"><li><span>A request names its adapter.<br>Adapters A and B run on the one base model.<br>A request for C stays waiting because the batch has reached its adapter limit.</span></li><li><span>Data parallel: rank 0 and rank 1 each hold the full model and each handles its own share of the requests.</span></li><li><span>Tensor parallel: GPU 0 and GPU 1 each hold a shard of the weights and exchange partial results to finish one forward pass together.</span></li></ol>
+          <figcaption>LoRA shares one base model between adapters. Data parallel adds full copies. Tensor parallel splits one copy.</figcaption>
+        </figure>
+
+        <h2 id="lora">LoRA adapters on one base model<a class="anchor" href="#lora" aria-label="Link to this section">#</a></h2>
+
+        <p>Fine-tuning a whole model produces a whole new copy of its weights.
+        LoRA (low-rank adaptation) trains two small low-rank matrices for each weight matrix it adapts and keeps the base weights frozen.
+        The result is an adapter that is a small fraction of the model's size.</p>
+
+        <p>A server can therefore load the base model once and keep several adapters next to it.
+        Each request names the adapter it wants.
+        A server limits how many different adapters one batch may use (in vLLM this is <code>max_loras</code>).
+        A request whose adapter would go over that limit stays waiting until a slot frees.</p>
+
+        <p>Servers can report counts per adapter, for example how many requests are running with it and how many are waiting for it.
+        A router can use such counts, together with which adapters are loaded where, to pick a server.
+        llm-d-inference-sim keeps a waiting reference per adapter for this.
+        The counts are only useful if every request that added to a count is the one that later takes away from it.</p>
+
+        <h2 id="병렬">Data parallel and tensor parallel<a class="anchor" href="#병렬" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>Data parallel</strong> runs several full copies of the model. Each copy is a rank and serves its own share of the requests. Throughput can rise as ranks are added. The model must fit on each rank.</li>
+          <li><strong>Tensor parallel</strong> splits the weight tensors and the computation inside layers across several GPUs. The GPUs compute one forward pass together and exchange partial results as they go. It is one way to serve a model that does not fit on one GPU. Pipeline parallel, which puts different layers on different GPUs, is another.</li>
+        </ul>
+
+        <p>A small example.
+        A model that fits on one GPU, served on two GPUs with data parallel, runs as two ranks that each handle a share of the requests.
+        A model that needs two GPUs runs with tensor parallel 2 and the two GPUs act as one replica.
+        The two can be combined.</p>
+
+        <p>Ranks are separate workers.
+        Whether one rank's failure affects the others depends on how they are coordinated and supervised.
+        If the server is meant to run all its ranks and one fails while the others keep serving, the server is only partly available.
+        Whoever supervises the ranks must decide what one failure means for the rest.</p>
+
+        <h2 id="오해">Common misunderstandings<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>Not every request that starts frees a waiting slot.</strong> In llm-d-inference-sim only a request that went through the adapter's waiting queue added to the waiting reference. A request that a free worker took directly must not take one away.</li>
+          <li><strong>Tensor parallel does not add replicas the way data parallel does.</strong> Its GPUs serve the same requests together and exchange results during every forward pass.</li>
+          <li><strong>A running process is not necessarily healthy.</strong> One failed rank can leave a process that never exits and still answers on the other rank.</li>
+        </ul>
+
+        <h2 id="쓰인-곳">Where it is used on this site<a class="anchor" href="#쓰인-곳" aria-label="Link to this section">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/inference-sim-started-requests-only.html">Why did llm-d-inference-sim count rejected requests as started?</a> The second commit records whether a request was queued so a request that started directly no longer removes the waiting reference of a request still queued on the same adapter.</li>
+          <li><a href="../open-source/inference-sim-exit-non-zero.html">Why did llm-d-inference-sim exit 0 when it failed to start?</a> The page fixes two failures. A startup error was logged and the process exited 0. Separately, with errgroup.Group one failed data-parallel rank left the other serving and the process never exited. With errgroup.WithContext the failure cancels the shared context, the other ranks shut down and the simulator exits 1.</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=493c26209b"></script>
+  <script src="../assets/figplay.js?v=c7e0f46a64"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

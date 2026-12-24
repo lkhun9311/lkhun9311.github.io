@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoRA と並列化 | Kwanghun Lee</title>
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/lora-and-parallelism.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/lora-and-parallelism.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="1 つのベースモデルで複数の LoRA アダプタを提供してそのアダプタを待つリクエストを扱います。続いてデータ並列とテンソル並列のランクを説明します。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="LoRA と並列化" />
+  <meta property="og:description" content="1 つのベースモデルで複数の LoRA アダプタを提供してそのアダプタを待つリクエストを扱います。続いてデータ並列とテンソル並列のランクを説明します。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=5449c75e36" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/lora-and-parallelism.html", "ko": "../../ko/notes/lora-and-parallelism.html", "ja": "lora-and-parallelism.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>LoRA と並列化</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="lora-and-parallelism"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#무엇">概要</a></li>
+            <li><a href="#lora">1 つのベースモデルに載せた LoRA アダプタ</a></li>
+            <li><a href="#병렬">データ並列とテンソル並列</a></li>
+            <li><a href="#오해">よくある誤解</a></li>
+            <li><a href="#쓰인-곳">このサイトで使われている記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body">
+
+        <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>LoRA は 1 台のサーバーに 1 つのベースモデルと多数の小さなアダプタを同時に持たせる仕組みです。並列化はモデルとリクエストを複数の GPU やプロセスにどう分けるかを決めます。</strong></p>
+
+        <p>どちらも 1 つの GPU に 1 つのモデルでは足りないときに GPU メモリと GPU 時間をうまく使うための方法です。
+        LoRA はファインチューニングした複数の派生モデルにベースモデルを共有させます。
+        並列化は作業を複数のランクに分けます。</p>
+
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 438" role="img" aria-labelledby="nlp1-t nlp1-d" class="figure-svg"><title id="nlp1-t">1 つのベースモデルに載せた LoRA アダプタとデータ並列とテンソル並列</title><desc id="nlp1-d">上: リクエストがアダプタを指定して 1 つのベースモデル上でアダプタ A と B で実行される間 C を使うリクエストは待機します。左下: データ並列の 2 つのランクがそれぞれモデル全体を持ちます。右下: 2 つの GPU がそれぞれ重みの一部を持って部分結果をやり取りします。</desc><defs><marker id="nlp1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nlp1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nlp1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nlp1-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nlp1-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nlp1-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nlp1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nlp1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i6" viewBox="0 0 16 16"><path fill="#8a8a8a" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nlp1-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="432" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nlp1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">推論サーバー</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">例: vLLM</tspan></text><rect x="14" y="40" width="756" height="170" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#nlp1-i1" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">LoRA</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">ベースモデル 1 つとアダプタ複数</tspan></text><rect x="14" y="222" width="756" height="198" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="222" width="26" height="26" fill="#8a8a8a"/><use href="#nlp1-i2" x="19" y="227" width="16" height="16"/><text x="48" y="240" font-size="13" fill="#3a3340"><tspan font-weight="600">並列化</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">GPU に作業を分ける</tspan></text><g data-s="1"><g><use href="#nlp1-i3" x="72.0" y="96" width="36" height="36" data-pulse="1:200"/><text x="90" y="150" font-size="13" fill="#3a3340" text-anchor="middle">リクエスト</text><text x="90" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">アダプタを指定</text></g><g data-badge="1"><circle cx="110" cy="94" r="9" fill="#5b2a86"/><text x="110" y="98" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M116 114 H 254" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:600"/><g><use href="#nlp1-i4" x="272.0" y="96" width="36" height="36" data-pulse="1:1100"/><text x="290" y="150" font-size="13" fill="#3a3340" text-anchor="middle">バッチ内のアダプタ</text><text x="290" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">A と B を使用中</text></g><path d="M316 114 H 454" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="1:1600"/><g><use href="#nlp1-i5" x="472.0" y="96" width="36" height="36" data-pulse="1:2100"/><text x="490" y="150" font-size="13" fill="#3a3340" text-anchor="middle">ベースモデル</text><text x="490" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">1 回だけロード</text></g><g><use href="#nlp1-i6" x="662.0" y="96" width="36" height="36" data-pulse="1:3000"/><text x="680" y="150" font-size="13" fill="#3a3340" text-anchor="middle">C のリクエスト</text><text x="680" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">待機したまま</text></g><path d="M290 90 C 300 62, 660 62, 676 88" fill="none" stroke="#8a8a8a" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:2500"/><text x="560" y="66" font-size="11.5" fill="#8a8a8a" text-anchor="middle">バッチのアダプタ数の上限</text></g><g data-s="2"><text x="200" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">データ並列</text><text x="200" y="298" font-size="11.5" fill="#8a8a8a" text-anchor="middle">ランクごとに自分のリクエストを処理</text><g><use href="#nlp1-i7" x="112.0" y="310" width="36" height="36" data-pulse="2:300"/><text x="130" y="364" font-size="13" fill="#3a3340" text-anchor="middle">ランク 0</text><text x="130" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">モデル全体</text></g><g><use href="#nlp1-i7" x="252.0" y="310" width="36" height="36" data-pulse="2:700"/><text x="270" y="364" font-size="13" fill="#3a3340" text-anchor="middle">ランク 1</text><text x="270" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">モデル全体</text></g><g data-badge="2"><circle cx="150" cy="308" r="9" fill="#5b2a86"/><text x="150" y="312" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><text x="580" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">テンソル並列</text><text x="580" y="298" font-size="11.5" fill="#8a8a8a" text-anchor="middle">1 つのモデルを GPU に分割</text><g><use href="#nlp1-i5" x="482.0" y="310" width="36" height="36" data-pulse="3:300"/><text x="500" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 0</text><text x="500" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">重みの分割された一部</text></g><g><use href="#nlp1-i5" x="642.0" y="310" width="36" height="36" data-pulse="3:700"/><text x="660" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 1</text><text x="660" y="380" font-size="11.5" fill="#8a8a8a" text-anchor="middle">重みの分割された一部</text></g><g data-badge="3"><circle cx="520" cy="308" r="9" fill="#5b2a86"/><text x="520" y="312" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M528 322 H 632" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="3:1100"/><path d="M632 334 H 528" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="3:1100"/><text x="580" y="398" font-size="11.5" fill="#4f5bd5" text-anchor="middle">部分結果を交換</text></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>リクエストが使うアダプタを指定します。アダプタ A と B は 1 つのベースモデルで実行されます。バッチがアダプタ数の上限に達しているので C を使うリクエストは待機したままです。</span></li><li><span>データ並列: ランク 0 とランク 1 がそれぞれモデル全体を持って自分の分のリクエストを処理します。</span></li><li><span>テンソル並列: GPU 0 と GPU 1 がそれぞれ重みの一部を持って部分結果をやり取りし 1 回のフォワードパスを一緒に終えます。</span></li></ol>
+          <figcaption>LoRA は 1 つのベースモデルをアダプタで共有します。データ並列は全体の複製を増やします。テンソル並列は 1 つの複製を分けます。</figcaption>
+        </figure>
+
+        <h2 id="lora">1 つのベースモデルに載せた LoRA アダプタ<a class="anchor" href="#lora" aria-label="この節へのリンク">#</a></h2>
+
+        <p>モデル全体をファインチューニングすると重み全体の新しい複製ができます。
+        LoRA(Low-Rank Adaptation)は適応する重み行列ごとに小さな低ランク行列を 2 つだけ学習してベースの重みは固定したままにします。
+        できあがるアダプタはモデルの大きさのごく一部です。</p>
+
+        <p>そのためサーバーはベースモデルを 1 回だけ読み込んでその横に複数のアダプタを置けます。
+        各リクエストは使うアダプタを指定します。
+        サーバーは 1 つのバッチが使える異なるアダプタの数を制限します(vLLM では <code>max_loras</code>)。
+        自分のアダプタのせいでこの上限を超えてしまうリクエストは枠が空くまで待機します。</p>
+
+        <p>サーバーはアダプタごとの数を報告できます。
+        たとえばそのアダプタで実行中のリクエスト数とそのアダプタを待っているリクエスト数です。
+        ルーターはこうした数とどのアダプタがどこに読み込まれているかを合わせて見てサーバーを選べます。
+        llm-d-inference-sim はそのためにアダプタごとの待機参照を持っています。
+        この数は数を増やしたリクエスト自身が後でその数を減らす場合にだけ役に立ちます。</p>
+
+        <h2 id="병렬">データ並列とテンソル並列<a class="anchor" href="#병렬" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>データ並列</strong>はモデル全体の複製を複数動かします。複製 1 つが 1 つのランクで自分の分のリクエストを処理します。ランクを増やすとスループットが上がりえます。モデルは各ランクに収まる必要があります。</li>
+          <li><strong>テンソル並列</strong>はレイヤー内の重みテンソルと演算を複数の GPU に分けます。GPU は 1 回のフォワードパスを一緒に計算しながら部分結果をやり取りします。1 つの GPU に収まらないモデルを提供する方法の 1 つです。異なるレイヤーを異なる GPU に置くパイプライン並列も別の方法です。</li>
+        </ul>
+
+        <p>小さな例です。
+        1 つの GPU に収まるモデルを 2 つの GPU でデータ並列にするとそれぞれリクエストの一部を受け持つ 2 つのランクとして動きます。
+        2 つの GPU が必要なモデルはテンソル並列 2 で動かし 2 つの GPU が 1 つのレプリカとして働きます。
+        2 つを組み合わせることもできます。</p>
+
+        <p>ランクは互いに独立したワーカーです。
+        1 つのランクの障害がほかのランクに影響するかどうかはランクの連携と監督のしかたで決まります。
+        すべてのランクが動く前提のサーバーで 1 つが落ちて残りが提供を続けるとそのサーバーは一部しか使えない状態です。
+        ランクを監督する側が 1 つの障害が残りにとって何を意味するかを決める必要があります。</p>
+
+        <h2 id="오해">よくある誤解<a class="anchor" href="#오해" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>開始したリクエストがすべて待機枠を空けるわけではありません。</strong> llm-d-inference-sim ではアダプタの待機Queueを通ったリクエストだけが待機参照を増やしていました。空いたワーカーが直接受け取ったリクエストは待機参照を減らしてはいけません。</li>
+          <li><strong>テンソル並列はデータ並列のようにレプリカを増やしません。</strong> GPU は同じリクエストを一緒に処理してフォワードパスのたびに結果をやり取りします。</li>
+          <li><strong>動いているプロセスが正常とは限りません。</strong> 1 つのランクが落ちてもプロセスは終わらず別のランクで応答を続けることがあります。</li>
+        </ul>
+
+        <h2 id="쓰인-곳">このサイトで使われている記事<a class="anchor" href="#쓰인-곳" aria-label="この節へのリンク">#</a></h2>
+
+        <ul class="callout">
+          <li><a href="../open-source/inference-sim-started-requests-only.html">llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして集計したのか？</a> 2 つ目のコミットはリクエストが待機Queueを通ったかを記録します。そのため直接開始したリクエストが同じアダプタでまだ待機中のリクエストの待機参照を消さなくなりました。</li>
+          <li><a href="../open-source/inference-sim-exit-non-zero.html">llm-d-inference-sim はなぜ起動に失敗しても終了ステータス 0 で終了したのか？</a> この記事は 2 つの失敗を直します。起動エラーはログに残りましたがプロセスは 0 で終了していました。これとは別に errgroup.Group では 1 つのデータ並列ランクが失敗しても別のランクが提供を続けてプロセスは終わりませんでした。errgroup.WithContext では失敗が共有コンテキストを取り消してほかのランクが止まりシミュレーターは 1 で終了します。</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=493c26209b"></script>
+  <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
