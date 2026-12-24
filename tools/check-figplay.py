@@ -3,7 +3,7 @@
 
 For every step figure it checks:
   - the page loads assets/figplay.js;
-  - the SVG has parts with data-s or data-only, and the steps they use are exactly 1..n;
+  - the SVG has parts with data-s, data-only or data-f (focus mode), and the steps they use are exactly 1..n;
   - the list .fp-steps has n items and the bar has the play and restart buttons;
   - each item holds one sentence per line (a sentence end followed by more text needs <br>);
   - the Korean and Japanese editions of a page have the same number of step figures with the same n per figure.
@@ -24,6 +24,8 @@ def figs_of(s):
     for m in FIG.finditer(s):
         f = m.group(0)
         used = set(int(x) for x in re.findall(r'data-(?:s|only)="(\d+)"', f))
+        for lst in re.findall(r'data-f="([\d ]+)"', f):
+            used.update(int(x) for x in lst.split())
         items = re.findall(r"<li>(.*?)</li>", re.search(r'<ol class="fp-steps">(.*?)</ol>', f, re.S).group(1), re.S) \
             if 'class="fp-steps"' in f else []
         out.append((f, used, items))
@@ -43,7 +45,7 @@ def check_page(path, s):
         ns.append(n)
         where = "%s figure-play %d" % (path, i)
         if not used:
-            bad.append("%s: no data-s or data-only parts" % where)
+            bad.append("%s: no data-s, data-only or data-f parts" % where)
         elif used != set(range(1, n + 1)):
             bad.append("%s: steps used %s but the list has %d items" % (where, sorted(used), n))
         if 'class="fp-toggle"' not in f or 'class="fp-reset"' not in f:

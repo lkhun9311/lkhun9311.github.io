@@ -1,6 +1,7 @@
 /* Plays step figures like a looping GIF.
    A figure.fig-play holds one SVG whose parts carry data-s="k" (shown from step k on) or data-only="k" (shown at step k only).
    The ordered list .fp-steps under it names every step, so the text is readable and translatable without the motion.
+   A figure.fig-play.fp-focus instead keeps every part on screen: parts with data-f="k" (or "k m") stay sharp at those steps and the rest dim.
    Reduced motion, no JavaScript and print all show the last frame with every part visible. */
 (function () {
   "use strict";
@@ -15,6 +16,7 @@
     var n = items.length;
     if (!svg || !n) return;
     var parts = svg.querySelectorAll("[data-s],[data-only]");
+    var focus = svg.querySelectorAll("[data-f]");
     var btn = fig.querySelector(".fp-toggle");
     var reset = fig.querySelector(".fp-reset");
     var k = n;
@@ -24,6 +26,7 @@
 
     function show(step) {
       k = step;
+      if (!reduce || playing) fig.classList.remove("fp-all");
       for (var i = 0; i < parts.length; i++) {
         var p = parts[i];
         var s = p.getAttribute("data-s");
@@ -31,6 +34,10 @@
         var on = s !== null ? k >= +s : k === +only;
         p.classList.toggle("fp-on", on);
         p.classList.toggle("fp-now", s !== null && k === +s);
+      }
+      for (var f = 0; f < focus.length; f++) {
+        var list = (" " + focus[f].getAttribute("data-f") + " ");
+        focus[f].classList.toggle("fp-hot", list.indexOf(" " + k + " ") >= 0);
       }
       for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === k - 1);
       fig.setAttribute("data-step", String(k));
@@ -63,6 +70,8 @@
     }
 
     fig.classList.add("fp-ready");
+    // With reduced motion nothing dims until the reader picks a step.
+    if (reduce) fig.classList.add("fp-all");
     show(reduce ? n : 1);
     if (btn) {
       btn.hidden = false;
@@ -85,6 +94,7 @@
     for (var j = 0; j < n; j++) {
       (function (idx) {
         items[idx].addEventListener("click", function () {
+          fig.classList.remove("fp-all");
           show(idx + 1);
           setPlaying(false);
         });
