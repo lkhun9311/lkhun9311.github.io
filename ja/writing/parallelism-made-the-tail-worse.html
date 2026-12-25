@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Going Parallel Made the Volume List p99 1.85 Times Worse | Kwanghun Lee</title>
+  <title>並列化したら Volume 一覧の p99 が1.85倍に悪化した | Kwanghun Lee</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
@@ -17,18 +17,18 @@
   <!-- og:start -->
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
-  <meta property="og:title" content="Going Parallel Made the Volume List p99 1.85 Times Worse | Kwanghun Lee" />
-  <meta property="og:description" content="Cache 設定を固定したまま逐次を並列に変えると P99 が 42.6 秒から 79.0 秒へ悪化した。computeIfAbsent の中で外部 API を呼ぶとそのビンが Lock される。6 構成を同条件で測って初めて見えたこと。" />
+  <meta property="og:title" content="並列化したら Volume 一覧の p99 が1.85倍に悪化した | Kwanghun Lee" />
+  <meta property="og:description" content="Cache条件を固定したまま逐次実行から並列実行に切り替えるとP99が42.6sから79.0sに増加しました。最初に疑ったcomputeIfAbsentは測定した経路になく原因はまだ仮説です。" />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:url" content="https://lkhun9311.github.io/ja/writing/parallelism-made-the-tail-worse.html" />
   <meta property="og:locale" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ボリューム一覧を並列にしたら P99 が 1.85 倍悪化しました | Kwanghun Lee" />
-  <meta name="twitter:description" content="Cache を固定したまま並列化すると P99 が 42.6 秒から 79.0 秒へ悪化した。computeIfAbsent の中で外部 API を呼ぶとそのビンが Lock される。" />
+  <meta name="twitter:title" content="並列化したら Volume 一覧の p99 が1.85倍に悪化した | Kwanghun Lee" />
+  <meta name="twitter:description" content="Cache条件を固定したまま逐次実行から並列実行に切り替えるとP99が42.6sから79.0sに増加しました。最初に疑ったcomputeIfAbsentは測定した経路になく原因はまだ仮説です。" />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="Cache 設定を固定したまま逐次を並列に変えると P99 が 42.6 秒から 79.0 秒へ悪化した。computeIfAbsent の中で外部 API を呼ぶとそのビンが Lock される。6 構成を同条件で測って初めて見えたこと。" />
+  <meta name="description" content="Cache条件を固定したまま逐次実行から並列実行に切り替えるとP99が42.6sから79.0sに増加しました。最初に疑ったcomputeIfAbsentは測定した経路になく原因はまだ仮説です。" />
   <!-- og:end -->
   <link rel="stylesheet" href="../../assets/styles.css?v=8080eee3f1" />
 </head>
@@ -73,404 +73,463 @@
         <div class="article-meta"><span class="source-tag company notranslate">Company Work</span><a class="project-tag notranslate" href="index.html?tag=IaaS">#IaaS</a><a class="project-tag notranslate" href="index.html?tag=Backend">#Backend</a></div>
       </div>
       <section class="page-hero">
-        <h1>Going Parallel Made the Volume List p99 1.85 Times Worse<br><span class="h1-sub">computeIfAbsent の中で外部 API を呼ぶとその Bin が固定されます。</span></h1>
+        <h1>並列化したら Volume 一覧の p99 が1.85倍に悪化した</h1>
         <p class="article-date">2026年 09月</p>
       </section>
+        <details class="summary-panel" aria-label="概要">
+      <summary class="sp-head"><span class="sp-title">概要</span></summary>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>OpenStackプライベートクラウドの管理コンソールにおける管理者向けVolume一覧画面<ul><li>JMeterによる人工的な負荷をかけた内部テスト環境</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>Volume一覧の10min Timeout<ul><li>Cacheなしでは<span class="em-hot hl-bad">83.3%のリクエストが未完了</span></li></ul></li><li>Volumeごとの外部APIの逐次呼び出し</li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>Cache条件を固定した並列化によるP99の42.6s → <span class="em-hot hl-bad">79.0sへの増加</span></li><li>当初疑ったcomputeIfAbsentのコード<ul><li>測定対象のAPI経路には存在しないコード</li></ul></li><li>残る2つの原因候補（推定）<ul><li>グローバルLock内での外部APIの応答待ち</li><li>共有Executorの飽和</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>変更を1つずつ加えた6つの構成の測定</li><li>自作CacheからCaffeineの<code>LoadingCache</code>への置き換え<ul><li>Cacheミス時にキーごとにローダーを1回実行</li><li><code>refreshAfterWrite</code>によるバックグラウンドでの再読み込み中に以前の値を返却</li><li>空の結果も値としてCacheに保存</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>エラー率83.3% → <span class="em-hot hl-good">0%への低下</span></li><li>P99 10min Timeout → <span class="em-hot hl-good">23ms</span></li><li>並列実行時にテールが長くなった原因は未確認</li></ul></dd></div></dl>
+    </details>
+
       <aside class="article-aside" data-aside="writing" data-slug="parallelism-made-the-tail-worse"></aside>
         <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul>
-            <li><a href="#six-rows">6 行</a></li>
-            <li><a href="#why-3-is-worse-than-2">なぜ ③ は ② より悪いのか</a></li>
-            <li><a href="#not-caching-absence">2 つ目の欠陥: 「無い」を Cache していませんでした</a></li>
-            <li><a href="#which-fix-actually-mattered">どの修正が実際に効いたのか</a></li>
-            <li><a href="#before-and-after-only">前後だけを測っていたら何を誤って報告したか</a></li>
-            <li><a href="#what-this-does-not-claim">この記事が主張しないこと</a></li>
-            <li><a href="#おわりに">おわりに</a></li>
+            <li><a href="#six-rows">測定した6つの構成</a></li>
+            <li><a href="#why-the-tail">テールが長くなった原因（未確認）</a></li>
+            <li><a href="#shared-executor">3つの経路で共有するExecutor</a></li>
+            <li><a href="#empty-results">Cacheに保存されない空の結果</a></li>
+            <li><a href="#contribution">各修正の寄与</a></li>
+            <li><a href="#before-after">修正前後の測定報告の誤読</a></li>
+            <li><a href="#limits">限界</a></li>
+            <li><a href="#closing">教訓</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="performance">
 
-        <p>OpenStack ベースの Private Cloud 管理コンソールのボリューム一覧画面はボリュームが
-        増えるほど線形に遅くなりました。最終的に 10 分の Timeout で落ちました。原因はボリューム 1 件ごとに
-        外部 API を逐次で呼ぶループでした。処方は自明に見えました。並列にすればよいはずでした。</p>
+        <p>OpenStackプライベートクラウドの管理コンソールにおけるVolume一覧画面はVolume数の増加に伴って線形に遅くなりました。
+        最終的には10minのTimeoutで処理が終了しました。
+        コードは逐次ループ内でVolumeごとに外部APIを1回呼び出していました。
+        解決策は明らかに思えました。
+        並列実行です。</p>
 
-        <p><strong>並列にしたらさらに遅くなりました。</strong>Cache 設定を固定したまま逐次を並列に
-        変えると P99 が 42.6 秒から 79.0 秒になりました。</p>
+        <p>並列実行にすると<span class="em-hot hl-bad">さらに遅くなりました</span>。
+        Cache条件を固定して逐次実行から並列実行に切り替えるとP99は42.6sから79.0sに増加しました。</p>
 
-        <p>遅くなった理由は<code>computeIfAbsent</code> のマッピング関数の中で外部 API を呼んで
-        いたことでした。その場所が施錠されたままネットワークの往復を待つので同じキーを使う Thread は
-        並列コードでも一列に並びます。得たものはありません。Thread Pool の占有とコンテキストスイッチだけが
-        増えました。その 1 マスが見えたのは修正を一度に入れず構成を 6 段階に分けて同じ条件で
-        別々に測ったからです。この記事はその 6 行とそれを見えるようにした試験設計の話です。</p>
+        <p>遅くなった原因は確認できませんでした。
+        当初は<code>computeIfAbsent</code>のマッピング関数内で外部APIを呼び出すコードが原因だと考えました。
+        しかしそのコードは測定対象のAPIの実行経路にはありませんでした。
+        残る原因候補はLock内での外部APIの応答待ちと共有Executorの飽和です。
+        どちらも仮説です。</p>
 
-<h2 id="six-rows">6 行<a class="anchor" href="#six-rows" aria-label="このセクションへのリンク">#</a></h2>
+        <p>並列化単独の影響を確認できたのは変更を一度に適用しなかったためです。
+        構成を6段階に分けてそれぞれを同じ条件で測定しました。
+        この記事ではその6行の測定結果と各変更の影響を確認できるようにしたテスト設計について説明します。</p>
 
-        <p>対策をまとめて入れて前後を測ると「速くなった」という事実だけが残ります。何がどれだけ寄与したかは分から
-        ない。そこで構成を 6 段階に分けて同じ条件でそれぞれ測定しました。</p>
+        <h2 id="six-rows">測定した6つの構成<a class="anchor" href="#six-rows" aria-label="この節へのリンク">#</a></h2>
+
+        <p>すべての修正を一度に適用して修正前後を測定すると1つの事実しか分かりません。
+        速くなったという事実です。
+        どの変更がどれだけ寄与したのかは分からなくなります。
+        そこで構成を6段階に分けてそれぞれを同じ条件で測定しました。</p>
+
+        <div class="cf-panel cf-panel--note" aria-label="測定"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">測定環境</p><dl><dt>環境</dt><dd><ul><li>OpenStackプライベートクラウドの内部テスト環境</li><li>管理コンソールのバックエンドにおける管理者向けVolume一覧API</li><li>2026年5月に実施した作業</li></ul></dd><dt>負荷</dt><dd><ul><li>JMeterによる50人の同時ユーザー</li><li>ランプアップ時間2min</li><li>実行時間10min</li><li>思考時間2~5s</li><li>6つすべての構成で同じ負荷</li></ul></dd><dt>測定回数と条件</dt><dd><ul><li>構成ごとに1回の測定</li><li>Apdexのしきい値はツールのデフォルト値</li></ul></dd><dt>未記録項目</dt><dd><ul><li>各構成で測定したコードのリビジョン</li><li>リクエストごとのLock待ち時間</li><li>Executorの飽和状況</li></ul></dd></dl></div>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると続きが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると続きが見えます">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
         <table>
-          <caption class="sr-only">6 つの構成を同一の負荷条件で測定した結果。</caption>
-          <thead><tr><th scope="col">#</th><th scope="col">構成</th><th scope="col">サンプル</th><th scope="col">エラー</th><th scope="col">中央値</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
+          <caption>同じ負荷で測定した6つの構成。レイテンシの単位はmsです。</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">構成</th><th scope="col">サンプル数</th><th scope="col">エラー率</th><th scope="col">中央値</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
           <tbody>
-            <tr><td>①</td><td>Cache なしの逐次</td><td>54</td><td><strong>83.3%</strong></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
-            <tr><td>②</td><td>Cache 5 秒の逐次</td><td>1,641</td><td>0%</td><td>10,974</td><td>42,644</td><td>2.69</td><td>0.014</td></tr>
-            <tr><td>③</td><td>Cache なしの並列</td><td>541</td><td>0%</td><td>45,075</td><td><strong>129,880</strong></td><td>0.87</td><td>0.000</td></tr>
-            <tr><td>④</td><td>Cache 5 秒の並列</td><td>1,560</td><td>0%</td><td>508</td><td>78,997</td><td>2.46</td><td>0.526</td></tr>
-            <tr><td>⑤</td><td>④ + 付随情報取得の最適化</td><td>5,991</td><td>0%</td><td>32</td><td>6,859</td><td>10.01</td><td>0.711</td></tr>
-            <tr><td>⑥</td><td>⑤ + Caffeine Refresh</td><td>7,658</td><td>0%</td><td>4</td><td>23</td><td>12.82</td><td>1.000</td></tr>
+            <tr><td>①</td><td>Cacheなし、逐次実行</td><td>54</td><td><span class="em-hot hl-bad">83.3%</span></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
+            <tr><td>②</td><td>5s Cache、逐次実行</td><td>1,641</td><td>0%</td><td>10,974</td><td><span class="em-hot">42,644</span></td><td>2.69</td><td>0.014</td></tr>
+            <tr><td>③</td><td>Cacheなし、並列実行</td><td>541</td><td>0%</td><td>45,075</td><td>129,880</td><td>0.87</td><td>0.000</td></tr>
+            <tr><td>④</td><td>5s Cache、並列実行</td><td>1,560</td><td>0%</td><td>508</td><td><span class="em-hot hl-bad">78,997</span></td><td>2.46</td><td>0.526</td></tr>
+            <tr><td>⑤</td><td>④ + 付随する照会処理の最適化</td><td>5,991</td><td>0%</td><td>32</td><td>6,859</td><td>10.01</td><td>0.711</td></tr>
+            <tr><td>⑥</td><td>⑤ + Caffeineのリフレッシュ</td><td>7,658</td><td>0%</td><td>4</td><td><span class="em-hot hl-good">23</span></td><td>12.82</td><td>1.000</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>単位はミリ秒です。① の 600,017ms は測定値ではなく 10 分の Timeout 上限に張り付いた値
-        です。この構成ではリクエストの 83.3% が完了していません。完了しなかったリクエストの遅延は「600 秒」ではなく
-        不明が正しいです。表のそのマスはそう読まなければなりません。</p>
+        <p>①行目の600,017msは10minのTimeoutを反映した値であり完了したリクエストのレイテンシではありません。
+        この構成では83.3%のリクエストがTimeoutまでに完了しませんでした。
+        これらのリクエストのレイテンシは不明であり表の該当セルもそのように解釈する必要があります。</p>
 
-        <p>③ が ② より悪いことがまず目に留まります。42.6 秒に対して 129.9 秒です。ところが
-        この 2 行は互いの対照群ではない。 ② は Cache 5 秒で逐次です。③ は Cache なしで並列なので
-        2 つの変数が同時に変わります。この差から並列化の効果だけを取り出すことはできません。</p>
+        <p>負荷テストはクローズドループ方式でした。
+        50人のユーザーはそれぞれ前のレスポンスを受け取って思考時間が経過した後にのみ次のリクエストを送信します。
+        そのため遅い構成ほど完了するリクエスト数が少なくなりサンプル数は54から7,658まで幅があります。
+        サンプル数が異なるためテールの厳密な比較には限界があります。</p>
 
-        <p>Cache を固定した対は② と ④です。どちらも Cache 5 秒です。逐次か並列かだけが違います。</p>
+        <p>まず目につくのは③行目が②行目よりも悪いことです。
+        42.6sに対して129.9sです。
+        この2行は互いに対照条件となるものではありません。
+        ②行目は5s Cacheを使用した逐次実行であり③行目はCacheなしの並列実行です。
+        2つの変数が同時に変化しているためこの差から並列化単独の影響を切り分けることはできません。</p>
 
-        <p>P99 は 42.6 秒から 79.0 秒に上がりました。Thread を増やしたのにテールが 1.85 倍になりました。
-        これがこの実験で並列化単独の効果として言えるすべてです。向きははっきりしています。有害でした。</p>
+        <p>Cache条件を固定した組み合わせは②と④です。
+        どちらも5s Cacheを使用しており異なるのは逐次実行か並列実行かという点だけです。</p>
 
-        <h2 id="why-3-is-worse-than-2">なぜ ③ は ② より悪いのか<a class="anchor" href="#why-3-is-worse-than-2" aria-label="このセクションへのリンク">#</a></h2>
+        <p>P99は42.6sから79.0sに増加しました。
+        同じ組み合わせで中央値は10,974msから508msに低下しApdexは0.014から0.526に上昇しました。
+        並列化によって典型的な値は大幅に低下しましたが<span class="em-hot hl-bad">テール（P99）は1.85倍に増加しました</span>。
+        どちらの構成でもエラーは記録されませんでした。
+        つまり並列化単独でP99が増加しました。</p>
 
-        <p>並列化したコードはこうなっていました。</p>
+        <h2 id="why-the-tail">テールが長くなった原因（未確認）<a class="anchor" href="#why-the-tail" aria-label="この節へのリンク">#</a></h2>
 
-<pre data-lang="java"><code>// 1 つのマップがすべてのタスクのためにグループ id ごとのボリュームグループを保持します。
-final Map&lt;String, VolumeGroup&gt; groupCache = new ConcurrentHashMap&lt;&gt;();
+        <p>原因は確認できていません。
+        6つの構成でそれぞれどのコードのリビジョンを測定したのかを示す記録はありません。
+        以下の候補は残っている資料に基づくものです。</p>
 
-final List&lt;VolumeDto&gt; dtos = volumes.stream()
-    // ボリューム 1 件が Pool の Thread で動くタスク 1 つになります。
-    .map(volume -&gt; CompletableFuture.supplyAsync(() -&gt; {
+        <p>当初は社内資料に従って<code>computeIfAbsent</code>のマッピング関数内でVolumeグループを照会するコードが原因だと考えました。
+        この記事の以前の版ではその説明を使用していました。
+        再確認したところそのコードは測定対象の管理者向けVolume一覧APIとは異なるメソッドにあることが分かりました。
+        そのメソッドではリクエストごとに新しいMapも作成していました。
+        そのため多数のリクエストが1つの共有Mapのbin Lockを取り合っていたという仮説は取り下げました。</p>
 
-        // 複数の thread が同時にこのブロックへ入る
-        final VolumeGroup group = groupCache.computeIfAbsent(
-            volume.getGroupId(),
-            gid -&gt; client.groups().get(gid)   // ← lock の中で外部 I/O を呼んでいる
-        );
-        ...
-    }, executor))
-    .map(CompletableFuture::join)
-    .collect(Collectors.toList());</code></pre>
+        <p>社内資料に抜粋されていた修正途中のコードには以下の構造が見られます。
+        このコードが④で測定したリビジョンであることは確認できませんでした。</p>
 
-        <p><code>ConcurrentHashMap</code> を使っているのだから安全だと読みたくなります。安全ではあります。問題は安全性
-        ではなくその安全性を何で買っているかです。</p>
-
-        <p><code>computeIfAbsent</code> はマッピング関数をそのキーが属するビンを Lock したまま
-        実行します。マッピング関数がマップを読んで返るだけの計算ならその区間はナノ秒です。ここではその場で
-        ネットワーク往復を行っています。</p>
-
-        <p>結果としてこうなります。同じグループに属するボリュームが M 件あれば Executor に投入された M 個の Thread が
-        同じキーで <code>computeIfAbsent</code> に入ります。1 つが外部呼び出しを行っている間、残りの
-        M−1 個はそのビンの前に並びます。逐次コードで並んでいたものが
-        並列コードでも並びます。しかもその間 Thread Pool の枠を占有しています。得たものは無く増えた
-        のはコンテキストスイッチと Pool 枯渇だけです。</p>
+        <ul>
+          <li>CinderからVolumeの全一覧を再取得している間に保持される1つのグローバルLock
+            <ul><li>5s Cacheの有効期限が切れた後の最初のリクエストによる全一覧の取得と他の一覧リクエストの待機</li></ul></li>
+          <li>Keystoneがプロジェクトを照会している間に保持されるプロジェクトIDごとのLock</li>
+          <li>すべてのCache照会が通過するグローバルな<code>synchronized</code>区間</li>
+          <li>エラーメッセージ用Cacheのスタンピード（Cacheに保存されない空の結果の節を参照）</li>
+        </ul>
 
         <figure class="diagram fig-play">
-          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
-            <svg viewBox="0 0 800 312" role="img" aria-labelledby="cia-t cia-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="cia-t">computeIfAbsent 内の外部呼び出しが Bin を Lock する構造</title>
-              <desc id="cia-d">同じグループ ID をキーとする 4 つの作業が Executor の 4 Thread に並列で投入されます。キーが同じなので
-              4 Thread は 1 つの Bin に集まります。T1 がその Bin を保持したままマッピング関数の中で外部 API を呼び、ネットワーク
-              往復が終わるまで Bin は Lock されます。T2、T3、T4 はその前に並び、その間も Thread Pool の枠を占有し続けます。
-              別のキーが属する Bin は Lock されないので、そちらの作業は進行できます。マッピング関数は一度だけ実行され、値が
-              公開されると待機は解けます。つまり呼び出し回数が増えるのではなく、逐次コードにあった行列がそのまま残り、枠の
-              占有とコンテキストスイッチだけが追加されます。</desc>
-
-              <g fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5">
-                <rect x="8" y="46" width="228" height="256" rx="8"/>
-                <rect x="318" y="46" width="230" height="256" rx="8"/>
+          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロールできる図">
+            <svg viewBox="0 0 720 210" role="img" aria-labelledby="gl-t gl-d" xmlns="http://www.w3.org/2000/svg">
+              <title id="gl-t">一覧のグローバルLock内でのCinderの応答待ちによるリクエストの待機</title>
+              <desc id="gl-d">時間は左から右へ進みます。5s Cacheの有効期限が切れた後にリクエストR1が到着してグローバルLockを取得します。Lockを保持したままCinderから全一覧を再取得します。その間に一覧を必要とするリクエストR2とR3はLockの取得を待ちます。R1がLockを解放するとR2とR3は値が再格納されたCacheから一覧を読み取ります。これは資料にある修正途中のコードの概念図であり棒の長さは測定値ではありません。</desc>
+              <g font-size="14" fill="#7b7186">
+                <text x="16" y="28">リクエスト</text>
+                <text x="120" y="28">時間 →</text>
               </g>
-              <rect x="680" y="140" width="112" height="62" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g font-size="14" fill="#18121d" font-weight="700">
+                <text x="16" y="74">R1</text>
+                <text x="16" y="128">R2</text>
+                <text x="16" y="182">R3</text>
+              </g>
+              <g data-s="1"><rect x="60" y="52" width="80" height="34" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <text x="100" y="74" font-size="13" fill="#3b3344" text-anchor="middle">Lock取得</text></g>
+              <g data-s="2"><rect x="140" y="52" width="380" height="34" rx="5" fill="none" stroke="#d62976" stroke-width="3"/>
+              <text x="330" y="74" font-size="14" fill="#d62976" font-weight="700" text-anchor="middle">Lock保持中にCinderから全一覧を取得</text></g>
+              <g data-s="4"><rect x="520" y="52" width="110" height="34" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <text x="575" y="74" font-size="13" fill="#3b3344" text-anchor="middle">Cacheに保存</text></g>
+              <g data-s="3"><g fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4">
+                <rect x="160" y="106" width="360" height="34" rx="5"/>
+                <rect x="220" y="160" width="300" height="34" rx="5"/>
+              </g>
+              <g font-size="13" fill="#7b7186" text-anchor="middle">
+                <text x="340" y="128">Lock待ち</text>
+                <text x="370" y="182">Lock待ち</text>
+              </g></g>
+              <g data-s="4"><g fill="none" stroke="#3b3344" stroke-width="1.5">
+                <rect x="530" y="106" width="100" height="34" rx="5"/>
+                <rect x="530" y="160" width="100" height="34" rx="5"/>
+              </g>
+              <g font-size="13" fill="#3b3344" text-anchor="middle">
+                <text x="580" y="128">Cache読み取り</text>
+                <text x="580" y="182">Cache読み取り</text>
+              </g></g>
+            </svg>
+          </div>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>5s Cacheの有効期限が切れた後にR1が到着してグローバルLockを取得します。</span></li><li><span>R1はLockを保持したままCinderから全一覧を再取得します。</span></li><li><span>その間に一覧を必要とするR2とR3はLockの取得を待ちます。</span></li><li><span>R1は一覧をCacheに保存してLockを解放します。<br>R2とR3は値が再格納されたCacheから一覧を読み取ります。</span></li></ol>
+          <figcaption>資料にある修正途中のコードにおける一覧のグローバルLock（概念図）。<br>Lockを保持するリクエストがCinderの応答を待つ間は一覧を必要とする他のリクエストも待機します。<br>棒の長さは概念を示すものであり測定値ではありません。<br>この構造が④のP99を増加させたかどうかは未確認です。</figcaption>
+        </figure>
+
+        <p>次の節で説明するExecutorの設定もこれに関係します。
+        Lock内で外部APIの応答を待つThreadが増えるとExecutorのワーカーがすべて使用中になり処理しきれないタスクがリクエストThread自体で実行される可能性があります。
+        リクエストごとのLock待ち時間とExecutorの飽和状況は記録されていませんでした。
+        そのためどちらかの候補がP99の増加に寄与したかどうかは判断できませんでした。</p>
+
+        <p>最終的なコードでは自作CacheをCaffeineの<code>LoadingCache</code>に置き換えました。
+        Cacheミス時に<code>LoadingCache</code>はキーごとにローダーを1回実行し他の呼び出し元はその結果を待ちます。
+        すでに値が存在するキーに対して<code>refreshAfterWrite</code>は以前の値を先に返しバックグラウンドで再読み込みします。</p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
+            <title id="p9-t">6つの構成のうち4つのP99の比較</title>
+            <desc id="p9-d">4本の横棒があります。上から順にCacheなしの逐次実行、Cacheなしの並列実行、5s Cacheの逐次実行、5s Cacheの並列実行です。比較対象外の①と③は灰色です。比較可能な②と④にはそれぞれ異なる色を使用してテールの増加を示しています。下部のピンク色の注記はCache条件を固定した組み合わせだけが比較可能であることを示しています。</desc>
+            <g font-family="Inter, sans-serif">
+              <text x="176" y="70" font-size="11.5" fill="#8a8a8a" text-anchor="end">① Cacheなし、逐次実行</text>
+              <rect x="190" y="50" width="430" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
+              <text x="614" y="70" font-size="11.5" fill="#4a4a4a" text-anchor="end">600s（Timeout上限）</text>
+              <text x="176" y="122" font-size="11.5" fill="#8a8a8a" text-anchor="end">③ Cacheなし、並列実行</text>
+              <rect x="190" y="102" width="92" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
+              <text x="292" y="122" font-size="11.5" fill="#4a4a4a">129.9s</text>
+              <text x="176" y="174" font-size="11.5" fill="#4f5bd5" text-anchor="end">② 5s Cache、逐次実行</text>
+              <rect x="190" y="154" width="30" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
+              <text x="230" y="174" font-size="11.5" fill="#4a4a4a">42.6s</text>
+              <text x="176" y="226" font-size="11.5" fill="#d62976" text-anchor="end">④ 5s Cache、並列実行</text>
+              <rect x="190" y="206" width="56" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
+              <text x="256" y="226" font-size="11.5" fill="#4a4a4a">79.0s（1.85倍）</text>
+              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Cache条件を固定した組み合わせ ②と④</text>
+            <rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="構成①はCacheなしの逐次実行です。&#10;P99は600sのTimeout上限に達しています。"/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="構成③はCacheなしの並列実行です。&#10;P99は129.9sです。"/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="構成②は5s Cacheを使い逐次実行です。&#10;P99は42.6sです。"/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="構成④は5s Cacheを使い並列実行です。&#10;P99は79.0sで②の1.85倍です。"/></g>
+          </svg>
+          <figcaption>②と③はCacheと実行方式が同時に変わるため比較できません。<br>変更が1つだけの組み合わせは②と④であり並列側が1.85倍悪化しました。</figcaption>
+        </figure>
+
+        <h2 id="shared-executor">3つの経路で共有するExecutor<a class="anchor" href="#shared-executor" aria-label="この節へのリンク">#</a></h2>
+
+        <p>コードには②と④の差を読むうえで重要な実行経路がもう1つあります。
+        一覧用DTOを組み立てるファンアウト処理とCaffeineのリフレッシュローダーとVolumeの作成完了を待つポーリング処理はすべて同じExecutor Beanを使用します。
+        3つは異なる処理ですが1つのプールからワーカーを取得します。</p>
+
+<pre data-lang="java"><code>// 3つの経路で共有する1つのThreadPoolTaskExecutor。
+corePoolSize   = 5;
+maxPoolSize    = 100;
+queueCapacity  = 0;                 // キューにタスクを蓄積しないためSynchronousQueueになる。
+rejectedPolicy = CallerRunsPolicy;  // 引き渡し先がなければ投入元のThreadがタスクを実行する。
+
+// (i) 一覧DTOのファンアウト。
+volumes.forEach(v -&gt; CompletableFuture.supplyAsync(() -&gt; buildDto(v), executor));
+// (ii) Caffeineのリフレッシュローダー。
+Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loader);
+// (iii) 作成完了のポーリングは同じExecutor上で最大3600sにわたってThread.sleepを繰り返す。</code></pre>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption>共有Executorの設定と各設定に対応するコード上の動作。</caption>
+          <thead><tr><th scope="col">設定</th><th scope="col">コード上の動作</th></tr></thead>
+          <tbody>
+            <tr><td><code>corePoolSize=5</code></td><td>基本ワーカー数5</td></tr>
+            <tr><td><code>maxPoolSize=100</code></td><td>必要に応じて最大100ワーカーまで拡張</td></tr>
+            <tr><td><code>queueCapacity=0</code></td><td>キューに蓄積せずタスクをワーカーへ直接引き渡し（<code>SynchronousQueue</code>）</td></tr>
+            <tr><td><code>CallerRunsPolicy</code></td><td><span class="em-hot hl-key">拒否されたタスクを投入元のThreadで実行</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p><code>queueCapacity=0</code>の場合は内部キューが<code>SynchronousQueue</code>になります。
+        タスクを受け取れるワーカーがいない場合はプールが最大100Threadまで拡張されます。
+        それでも引き渡し先がない場合はタスクの投入が拒否されて<code>CallerRunsPolicy</code>がそのタスクを投入元のThreadで実行します。</p>
+
+        <p>一覧処理の経路ではVolumeごとに1つの<code>supplyAsync</code>タスクを投入します。
+        それぞれN個のVolumeを処理するR個のリクエストでは最大R×N回のタスク投入が発生します。
+        飽和したExecutorで<code>CallerRunsPolicy</code>が作動すると一部のタスクはリクエストを処理していたTomcatのThreadで実行されます。
+        そのThreadはタスクが完了するまで次のVolumeのタスクを投入できません。
+        そのリクエストのファンアウト処理は遅くなりリクエストThread自体も外部I/Oに拘束されます。
+        すでに実行中のワーカーの処理が直列化されるわけではありません。
+        並列化のために生成した処理の一部がタスク投入元の実行経路で実行されます。</p>
+
+        <figure class="diagram fig-play">
+          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロールできる図">
+            <svg viewBox="0 0 720 240" role="img" aria-labelledby="ex-t ex-d" xmlns="http://www.w3.org/2000/svg">
+              <title id="ex-t">共有Executorの飽和とCallerRunsへのフォールバック</title>
+              <desc id="ex-d">左側にはリクエストを処理するTomcatのThreadがあります。中央の共有ExecutorにVolumeごとに1つのタスクを投入します。Executorにはワーカーの枠があり最大100ワーカーまで拡張されます。すべてのワーカーが使用中になるとタスクの投入が拒否されます。タスクはピンク色の矢印に沿って投入元のTomcatのThreadに戻りそこで実行されます。右側の枠は一覧のファンアウト処理、Caffeineのリフレッシュローダー、作成完了を待つポーリング処理が同じExecutorを使用していることを示しています。</desc>
 
               <g font-size="15" fill="#7b7186">
-                <text x="16" y="34">Executor、Thread 4</text>
-                <text x="326" y="34">ConcurrentHashMap</text>
-                <text x="680" y="34">外部 API</text>
+                <text x="16" y="30">リクエストThread（Tomcat）</text>
+                <text x="288" y="30">共有Executor（ワーカー数 ≤ 100）</text>
+                <text x="710" y="30" text-anchor="end">Executorを使用する3つの処理</text>
               </g>
 
-              <!-- Thread 넷. T1 만 실선 = 호출 중. 나머지는 점선 = 대기하면서 풀 자리를 쥔 상태 -->
-              <g data-s="1"><rect x="24" y="62" width="196" height="48" rx="6" fill="none" stroke="#3b3344" stroke-width="2"/>
-              <g fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4">
-                <rect x="24" y="122" width="196" height="48" rx="6"/>
-                <rect x="24" y="182" width="196" height="48" rx="6"/>
-                <rect x="24" y="242" width="196" height="48" rx="6"/>
+              <g data-s="1"><rect x="16" y="44" width="150" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="2"/>
+              <text x="34" y="120" font-size="14" fill="#18121d">リクエスト処理中</text>
+              <text x="34" y="140" font-size="13" fill="#7b7186">Volumeごとに投入</text>
+
+              <rect x="288" y="44" width="196" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g>
+                <rect x="304" y="60" width="164" height="26" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+                <rect x="304" y="92" width="164" height="26" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+                <rect x="304" y="124" width="164" height="26" rx="5" fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4"/>
               </g>
-              <g font-size="15">
-                <text x="38" y="82" fill="#18121d" font-weight="700">T1、gid=A</text>
-                <text x="38" y="101" fill="#3b3344" font-size="13">呼び出し中、Pool 占有</text>
-                <text x="38" y="142" fill="#18121d">T2、gid=A</text>
-                <text x="38" y="161" fill="#7b7186" font-size="13">待ち、Pool 占有</text>
-                <text x="38" y="202" fill="#18121d">T3、gid=A</text>
-                <text x="38" y="221" fill="#7b7186" font-size="13">待ち、Pool 占有</text>
-                <text x="38" y="262" fill="#18121d">T4、gid=A</text>
-                <text x="38" y="281" fill="#7b7186" font-size="13">待ち、Pool 占有</text>
+              <g font-size="13" fill="#18121d">
+                <text x="316" y="78">ワーカー1</text>
+                <text x="316" y="110">ワーカー5 … 100</text>
               </g></g>
+              <g data-s="2"><text x="316" y="142" font-size="13" fill="#7b7186">飽和による拒否</text>
+              <text x="304" y="180" font-size="13" fill="#7b7186">空きワーカーがなく拒否</text></g>
 
-              <!-- 버킷. 잠긴 것은 하나뿐이고, 다른 키의 버킷은 그대로 돌아간다 -->
-              <g font-size="14" fill="#7b7186">
-                <rect x="334" y="62" width="198" height="40" rx="6" fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5"/>
-                <text x="346" y="87">別のキー、進行できる</text>
-                <rect x="334" y="250" width="198" height="40" rx="6" fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5"/>
-                <text x="346" y="275">別のキー、進行できる</text>
+              <g data-s="1"><path d="M166 100 H 286" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#ex-a)"/>
+              <text x="182" y="90" font-size="13" fill="#3b3344">投入</text></g>
+
+              <g data-s="2"><path d="M304 137 H 240 V 210 H 91 V 194" fill="none" stroke="#d62976" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ex-b)"/>
+              <text x="150" y="228" font-size="14" fill="#d62976" font-weight="700">飽和時はCallerRunsで投入元のThread上で実行</text></g>
+
+              <g data-s="3"><rect x="560" y="44" width="150" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g font-size="13" fill="#18121d">
+                <text x="574" y="86">一覧のファンアウト</text>
+                <text x="574" y="114">リフレッシュローダー</text>
+                <text x="574" y="142">作成ポーリング</text>
+                <text x="574" y="166" font-size="12" fill="#7b7186">ポーリング ≤ 3600s</text>
               </g>
-              <g data-s="2"><rect x="334" y="118" width="198" height="116" rx="6" fill="none" stroke="#d62976" stroke-width="3"/>
-              <text x="346" y="143" font-size="14" fill="#18121d" font-weight="700">gid=A の Bin、Lock</text>
-              <rect x="350" y="156" width="166" height="40" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="362" y="181" font-size="14" fill="#18121d">マッピング関数の実行</text></g>
-              <g data-s="3"><text x="356" y="224" font-size="14" fill="#7b7186">待ち T2、T3、T4</text></g>
-
-              <!-- T1 은 버킷을 잡고 들어간다 -->
-              <g data-s="2"><path d="M220 86 H 270 V 176 H 344" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#cia-a)"/></g>
-              <!-- 나머지 셋은 같은 버킷 앞으로 모인다 -->
-              <g data-s="3"><g fill="none" stroke="#8f86a0" stroke-width="2.4" stroke-dasharray="5 4" marker-end="url(#cia-c)">
-                <path d="M220 146 H 250 V 214 H 326"/>
-                <path d="M220 206 H 266 V 214 H 326"/>
-                <path d="M220 266 H 282 V 214 H 326"/>
-              </g></g>
-
-              <!-- 잠긴 버킷에서 나가는 외부 호출. 강조색은 "잡혀 있는 것"에만 쓴다 -->
-              <g data-s="4"><path d="M532 176 H 672" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#cia-b)"/>
-              <text x="542" y="166" font-size="14" fill="#d62976" font-weight="700">ネットワーク往復</text>
-              <text x="692" y="178" font-size="15" fill="#18121d">グループ取得</text></g>
+              <path d="M484 119 H 558" fill="none" stroke="#8f86a0" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#ex-c)"/></g>
 
               <defs>
-                <marker id="cia-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-                </marker>
-                <marker id="cia-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-                </marker>
-                <marker id="cia-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-                </marker>
+                <marker id="ex-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker>
+                <marker id="ex-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker>
+                <marker id="ex-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker>
               </defs>
             </svg>
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>同じグループ ID をキーに持つ 4 つのタスクが Executor の 4 つの Thread に並列で投入されます。</span></li><li><span>キーが同じなので 4 つとも 1 つの Bin に届きます。<br>T1 がその Bin を握ってマッピング関数を実行します。</span></li><li><span>T2 と T3 と T4 は同じ Bin の前に並びます。<br>待つあいだも Pool の席を占有し続けます。</span></li><li><span>マッピング関数が外部 API を呼び出します。<br>ネットワーク往復が終わるまで Bin は握られたままです。<br>ほかのキーの Bin は握られません。</span></li></ol>
-          <figcaption>同じキーのリクエストは 1 つの Bin に集まります。実線が呼び出し中の T1、点線が待っている T2、T3、T4 です。マッピング関数の中の外部呼び出しがその Bin を往復の間つかんでいます。残りの Thread は枠を占有したまま待ちます。別のキーの Bin は Lock されません。マッピング関数は<strong>一度だけ</strong>実行されます。値が公開されれば待ちは解けます。つまり増えたのは呼び出し回数ではなく Pool 占有とコンテキストスイッチです。行列は逐次コードのまま残ります。</figcaption>
+          <ol class="fp-steps"><li><span>TomcatのThreadはリクエストを処理しながらVolumeごとに1つのタスクを共有Executorに投入します。<br>Executorは最大100ワーカーまで拡張されます。</span></li><li><span>すべてのワーカーが使用中になるとタスクの投入が拒否されます。<br>タスクはピンク色の経路に沿って投入元のTomcatのThreadに戻りそこで実行されます。</span></li><li><span>一覧のファンアウト処理、Caffeineのリフレッシュローダー、作成完了を待つポーリング処理は同じExecutorを共有します。</span></li></ol>
+          <figcaption>ファンアウト処理、リフレッシュローダー、作成完了を待つポーリング処理は1つのプールを共有します。<br>すべてのワーカーが使用中になると処理しきれないタスクはピンク色の経路に沿って投入元のTomcatのThreadに戻りそこで実行されます（<code>CallerRunsPolicy</code>）。<br>リクエストの並列処理のうちその分の処理が投入元のThreadで実行されます。</figcaption>
         </figure>
 
-        <p>だから ③ は ② より悪いです。② は 5 秒 Cache のおかげで外部呼び出しの回数自体が少ないです。③ は Cache が
-        無いためすべてのリクエストが Lock された場所を通らなければなりませんでした。</p>
+        <p>このExecutorは一覧の照会以外にも使用されています。
+        Caffeineのリフレッシュローダーも使用しています。
+        Volumeの作成完了を確認するポーリング処理は<code>Thread.sleep</code>を繰り返すため同じプールのワーカーを最大3600sにわたって占有する可能性があります。
+        3つの経路が重なると各経路が使えるワーカー数が変わります。</p>
 
-        <blockquote><p>用語をひとつ. この構造を「セグメント Lock 」と呼ぶ文書をよく見ます。セグメント
-        は<strong>Java 7 時代の用語</strong>です。Java 8 以降の <code>ConcurrentHashMap</code> はセグメントを廃して
-        ビン(Bin)単位で Lock します。 Lock の範囲が狭くなっただけです。<em>マッピング関数が走る間その
-        場所が Lock される</em>という事実は変わりません。 Lock 範囲が狭くなったことは
-        Lock の中で I/O をしてよいという意味ではありません。</p></blockquote>
+        <p>Caffeineを導入しても一覧処理の経路はこのExecutorを使用します。
+        リフレッシュを開始しないCacheヒットでは一覧のローダーとそのファンアウト処理は動きません。
+        リフレッシュが始まるとローダーは同じExecutorを再び使用します。</p>
 
-        <p>直し方は Lock を自前で扱うのをやめることです。Caffeine の <code>LoadingCache</code> は Cache
-        ミス時に<strong>キーごとにローダーをちょうど 1 回だけ</strong>実行します。他の呼び出し側はその結果を待ちます。同じ
-        「1 回だけ呼ぶ」保証でありながら待つ側がマップのビンを掴んでいません。</p>
+        <p>これらはすべてコードの構造から分かることです。
+        6つの構成ではExecutorの共有も<code>CallerRunsPolicy</code>が作動した頻度も測定していません。
+        そのため42.6sから79.0sへの増加をこのExecutorに帰することはできません。</p>
 
-        <figure class="diagram">
-          <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
-            <title id="p9-t">6 構成のうち 4 行の P99 を並べた棒</title>
-            <desc id="p9-d">横棒が四つあります。上から Cache 無し逐次、Cache 無し並列、Cache 5 秒逐次、Cache 5 秒並列の順です。Cache を固定した二つの組がそれぞれ同じ色でまとまっています。下にピンクで、Cache を固定した組だけが比較できると書かれています。</desc>
-            <g font-family="Inter, sans-serif">
-              <text x="176" y="70" font-size="11.5" fill="#8a8a8a" text-anchor="end">① Cache 無し、逐次</text>
-              <rect x="190" y="50" width="430" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
-              <text x="614" y="70" font-size="11.5" fill="#4a4a4a" text-anchor="end">600 秒、Timeout 上限</text>
-              <text x="176" y="122" font-size="11.5" fill="#8a8a8a" text-anchor="end">③ Cache 無し、並列</text>
-              <rect x="190" y="102" width="92" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
-              <text x="292" y="122" font-size="11.5" fill="#4a4a4a">129.9 秒</text>
-              <text x="176" y="174" font-size="11.5" fill="#4f5bd5" text-anchor="end">② Cache 5 秒、逐次</text>
-              <rect x="190" y="154" width="30" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
-              <text x="230" y="174" font-size="11.5" fill="#4a4a4a">42.6 秒</text>
-              <text x="176" y="226" font-size="11.5" fill="#d62976" text-anchor="end">④ Cache 5 秒、並列</text>
-              <rect x="190" y="206" width="56" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
-              <text x="256" y="226" font-size="11.5" fill="#4a4a4a">79.0 秒、1.85 倍</text>
-              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Cache を固定した組、② と ④</text>
-            <rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="① Cache 無し、逐次&#10;P99: 600 秒、Timeout 上限"/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="③ Cache 無し、並列&#10;P99: 129.9 秒"/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="② Cache 5 秒、逐次&#10;P99: 42.6 秒"/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="④ Cache 5 秒、並列&#10;P99: 79.0 秒、1.85 倍"/></g>
-          </svg>
-          <figcaption>② と ③ はCache と実行方式が同時に変わるので比較できません。一つだけ違う組は② と ④ です。そこでは<strong>並列の方が 1.85 倍悪くなりました。</strong></figcaption>
-        </figure>
+        <h2 id="empty-results">Cacheに保存されない空の結果<a class="anchor" href="#empty-results" aria-label="この節へのリンク">#</a></h2>
 
-        <h2 id="not-caching-absence">2 つ目の欠陥: 「無い」を Cache していませんでした<a class="anchor" href="#not-caching-absence" aria-label="このセクションへのリンク">#</a></h2>
-
-        <p>同じ画面の別経路には自前の Cache がもう 1 つありました。</p>
+        <p>同じ画面の別の経路には自作のCacheがもう1つありました。</p>
 
 <pre data-lang="java"><code>public static List&lt;Message&gt; messages(final String resourceId) {
     CacheManager manager = CacheManager.getInstance().init(Message.class, 10);
     final List&lt;Message&gt; cached = manager.list(Message.class);
 
-    if (cached == null || cached.isEmpty()) {              // ← ここを複数が同時に通過する
+    if (cached == null || cached.isEmpty()) {              // ← 多数のThreadがこの判定を同時に通過する。
         client.messages().list(...)
-              // 0 件なら forEach が回らず Cache に何も書きません。
+              // 0件ならforEachは一度も実行されずCacheには何も書き込まれない。
               .forEach(r -&gt; manager.set(Message.class, r.getResourceUuid(), r));
     }
     ...
 }</code></pre>
 
-        <p>欠陥が二重になっています。</p>
+        <p>ここには2つの欠陥が重なっています。</p>
 
-        <p><strong>ひとつ。</strong>並列化された N 個の Thread が <code>isEmpty()</code> の判定を同時に通過すると
-        <strong>N 個すべて</strong>が外部 API を呼びます。よくある Cache スタンピードです。</p>
+        <p>1つ目です。
+        N個の並列Threadが<code>isEmpty()</code>の判定を同時に通過するとN個すべてが外部APIを呼び出します。
+        これは通常のCacheスタンピードです。</p>
 
-        <p>ふたつ。取得結果が 0 件だと <code>forEach</code> が一度も回りません。すると
-        Cache には何も保存されません。次のリクエストも Cache が空だと判断してまた呼びます。
-        「無い」という答えを Cache していないのです。そしてこの経路では 0 件がよくある答えでした。つまり
-        最も頻度の高いケースで Cache がまったく機能していませんでした。</p>
+        <p>2つ目です。
+        照会結果が0件のとき<code>forEach</code>は一度も実行されません。
+        Cacheには何も保存されません。
+        次のリクエストは空のCacheを見て再び呼び出します。
+        「何もない」という答えは一度もCacheに保存されませんでした。
+        この経路では0件が一般的な答えでした。
+        つまり最も頻繁なケースでCacheは<span class="em-hot hl-key">まったく機能していませんでした</span>。</p>
 
-        <p>ここでも処方は同じです。Caffeine はローダーが空リストを返してもその空リストを値として
- Cache する。「値が無い」と「まだ訊いていない」をデータ構造が区別してくれます。自前の Cache は
-        その 2 つを同じ <code>isEmpty()</code> で潰していました。</p>
+        <p>処方は同じです。
+        Caffeineはローダーが返した空のリストを他の値と同じように値としてCacheに保存します。
+        データ構造が「値がない」ことと「まだ誰も照会していない」ことを区別します。
+        自作のCacheは両方を1つの<code>isEmpty()</code>にまとめていました。</p>
 
-        <p>この 2 つの欠陥は性質が違います。1 つ目は正しいが遅い欠陥です。2 つ目は
-        Cache があると信じ込ませる欠陥です。2 つ目のほうが長く生き延びた理由は明白です。
-        コードに Cache はありました。その Cache が埋まっているかを誰も数えませんでした。</p>
+        <p>2つの欠陥は種類が異なります。
+        1つ目は正しく動作しますが遅いものです。
+        2つ目はCacheがあると思い込ませるものです。
+        2つ目が長く残ったのには明白な理由があります。
+        コードにはCacheがありましたが実際にデータが格納されているかどうかを誰も集計していませんでした。</p>
 
-        <figure class="diagram fig-play">
-          <svg viewBox="0 0 720 216" role="img" aria-labelledby="bk-t bk-d" class="figure-svg">
-            <title id="bk-t">逐次と並列が同じ Bin の前でどう違うかを分けた図</title>
-            <desc id="bk-d">箱が二つ並んでいます。左は逐次実行で、一度に一つが外部 API を呼ぶと書かれています。右は並列実行で、四つの Thread が同じ Bin の前に並ぶと書かれています。一番下にピンクで、行列はそのままで Pool の占有だけが増えると書かれています。</desc>
-            <g font-family="Inter, sans-serif">
-              <g data-s="1"><rect x="40" y="54" width="328" height="112" rx="12" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-              <text x="204" y="44" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="700">逐次実行</text>
-              <text x="204" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">一度に一つが外部 API を呼ぶ</text>
-              <text x="204" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">待っているものは無い</text>
-              <text x="204" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Thread Pool の枠 1 つ</text></g>
-              <g data-s="2"><rect x="392" y="54" width="328" height="112" rx="12" fill="none" stroke="#d62976" stroke-width="1.6"/>
-              <text x="556" y="44" font-size="12" fill="#d62976" text-anchor="middle" font-weight="700">並列実行</text>
-              <text x="556" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">同じキー → 同じ Bin 一つ</text>
-              <text x="556" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">四つの Thread がその前に並ぶ</text>
-              <text x="556" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">Thread Pool の枠 4 つを占有</text></g>
-              <g data-s="3"><text x="360" y="192" font-size="11.5" fill="#d62976" text-anchor="middle">行列はそのまま、Pool 占有だけ増加</text>
-            </g></g>
-          </svg>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>逐次では外部呼び出しが一度に 1 つで誰も待っていません。<br>Thread Pool の席は 1 つです。</span></li><li><span>並列では同じキーなので同じ Bin に行きます。<br>4 つの Thread がその前に並び Thread Pool の席を 4 つ占有します。</span></li><li><span>列はそのままで Pool の占有が増えます。</span></li></ol>
-          <figcaption><code>computeIfAbsent</code> はマッピング関数を<strong>Bin をロックしたまま</strong>実行します。その中でネットワーク往復をすると同じキーの要求は並列コードでも一列に並びます。</figcaption>
-        </figure>
+        <h2 id="contribution">各修正の寄与<a class="anchor" href="#contribution" aria-label="この節へのリンク">#</a></h2>
 
-        <h2 id="which-fix-actually-mattered">どの修正が実際に効いたのか<a class="anchor" href="#which-fix-actually-mattered" aria-label="このセクションへのリンク">#</a></h2>
-
-        <p>6 行を隣り合う対として読むと各対策の寄与が分離されます。</p>
+        <p>6行から選んだ組み合わせは記録されている各変更について観測された差を示しています。</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると続きが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると続きが見えます">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
         <table>
-          <caption class="sr-only">隣接する構成の差から読んだ対策ごとの寄与。</caption>
-          <thead><tr><th scope="col">遷移</th><th scope="col">変えたもの</th><th scope="col">効果</th></tr></thead>
+          <caption>選択した構成の組み合わせから読み取った各変更の寄与。</caption>
+          <thead><tr><th scope="col">段階</th><th scope="col">変更内容</th><th scope="col">効果</th></tr></thead>
           <tbody>
-            <tr><td>① → ②</td><td>Cache 導入</td><td>エラー率 <strong>83.3% → 0%</strong>。完走させたことが最初の対策の成果である</td></tr>
-            <tr><td>② → ④</td><td>並列化のみ(Cache 固定)</td><td>悪化。P99 42.6 秒 → 79.0 秒(1.85 倍)</td></tr>
-            <tr><td>② ↔ ③</td><td>Cache と実行方式が同時に変わる</td><td><em>比較不可。</em>どちらの効果か分けられない</td></tr>
-            <tr><td>④ → ⑤</td><td>付随情報取得の最適化</td><td>P99 79.0 秒 → <strong>6.9 秒</strong></td></tr>
-            <tr><td>⑤ → ⑥</td><td>Caffeine Refresh</td><td>P99 6.9 秒 → 23ms</td></tr>
+            <tr><td>① → ②</td><td>Cacheの追加</td><td>エラー率<span class="em-hot hl-good">83.3% → 0%への低下</span></td></tr>
+            <tr><td>② → ④</td><td>Cache条件を固定した並列化のみ</td><td>P99 42.6s → <span class="em-hot hl-bad">79.0sへの増加</span>（1.85倍）</td></tr>
+            <tr><td>② ↔ ③</td><td>Cache条件と実行方式の同時変更</td><td>比較不可</td></tr>
+            <tr><td>④ → ⑤</td><td>付随する照会処理の最適化</td><td>P99 79.0s → 6.9sへの低下</td></tr>
+            <tr><td>⑤ → ⑥</td><td>Caffeineのリフレッシュ</td><td>P99 6.9s → <span class="em-hot hl-good">23msへの低下</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>最後の 1 段は倍率では最も大きかったです。6.9 秒から 23ms へ、約 300 倍です。
-        絶対量では ④→⑤ のほうが大きい(約 72.1 秒の減少に対し約 6.84 秒)。どちらも真です。
-        どちらを「最も大きい」と呼ぶかは尺度が決めます。いずれにせよそれは最後に入れたものなので
-        前後だけを測っていたら先行する 4 つの対策の手柄になっていただろいます。</p>
+        <p>比率で見ると最後の段階の改善が最も大きくなりました。
+        6.9sから23msへと約300分の1に低下しました。
+        絶対値で見ると④ → ⑤の低下幅は約72.1sであり最後の段階の約6.84sよりも大きくなっています。
+        どちらも正しく何を最大とするかは比較の尺度によって決まります。
+        どちらの尺度でも最後の段階の変更は最後に適用されました。
+        修正前後だけの測定ではその最後の変更の寄与は分からなかったはずです。</p>
 
-        <p>なぜ ⑤→⑥ がこれほど大きいのでしょうか。⑤ までは期限切れの Cache を読もうとしたリクエストが
-        新しく埋まるまで待ちます。Caffeine の Refresh は期限切れの時点で既存の値を返し続けながら
-        バックグラウンドで更新する。つまり最後の段が消したのは取得コストではなく
-        更新を待つ時間でした。それがテール遅延の大部分でした。</p>
+        <p>⑤ → ⑥の差がこれほど大きくなった理由については仮説です。
+        資料にある修正途中のコードでは5s Cacheの有効期限が切れた後にグローバルLockを保持するリクエストがCinderから一覧を再取得し他のリクエストは待機していました。
+        Caffeineのリフレッシュはすでに値が存在するキーに対して既存の値を返しバックグラウンドで再読み込みします。
+        そのため最後の段階ではリフレッシュの完了を待つ時間がなくなったと考えています。
+        ⑥で測定したコードのリビジョンは記録に残っていません。
+        同じ構成にはサーバーの起動時にCacheへデータを格納する変更も含まれていました。
+        そのためこの差をリフレッシュだけに起因するものとは判断できません。</p>
 
-        <p>同じ処方を残り 3 画面にも適用しました。4 画面とも同じ負荷条件で測った値です。</p>
+        <p>他の3画面にも同様の修正を適用しました。
+        4画面すべてを同じ負荷で測定しました。</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると続きが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると続きが見えます">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
         <table>
-          <caption class="sr-only">改善前後の 4 画面。</caption>
-          <thead><tr><th scope="col">画面</th><th scope="col">エラー</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
+          <caption>4画面の修正前後の測定結果。</caption>
+          <thead><tr><th scope="col">画面</th><th scope="col">エラー率</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
           <tbody>
-            <tr><td>ボリューム(管理)</td><td>83.3% → 0%</td><td>10 分 Timeout → 23ms</td><td>0.06 → 12.82</td><td>0.0 → 1.000</td></tr>
-            <tr><td>ボリューム(プロジェクト)</td><td>0% → 0%</td><td>6 分 → 345ms</td><td>0.38 → 12.89</td><td>0.0 → 0.996</td></tr>
-            <tr><td>スナップショット(管理)</td><td>0% → 0%</td><td>7 分 → 14ms</td><td>0.32 → 12.86</td><td>0.006 → 1.000</td></tr>
-            <tr><td>スナップショット(プロジェクト)</td><td>0% → 0%</td><td>8 分 30 秒 → 97ms</td><td>0.19 → 12.85</td><td>0.000 → 0.998</td></tr>
+            <tr><td>Volume（管理者）</td><td>83.3% → 0%</td><td>10min Timeout → <span class="em-hot hl-good">23ms</span></td><td>0.06 → 12.82</td><td>0.0 → 1.000</td></tr>
+            <tr><td>Volume（プロジェクト）</td><td>0% → 0%</td><td>6min → 345ms</td><td>0.38 → 12.89</td><td>0.0 → 0.996</td></tr>
+            <tr><td>Snapshot（管理者）</td><td>0% → 0%</td><td>7min → 14ms</td><td>0.32 → 12.86</td><td>0.006 → 1.000</td></tr>
+            <tr><td>Snapshot（プロジェクト）</td><td>0% → 0%</td><td>8min 30s → 97ms</td><td>0.19 → 12.85</td><td>0.000 → 0.998</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <h2 id="before-and-after-only">前後だけを測っていたら何を誤って報告したか<a class="anchor" href="#before-and-after-only" aria-label="このセクションへのリンク">#</a></h2>
+        <h2 id="before-after">修正前後の測定報告の誤読<a class="anchor" href="#before-after" aria-label="この節へのリンク">#</a></h2>
 
-        <p>① と ⑥ だけを測っていたら報告書はこう書かれただろいます。<em>「 Cache と並列化を適用した。エラー率は
-        83.3% から 0% に改善した。P99 は 10 分から 23ms に改善した。」</em></p>
+        <p>①と⑥だけを測定していたら報告は次のようになっていたはずです。
+        <em>「Cacheの適用と並列化によってエラー率が83.3%から0%に低下しP99が10minから23msに低下しました。」</em></p>
 
-        <p>すべての数値が真です。そして<strong>並列化が寄与したという含意は偽</strong>です。並列化は単独では
-        有害でした。 Cache を固定しても並列は逐次より悪かったのでこの実験は並列化の正の寄与を示していません。それを知らないまま他の画面に「ここも並列化しよう」と
-        処方していたら同じ罠に再び入っていました。</p>
+        <p>ここにある数値はすべて事実です。
+        しかし測定結果はP99の改善を並列化の効果とすることを裏付けていません。
+        Cache条件を固定した②と④の組み合わせでは並列化によって中央値が約22分の1に低下しました。
+        一方でテール（P99）は1.85倍に増加しました。
+        どちらの構成でもエラーは記録されませんでした。
+        この事実を知らなければ他の画面にも「ここも並列化する」という解決策を適用して同じ問題を引き起こしていたかもしれません。</p>
 
-        <p>実際この表は診断の根拠にもなりました。 Cache を固定したまま並列化が悪化するということは
-        ボトルネックが CPU やスループットではなく直列化点であるという意味です。だからコードの中に Lock を探しました。
-        <code>computeIfAbsent</code> の中の外部呼び出しが出てきました。表がコードを指しました。</p>
+        <p>表が裏付けている主張は1つです。
+        Cache条件を固定して並列実行に切り替えるとP99が増加しました。
+        当初は社内資料に従って<code>computeIfAbsent</code>内の外部API呼び出しが原因だと考えました。
+        再確認したところそのコードは測定対象のAPIとは異なるメソッドにありリクエストごとに新しいMapを作成していました。
+        そのため残る仮説はLock内での外部APIの応答待ちとExecutorの飽和です。
+        どちらも原因として確認されていません。</p>
 
-        <p>予想される反論を 2 つ先に書いておきます。</p>
+        <p>読者が疑問に思うであろう2つの質問にここで答えます。</p>
 
-        <p>「 Thread Pool を大きくすればよいのでは?」。ボトルネックが Lock なら Thread を
-        増やしても待つ側が増えるだけです。②↔④ がまさにその実験です。同じ Cache 設定で逐次より並列のほうが
-        遅かったです。</p>
+        <p>「Threadプールを大きくするだけでは解決できないのですか？」
+        ボトルネックがLock待ちであるならばThreadを増やしても待機するThreadが増えるだけです。
+        ②と④の組み合わせではThread数を変更していないためこの質問には答えられません。</p>
 
-        <p><strong>「中央値 4ms は Cache ヒットだから当然では?」</strong>。その通りです。だから中央値だけを見ません。
-        同じ行の P99 が 23ms です。Apdex が 1.000 です。Apdex は満足、許容、不満を重み付けして数えるので
-        中央ではなく分布全体を読みます。ただし表示された 1.000 が標本全体を証明するわけではない(後述の留保)。</p>
+        <p>「中央値が4msなのは単にCacheヒットを反映しているだけではないですか？」
+        その可能性はあります。
+        そのため中央値だけで判断しません。
+        同じ行のP99は23msでありApdexは1.000です。
+        Apdexは満足のサンプルを1、許容のサンプルを0.5、不満のサンプルを0として集計します。
+        レイテンシ分布全体を表す指標ではありません。
+        表示された1.000はすべてのサンプルが満足区分に入っていたことを証明するものではありません。</p>
 
-        <h2 id="what-this-does-not-claim">この記事が主張しないこと<a class="anchor" href="#what-this-does-not-claim" aria-label="このセクションへのリンク">#</a></h2>
+        <h2 id="limits">限界<a class="anchor" href="#limits" aria-label="この節へのリンク">#</a></h2>
 
-        <ul>
-          <li>製品名、バージョン、顧客名は書きません。以下の数値はすべて社内試験環境で JMeter により測定した値です。本番トラフィックではありません。負荷条件は 6 構成すべて同一です。同時ユーザー 50 名、ランプアップ 2 分、継続 10 分、シンクタイム 2〜5 秒です。コードは実際のソースから引用しました。社内固有の識別子は削除しました。</li>
-
-          <li>並列化が悪いという主張ではありません。Lock の中で I/O を行うコードを並列化すると悪いです。
-          ただしこの 6 構成の中にその条件を外した並列構成が無いので外したときに並列化が
-          値を持つかどうかはこの実験が示していません。③→④ は Cache だけが変わった対です。その答えではありません。</li>
-          <li>本番の測定ではありません。社内試験環境での合成負荷です。実際のユーザー分布、データ規模、
-          ネットワークは異なります。</li>
-          <li>② と ③ は互いの対照群ではありません。Cache と実行方式が同時に変わるためその差
-          (42.6 秒 → 129.9 秒)をどちらの効果にも帰属できません。この記事が並列化単独の根拠に使うのは Cache を
-          固定した ②→④ だけです。</li>
-          <li><strong>Apdex 1.000 は標本全体が満足しきい値の内側にあることの証明ではありません。</strong>ツールの表示が
-          小数第 3 位で丸められるなら少数の tolerating 標本があっても 1.000 に見えます。丸め前の値は確認していません。</li>
-          <li><strong>構成ごとに 1 回ずつしか測っていません。</strong>反復測定による分散が無いので隣接する 2 構成の
-          差が小さいときはその差を根拠にしていません。この記事が根拠に使うのは ②→④ のような
-          倍単位の差だけです。</li>
-          <li>① の 600 秒は遅延ではありません。Timeout 上限です。① の P99 を「600 秒」として
-          引用すると測定できなかったものを測定したふりをすることになります。</li>
-          <li>Apdex のしきい値はツールの既定値をそのまま使いました。サービス水準目標から定義した値では
-          ない。</li>
-        </ul>
+        <div class="cf-panel cf-panel--warning" aria-label="限界"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">計測上の限界</p><dl><dt>範囲</dt><dd><ul><li>2026年5月に実施したVolume一覧画面の1件の修正記録<ul><li>製品名、バージョン、顧客の省略</li><li>コードの一般化</li></ul></li><li>本番トラフィックではなく内部テスト環境<ul><li>本番環境とは異なるユーザー分布、データ規模、ネットワーク</li></ul></li></ul></dd><dt>主張</dt><dd><ul><li>並列化そのものが悪いという主張ではない<ul><li>外部APIの応答待ちを伴うLockまたは飽和したExecutor上での並列処理に関する仮説のみ</li><li>6つの構成のいずれも仮説上の2つの仕組みを個別に切り分けていない</li><li>③ → ④はCache条件のみの変更であり原因を特定するものではない</li></ul></li><li>②と③の比較不可<ul><li>Cache条件と実行方式の同時変更</li><li>並列化単独の影響を示す唯一の根拠としての②→④</li></ul></li></ul></dd><dt>測定</dt><dd><ul><li>構成ごとに1回の測定<ul><li>反復測定による分散の推定なし</li><li>倍率で数倍以上の差のみを根拠として使用</li></ul></li><li>①の600sはレイテンシではなくTimeout上限</li><li>Apdex 1.000はすべてのサンプルが満足区分に入っていたことの証明ではない<ul><li>ツールによる小数点以下3桁への丸め</li><li>丸め前の値は未確認</li></ul></li><li>Apdexのしきい値はサービスレベル目標に基づく設定ではなくツールのデフォルト値</li></ul></dd><dt>原因</dt><dd><ul><li>構成ごとのコードのリビジョンは未記録</li><li>Lock待ち時間とExecutorの飽和状況は未記録</li></ul></dd></dl></div>
 
         <div class="wrapup">
-        <h2 id="おわりに">おわりに<a class="anchor" href="#おわりに" aria-label="このセクションへのリンク">#</a></h2>
+        <h2 id="closing">教訓<a class="anchor" href="#closing" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
-          <li><strong>対策をまとめて入れると「速くなった」しか残りません。</strong>何がどれだけ効いたかは
-          構成を分けてそれぞれ測らないと出てきません。</li>
-          <li><strong>Lock を握ったままネットワーク往復をすると並列化は待ち行列を増やすだけです。</strong>
-          Thread を増やしても同じ Bin の前の列が伸びるだけです。</li>
-          <li>「値が無い」と「まだ訊いていない」をデータ構造が区別できないと Cache は空の結果を
-          答えとして固めてしまいます。</li>
-          <li>表がコードを指しました。Cache を固定したまま並列の方が悪いということはボトルネックが
-          スループットではなく直列化点だという意味です。そこから Lock を探しに行きました。</li>
+          <li>すべての修正を一度に適用すると「速くなった」という事実しか残りません。
+          構成を分けてそれぞれを測定して初めて各変更の寄与が分かります。</li>
+          <li>Cache条件を固定した外部APIの並列呼び出しでP99が増加したことは測定結果です。
+          測定したコードのリビジョンが記録されていないため増加した理由は仮説としてしか述べられません。</li>
+          <li>データ構造が「値がない」と「まだ誰も照会していない」を区別できない場合は同じ空の結果を取得するためにCacheが外部APIを再び呼び出します。</li>
+          <li>原因候補を切り分けるためにはコードのリビジョンをコミットに固定してLock待ち時間とExecutorの飽和状況を併せて記録する必要があります。</li>
         </ul>
 
-        <p>直したものが複数あるなら何が直したのかは別々に測らないと出てきません。
-        そしてそう測るとときどき良くなったと信じていた対策が単独では有害だったと分かります。</p>
+        <p>複数の修正を適用した場合はどの修正が改善に寄与したのかを個別に測定する必要があります。
+        構成ごとに1回の測定を行った結果は並列実行時に中央値が10,974msから508msに低下しP99が42.6sから79.0sに増加したというものでした。</p>
 
-        <p>前回は認証をループの外に出した話
-        (<a href="slow-screens-4-client-per-loop.html">④編</a>)でした。次回は一覧の取得が終わる前に画面が
-        取り直していた話 (<a href="slow-screens-6-polling-pileup.html">⑥編</a>) です。</p>
-
-        <p>お読みいただきありがとうございました。</p>
+        <p>前の回は認証処理をループの外へ移した<a href="slow-screens-4-client-per-loop.html">第4回</a>です。
+        次の回は一覧の照会が終わる前に再び呼び出していた画面を扱う<a href="slow-screens-6-polling-pileup.html">第6回</a>です。</p>
         </div>
 
       </article>

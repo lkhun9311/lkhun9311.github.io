@@ -64,7 +64,6 @@ SUBTITLE_GRANDFATHERED = {
     "monitoring-three-races-in-one-cache.ja.html",
     "monitoring-two-gates-one-screen.html",
     "monitoring-two-gates-one-screen.ja.html",
-    "parallelism-made-the-tail-worse.ja.html",
     "recovery-host-must-have-the-device.html",
     "recovery-host-must-have-the-device.ja.html",
     "seven-of-eight-should-not-recover.html",
