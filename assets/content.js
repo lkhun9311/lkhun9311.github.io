@@ -1454,12 +1454,14 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "LLM Serving", "AWS", "Performance", "Verification"]
         },
         {
-          title: "Can Distributed Training Carry On After a Fault? All Eight Faults Resumed From the Checkpoint",
+          title: "Can Distributed Training Resume After a Fault: All 8 Faults Resumed From the Checkpoint",
+          title_ja: "分散学習中に障害が起きても学習を続けられるか: 障害8件すべてがCheckpointから再開",
           title_ko: "분산 학습 중 장애가 나도 이어서 학습할 수 있을까: 장애 8건 모두 Checkpoint에서 재개",
           url: "writing/eks-distributed-training-restart.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
           desc: "A two-rank training job on EKS with a three-node A10G group (two at the start of the replacement-wait cases) met four kinds of fault twice each: a rank kill, an injected DCGM GPU fault and an instance termination with a spare or waiting for a replacement. All eight resumed from an EFS checkpoint with every final parameter within 1e-6 of a run without faults, losing at most one step.",
+          desc_ja: "EKS上の3台のA10G搭載Node（交換Nodeを待つケースでは開始時に2台）で2-Rankの学習Jobを実行しました。Rankの強制終了、DCGM GPU障害の注入、Spare Nodeがある場合のInstance終了、交換Nodeを待つ場合のInstance終了という4種類の障害を各2回発生させました。8件すべてがEFS上のCheckpointから再開しました。最終Parameterの全成分は障害のない実行との差1e-6以内に収まりました。失われたStepは最大1でした。",
           desc_ko: "EKS의 A10G Node 기본 3대(교체 대기 사례는 2대에서 시작)에서 2 Rank 학습 Job에 장애 4종을 2건씩 냈습니다. 8건 모두 EFS Checkpoint에서 재개했고 최종 Parameter는 장애 없는 기준 실행과 성분마다 1e-6 이내였으며 잃은 Step은 0~1이었습니다. Instance 종료 복구는 대부분 EC2 종료 보고를 기다린 시간이었습니다.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Reliability", "Design"]
         },

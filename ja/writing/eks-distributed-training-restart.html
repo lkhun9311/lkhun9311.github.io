@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>分散学習中に障害が起きても学習を続けられるか: 障害8件すべてがCheckpointから再開 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/writing/eks-distributed-training-restart.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/writing/eks-distributed-training-restart.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/writing/eks-distributed-training-restart.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/writing/eks-distributed-training-restart.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="分散学習中に障害が起きても学習を続けられるか: 障害8件すべてがCheckpointから再開 | Kwanghun Lee" />
+  <meta property="og:description" content="EKS上の3台のA10G搭載Node（交換Nodeを待つケースでは開始時に2台）で2-Rankの学習Jobを実行しました。Rankの強制終了、DCGM GPU障害の注入、Spare Nodeがある場合のInstance終了、交換Nodeを待つ場合のInstance終了という4種類の障害を各2回発生させました。8件すべてがEFS上のCheckpointから再開しました。最終Parameterの全成分は障害のない実行との差1e-6以内に収まりました。失われたStepは最大1でした。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/writing/eks-distributed-training-restart.html" />
+  <meta property="og:locale" content="ja_JP" /><meta property="og:locale:alternate" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="分散学習中に障害が起きても学習を続けられるか: 障害8件すべてがCheckpointから再開 | Kwanghun Lee" />
+  <meta name="twitter:description" content="EKS上の3台のA10G搭載Node（交換Nodeを待つケースでは開始時に2台）で2-Rankの学習Jobを実行しました。Rankの強制終了、DCGM GPU障害の注入、Spare Nodeがある場合のInstance終了、交換Nodeを待つ場合のInstance終了という4種類の障害を各2回発生させました。8件すべてがEFS上のCheckpointから再開しました。最終Parameterの全成分は障害のない実行との差1e-6以内に収まりました。失われたStepは最大1でした。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="EKS上の3台のA10G搭載Node（交換Nodeを待つケースでは開始時に2台）で2-Rankの学習Jobを実行しました。Rankの強制終了、DCGM GPU障害の注入、Spare Nodeがある場合のInstance終了、交換Nodeを待つ場合のInstance終了という4種類の障害を各2回発生させました。8件すべてがEFS上のCheckpointから再開しました。最終Parameterの全成分は障害のない実行との差1e-6以内に収まりました。失われたStepは最大1でした。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../writing/eks-distributed-training-restart.html", "ko": "../../ko/writing/eks-distributed-training-restart.html", "ja": "eks-distributed-training-restart.html"}'>
+          <option value="ja" selected>日本語</option><option value="en">English</option><option value="ko">한국어</option><!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="index.html" class="active">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main>
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag side notranslate">Personal Project</span><a class="project-tag notranslate" href="index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
+      </div>
+              <section class="page-hero">
+          <h1>分散学習中に障害が起きても学習を続けられるか: 障害8件すべてがCheckpointから再開</h1>
+          <p class="article-date">2026年 12月</p>
+        </section>
+    <details class="summary-panel" aria-label="概要">
+      <summary class="sp-head"><span class="sp-title">概要</span></summary>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>ap-northeast-2aにGPU Nodeを配置したEKS上の2-Rank分散学習Job<ul><li>通常は3台のg5.xlarge GPU Node<ul><li>交換Nodeを待つケースでは開始時に2台のNode</li></ul></li><li>NodeごとにA10Gを1枚</li><li>Checkpointの保存先としてのEFS</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">1つのRankを失った際に従来のMLTrainingJob全体がFailedとして終了</span><ul><li>分散JobへのCheckpoint用の状態保存Volumeの接続不可</li><li>学習進捗の永続化なし</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>2026-11-04のInstance終了時の復旧時間の大部分<ul><li><span class="em-hot hl-key">EC2のterminated状態を初めて読み取るまでに335.7~345.4s</span></li></ul></li><li>2026-11-06の同一EKS構成での追加比較<ul><li>Rank終了時の復旧時間の中央値が46.9sから8.7sに短縮<ul><li>Coreの上限のみを0に変更した条件間での各3件の比較</li></ul></li><li><span class="em-hot hl-key">Core Dump処理によるPodの終了猶予期間30sの消費</span>という推定</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>両Rankをまとめて再起動する方式と同じJob名での新しいAttemptの作成</li><li>EFS上の同じCheckpointからの両Rankの再開</li><li>設計条件<ul><li>両Rankの停止確認後に限った新しいAttemptの作成</li><li>停止状態を確認できないNodeに対する明示的なFence確認までの待機</li></ul></li><li>障害の種類別の再開先<ul><li>Rank Process終了時は同じNode</li><li>GPU障害信号注入時はSpare Node</li><li>Instance終了時はSpare Nodeまたは交換Node</li></ul></li><li>測定前に学習Imageを実行済みでEFSをマウント済みのSpare Node 1台</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>2026-11-04のEKS上での4種類の障害条件における障害注入8件すべてでのCheckpointからの再開<ul><li><span class="em-hot hl-good">両Rankの最終Parameterの全成分が参照値との差1e-6以内</span></li><li>各ケースで失われたStepは0または1</li></ul></li><li>Instance終了時の復旧時間の中央値<ul><li>交換Nodeを待つ場合は411.2s</li><li>Spare Nodeでの再開は<span class="em-hot hl-good">346.3s</span></li><li>条件ごとに対応付けのない個別の2件から得た観測値</li></ul></li><li>2026-11-01のA10G 1枚を搭載したEC2上でのkind実験<ul><li>DCGM Cacheへの値注入から検出までの時間の上限値の中央値は<span class="em-hot hl-good">1.634sと1.666s</span></li><li>事前に定めた基準の2.8s以内</li></ul></li><li>2026-12-13の300-Stepの言語モデル学習Workloadを用いた実験C<ul><li><span class="em-hot hl-good">障害注入9件すべてにおけるStepごとの損失値と最終State dictのダイジェストのベースライン実行とのビット単位での一致</span></li></ul></li></ul></dd></div></dl>
+    </details><aside class="article-aside" data-aside="writing" data-slug="eks-distributed-training-restart"></aside>
+
+            <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul class="toc-tree">
+            <li><a href="#the-recovery-node-depends" title="障害領域別の復旧先Node">課題</a></li>
+            <li><a href="#design" title="設計: 両Rankの停止確認後のEFS上のCheckpointからの再開">改善</a>
+              <ul>
+                <li><a href="#restart-sequence-and-design" title="再起動の処理順序と設計目標">再起動の処理順序</a></li>
+                <li><a href="#differences-between-the-2026" title="2026-11-04の実装と設計との差異">11月4日の実装との差異</a></li>
+                <li><a href="#checkpoint" title="EFS Checkpointプロトコル">EFS Checkpointプロトコル</a></li>
+                <li><a href="#selected-and-rejected-approaches" title="採用と不採用の方式">採用と不採用の方式</a></li>
+              </ul></li>
+            <li><a href="#measurements" title="測定結果: 4種類の障害条件での8件すべての最終Parameterがベースラインとの差1e-6以内">測定結果</a>
+              <ul>
+                <li><a href="#measurement-environment" title="測定環境">測定環境</a></li>
+                <li><a href="#results-by-case" title="ケース別の結果">ケース別の結果</a></li>
+              </ul></li>
+            <li><a href="#most-instance-termination-recovery" title="Instance終了時の復旧におけるEC2の終了報告待ち">分析</a></li>
+            <li><a href="#2026-11-06-rank" title="2026-11-06のRank終了時の比較: デフォルトでの46.9sとCoreの上限を0にした場合の8.7s">原因に関する仮説</a>
+              <ul>
+                <li><a href="#first-hypothesis" title="最初の仮説: TERMの転送">最初の仮説: TERMの転送</a></li>
+                <li><a href="#core-limit" title="2026-11-06のCoreの上限が0の場合とデフォルトの場合の比較">Coreの上限の比較</a></li>
+              </ul></li>
+            <li><a href="#dcgm-signal-detection-in" title="kind上でのDCGM信号の検出">測定結果</a>
+              <ul>
+                <li><a href="#kind-detection-experiment-environment" title="kindでの検出実験の環境">kindでの検出実験</a></li>
+                <li><a href="#run-2" title="Run 2: taintがexporterの配置を阻んだ不具合">taintが止めたexporter</a></li>
+                <li><a href="#lifting-isolation-and-verifying" title="隔離解除とCUDA実行の確認">隔離解除とCUDAの動作確認</a></li>
+              </ul></li>
+            <li><a href="#2026-12-13-experiment" title="2026-12-13の実験C: 障害9件すべてのStepごとの損失値と最終State dictのダイジェストの一致">測定結果</a>
+              <ul>
+                <li><a href="#experiment-c-measurement-environment" title="実験Cの測定環境">実験Cの環境</a></li>
+                <li><a href="#experiment-c-results-by" title="実験Cのケース別の結果">実験Cの結果</a></li>
+              </ul></li>
+            <li><a href="#cost-assessment" title="コスト評価: Spare Nodeの維持コストと交換Node待ち">分析</a></li>
+            <li><a href="#limitations" title="制約">残された課題と制約</a></li>
+          </ul>
+        </nav><article class="article-body" data-article-type="design">
+
+
+        <p>従来のMLTrainingJobは1つのRankを失うと分散学習Job全体をFailedにしていました。
+        Indexed Jobは<code>backoffLimit</code>を0に設定して実行されていました。従来のMLTrainingJobの実装では分散JobにCheckpoint用の状態保存Volumeを接続できませんでした。
+        そのため学習中に1つのGPUやInstanceを失うと<span class="em-hot hl-bad">それまでの学習進捗が失われていました</span>。</p>
+
+        <p>両Rankをまとめて再起動してEFS上のCheckpointから学習を再開する仕組みを実装しました。
+        この設計では新しい実行を作成する前に両Rankの停止を確認する必要があります。2026-11-04の実装でこの確認が欠けていた処理経路については設計の節で別途説明します。
+        2026-11-04にはap-northeast-2aにGPU Nodeを配置したEKS上のg5.xlarge Nodeで2-RankのNCCL学習Jobを実行しました。4種類の障害条件でそれぞれ2件の障害注入を実施しました。
+        TrainerはCheckpointの保存中に<code>SIGKILL</code>でRank 1を強制終了しました。
+        外部からの障害注入ではRank 1のNodeのDCGM CacheにXid 79の値を注入するかEC2 APIを通じてRank 1のInstanceを終了しました。
+        Instance終了のケースは利用可能なSpare Nodeがある場合と交換Nodeを待つ場合に分けました。
+        GPU Nodeは通常3台としました。交換Nodeを待つケースでは障害注入前に2台に減らした状態から開始しました。</p>
+
+        <p>8件すべてがCheckpointから再開しました。<span class="em-hot hl-good">両Rankの最終Parameterの全成分が障害のないベースライン実行との差1e-6以内に収まりました</span>。
+        各ケースで失われたStepは0または1でした。
+        Instance終了時の復旧時間の中央値はSpare Nodeで再開した2件で346.3sでした。交換Nodeを待った2件では411.2sでした。
+        この時間の大部分は<span class="em-hot hl-key">EC2がInstanceの状態をterminatedとして報告するまでの待機時間</span>でした。</p>
+
+        <h2 id="the-recovery-node-depends">障害領域別の復旧先Node<a class="anchor" href="#the-recovery-node-depends" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Rank Processのみを終了した2件では同じ2台のNodeを再利用しました。
+        DCGM障害の2件と利用可能なSpare NodeがあったInstance終了の2件ではSpare Nodeで再開しました。
+        交換Nodeを待った2件ではAuto Scalingグループが起動した新しいNodeで再開しました。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table>
+          <caption class="sr-only">障害領域別の復旧先Nodeと実験Aで注入した障害</caption>
+          <thead><tr><th>障害領域</th><th>復旧先Node</th><th>実験Aで注入した障害</th></tr></thead>
+          <tbody>
+            <tr><td>Rank Process</td><td>同じNode</td><td>学習ProcessがCheckpointの書き込み中にRank 1へ<code>SIGKILL</code>を送信</td></tr>
+            <tr><td>GPU</td><td>Spare Node</td><td>Rank 1のNodeのDCGM Host EngineにXid 79の値を注入</td></tr>
+            <tr><td>Instance</td><td><span class="em-hot">Spare Nodeまたは交換Node</span></td><td>Rank 1のInstanceに対して<code>aws ec2 terminate-instances</code>を実行</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>PlatformはGPU障害時に<code>NoSchedule</code> taintを適用します。これにより対応するTolerationを持たないPodの新規スケジューリングを防ぎますが既存のPodは退避されません。
+        すでに実行中のPodはNodeHealthがWorkloadを非アクティブ化してKueueがWorkloadを退避させることでNodeから離れます。
+        分散Jobを再起動できる場合はNodeHealthがWorkloadに引き継ぎ用のマーカーを残します。Controllerはそのマーカーを読み取った後に新しいAttemptを作成します。
+        実験AではDCGMによる情報収集とWorkloadの退避を明示的に有効化するために<code>--gpu-fault-source=dcgm</code>と<code>--gpu-fault-evict-workloads</code>を指定してOperatorを起動しました。</p>
+
+        <p>すべてのケースで両Rankをまとめて再起動しWorld sizeは変わりません。これはTrainerがメンバー構成の固定されたProcess Groupを使用しており他のRankがStepを実行している途中に新しいRankが単独で参加できないためです。</p><h2 id="design">設計: 両Rankの停止確認後のEFS上のCheckpointからの再開<a class="anchor" href="#design" aria-label="この節へのリンク">#</a></h2>
+
+        <p>復旧時の最大のリスクは新しい実行がCheckpointを読み取る間も古い実行が同じ場所への書き込みを続けていることです。
+        Nodeオブジェクトの削除後にPodGCがPodを削除してもマシンが停止した証拠にはなりません。
+        そのためこの設計では強制削除を使用せずNodeの削除だけでは実行の停止確認として扱いません。
+        この節の処理順序は設計目標を示しています。2026-11-04に使用した実装との差異については次の小節で別途説明します。</p>
+
+<figure class="diagram fig-play fp-trail">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg viewBox="-2 -2 788 484" role="img" aria-labelledby="er1-t er1-d" class="figure-svg"><title id="er1-t">Attempt 1 から Attempt 2 までの再起動の順序</title><desc id="er1-d">AWS Cloud と Amazon EKS の枠の中で Attempt 1 は Node A で Rank 0 を、Node B で Rank 1 を実行します。Rank 1 が失敗すると NodeHealth が Controller に引き継ぎの印を残します。Controller は Job を削除し Attempt 1 の 2 つの Rank がどちらも停止するまで待ちます。終了した Instance は Runner が EC2 API から terminated を読み取り Fence を記録します。Controller が同じ名前の Job を作ると Attempt 2 は Node A で Rank 0 を、Spare Node または Auto Scaling が起動した新しい Node で Rank 1 を実行します。Attempt 2 の 2 つの Rank は同じ EFS Checkpoint から再開します。</desc><defs><marker id="er1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="er1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="er1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="er1-i0" viewBox="0 0 40 40">
+    
+    <g id="er1-i0-Icon-Architecture-Group/32/AWS-Cloud-logo_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <rect id="er1-i0-Rectangle" fill="#242F3E" x="0" y="0" width="40" height="40"></rect>
+        <path d="M32.6982,23.9008 C33.0592,24.3698 32.2982,26.2998 31.9572,27.1638 C31.8532,27.4258 32.0752,27.5288 32.3072,27.3318 C33.8202,26.0478 34.2122,23.3568 33.9012,22.9688 C33.5942,22.5828 30.9502,22.2518 29.3382,23.4008 C29.0892,23.5778 29.1322,23.8218 29.4072,23.7898 C30.3152,23.6778 32.3382,23.4328 32.6982,23.9008 L32.6982,23.9008 Z M31.8562,25.9098 C32.3742,25.5318 31.9302,24.9688 31.4022,25.1898 C27.8892,26.6538 24.0752,27.3628 20.6022,27.3628 C15.4592,27.3628 10.4752,25.9738 6.4462,23.6678 C6.0942,23.4658 5.8332,23.8228 6.1272,24.0818 C9.8602,27.3978 14.7962,29.3908 20.2742,29.3908 C24.1842,29.3908 28.7252,28.1828 31.8562,25.9098 L31.8562,25.9098 Z M29.7122,20.6948 C29.2142,20.6948 28.7272,20.6418 28.2532,20.5338 C27.7772,20.4248 27.4132,20.3018 27.1602,20.1608 C27.0052,20.0768 26.9082,19.9888 26.8692,19.9028 C26.8312,19.8148 26.8112,19.7288 26.8112,19.6428 L26.8112,19.1738 C26.8112,18.9798 26.8842,18.8808 27.0272,18.8808 C27.0822,18.8808 27.1402,18.8938 27.2002,18.9138 C27.2612,18.9368 27.3412,18.9688 27.4412,19.0118 C27.7612,19.1528 28.1082,19.2598 28.4852,19.3358 C28.8612,19.4108 29.2362,19.4488 29.6112,19.4488 C30.2082,19.4488 30.6692,19.3468 30.9952,19.1408 C31.3222,18.9368 31.4842,18.6458 31.4842,18.2678 C31.4842,18.0078 31.3992,17.7928 31.2272,17.6188 C31.0562,17.4448 30.7382,17.2858 30.2752,17.1338 L28.9002,16.7128 C28.2032,16.4968 27.6982,16.1838 27.3832,15.7748 C27.0682,15.3628 26.9112,14.9158 26.9112,14.4278 C26.9112,14.0408 26.9962,13.6988 27.1692,13.4008 C27.3392,13.1038 27.5642,12.8508 27.8452,12.6398 C28.1302,12.4298 28.4592,12.2718 28.8342,12.1618 C29.2082,12.0548 29.6062,11.9998 30.0262,11.9998 C30.2362,11.9998 30.4492,12.0138 30.6662,12.0408 C30.8812,12.0668 31.0852,12.1028 31.2782,12.1458 C31.4712,12.1908 31.6512,12.2388 31.8162,12.2918 C31.9822,12.3468 32.1142,12.4008 32.2152,12.4538 C32.3462,12.5288 32.4392,12.6048 32.4962,12.6808 C32.5512,12.7558 32.5792,12.8578 32.5792,12.9888 L32.5792,13.4248 C32.5792,13.6198 32.5072,13.7158 32.3622,13.7158 C32.2852,13.7158 32.1652,13.6798 31.9982,13.6038 C31.4582,13.3648 30.8482,13.2478 30.1772,13.2478 C29.6352,13.2478 29.2142,13.3338 28.9162,13.5058 C28.6172,13.6798 28.4682,13.9548 28.4682,14.3328 C28.4682,14.5908 28.5622,14.8098 28.7512,14.9878 C28.9392,15.1658 29.2862,15.3358 29.7952,15.4988 L31.1372,15.9208 C31.8222,16.1348 32.3112,16.4328 32.6032,16.8088 C32.8972,17.1878 33.0442,17.6188 33.0442,18.1038 C33.0442,18.5048 32.9612,18.8638 32.7942,19.1818 C32.6282,19.5008 32.3992,19.7718 32.1052,19.9988 C31.8132,20.2258 31.4632,20.3978 31.0542,20.5168 C30.6442,20.6368 30.1972,20.6948 29.7122,20.6948 L29.7122,20.6948 Z M17.5472,20.4508 C17.3812,20.4508 17.2602,20.4238 17.1822,20.3638 C17.1042,20.3028 17.0382,20.1828 16.9832,19.9988 L14.7612,12.8418 C14.7082,12.6578 14.6792,12.5348 14.6792,12.4708 C14.6792,12.3198 14.7572,12.2438 14.9122,12.2438 L15.8392,12.2438 C16.0162,12.2438 16.1402,12.2738 16.2132,12.3338 C16.2842,12.3918 16.3472,12.5118 16.4022,12.6978 L17.9932,18.8178 L19.4702,12.6978 C19.5142,12.5118 19.5742,12.3918 19.6512,12.3338 C19.7282,12.2738 19.8552,12.2438 20.0312,12.2438 L20.7962,12.2438 C20.9712,12.2438 21.0982,12.2738 21.1762,12.3338 C21.2532,12.3918 21.3142,12.5118 21.3582,12.6978 L22.8512,18.8988 L24.4912,12.6978 C24.5462,12.5118 24.6092,12.3918 24.6812,12.3338 C24.7542,12.2738 24.8772,12.2438 25.0542,12.2438 L25.9322,12.2438 C26.0882,12.2438 26.1652,12.3198 26.1652,12.4708 C26.1652,12.5118 26.1582,12.5618 26.1492,12.6148 C26.1362,12.6708 26.1162,12.7458 26.0812,12.8418 L23.7952,19.9988 C23.7402,20.1828 23.6732,20.3028 23.5952,20.3638 C23.5182,20.4238 23.3962,20.4508 23.2312,20.4508 L22.4182,20.4508 C22.2422,20.4508 22.1152,20.4208 22.0382,20.3568 C21.9612,20.2918 21.9002,20.1658 21.8562,19.9838 L20.3802,14.0238 L18.9232,19.9838 C18.8792,20.1658 18.8172,20.2918 18.7402,20.3568 C18.6622,20.4208 18.5362,20.4508 18.3592,20.4508 L17.5472,20.4508 Z M9.9392,19.4488 C10.2502,19.4488 10.5752,19.3918 10.9182,19.2788 C11.2602,19.1648 11.5582,18.9688 11.8122,18.6868 C11.9682,18.5148 12.0742,18.3178 12.1362,18.0958 C12.1962,17.8758 12.2252,17.6088 12.2252,17.2948 L12.2252,16.9068 C11.9512,16.8418 11.6612,16.7908 11.3562,16.7528 C11.0522,16.7158 10.7572,16.6958 10.4692,16.6958 C9.8402,16.6958 9.3692,16.8198 9.0612,17.0688 C8.7522,17.3168 8.5962,17.6718 8.5962,18.1388 C8.5962,18.5698 8.7132,18.8948 8.9452,19.1168 C9.1772,19.3388 9.5092,19.4488 9.9392,19.4488 L9.9392,19.4488 Z M13.7852,18.0408 C13.7852,18.3858 13.8202,18.6598 13.8922,18.8658 C13.9652,19.0718 14.0672,19.2938 14.1992,19.5298 C14.2432,19.6058 14.2652,19.6758 14.2652,19.7388 C14.2652,19.8378 14.2042,19.9298 14.0832,20.0148 L13.4862,20.4048 C13.3982,20.4578 13.3152,20.4858 13.2382,20.4858 C13.1372,20.4858 13.0442,20.4428 12.9562,20.3568 C12.8222,20.2258 12.7102,20.0838 12.6172,19.9268 C12.5212,19.7708 12.4252,19.5878 12.3262,19.3828 C11.5852,20.2358 10.6582,20.6628 9.5422,20.6628 C8.7462,20.6628 8.1162,20.4428 7.6512,19.9988 C7.1882,19.5568 6.9562,18.9628 6.9562,18.2188 C6.9562,17.4318 7.2432,16.7958 7.8192,16.3158 C8.3922,15.8358 9.1672,15.5948 10.1382,15.5948 C10.4592,15.5948 10.7932,15.6198 11.1412,15.6678 C11.4882,15.7158 11.8512,15.7848 12.2252,15.8708 L12.2252,15.1918 C12.2252,14.4898 12.0782,13.9958 11.7792,13.7088 C11.4812,13.4228 10.9682,13.2808 10.2392,13.2808 C9.9062,13.2808 9.5662,13.3198 9.2182,13.4008 C8.8712,13.4818 8.5302,13.5868 8.1992,13.7158 C8.0442,13.7808 7.9332,13.8218 7.8682,13.8378 C7.8022,13.8538 7.7522,13.8618 7.7192,13.8618 C7.5872,13.8618 7.5192,13.7658 7.5192,13.5698 L7.5192,13.1178 C7.5192,12.9658 7.5432,12.8578 7.5872,12.7948 C7.6312,12.7288 7.7192,12.6638 7.8522,12.5998 C8.1832,12.4368 8.5812,12.2968 9.0442,12.1788 C9.5092,12.0598 10.0002,11.9998 10.5202,11.9998 C11.6462,11.9998 12.4722,12.2528 12.9972,12.7528 C13.5212,13.2548 13.7852,14.0128 13.7852,15.0278 L13.7852,18.0408 Z" id="er1-i0-Fill-1" fill="#FFFFFF"></path>
+    </g>
+</symbol><symbol id="er1-i1" viewBox="0 0 40 40">
+    
+    <g id="er1-i1-Icon-Architecture/32/Arch_Amazon-Elastic-Kubernetes-Service_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="er1-i1-Icon-Architecture-BG/32/Compute" fill="#ED7100">
+            <rect id="er1-i1-Rectangle" x="0" y="0" width="40" height="40"></rect>
+        </g>
+        <path d="M19.403,16.1433741 L19.403,19.4551416 L22.273,16.1433741 L23.716,16.1433741 L20.465,20.1487363 L23.882,24.3702329 L22.459,24.3702329 L19.403,20.5652861 L19.403,24.3564789 L18.117,24.3564789 L18.117,16.1433741 L19.403,16.1433741 Z M32,24.2493941 L28,21.8925474 L28,15.8250672 C28,15.6354584 27.888,15.4625509 27.713,15.3810093 L22,12.736311 L22,8.28492611 L32,13.1823337 L32,24.2493941 Z M32.722,12.4386351 L21.722,7.05197797 C21.567,6.97534852 21.383,6.98419038 21.237,7.0735914 C21.09,7.16299242 21,7.32116346 21,7.49112364 L21,13.0477409 C21,13.2373497 21.111,13.4112396 21.287,13.4917988 L27,16.1364971 L27,22.1705748 C27,22.3434823 27.091,22.5026357 27.243,22.5910543 L32.243,25.5383407 C32.322,25.5854973 32.411,25.6090756 32.5,25.6090756 C32.585,25.6090756 32.67,25.5874622 32.746,25.5452177 C32.903,25.4577816 33,25.2946984 33,25.1178612 L33,12.8777808 C33,12.6921017 32.892,12.5211591 32.722,12.4386351 L32.722,12.4386351 Z M19.995,32.9517485 L9,27.3165369 L9,13.1685797 L18,8.32029355 L18,12.7618542 L13.254,15.3977106 C13.096,15.4851468 13,15.64823 13,15.8250672 L13,24.6669264 C13,24.8457284 13.099,25.0107765 13.258,25.0972302 L19.758,28.6123605 C19.909,28.693902 20.091,28.693902 20.24,28.6133429 L26.49,25.2416472 L30.036,27.5719684 L19.995,32.9517485 Z M26.794,24.2592184 C26.638,24.1570458 26.439,24.1491864 26.275,24.2366226 L20,27.6220722 L14,24.3771099 L14,16.1119364 L18.746,13.4750975 C18.903,13.3886437 19,13.2245781 19,13.0477409 L19,7.49112364 C19,7.31723374 18.907,7.15709785 18.755,7.06867926 C18.603,6.98026067 18.415,6.97731338 18.259,7.0598374 L8.259,12.4474769 C8.099,12.5339307 8,12.6989787 8,12.8777808 L8,27.6142128 C8,27.797927 8.103,27.9649399 8.268,28.0504112 L19.768,33.944984 C19.84,33.9813339 19.921,34 20,34 C20.082,34 20.165,33.9803514 20.239,33.9400718 L31.239,28.045499 C31.392,27.962975 31.491,27.8087337 31.499,27.6368087 C31.507,27.4648836 31.424,27.3018004 31.278,27.2065048 L26.794,24.2592184 Z" id="er1-i1-Amazon-Elastic-Kubernetes-Service_Icon_32_Squid" fill="#FFFFFF"></path>
+    </g>
+</symbol><symbol id="er1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="er1-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="er1-i4" viewBox="0 0 16 16"><path fill="#3a3340" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="er1-i5" viewBox="0 0 16 16"><path fill="#3a3340" d="M8.32 3.828A3.44 3.44 0 0 1 13.954 7H15v1h-1.373q-.182.361-.455.68l-.012.014L8 13.866 2.84 8.694l-.012-.014A3.4 3.4 0 0 1 2.373 8H1V7h1.046A3.44 3.44 0 0 1 7.68 3.828l.012.011.308.302.308-.302ZM3.563 8l.012.014L8 12.45l4.425-4.436.012-.014H12V7h.935a2.44 2.44 0 0 0-3.951-2.424L8 5.542l-.984-.966A2.44 2.44 0 0 0 3.065 7h1.728l1.966-1.966.902 3.368L8.756 7H11v1H9.244l-2.03 2.598-.973-3.632L5.207 8Z"/></symbol><symbol id="er1-i6" viewBox="0 0 16 16"><path fill="#d62976" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="er1-i7" viewBox="0 0 16 16"><path fill="#d62976" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#d62976" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="er1-i8" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="er1-i9" viewBox="0 0 40 40">
+    
+    <g id="er1-i9-Icon-Architecture/32/Arch_Amazon-EC2_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="er1-i9-Icon-Architecture-BG/32/Compute" fill="#ED7100">
+            <rect id="er1-i9-Rectangle" x="0" y="0" width="40" height="40"></rect>
+        </g>
+        <path d="M26.052,27 L26,13.948 L13,14 L13,27.052 L26.052,27 Z M27,14 L29,14 L29,15 L27,15 L27,17 L29,17 L29,18 L27,18 L27,20 L29,20 L29,21 L27,21 L27,23 L29,23 L29,24 L27,24 L27,26 L29,26 L29,27 L27,27 L27,27.052 C27,27.575 26.574,28 26.052,28 L26,28 L26,30 L25,30 L25,28 L23,28 L23,30 L22,30 L22,28 L20,28 L20,30 L19,30 L19,28 L17,28 L17,30 L16,30 L16,28 L14,28 L14,30 L13,30 L13,28 L12.948,28 C12.426,28 12,27.575 12,27.052 L12,27 L10,27 L10,26 L12,26 L12,24 L10,24 L10,23 L12,23 L12,21 L10,21 L10,20 L12,20 L12,18 L10,18 L10,17 L12,17 L12,15 L10,15 L10,14 L12,14 L12,13.948 C12,13.425 12.426,13 12.948,13 L13,13 L13,11 L14,11 L14,13 L16,13 L16,11 L17,11 L17,13 L19,13 L19,11 L20,11 L20,13 L22,13 L22,11 L23,11 L23,13 L25,13 L25,11 L26,11 L26,13 L26.052,13 C26.574,13 27,13.425 27,13.948 L27,14 Z M21,33 L7,33 L7,19 L9,19 L9,18 L7.062,18 C6.477,18 6,18.477 6,19.062 L6,32.938 C6,33.523 6.477,34 7.062,34 L20.939,34 C21.524,34 22,33.523 22,32.938 L22,31 L21,31 L21,33 Z M34,7.062 L34,20.938 C34,21.523 33.524,22 32.939,22 L30,22 L30,21 L33,21 L33,7 L19,7 L19,10 L18,10 L18,7.062 C18,6.477 18.477,6 19.062,6 L32.939,6 C33.524,6 34,6.477 34,7.062 L34,7.062 Z" id="er1-i9-Amazon-EC2_Icon_32_Squid" fill="#FFFFFF"></path>
+    </g>
+</symbol><symbol id="er1-i10" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 3h12v10H2Zm11 3H3v6h10ZM3 4v1h10V4Zm2.293 5L4.146 7.854l.708-.708L6.707 9l-1.853 1.854-.708-.708ZM10 11H7v-1h3Z"/></symbol><symbol id="er1-i11" viewBox="0 0 16 16"><path fill="#3a3340" d="m8 2.009 5.978 1.601.021.361v.003L14 3.98l.001.021.003.077q.004.102.006.286c.002.245-.002.594-.027 1.016a16 16 0 0 1-.5 3.188c-.645 2.384-2.102 5.102-5.362 5.917l-.121.03-.121-.03c-3.26-.815-4.717-3.533-5.362-5.917a16 16 0 0 1-.501-3.188 16 16 0 0 1-.026-1.016q.002-.184.006-.286l.003-.077L2 3.98l.001-.006v-.002L2.5 4l-.499-.029.021-.361ZM2.99 4.386c-.002.226.002.547.025.937.045.798.167 1.871.468 2.984.596 2.208 1.86 4.455 4.517 5.176 2.657-.721 3.921-2.968 4.517-5.176.301-1.113.423-2.186.468-2.984.022-.39.026-.711.025-.937L8 3.044ZM13.5 4l.499-.029z"/></symbol><symbol id="er1-i12" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="er1-i13" viewBox="0 0 40 40">
+    
+    <g id="er1-i13-Icon-Architecture/32/Arch_Amazon-EC2-Auto-Scaling_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="er1-i13-Icon-Architecture-BG/32/Compute" fill="#ED7100">
+            <rect id="er1-i13-Rectangle" x="0" y="0" width="40" height="40"></rect>
+        </g>
+        <path d="M24,17.9619642 L24,16.4376293 C24,16.1571517 23.775,15.9295177 23.5,15.9295177 L16.5,15.9295177 C16.225,15.9295177 16,16.1571517 16,16.4376293 L16,17.9619642 L16,18.9781875 L16,21.0106341 L16,22.0268573 L16,23.5511922 C16,23.8316699 16.225,24.0593039 16.5,24.0593039 L18,24.0593039 L19,24.0593039 L21,24.0593039 L22,24.0593039 L23.5,24.0593039 C23.775,24.0593039 24,23.8316699 24,23.5511922 L24,22.0268573 L24,21.0106341 L24,18.9781875 L24,17.9619642 Z M25,14.9132944 L26,14.9132944 L26,15.9295177 L24.908,15.9295177 C24.964,16.0890647 25,16.258774 25,16.4376293 L25,17.9619642 L26,17.9619642 L26,18.9781875 L25,18.9781875 L25,21.0106341 L26,21.0106341 L26,22.0268573 L25,22.0268573 L25,23.5511922 C25,23.7300475 24.964,23.8997568 24.908,24.0593039 L25,24.0593039 L26,24.0593039 L26,25.0755272 L25,25.0755272 L25,26.0917504 L24,26.0917504 L24,25.0755272 L24,24.9820346 C23.843,25.0389431 23.676,25.0755272 23.5,25.0755272 L22,25.0755272 L22,26.0917504 L21,26.0917504 L21,25.0755272 L19,25.0755272 L19,26.0917504 L18,26.0917504 L18,25.0755272 L16.5,25.0755272 C16.324,25.0755272 16.157,25.0389431 16,24.9820346 L16,25.0755272 L16,26.0917504 L15,26.0917504 L15,25.0755272 L14,25.0755272 L14,24.0593039 L15,24.0593039 L15.092,24.0593039 C15.036,23.8997568 15,23.7300475 15,23.5511922 L15,22.0268573 L14,22.0268573 L14,21.0106341 L15,21.0106341 L15,18.9781875 L14,18.9781875 L14,17.9619642 L15,17.9619642 L15,16.4376293 C15,16.258774 15.036,16.0890647 15.092,15.9295177 L14,15.9295177 L14,14.9132944 L15,14.9132944 L15,13.8970711 L16,13.8970711 L16,14.9132944 L16,15.0067869 C16.157,14.9498784 16.324,14.9132944 16.5,14.9132944 L18,14.9132944 L18,13.8970711 L19,13.8970711 L19,14.9132944 L21,14.9132944 L21,13.8970711 L22,13.8970711 L22,14.9132944 L23.5,14.9132944 C23.676,14.9132944 23.843,14.9498784 24,15.0067869 L24,14.9132944 L24,13.8970711 L25,13.8970711 L25,14.9132944 Z M21,31.8364606 L21,27.1079737 L20,27.1079737 L20,31.8364606 L17.881,29.3070809 L17.119,29.9666098 L20.5,34 L23.881,29.9666098 L23.119,29.3070809 L21,31.8364606 Z M9.176,17.8410336 L11.665,19.9944108 L6,19.9944108 L6,21.0106341 L11.665,21.0106341 L9.176,23.1640112 L9.824,23.9383733 L13.795,20.5025224 L9.824,17.0666715 L9.176,17.8410336 Z M34,19.9944108 L28.335,19.9944108 L30.824,17.8410336 L30.176,17.0666715 L26.205,20.5025224 L30.176,23.9383733 L30.824,23.1640112 L28.335,21.0106341 L34,21.0106341 L34,19.9944108 Z M17.881,10.6939353 L17.119,10.0344064 L20.5,6 L23.881,10.0344064 L23.119,10.6939353 L21,8.16455558 L21,12.8808478 L20,12.8808478 L20,8.16455558 L17.881,10.6939353 Z" id="er1-i13-Amazon-EC2-Auto-Scaling_Icon_32_Squid" fill="#FFFFFF"></path>
+    </g>
+</symbol><symbol id="er1-i14" viewBox="0 0 40 40">
+    
+    <g id="er1-i14-Icon-Architecture/32/Arch_Amazon-EFS_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="er1-i14-Icon-Architecture-BG/32/Storage" fill="#7AA116">
+            <rect id="er1-i14-Rectangle" x="0" y="0" width="40" height="40"></rect>
+        </g>
+        <g id="er1-i14-Icon-Service/32/Amazon-EFS_32" transform="translate(6.000000, 6.000000)" fill="#FFFFFF">
+            <path d="M27,23 L28,23 L28,27.5 C28,27.776 27.776,28 27.5,28 L23,28 L23,27 L26.293,27 L22.646,23.354 L23.354,22.646 L27,26.293 L27,23 Z M5.354,23.354 L1.707,27 L5,27 L5,28 L0.5,28 C0.224,28 0,27.776 0,27.5 L0,23 L1,23 L1,26.293 L4.646,22.646 L5.354,23.354 Z M28,0.5 L28,5 L27,5 L27,1.707 L23.354,5.354 L22.646,4.646 L26.293,1 L23,1 L23,0 L27.5,0 C27.776,0 28,0.224 28,0.5 L28,0.5 Z M1,5 L0,5 L0,0.5 C0,0.224 0.224,0 0.5,0 L5,0 L5,1 L1.707,1 L5.354,4.646 L4.646,5.354 L1,1.707 L1,5 Z M6.474,10.31 C6.474,10.539 6.492,10.768 6.518,10.988 C6.548,11.238 6.387,11.471 6.142,11.532 C5.077,11.796 3.292,12.62 3.292,15.162 L3.299,15.397 C3.381,16.902 4.373,18.178 5.825,18.68 L5.499,19.625 C3.66,18.99 2.405,17.365 2.302,15.486 C2.296,15.349 2.292,15.256 2.292,15.162 C2.292,12.989 3.477,11.341 5.485,10.681 C5.479,10.558 5.474,10.434 5.474,10.31 C5.474,7.871 7.124,5.34 9.312,4.423 C11.867,3.351 14.579,3.886 16.561,5.85 C17.158,6.443 17.651,7.159 18.031,7.983 C19.631,6.723 22.532,7.288 22.933,10.561 C25.418,11.2 26.781,12.833 26.781,15.191 C26.781,17.792 25.368,18.895 24.184,19.362 L23.816,18.431 C25.139,17.911 25.781,16.851 25.781,15.191 C25.781,13.188 24.632,11.931 22.364,11.455 C22.144,11.409 21.98,11.22 21.968,10.995 C21.86,9.168 20.82,8.351 19.836,8.351 C19.225,8.351 18.647,8.651 18.254,9.175 C18.145,9.321 17.967,9.396 17.779,9.369 C17.598,9.341 17.445,9.216 17.384,9.042 C17.034,8.064 16.506,7.205 15.856,6.559 C15.047,5.758 12.828,4.033 9.698,5.346 C7.89,6.103 6.474,8.284 6.474,10.31 L6.474,10.31 Z M20,23 L8,23 L8,15.5 C8,15.289 8.04,15.131 8.109,15.067 C8.188,14.992 8.366,14.993 8.5,15 L9.897,15 C10.168,15 10.39,14.772 10.397,14.502 C10.4,14.403 10.467,14.155 10.53,13.999 L12.387,13.991 C12.433,14.147 12.475,14.384 12.475,14.5 C12.475,14.776 12.698,15 12.975,15 L19.675,14.999 C19.793,14.99 19.832,15.023 19.845,15.035 C19.92,15.105 20,15.326 20,15.733 L20,23 Z M22.307,16.5 L21,20.419 L21,16.5 L22.307,16.5 Z M23.475,16.158 C23.525,16.006 23.5,15.838 23.405,15.708 C23.312,15.577 23.161,15.5 23,15.5 L20.984,15.5 C20.949,14.967 20.801,14.56 20.527,14.304 C20.36,14.149 20.072,13.969 19.641,14 L13.414,14 C13.329,13.599 13.128,13.089 12.646,13 L10.312,13 C9.816,13 9.585,13.564 9.479,14 L8.534,14.001 C8.079,13.969 7.698,14.081 7.427,14.336 C7.144,14.6 7,14.992 7,15.5 L7,23.5 C7,23.776 7.224,24 7.5,24 L20.5,24 C20.721,24 20.902,23.854 20.969,23.656 L20.975,23.658 L23.475,16.158 Z" id="er1-i14-Amazon-EFS_Icon_32_Squid"></path>
+        </g>
+    </g>
+</symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="478" rx="4" fill="none" stroke="#232f3e" stroke-width="1.4"/><use href="#er1-i0" x="1" y="1" width="26" height="26"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">AWS Cloud</tspan></text><rect x="13" y="36" width="758" height="432" rx="4" fill="none" stroke="#ed7100" stroke-width="1.4"/><use href="#er1-i1" x="13" y="36" width="26" height="26"/><text x="47" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">Amazon EKS、ap-northeast-2a、g5.xlarge</tspan></text><rect x="196" y="66" width="300" height="150" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="196" y="66" width="26" height="26" fill="#8a8a8a"/><use href="#er1-i2" x="201" y="71" width="16" height="16"/><text x="230" y="84" font-size="13" fill="#3a3340"><tspan font-weight="600">Attempt 1</tspan></text><rect x="196" y="262" width="300" height="140" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="196" y="262" width="26" height="26" fill="#8a8a8a"/><use href="#er1-i2" x="201" y="267" width="16" height="16"/><text x="230" y="280" font-size="13" fill="#3a3340"><tspan font-weight="600">Attempt 2</tspan></text><g><use href="#er1-i3" x="252.0" y="110" width="36" height="36"/><text x="270" y="164" font-size="13" fill="#3a3340" text-anchor="middle">Node A</text><text x="270" y="180" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Rank 0</text></g><g><use href="#er1-i4" x="72.0" y="96" width="36" height="36"/><text x="90" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Controller</text><text x="90" y="166" font-size="11.5" fill="#8a8a8a" text-anchor="middle">MLTrainingJob</text></g><g><use href="#er1-i5" x="72.0" y="306" width="36" height="36"/><text x="90" y="360" font-size="13" fill="#3a3340" text-anchor="middle">NodeHealth</text><text x="90" y="376" font-size="11.5" fill="#8a8a8a" text-anchor="middle">DCGM シグナル</text></g><g data-s="1"><g><use href="#er1-i6" x="402.0" y="110" width="36" height="36" data-pulse="1:200"/><text x="420" y="164" font-size="13" fill="#3a3340" text-anchor="middle">Node B</text><text x="420" y="180" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Rank 1</text></g><use href="#er1-i7" x="446" y="102" width="20" height="20" data-pulse="1:500"/><path d="M90 300 V 182" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#er1-p)" stroke-dasharray="6 4" data-draw="1:800"/><g data-badge="1"><circle cx="112" cy="302" r="9" fill="#5b2a86"/><text x="112" y="306" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M118 114 H 196" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#er1-a)" data-draw="2:0"/><use href="#er1-i8" x="335" y="176" width="22" height="22" data-pulse="2:500"/><g data-badge="2"><circle cx="140" cy="104" r="9" fill="#5b2a86"/><text x="140" y="108" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-pulse="3:0"><use href="#er1-i9" x="652" y="96" width="36" height="36"/><text x="670" y="150" font-size="13" fill="#3a3340" text-anchor="middle">EC2 API</text></g><path d="M670 158 V 196" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#er1-a)" data-draw="3:300"/><g><use href="#er1-i10" x="652.0" y="204" width="36" height="36" data-pulse="3:600"/><text x="670" y="258" font-size="13" fill="#3a3340" text-anchor="middle">Runner</text><text x="670" y="274" font-size="11.5" fill="#8a8a8a" text-anchor="middle">実験</text></g><path d="M640 222 H 600 V 240 H 346 V 204" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#er1-a)" stroke-dasharray="6 4" data-draw="3:900"/><use href="#er1-i11" x="512" y="212" width="20" height="20" data-pulse="3:1300"/><text x="538" y="227" font-size="12" fill="#3a3340" text-anchor="start">Fence</text><g data-badge="3"><circle cx="692" cy="200" r="9" fill="#5b2a86"/><text x="692" y="204" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M128 126 H 160 V 286 H 196" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#er1-a)" data-draw="4:0"/><g><use href="#er1-i3" x="252.0" y="306" width="36" height="36" data-pulse="4:400"/><text x="270" y="360" font-size="13" fill="#3a3340" text-anchor="middle">Node A</text><text x="270" y="376" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Rank 0</text></g><g><use href="#er1-i12" x="402.0" y="306" width="36" height="36" data-pulse="4:600"/><text x="420" y="360" font-size="13" fill="#3a3340" text-anchor="middle">Spare または新しい Node</text><text x="420" y="376" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Rank 1</text></g><g data-pulse="4:800"><use href="#er1-i13" x="652" y="306" width="36" height="36"/><text x="670" y="360" font-size="13" fill="#3a3340" text-anchor="middle">Auto Scaling</text></g><path d="M640 324 H 462" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#er1-a)" stroke-dasharray="6 4" data-draw="4:1000"/><g data-badge="4"><circle cx="176" cy="300" r="9" fill="#5b2a86"/><text x="176" y="304" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g><g data-s="5"><g data-pulse="5:0"><use href="#er1-i14" x="560" y="420" width="30" height="30"/></g><text x="598" y="440" font-size="13" fill="#3a3340" text-anchor="start">EFS Checkpoint</text><path d="M556 435 H 270 V 388" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#er1-b)" data-draw="5:300"/><path d="M420 435 V 388" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#er1-b)" data-draw="5:500"/><g data-badge="5"><circle cx="552" cy="418" r="9" fill="#5b2a86"/><text x="552" y="422" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g></g></g></svg>
+  </div>
+  <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から再生</button></div>
+  <ol class="fp-steps"><li><span>Attempt 1 の Rank 1 が Node B で失敗します。<br>GPU 障害の場合は NodeHealth が DCGM シグナルを見て Workload に引き継ぎの印を残します。</span></li><li><span>Controller は記録した UID を前提条件にして Job を削除します。<br>Attempt 1 の Job、Pod、Workload がすべて消えるまで待ちます。</span></li><li><span>終了を確認できない Node には Fence が必要です。<br>実験 A では Runner が EC2 API から terminated を読み取った後に Fence の記録を残しました。</span></li><li><span>Controller が同じ名前の Job を一時停止状態で作り Kueue が新しい Workload を承認します。<br>Rank 1 は Spare Node または Auto Scaling が起動した新しい Node で開始します。</span></li><li><span>Rank 0 が LATEST を読み取り MANIFEST を検証します。<br>Attempt 2 の 2 つの Rank が同じ Checkpoint から再開します。</span></li></ol>
+  <figcaption>ControllerがAttempt 1の両Rankの停止を確認した後にAttempt 2の両Rankが同じCheckpointから再開します。<span class="fig-credit">アイコン: AWS Architecture Icons, <a href="https://github.com/kubernetes/community/tree/main/icons">Kubernetes Icons Set</a>(CC BY 4.0), <a href="https://github.com/NVIDIA/icons">NVIDIA GUI Icons</a>(CC BY 4.0)</span></figcaption>
+</figure>
+
+        <h3 id="restart-sequence-and-design">再起動の処理順序と設計目標</h3>
+
+        <p>Jobが実行されるたびに1つのAttemptを記録します。失敗したAttemptは<code>Stopping</code>で実行の停止確認を待ちます。その後<code>Stopped</code>に遷移して次のAttemptまたは<code>Failed</code>へ進みます。</p>
+
+        <ul>
+          <li><span class="step-badge">1</span> 障害検出
+            <ul><li>設計目標<ul><li>Failed状態のRank Pod</li><li>記録されたRank数を下回る稼働中のRank数</li><li><code>FailureTarget</code>または<code>Failed</code>条件がTrueに設定されたJob</li><li>NodeHealthからのDCGM障害の引き継ぎ用マーカー</li></ul></li><li>実験AのController<ul><li>PodやNodeの直接監視なし</li><li>Jobの失敗や削除またはNodeHealthの引き継ぎ用マーカーに基づく再起動</li></ul></li></ul></li>
+          <li><span class="step-badge">2</span> 停止確認
+            <ul><li>記録済みのUIDを事前条件とした既存Jobの削除</li><li>Job、当該AttemptのPod、記録済みのUIDを持つWorkloadがすべてなくなるまでの待機</li><li>各Rankの停止証拠またはそのNodeのFenceを待機</li></ul></li>
+          <li><span class="step-badge">3</span> Fence
+            <ul><li>停止を確認できないNodeに限って必要</li><li>運用者または実験Runnerによる明示的な確認記録の書き込み</li><li>確認がない場合はAttemptが<code>Stopping</code>にとどまり待機対象のNodeを明示</li></ul></li>
+          <li><span class="step-badge">4</span> 再作成
+            <ul><li>同じ名前で一時停止状態のJobを作成</li><li>Attemptごとに新しいrendezvous Serviceと<code>MASTER_ADDR</code></li><li>Kueueによる新しいWorkloadのAdmission<ul><li>この構成では物理Nodeの利用可能性を保証しないQuotaベースのAdmission</li></ul></li></ul></li>
+          <li><span class="step-badge">5</span> Checkpointからの再開
+            <ul><li>Rank 0が<code>LATEST</code>を読み取ってMANIFESTを検証した後にCheckpoint識別子を他のRankへ渡す</li><li>各RankがMANIFESTに記録された自身のShardのサイズとHashを検証</li><li>設計上のプロトコルでは全Rankが同じCheckpointを一緒に読み取るか一緒に直前のCheckpointへ戻ることが必要<ul><li>2026-11-04のTrainerでは一部の障害ケースで直前のCheckpointへの復帰が不可</li></ul></li></ul></li>
+        </ul>
+
+        <p>実験AのControllerはPodを直接監視していませんでした。
+        残存するRankがCollectiveでブロックされた場合は設定された60sのCollective TimeoutによりJobが失敗する可能性がありました。
+        Instance終了時にRunnerはEC2に問い合わせて<code>terminated</code>を読み取った後に<code>MLTrainingJob</code>へ<code>platform.lkhun9311.github.io/fenced-nodes</code> Annotationを書き込みました。
+        RunnerはFenceを記録する前にEC2 APIを通じてInstanceの終了を確認しました。Controllerはその確認記録のみを確認します。
+        この記録は停止確認段階でNodeが停止した証拠として使用されました。
+        終了したInstanceのPodはNodeオブジェクトの削除後にPodGCによって削除されることを想定していました。実際にどのコンポーネントが削除したかについては記録を確認していません。</p>
+
+        <p>Attemptごとに新しいrendezvous Serviceを作成する理由はDNS Cacheです。同じ名前を再利用するとResolverが古いAttemptのRank 0のアドレスを返す可能性があります。</p>
+
+        <p>この設計は実行中にControllerで障害が発生してもAttemptの重複を防ぐことを目指しています。
+        作成時の応答が失われた場合にControllerはJobのLabel内のAttempt Tokenが一致するときに限って既存Jobを引き継ぎます。
+        新しいAttemptのJobを削除しないように削除時には記録済みのUIDを事前条件として使用します。
+        再起動の残り許容回数は<code>Stopping</code>への遷移時に1回だけ減らします。
+        設計文書にはこの処理経路をenvtestで検証する計画が含まれています。この記事ではその検証の実行記録を確認していません。
+        古い実行が書き込みを続けるケースについてはWorkerをAPI Serverから切断する<code>cut-writer</code>ケースを使用してkindでテストしました。
+        EKS上の8件ではControllerの再起動、強制削除、Preemptionの処理経路を検証していません。</p>
+
+        <h3 id="differences-between-the-2026">2026-11-04の実装と設計との差異</h3>
+
+        <div class="cf-panel cf-panel--warning" aria-label="警告"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">2026-11-04の実験用実装における既知の不具合</p><dl><dt>2026-11-04の実験時点で未修正だった問題</dt><dd><ul><li>TrainerによるCheckpointの探索<ul><li>不正な形式のMANIFESTや読み取れないShardに遭遇した時点で探索を中止</li><li>異なるCheckpointディレクトリを指すMANIFESTを受け入れる可能性</li></ul></li><li>Rendezvousの待機<ul><li>Storeの作成とBarrierにそれぞれ600sが割り当てられるため最大で600sの2倍</li></ul></li><li>DCGMの引き継ぎ情報を読み取る前にJobの失敗を判定</li><li>Node名に紐付いたFenceとReadyの確認</li></ul></dd><dt>2026-11-04以降に修正した問題</dt><dd><ul><li>不正な形式のMANIFEST、読み取れないShard、異なるCheckpointディレクトリに遭遇した場合に全Rankが一緒に直前のCheckpointへ復帰<ul><li>3つの不具合をCPUベースのkind上のNFSでそれぞれ1回再現し修正後の復旧を確認</li></ul></li><li>600sのうち残り時間のみをRendezvous Barrierに割り当て</li><li>障害を判定する前にDCGMの引き継ぎ情報を読み取り</li><li>各RankのNodeのUIDを記録<ul><li>同じ名前で再登録されたNodeを実行の停止証拠として使用しない</li><li>2つのAttemptを用いたenvtestで検証済みだがRank Podが稼働するCluster上では未検証</li></ul></li></ul></dd><dt>2026-11-07に発見した不具合</dt><dd><ul><li>Ready状態のNode上からPodが消失したことを実行の停止確認として受け入れる</li><li>ControllerがPodを初めて観測する前にPodGCがPodを削除するケース<ul><li>Fenceが必要なNodeの記録が残らない</li></ul></li><li>PodGCが書き込んだFailed状態をkubeletからの終了報告として受け入れる</li></ul></dd><dt>2026-11-07の修正</dt><dd><ul><li>Rank Podに<code>rank-stopped</code> finalizerを追加</li><li>3種類の実行の停止証拠<ul><li>NodeにBindされていないPod</li><li>元のマシンであるReady状態のNode上でPodGCではなくkubeletが報告した終了</li><li>当該Attemptに対してFence済みのNode</li></ul></li></ul></dd><dt>実験Aでの観測結果</dt><dd><ul><li>Rank終了の2件はいずれもStep 12のCheckpointの<code>fsync</code>前に中断</li><li>両RankがStep 11から再開</li></ul></dd></dl></div>
+
+        <h3 id="checkpoint">EFS Checkpointプロトコル</h3>
+
+        <p>同じEFSをマウントできる復旧先候補のNodeからCheckpointを読み取ります。このPlatformではCheckpointへの共有アクセスにReadWriteManyのClaimが必要です。Webhookはこの要件を満たさないClaimを拒否します。
+        実験Aではap-northeast-2aにEFS Mount targetを1つ配置した構成を使用しました。2aで必要なCapacityを確保できない場合は別のAZに移動せずSessionを無効としました。
+        <code>maxRestarts</code>のデフォルト値である0では従来の動作を維持します。正の値を指定する場合は状態保存Volumeが必要です。実験の評価基準ではCheckpointを使用せずにStep 0から再起動した実行は復旧として数えません。</p>
+
+        <ul>
+          <li>各Rankが自身のShardを一時的な名前で書き込み<code>fsync</code>後に名前を変更</li>
+          <li>Rank 0が全ShardのHashとサイズを検証してMANIFESTを書き込み</li>
+          <li>MANIFESTに対して<code>fsync</code>を実行して閉じた後に一時ファイルの名前を変更して<code>LATEST</code>を置換</li>
+          <li>同じパスへの再書き込みを避けるためにパスにAttempt番号とCheckpoint UUIDを含める</li>
+        </ul>
+
+        <p>EFS上で個々の名前変更はアトミックですが複数のファイルにまたがるTransactionを提供するものではありません。EFSはClient間でclose-to-open consistencyを提供します。
+        そのため復旧時には各RankがMANIFESTに記録された自身のShardのサイズとHashを検証します。
+        テスト用TrainerはRankごとにModel、Optimizer、Scheduler、RNG、Samplerの位置を保存しました。対照ケースのみRNG状態を保存対象から除外しました。</p>
+
+        <p>540件の記録におけるRankごとのCheckpoint保存処理時間の中央値は<span class="em-hot">0.255s</span>で最大値は0.412sでした。
+        これはEFSへの書き込み時間だけではなくRank間でCheckpointについて合意してから<code>LATEST</code>を公開した後のBarrierまでの時間を測定したものです。
+        各Shardは16MiBのBallastと学習状態で構成されていました。RNGを保存しない対照ケースは集計から除外しました。</p>
+
+        <h3 id="selected-and-rejected-approaches">採用と不採用の方式</h3>
+
+        <div class="cf-panel cf-panel--decision" aria-label="設計判断"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">停止と再開の方式</p><dl><dt>採用した方式</dt><dd><ul><li>同じJob名の維持<ul><li>Attempt間の停止確認段階</li></ul></li><li>停止を確認できないNodeへの明示的なFence</li><li>EFS上のRankごとのCheckpoint</li></ul></dd><dt>採用理由</dt><dd><ul><li>Job名に依存する3つの処理: Workloadの関連付け、所有関係の検証、Webhookによる検索</li><li>Podの消失はProcessの停止証拠にはならない</li></ul></dd><dt>採用した方式のトレードオフ</dt><dd><ul><li>Kueue v0.18.3は所有者名に基づいてJobのWorkloadを検索<ul><li>UIDで識別される古いWorkloadがなくなるまで再起動を阻止</li><li>残存するfinalizerを削除せずに待機状態を報告</li></ul></li></ul></dd><dt>採用しなかった方式</dt><dd><ul><li>Attemptごとに新しいJob名を使用<ul><li>名前に依存する3つの検索処理すべての書き換えが必要</li><li>上記の待機の仕組みが信頼できないと判明した場合の代替案として保持</li></ul></li><li>Nodeの削除やPodの消失を実行の停止確認として受け入れる<ul><li>PodGCによって削除されたPodのProcessが書き込みを続けるリスク</li></ul></li><li>1つのRankのみを交換<ul><li>このメンバー構成が固定されたGroupにはStepの途中で新しいRankが参加できない</li></ul></li></ul></dd></dl></div><h2 id="measurements">測定結果: 4種類の障害条件での8件すべての最終Parameterがベースラインとの差1e-6以内<a class="anchor" href="#measurements" aria-label="この節へのリンク">#</a></h2>
+
+        <p>この節の数値は実験Aのものです。2026-11-04にap-northeast-2aにGPU Nodeを配置したEKSを1回プロビジョニングしたSession内で測定しました。</p>
+
+        <h3 id="measurement-environment">測定環境</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">実験Aの測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>ap-northeast-2aにGPU Nodeを配置したEKS</li><li>通常は3台のg5.xlarge GPU Node<ul><li>交換Nodeを待つケースでは障害注入前に2台に減らした状態から開始</li><li>NodeごとにA10Gを1枚</li></ul></li><li>Checkpoint用のEFS 1つ</li><li>Spare Nodeでは測定前にtorch Imageを実行済みでEFSのマウントも完了済み</li></ul></dd><dt>学習Job</dt><dd><ul><li>2-RankのNCCLテスト用Trainer</li><li>Step間に2sの待機を挟んで30 Stepを実行</li><li>各RankのShardに16MiBのBallast</li><li><code>maxRestarts</code> 1</li></ul></dd><dt>Timeout</dt><dd><ul><li>Collective 60s<ul><li>学習中のCollective操作に対するTimeout</li></ul></li><li>Rendezvous 600s<ul><li>Storeの作成とRendezvous Barrierにそれぞれ600sのTimeout</li></ul></li><li>ケース評価時間の上限720s<ul><li>各ケースのMLTrainingJob作成から終了状態への遷移までを測定する実験評価時間の上限</li><li>上限を超えたケースはTimeoutとして分類</li><li>上限の前後2s以内に終了したケースは2つの時計の時刻差により無効と判定</li></ul></li></ul></dd><dt>障害注入</dt><dd><ul><li>外部からの注入<ul><li>DCGMへの値注入とInstance終了</li><li><code>LATEST</code>がStep 10以降を指した後に実施</li><li>注入直前にStep 25がすでに記録されていた場合は無効</li></ul></li><li>Trainer内部での注入<ul><li>Rank終了の場合はStep 12のCheckpointの<code>fsync</code>前にRank 1が終了</li><li>RNGの対照ケースではStep 12の<code>LATEST</code>公開後にRank 0が終了</li></ul></li></ul></dd><dt>評価基準</dt><dd><ul><li>両Rankの最終Parameterの全成分がベースラインとの差1e-6以内</li><li>RNGの対照ケースでは差が1e-6を超えることが合格条件</li><li>Attempt 2の両RankがStep 0ではなく同じCheckpointから再開</li></ul></dd><dt>失われたStep</dt><dd><ul><li>失敗したAttemptのいずれかのRankが記録した最大のStepから再開Stepを引いた値</li></ul></dd><dt>サンプル</dt><dd><ul><li>4種類の障害条件を各2回実行</li><li>ベースライン実行1件</li><li>RNGを保存しない対照ケース1件</li></ul></dd></dl></details>
+
+        <p>学習中に残存RankがCollectiveでブロックされた場合に適用するTimeoutは60sに設定しました。
+        学習開始前の参加処理では交換NodeがImageをPullしてマウントを完了するまで待つ必要があるためRendezvousには別途600sの上限を設定しました。
+        交換Nodeを待つケースのkindでの事前検証ではAttempt 2の一方のRankが残存Nodeで先に起動しました。この構成ではKueueが利用可能なNodeへの両Rank Podの配置を保証せずにQuotaに基づいてAdmissionを行うためです。
+        そのRankはRendezvousで他方のRankを約61s待った後に<code>1/2 clients joined</code>で失敗しました。当時は参加処理にも60sの上限が適用されていました。</p>
+
+        <table>
+          <caption class="sr-only">実験Aの復旧時間の起点と終点</caption>
+          <thead><tr><th>障害</th><th>復旧時間の起点</th><th>復旧時間の終点</th></tr></thead>
+          <tbody>
+            <tr><td>Rank終了</td><td>Trainerが書き込んだ障害記録</td><td rowspan="3">Attempt 2の両Rankのうち最初のStep記録が遅い方の記録時刻</td></tr>
+            <tr><td>DCGM障害</td><td>注入と同じ<code>kubectl exec</code>内で記録したNodeのタイムスタンプ<br><span class="em-hot hl-key">検出時間を含む</span></td></tr>
+            <tr><td>Instance終了</td><td><code>terminate-instances</code>の呼び出し直前にRunnerが書き込んだ記録</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="results-by-case">ケース別の結果</h3>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">実験Aのケース別の復旧先Node、再開Step、復旧時間、失われたStep、最終Parameter</caption>
+          <thead><tr><th>ケース</th><th>復旧先Node</th><th class="n">再開Step</th><th class="n">復旧時間</th><th class="n">失われたStep</th><th>最終Parameter</th></tr></thead>
+          <tbody>
+            <tr><td>ベースライン実行</td><td>-</td><td class="n">-</td><td class="n">-</td><td class="n">-</td><td>-</td></tr>
+            <tr><td>RNGを保存しない対照ケース</td><td>-</td><td class="n">12</td><td class="n">-</td><td class="n">-</td><td><span class="em-hot">差0.106</span></td></tr>
+            <tr><td>Rank終了 1</td><td>同じNode</td><td class="n">11</td><td class="n">47.519s</td><td class="n">1</td><td>1e-6以内</td></tr>
+            <tr><td>Rank終了 2</td><td>同じNode</td><td class="n">11</td><td class="n">46.912s</td><td class="n">1</td><td>1e-6以内</td></tr>
+            <tr><td>DCGM 1</td><td>Spare Node</td><td class="n">25</td><td class="n">37.909s</td><td class="n">0</td><td>1e-6以内</td></tr>
+            <tr><td>DCGM 2</td><td>Spare Node</td><td class="n">25</td><td class="n"><span class="em-hot hl-good">37.439s</span></td><td class="n">0</td><td>1e-6以内</td></tr>
+            <tr><td>Spare NodeありのInstance終了 1</td><td>Spare Node</td><td class="n">25</td><td class="n">351.074s</td><td class="n">0</td><td>1e-6以内</td></tr>
+            <tr><td>Spare NodeありのInstance終了 2</td><td>Spare Node</td><td class="n">25</td><td class="n">341.537s</td><td class="n">0</td><td>1e-6以内</td></tr>
+            <tr><td>交換Nodeを待つInstance終了 1</td><td>交換Node</td><td class="n">25</td><td class="n">410.608s</td><td class="n">0</td><td>1e-6以内</td></tr>
+            <tr><td>交換Nodeを待つInstance終了 2</td><td>交換Node</td><td class="n">24</td><td class="n"><span class="em-hot">411.693s</span></td><td class="n">1</td><td>1e-6以内</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">1e-6以内とは両Rankの最終Parameterの全成分がベースライン実行との差1e-6以内に収まっていることを意味します。ベースライン実行1件とRNGを保存しない対照ケース1件もそれぞれの評価基準を満たしました。</p>
+
+        <p>Rank終了のケースではStep 12のCheckpointが<code>fsync</code>前に中断されたためStep 11から再開しそれぞれ1 Stepを失いました。
+        残りの障害ケースではStep 24または25から再開しました。障害8件すべてで<span class="em-hot hl-good">最終Parameterがベースライン実行との差1e-6以内に収まりました</span>。</p>
+
+        <p>この比較で誤った復旧を検出できるかを確認するために対照ケースを設けました。Step 12の<code>LATEST</code>を公開した後にRank 0を終了させてRNG状態なしで学習を再開しました。最終Parameterはベースラインと0.106の差がありました。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 276" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="rec-t rec-d"><title id="rec-t">障害の種類別の復旧時間（各2件）</title><desc id="rec-d">Rank Process終了時の中央値は47.2 sで範囲は46.9~47.5 sでした。DCGM GPU障害時の中央値は37.7 sで範囲は37.4~37.9 sでした。Instance終了後にSpare Nodeで復旧した場合の中央値は346.3 sで範囲は341.5~351.1 sでした。Instance終了後に交換Nodeを待った場合の中央値は411.2 sで範囲は410.6~411.7 sでした。</desc><rect width="720" height="276" fill="#fffdfa"/><rect x="16" y="9" width="14" height="16" fill="#ef99ad"/><text x="36.0" y="22.0" font-size="13" text-anchor="start" fill="#18121d">最小値から最大値</text><circle cx="183" cy="17" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="195.0" y="22.0" font-size="13" text-anchor="start" fill="#18121d">中央値</text><line x1="230.0" y1="44" x2="230.0" y2="214" stroke="#ece3f7" stroke-width="1"/><text x="230.0" y="232.0" font-size="12" text-anchor="middle" fill="#7d5fa3">0</text><line x1="318.1" y1="44" x2="318.1" y2="214" stroke="#ece3f7" stroke-width="1"/><text x="318.1" y="232.0" font-size="12" text-anchor="middle" fill="#7d5fa3">100</text><line x1="406.2" y1="44" x2="406.2" y2="214" stroke="#ece3f7" stroke-width="1"/><text x="406.2" y="232.0" font-size="12" text-anchor="middle" fill="#7d5fa3">200</text><line x1="494.3" y1="44" x2="494.3" y2="214" stroke="#ece3f7" stroke-width="1"/><text x="494.3" y="232.0" font-size="12" text-anchor="middle" fill="#7d5fa3">300</text><line x1="582.4" y1="44" x2="582.4" y2="214" stroke="#ece3f7" stroke-width="1"/><text x="582.4" y="232.0" font-size="12" text-anchor="middle" fill="#7d5fa3">400</text><line x1="230" y1="214" x2="600" y2="214" stroke="#6b4a94" stroke-width="1"/><text x="415.0" y="254.0" font-size="13" text-anchor="middle" fill="#7d5fa3">障害発生からAttempt 2の両Rankが最初のStepを記録するまでの時間 (s)</text><text x="660.0" y="38.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">中央値</text><text x="16.0" y="77.0" font-size="14" text-anchor="start" fill="#18121d">Rank Process終了</text><rect x="271.32" y="63" width="0.53" height="18" fill="#ef99ad"/><circle cx="271.58" cy="72" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="77.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">47.2s</text><text x="660.0" y="93.0" font-size="11" text-anchor="middle" fill="#7d5fa3">46.9~47.5s</text><text x="16.0" y="119.0" font-size="14" text-anchor="start" fill="#18121d">DCGM GPU障害</text><rect x="262.95" y="105" width="0.50" height="18" fill="#ef99ad"/><circle cx="263.21" cy="114" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="119.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">37.7s</text><text x="660.0" y="135.0" font-size="11" text-anchor="middle" fill="#7d5fa3">37.4~37.9s</text><text x="16.0" y="161.0" font-size="14" text-anchor="start" fill="#18121d">Instance終了後にSpare Nodeで復旧</text><rect x="530.85" y="147" width="8.46" height="18" fill="#ef99ad"/><circle cx="535.07" cy="156" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="161.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">346.3s</text><text x="660.0" y="177.0" font-size="11" text-anchor="middle" fill="#7d5fa3">341.5~351.1s</text><text x="16.0" y="203.0" font-size="14" text-anchor="start" fill="#18121d">Instance終了後に交換Node待ち</text><rect x="591.72" y="189" width="0.97" height="18" fill="#ef99ad"/><circle cx="592.25" cy="198" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="203.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">411.2s</text><text x="660.0" y="219.0" font-size="11" text-anchor="middle" fill="#7d5fa3">410.6~411.7s</text></svg>
+  </div>
+  <figcaption>Instance終了時の復旧には他の障害からの復旧よりもはるかに長い時間がかかりました（各2件の中央値と範囲）。</figcaption>
+</figure>
+
+        <p>復旧時間の中央値が最も短かったのはDCGM障害の37.7sでした。Rank終了では47.2sでした。
+        DCGM障害の37.7sには検出時間が含まれています。後述するkind実験での検出時間は異なる環境と異なる終点で測定しました。そのためEKSでの検出後の所要時間を算出するためにその値を差し引くことはしません。</p>
+
+        <h2 id="most-instance-termination-recovery">Instance終了時の復旧におけるEC2の終了報告待ち<a class="anchor" href="#most-instance-termination-recovery" aria-label="この節へのリンク">#</a></h2>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Instance終了のケース別の最初のterminated読み取り時刻、Fence記録時刻、復旧時刻</caption>
+          <thead><tr><th>ケース</th><th class="n">最初のterminated読み取り</th><th class="n">Fence Annotationの書き込み要求完了</th><th class="n">復旧時間</th><th class="n">Fence後</th></tr></thead>
+          <tbody>
+            <tr><td>Spare NodeありのInstance終了 1</td><td class="n"><span class="em-hot hl-key">345.4s</span></td><td class="n">346.2s</td><td class="n">351.1s</td><td class="n"><span class="pt">4.9s</span></td></tr>
+            <tr><td>Spare NodeありのInstance終了 2</td><td class="n">336.3s</td><td class="n">336.8s</td><td class="n">341.5s</td><td class="n"><span class="pt">4.7s</span></td></tr>
+            <tr><td>交換Nodeを待つInstance終了 1</td><td class="n"><span class="em-hot hl-key">335.7s</span></td><td class="n">336.2s</td><td class="n">410.6s</td><td class="n"><span class="pt">74.4s</span></td></tr>
+            <tr><td>交換Nodeを待つInstance終了 2</td><td class="n">336.0s</td><td class="n">336.5s</td><td class="n">411.7s</td><td class="n"><span class="pt">75.2s</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">すべての時刻は<code>terminate-instances</code>の呼び出し直前にRunnerが書き込んだ記録を起点とする経過時間です。Fence後は復旧時間からFence記録時刻を引いた値です。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 304" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="term-t term-d"><title id="term-t">Instance終了時のケース別の復旧時間</title><desc id="term-d">起点は終了APIの呼び出し直前です。最初のterminated読み取りまでの時間はケース順に345.4 s、336.3 s、335.7 s、336.0 sでした。その後Fence Annotationの書き込み要求が完了するまでに0.5~0.8 sかかりました。Fence後にAttempt 2の両Rankが最初のStepを記録するまでの時間はSpare Nodeで4.9 sと4.7 sでした。交換Nodeでは74.4 sと75.2 sでした。</desc><rect width="720" height="304" fill="#fffdfa"/><rect x="16" y="12" width="14" height="12" fill="#ef99ad" stroke="#6b4a94" stroke-width="0.6"/><text x="36.0" y="23.0" font-size="13" text-anchor="start" fill="#18121d">終了APIの呼び出し直前から最初のterminated読み取りまで</text><rect x="16" y="34" width="14" height="12" fill="#efdcae" stroke="#6b4a94" stroke-width="0.6"/><text x="36.0" y="45.0" font-size="13" text-anchor="start" fill="#18121d">最初のterminated読み取りからFence Annotationの書き込み要求完了まで (0.5~0.8s)</text><rect x="16" y="56" width="14" height="12" fill="#7266bc" stroke="#6b4a94" stroke-width="0.6"/><text x="36.0" y="67.0" font-size="13" text-anchor="start" fill="#18121d">FenceからAttempt 2の両Rankが最初のStepを記録するまで</text><line x1="120.0" y1="80" x2="120.0" y2="244" stroke="#ece3f7" stroke-width="1"/><text x="120.0" y="262.0" font-size="12" text-anchor="middle" fill="#7d5fa3">0</text><line x1="220.0" y1="80" x2="220.0" y2="244" stroke="#ece3f7" stroke-width="1"/><text x="220.0" y="262.0" font-size="12" text-anchor="middle" fill="#7d5fa3">100</text><line x1="320.0" y1="80" x2="320.0" y2="244" stroke="#ece3f7" stroke-width="1"/><text x="320.0" y="262.0" font-size="12" text-anchor="middle" fill="#7d5fa3">200</text><line x1="420.0" y1="80" x2="420.0" y2="244" stroke="#ece3f7" stroke-width="1"/><text x="420.0" y="262.0" font-size="12" text-anchor="middle" fill="#7d5fa3">300</text><line x1="520.0" y1="80" x2="520.0" y2="244" stroke="#ece3f7" stroke-width="1"/><text x="520.0" y="262.0" font-size="12" text-anchor="middle" fill="#7d5fa3">400</text><line x1="120" y1="244" x2="540" y2="244" stroke="#6b4a94" stroke-width="1"/><text x="330.0" y="284.0" font-size="13" text-anchor="middle" fill="#7d5fa3">終了APIの呼び出し直前からの経過時間 (s)</text><text x="600.0" y="74.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">Fence後</text><text x="675.0" y="74.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">復旧</text><text x="16.0" y="105.0" font-size="14" text-anchor="start" fill="#18121d">Spare 1</text><rect x="120" y="92" width="345.40" height="18" fill="#ef99ad"/><rect x="465.40" y="92" width="0.80" height="18" fill="#efdcae"/><rect x="466.20" y="92" width="4.90" height="18" fill="#7266bc"/><text x="600.0" y="105.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">4.9s</text><text x="675.0" y="105.0" font-size="14" text-anchor="middle" fill="#7d5fa3">351.1s</text><text x="16.0" y="145.0" font-size="14" text-anchor="start" fill="#18121d">Spare 2</text><rect x="120" y="132" width="336.30" height="18" fill="#ef99ad"/><rect x="456.30" y="132" width="0.50" height="18" fill="#efdcae"/><rect x="456.80" y="132" width="4.70" height="18" fill="#7266bc"/><text x="600.0" y="145.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">4.7s</text><text x="675.0" y="145.0" font-size="14" text-anchor="middle" fill="#7d5fa3">341.5s</text><text x="16.0" y="185.0" font-size="14" text-anchor="start" fill="#18121d">新しいNode 1</text><rect x="120" y="172" width="335.70" height="18" fill="#ef99ad"/><rect x="455.70" y="172" width="0.50" height="18" fill="#efdcae"/><rect x="456.20" y="172" width="74.40" height="18" fill="#7266bc"/><text x="600.0" y="185.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">74.4s</text><text x="675.0" y="185.0" font-size="14" text-anchor="middle" fill="#7d5fa3">410.6s</text><text x="16.0" y="225.0" font-size="14" text-anchor="start" fill="#18121d">新しいNode 2</text><rect x="120" y="212" width="336.00" height="18" fill="#ef99ad"/><rect x="456.00" y="212" width="0.50" height="18" fill="#efdcae"/><rect x="456.50" y="212" width="75.20" height="18" fill="#7266bc"/><text x="600.0" y="225.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">75.2s</text><text x="675.0" y="225.0" font-size="14" text-anchor="middle" fill="#7d5fa3">411.7s</text></svg>
+  </div>
+  <figcaption>4件すべてで最も長かった時間区間は終了APIの呼び出し直前から最初のterminated読み取りまででした。</figcaption>
+</figure>
+
+        <p>RunnerがEC2の状態を初めて<code>terminated</code>として読み取るまでに<span class="em-hot hl-key">335.7~345.4s</span>かかりました。
+        Runnerは最初の<code>terminated</code>応答を読み取ってから1s以内にFenceの記録を完了しました。
+        これらの記録からはGuest OSのシャットダウン、EC2の状態遷移、APIのレイテンシ、RunnerのPolling間隔を切り分けることはできません。</p>
+
+        <p>Fenceの記録からAttempt 2の両Rankが最初のStepを記録するまでの時間はSpare Nodeで4.7~4.9sでした。交換Nodeでは74.4~75.2sでした。
+        Spare Nodeでは測定前にtorch Imageを実行しEFSをマウントしていました。
+        交換Nodeでの75sにはNodeの準備、ImageのPull、EFSのマウント、Rendezvous、Checkpointの読み取り、起動処理が含まれています。記録からはこれらの処理を切り分けることはできません。</p>
+
+        <p>この2条件は対応のある比較ではなくそれぞれ別個の2件から得た観測結果です。
+        Fence後の所要時間には2条件間で約70sの差がありました。表示した2つの値に基づく復旧時間の中央値の差は<span class="em-hot hl-good">64.9s</span>でした。
+        どちらの条件でもEC2がterminatedを報告するまで待機しました。この待機時間はSpare Nodeありのケースで336.3~345.4sでした。交換Nodeを待つケースでは335.7~336.0sでした。
+        この待機は古い実行がCheckpointへの書き込みを続けることを防ぐために設けたFenceの要件によるものです。</p><h2 id="2026-11-06-rank">2026-11-06のRank終了時の比較: デフォルトでの46.9sとCoreの上限を0にした場合の8.7s<a class="anchor" href="#2026-11-06-rank" aria-label="この節へのリンク">#</a></h2>
+
+        <p>2026-11-04のRank終了時にはNodeもGPUも変わらなかったにもかかわらずDCGM障害時よりも復旧に時間がかかりました。
+        Controllerの記録では障害観測時刻<code>failureObservedAt</code>から停止確認時刻<code>stopConfirmedAt</code>までの時間をdと定義しています。
+        当日のdはRank終了の2件で39sと39sでした。DCGM障害の2件では31sと31sでした。停止確認段階では古いJobが削除されるまで待機していました。</p>
+
+        <h3 id="first-hypothesis">最初の仮説: TERMの転送</h3>
+
+        <p>当初はContainerのShellが学習ProcessへTERMを転送していないことが原因だと考えました。PID 1として実行されるShellはSignalハンドラを設定していない場合にTERMを無視する可能性があります。
+        2026-11-05にはTERMを転送するようにコマンドを変更して同じEKS構成で再測定しました。11-04と比較してdが大幅に短縮されるという仮説と30s以上を棄却基準とすることを事前に登録しました。</p>
+
+        <table>
+          <caption class="sr-only">2026-11-04と2026-11-05の条件別のdの値</caption>
+          <thead><tr><th>条件</th><th class="n">2026-11-04 d</th><th class="n">2026-11-05 d</th></tr></thead>
+          <tbody>
+            <tr><td>Rank終了</td><td class="n">39s, 39s</td><td class="n"><span class="em-hot hl-bad">38s, 39s</span></td></tr>
+            <tr><td>DCGM障害</td><td class="n">31s, 31s</td><td class="n"><span class="em-hot hl-good">2s, 2s</span></td></tr>
+          </tbody>
+        </table>
+
+        <p>Rank終了の2件はいずれも棄却基準の30sを超えたため事前登録した仮説は<span class="em-hot hl-bad">棄却されました</span>。
+        DCGM障害のdは2sに短縮されました。このSessionではコマンドだけでなくTrainerとOperatorも変更しました。TERMの転送単独の効果を切り分けることはできませんでした。</p>
+
+        <h3 id="core-limit">2026-11-06のCoreの上限が0の場合とデフォルトの場合の比較</h3>
+
+        <p>2026-11-06にはap-northeast-2aにGPU Nodeを配置したEKS上の同じ3台のg5.xlarge Instanceを使用してRankのCoreの上限のみを変更した場合の効果を測定しました。Nodeのデフォルト値を継承する3件とCoreの上限を0にした3件を交互に実行しました。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Coreの上限別のd、Rank終了時の復旧時間、残存Rankの終了時の挙動</caption>
+          <thead><tr><th>Coreの上限</th><th class="n">件数</th><th class="n">d</th><th class="n">復旧時間の中央値</th><th class="n">復旧時間の範囲</th><th>残存Rankの終了</th></tr></thead>
+          <tbody>
+            <tr><td>Nodeのデフォルト値</td><td class="n">3</td><td class="n">39s, 38s, 38s</td><td class="n">46.9s</td><td class="n">45.8~47.3s</td><td>削除要求の約30s後にexit 137</td></tr>
+            <tr><td>0</td><td class="n">3</td><td class="n">1s, 1s, 0s</td><td class="n"><span class="em-hot hl-good">8.7s</span></td><td class="n">8.0~8.8s</td><td>障害発生直後にexit 134</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">-</td><td class="n"><span class="dn">▼ 38.2s短縮</span></td><td class="n">-</td><td>-</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">dは<code>failureObservedAt</code>から<code>stopConfirmedAt</code>までの時間です。残存Rankの終了時刻は互いに同期されていない時計から取得したものです。数十秒と数秒の区別にのみ使えます。</p>
+
+        <p>Coreの上限を0にすると<span class="em-hot hl-good">復旧時間の中央値が46.9sから8.7sに短縮されました</span>。
+        dはCoreの上限が0の場合に0~1sでデフォルトの場合に38~39sでした。事前に定めた基準ではCoreの上限が0の全ケースでdが15s以下かつデフォルトの全ケースで30s以上となることを求めていました。結果はこれらの基準を満たしました。</p>
+
+        <p>観測された時間関係は2026-11-06のデフォルト条件での38~39sの大部分をPodの終了猶予期間30sが占めていたという説明と整合します。障害発生から約2s後に削除が要求されました。残存Rankはその要求から約30s後にexit 137で終了しました。
+        終了猶予期間が満了した時点でCore Dump処理が続いていた場合にはこのような挙動になります。
+        ただしexit 137だけでは誰がSIGKILLを送信したかやDump処理中だったかどうかを特定できません。Host側の記録は収集していません。
+        したがって<span class="em-hot hl-key">Core Dump処理が30sの終了猶予期間を消費した</span>という説明は観測結果と整合する仮説です。</p>
+
+        <p>Coreの上限が0のケースでも<code>Aborted (core dumped)</code>が記録されました。このNodeの<code>core_pattern</code>は<code>systemd-coredump</code>へのPipeとして設定されていました。Coreの上限は<code>systemd-coredump</code>によって適用されていました。
+        このNodeでCoreの上限を0にするとデバッグ用のCoreファイルが保存されなくなります。この結果を異なる<code>core_pattern</code>の環境にそのまま適用すべきではありません。</p>
+
+        <h2 id="dcgm-signal-detection-in">kind上でのDCGM信号の検出<a class="anchor" href="#dcgm-signal-detection-in" aria-label="この節へのリンク">#</a></h2>
+
+        <p>2026-11-01には1台のEC2 g5.2xlarge Spot Instance上で稼働するkindで検出時間を別途測定しました。A10Gを1枚搭載した単一のマシンです。障害には<code>dcgmi</code>を使用してDCGM Cacheに注入した値を用いました。</p>
+
+        <h3 id="kind-detection-experiment-environment">kindでの検出実験の環境</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">実験Bの測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>1台のEC2 g5.2xlarge Spot Instance上のkind</li><li>A10G 1枚</li><li>2026-11-01の3回目のRun</li></ul></dd><dt>障害</dt><dd><ul><li><code>dcgmi</code>を使用してDCGM Cacheに注入した値</li></ul></dd><dt>収集</dt><dd><ul><li>Operatorが1sごとにexporterから読み取り</li><li>読み取りごとのTimeoutは0.8s</li><li>最後の読み取り成功から5s経過した時点で信号をStaleと判定</li></ul></dd><dt>サンプル</dt><dd><ul><li>4条件を各5回実行<ul><li>Xid 79</li><li>ECC double-bit</li><li>Single-bit ECC</li><li>障害なし</li></ul></li></ul></dd></dl></details>
+
+        <p>検出時間の基準である2.8sは実行前に構成に基づいて決定しました。exporterの収集間隔1.0s、Operatorの読み取り間隔1.0s、読み取りTimeoutの0.8sを合計した値です。
+        この事前に定めた基準には読み取りの失敗や収集、公開、Schedulingにおける追加の遅延は含まれていません。</p>
+
+        <table>
+          <caption class="sr-only">実験Bの測定指標の起点と終点</caption>
+          <thead><tr><th>指標</th><th>起点</th><th>終点</th></tr></thead>
+          <tbody>
+            <tr><td>検出時間の上限値</td><td>DCGMへの値注入の呼び出し直前</td><td><span class="em-hot">Operatorが注入された値を検出した最初の読み取り時刻</span></td></tr>
+            <tr><td>Binding時間の上限値</td><td>DCGMへの値注入の呼び出し直前</td><td>模擬GPUを通知するkind NodeにBusyBox Test PodがBindされた時刻として記録された秒の末尾</td></tr>
+            <tr><td>CUDAの動作確認</td><td>隔離解除後のJob投入</td><td>同じA10G上でvectorAddが<code>Test PASSED</code>を出力</td></tr>
+          </tbody>
+        </table>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">実験Bの条件別の結果、検出時間の上限値、Binding時間の上限値</caption>
+          <thead><tr><th>条件</th><th>結果</th><th class="n">有効件数</th><th class="n">検出時間の上限値の中央値</th><th class="n">検出時間の上限値の範囲</th><th class="n">Binding時間の上限値の中央値</th></tr></thead>
+          <tbody>
+            <tr><td>Xid 79</td><td>反応あり</td><td class="n">5/5</td><td class="n"><span class="em-hot">1.634s</span></td><td class="n">1.213~1.999s</td><td class="n">2.803s</td></tr>
+            <tr><td>ECC double-bit</td><td>反応あり</td><td class="n">5/5</td><td class="n"><span class="em-hot">1.666s</span></td><td class="n">1.182~1.984s</td><td class="n">2.834s</td></tr>
+            <tr><td>Single-bit ECC</td><td>反応なし</td><td class="n">5/5</td><td class="n">-</td><td class="n">-</td><td class="n">-</td></tr>
+            <tr><td>障害なし</td><td>反応なし</td><td class="n">5/5</td><td class="n">-</td><td class="n">-</td><td class="n">-</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">値は注入の呼び出し時間区間を使用して算出した測定時間の上限値の中央値と範囲です。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 192" width="720" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="13" fill="#18121d" role="img" aria-labelledby="det-t det-d"><title id="det-t">5回の反復測定によるGPU障害検出時間</title><desc id="det-d">kind上でA10G 1枚のDCGM Cacheに値を注入しました。Xid 79の検出時間の上限値の中央値は1.634 sで範囲は1.213~1.999 sでした。ECC double-bitの検出時間の上限値の中央値は1.666 sで範囲は1.182~1.984 sでした。事前に定めた基準は2.8 sでした。</desc><rect width="720" height="192" fill="#fffdfa"/><rect x="16" y="9" width="14" height="16" fill="#ef99ad"/><text x="36.0" y="22.0" font-size="13" text-anchor="start" fill="#18121d">検出時間の上限値の範囲</text><circle cx="274" cy="17" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="286.0" y="22.0" font-size="13" text-anchor="start" fill="#18121d">中央値</text><line x1="170.0" y1="44" x2="170.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="170.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">0</text><line x1="240.0" y1="44" x2="240.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="240.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">0.5</text><line x1="310.0" y1="44" x2="310.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="310.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">1</text><line x1="380.0" y1="44" x2="380.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="380.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">1.5</text><line x1="450.0" y1="44" x2="450.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="450.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">2</text><line x1="520.0" y1="44" x2="520.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="520.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">2.5</text><line x1="590.0" y1="44" x2="590.0" y2="130" stroke="#ece3f7" stroke-width="1"/><text x="590.0" y="148.0" font-size="12" text-anchor="middle" fill="#7d5fa3">3</text><line x1="170" y1="130" x2="590" y2="130" stroke="#6b4a94" stroke-width="1"/><text x="380.0" y="170.0" font-size="13" text-anchor="middle" fill="#7d5fa3">DCGMへの値注入からOperatorの読み取りまでの時間の上限値 (s)</text><line x1="562.0" y1="44" x2="562.0" y2="130" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 4"/><text x="562.0" y="38.0" font-size="12" text-anchor="middle" fill="#7d5fa3" font-weight="bold">基準 2.8s</text><text x="660.0" y="38.0" font-size="13" text-anchor="middle" fill="#18121d" font-weight="bold">中央値</text><text x="16.0" y="77.0" font-size="14" text-anchor="start" fill="#18121d">Xid 79</text><rect x="339.82" y="63" width="110.04" height="18" fill="#ef99ad"/><circle cx="398.76" cy="72" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="77.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">1.634s</text><text x="660.0" y="93.0" font-size="11" text-anchor="middle" fill="#7d5fa3">1.213~1.999s</text><text x="16.0" y="119.0" font-size="14" text-anchor="start" fill="#18121d">ECC double-bit</text><rect x="335.48" y="105" width="112.28" height="18" fill="#ef99ad"/><circle cx="403.24" cy="114" r="4" fill="#fff" stroke="#6b4a94" stroke-width="1.6"/><text x="660.0" y="119.0" font-size="14" text-anchor="middle" fill="#18121d" font-weight="bold">1.666s</text><text x="660.0" y="135.0" font-size="11" text-anchor="middle" fill="#7d5fa3">1.182~1.984s</text></svg>
+  </div>
+  <figcaption>kind上でのDCGM Cacheへの値注入ケースのうち反応があった2条件のみの検出時間の上限値です。最大値も事前に定めた基準の2.8s以内でした。</figcaption>
+</figure>
+
+        <p>検出時間の上限値の中央値はXid 79で<span class="em-hot hl-good">1.634s</span>でした。ECC double-bitでは<span class="em-hot hl-good">1.666s</span>でした。
+        10件の検出時間の上限値の最大値は1.999sで事前に定めた基準の2.8s以内でした。この値は検出までの時間でありtaintの適用までの時間ではありません。
+        Schedulerは模擬GPUを通知するkind NodeにTest Podを配置しました。
+        Single-bit ECCは訂正可能なエラーであり現在のPlatformポリシーでは障害として扱いません。Single-bit ECCと障害なしの対照条件での10回の実行では障害のラッチ、taintの適用、Workloadの非アクティブ化は観測されませんでした。</p>
+
+        <p>障害として扱う値は13, 31, 43, 45, 68を除く0以外のXid値と0より大きいDouble-bit ECCのカウントです。
+        除外した5つのXid値はNVIDIA Device Plugin v0.16.2がApplicationエラーとして無視する一覧と一致します。
+        Device PluginはNVMLイベントを読み取る一方でPlatformはDCGMを読み取ります。そのためCacheに値を注入する今回の実験ではNodeの<code>allocatable</code>の<code>nvidia.com/gpu</code>は注入前後で変化しませんでした。</p>
+
+        <p>ラッチされた障害は新たな読み取りで障害記録に含まれる全カードの障害Fieldが0になった場合または運用者が現在の障害Fingerprintを使用して確認を記録した場合に限って解除されます。Staleな値や欠損値では障害のラッチも解除も行いません。
+        Stale状態の判定基準は最後の読み取り成功から5sの経過です。exporterは値の収集時刻を提供していません。そのためこの確認では更新が止まったまま同じ値を返し続けるCacheを識別できません。
+        障害が記録されたカードが読み取り結果に含まれていない場合は障害のラッチ状態を維持します。どちらのケースも本番環境で個別の対応が必要となる制約です。</p>
+
+        <h3 id="run-2">Run 2: taintがexporterの配置を阻んだ不具合</h3>
+
+        <p>2026-10-27の2回目のRunでは両方の障害条件で反応がありましたが障害がラッチされている間のStale判定の検証は<span class="em-hot hl-bad">失敗しました</span>。
+        この検証ではexporterを一時的に削除して復元を試みました。exporterは元のNodeに戻れませんでした。</p>
+
+        <p>原因はPlatform自身が適用したtaintでした。exporterのDaemonSetは<code>nvidia.com/gpu:NoSchedule</code>のみを許容しておりPlatformが適用した<code>gpu-fault</code> taintを許容していませんでした。
+        exporterのPodが一度離れると隔離されたNodeに戻れなくなりました。これにより障害を自動解除する唯一の方法であった0の値の収集も妨げられました。その状態では運用者による確認がNodeの隔離を解除する唯一の方法でした。
+        障害taintを許容するようにexporterを修正しました。この設定が欠けている場合に失敗するTestを追加しました。</p>
+
+        <p>同じRunの障害ケース10件のうち5件でWorkloadが2回非アクティブ化されました。これは退避されたPodが障害のあるNode上でまだ終了処理中だったにもかかわらずWorkloadが再アクティブ化されたためです。
+        最初に模擬Deviceに配置されたPodはContainerが起動する前に削除されました。1~2s後に2つ目のPodが配置されて起動しました。
+        2026-11-01の3回目のRunでは非アクティブ化の繰り返しは観測されませんでした。
+        この挙動は2026-11-07の動作確認で再び発生しました。その後は既存Podが障害のあるNodeから離れるまでWorkloadの再アクティブ化を遅らせるように実装を修正しました。</p>
+
+        <h3 id="lifting-isolation-and-verifying">隔離解除とCUDA実行の確認</h3>
+
+        <p>3回目のRunではexporterがtaintの適用されたNodeに戻り0の値を読み取った後に障害が解除されました。
+        隔離解除後にMLTrainingJobとKueueを通じて投入した1つのCUDA vectorAdd Jobが<span class="em-hot hl-good">同じ物理A10G上で</span><code>Test PASSED</code>を<span class="em-hot hl-good">出力しました</span>。
+        1件のみのためサービス復帰に要した時間は報告しません。実際に障害が発生したカードが0の値の読み取り後に正常な状態にあるかどうかもこの実験の対象外です。</p><h2 id="2026-12-13-experiment">2026-12-13の実験C: 障害9件すべてのStepごとの損失値と最終State dictのダイジェストの一致<a class="anchor" href="#2026-12-13-experiment" aria-label="この節へのリンク">#</a></h2>
+
+        <p>実験AのTrainerは30-Stepのテスト用TrainerでありRankが終了せずにストールする障害は含まれていませんでした。
+        実験Cでは2026-12-13に実際の言語モデル学習を用いて再起動を再測定しストール障害を追加しました。
+        学習Workload、障害の種類、Node構成、評価基準はすべて実験Aと異なります。そのため2つの実験の数値を1つの表にまとめていません。</p>
+
+        <h3 id="experiment-c-measurement-environment">実験Cの測定環境</h3>
+
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">実験Cの測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>EKS</li><li>2台のg5.xlarge Spot GPU Node<ul><li>NodeごとにA10Gを1枚</li><li>Spare Nodeなし</li></ul></li><li>Checkpoint用のEFS</li></ul></dd><dt>学習Job</dt><dd><ul><li>nanoGPTのShakespeare文字レベルモデル<ul><li>6 Layer、6 Head、幅384</li><li>約10.8百万個のParameter</li></ul></li><li>2-Rank NCCL DDPによる300 Stepの学習</li><li>10 StepごとにCheckpointを保存<ul><li>Model、Optimizer、Scheduler、Samplerの位置、CPU RNG、CUDA RNG</li></ul></li><li>学習の再現性を高めるために決定論的モードを有効化</li></ul></dd><dt>Timeout</dt><dd><ul><li>Collective 60s</li><li>Rendezvous 600s</li><li>ケース評価時間の上限720s</li></ul></dd><dt>障害注入</dt><dd><ul><li>Rank終了<ul><li>Rank 1がStep 150のCheckpointに対して<code>fsync</code>を呼び出す前にSIGKILL</li><li>同じNodeでStep 140から再開</li></ul></li><li>ストール<ul><li>Processを生存させたままStep 150のForward前にRank 1の処理を停止</li><li>同じNodeでStep 140から再開</li></ul></li><li>交換Node待ち<ul><li><code>LATEST</code>がStep 100以降を指した後かつStep 250が記録される前にRank 1のInstanceを終了</li><li>Nodeグループが新たに起動した交換Nodeで再開</li></ul></li></ul></dd><dt>評価</dt><dd><ul><li>2件のベースライン実行がビット単位で一致した場合に限って次のケースへ進む</li><li>障害ケースの両Attemptおよび両Rankの全Stepの損失値がベースライン実行とビット単位で一致すること</li><li>両Rankの最終State dictのダイジェストがベースライン実行と一致すること</li><li>差異の許容なし</li></ul></dd><dt>サンプル</dt><dd><ul><li>3種類の障害を各3件</li><li>ベースライン実行2件</li><li>RNGを除外した対照ケース1件</li></ul></dd></dl></details>
+
+        <p>ストール時にはProcessが生存しているためPodの失敗としては現れません。
+        Rank 0はそのStepのAll-reduceで待機します。PyTorchのProcessGroupNCCL Watchdogが60sのCollective Timeoutを検出してRank 0のProcessを終了します（<code>TORCH_NCCL_ASYNC_ERROR_HANDLING=3</code>）。
+        その後の復旧経路はRank終了の場合と同じです。Jobが失敗するとControllerは当該Attemptを停止して新しいAttemptで両Rankを再び起動します。
+        評価ではRank 0の記録にAll-reduce Timeoutの行が含まれていないケースを無効とします。この条件により他の理由による終了後に再開したケースがストールケースとして数えられることを防ぎます。</p>
+
+        <h3 id="experiment-c-results-by">実験Cのケース別の結果</h3>
+        <div class="table-scroll">
+<p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">実験Cのケース別の再開先Node、再開Step、復旧時間、失われたStep、結果</caption>
+          <thead><tr><th>ケース</th><th>再開先Node</th><th class="n">再開Step</th><th class="n">復旧時間</th><th class="n">失われたStep</th><th>Stepごとの損失値と最終ダイジェスト</th></tr></thead>
+          <tbody>
+            <tr><td>ベースライン実行 1, 2</td><td>-</td><td class="n">-</td><td class="n">-</td><td class="n">-</td><td>両実行がビット単位で一致</td></tr>
+            <tr><td>RNGを除外した対照ケース</td><td>同じNode</td><td class="n">140</td><td class="n">-</td><td class="n">-</td><td><span class="em-hot">Stepごとの損失値のうち320個が不一致</span></td></tr>
+            <tr><td>Rank終了 1</td><td>同じNode</td><td class="n">140</td><td class="n">12.182s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+            <tr><td>Rank終了 2</td><td>同じNode</td><td class="n">140</td><td class="n">11.385s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+            <tr><td>Rank終了 3</td><td>同じNode</td><td class="n">140</td><td class="n">11.680s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+            <tr><td>ストール 1</td><td>同じNode</td><td class="n">140</td><td class="n">71.490s</td><td class="n">9</td><td>ベースラインと一致</td></tr>
+            <tr><td>ストール 2</td><td>同じNode</td><td class="n">140</td><td class="n">70.838s</td><td class="n">9</td><td>ベースラインと一致</td></tr>
+            <tr><td>ストール 3</td><td>同じNode</td><td class="n">140</td><td class="n">71.237s</td><td class="n">9</td><td>ベースラインと一致</td></tr>
+            <tr><td>交換Node待ち 1</td><td>交換Node</td><td class="n">100</td><td class="n">386.656s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+            <tr><td>交換Node待ち 2</td><td>交換Node</td><td class="n">100</td><td class="n">386.857s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+            <tr><td>交換Node待ち 3</td><td>交換Node</td><td class="n">100</td><td class="n">382.026s</td><td class="n">10</td><td>ベースラインと一致</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p class="table-note">復旧時間は実験Aと同様に各ケースで記録された障害発生時刻からAttempt 2の両Rankのうち最初のStep記録が遅い方の記録時刻までの時間です。
+        ベースラインと一致とは両Attemptおよび両Rankの全Stepの損失値と両Rankの最終State dictのダイジェストがベースライン実行とビット単位で一致したことを意味します。登録した12件すべてがそれぞれの評価基準を満たしました。無効または未実行のケースはありませんでした。</p>
+
+        <p>障害9件すべてで学習を再開し<span class="em-hot hl-good">ベースライン実行とビット単位で一致する結果</span>を得ました。
+        復旧時間の中央値はRank終了で11.7sでした。ストールでは71.2sでした。交換Node待ちでは386.7sでした。
+        ストールの71.2sには設定された60sのCollective Timeoutまでの待機時間が含まれています。
+        交換Node待ちにはEC2が終了を報告するまでの待機時間とRunnerがFenceを書き込むための時間が含まれています。</p>
+
+        <p>失われたStep数はRank終了と交換Node待ちで10でした。ストールでは9でした。ストールのケースのみStep 150が完了していなかったため失われたStepが1つ少なくなりました。
+        この学習Workloadでは各Stepに約0.1sかかりました。各ケースで約1s分の学習が失われました。
+        各Checkpointのサイズは129.6MBでした。保存時間の中央値は障害の種類によって2.0sから2.1sの範囲でした。
+        再開時の状態復元時間の中央値は1.2sでした。この時間にはCheckpointの選択、Rank間の合意、Shardの検証が含まれています。そのため実験Aの保存時間とは比較しません。</p>
+
+        <p>RNG状態なしで再開した対照ケースではStepごとの損失値320個と最終ダイジェストがベースラインと異なりました。
+        これによりこの対照ケースでのRNG状態の欠落を比較によって検出できたことを確認しました。</p>
+
+        <p>実験AのRank終了時の復旧時間47.2sと実験Cの11.7sは学習WorkloadとCore Dumpの構成が異なる2つの実験から得られた値です。実験CではCoreの上限を0に設定して実行しました。そのためこれらの値を同じ障害からの復旧が高速化した証拠とは解釈しません。</p>
+
+        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.9" r="1.05" fill="#fff"/></svg><p class="co-title">実験Cの制約</p><dl><dt>信頼性</dt><dd><ul><li>障害の種類ごとに3件</li><li>二項モデルにおいて3件中3件が成功した場合の成功確率の正確な片側95%信頼下限は約37%</li></ul></dd><dt>規模</dt><dd><ul><li>約10.8百万個のParameter、2 Rank、Nodeごとに1 GPUの構成のみ</li><li>異なるGPU、NCCLバージョン、World sizeでのビット単位の再現性は未検証</li></ul></dd><dt>障害の範囲</dt><dd><ul><li>Spot中断は登録した障害の対象外</li><li>Rank 0やRendezvous Storeの喪失およびGPUのハングは未検証</li><li>ストールはProcessが生存した状態でのCollective TimeoutでありDriverのハングではない</li></ul></dd><dt>Fence</dt><dd><ul><li>交換Node待ちでのFenceはPlatformではなく実験Runnerが書き込み</li></ul></dd></dl></div>
+
+        <h2 id="cost-assessment">コスト評価: Spare Nodeの維持コストと交換Node待ち<a class="anchor" href="#cost-assessment" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Spare Nodeを設けると障害が発生していないときにも1台のGPU Nodeがアイドル状態になります。交換Nodeを待つ方式ではそのコストを回避できますが待機中は残存RankのGPUも学習を続けることができません。
+        同じ期間における2つの方式の比較には以下の計算を用います。</p>
+
+        <div class="cf-panel cf-panel--decision" aria-label="設計判断"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">Spare Nodeのコストのトレードオフ</p><dl><dt>比較する2つの値</dt><dd><ul><li>Spare Nodeの維持コスト<ul><li>期間全体にわたって1台のGPU Nodeをアイドル状態に維持するコスト</li></ul></li><li>Spare Nodeによって削減される損失<ul><li>期間内に見込まれるInstance終了回数に1回の終了あたりに見込まれる待機時間短縮分の価値を乗じた値</li></ul></li></ul></dd><dt>条件間で観測された差</dt><dd><ul><li>条件ごとに対応付けのない個別の2件</li><li>Fence後の所要時間の差は約70s</li><li>報告した復旧時間の中央値の差は64.9s</li></ul></dd><dt>両条件に共通する待機時間区間</dt><dd><ul><li>EC2のterminated状態を初めて読み取るまで<ul><li>Spare Nodeありのケース: 336.3~345.4s</li><li>交換Node待ちのケース: 335.7~336.0s</li></ul></li></ul></dd><dt>未測定の入力値</dt><dd><ul><li>期間内に見込まれるInstance終了回数</li><li>1回の終了あたりに見込まれる待機時間の短縮量</li><li>待機中に停止するGPUの数とその時間の価値</li><li>実際のGPU占有時間</li></ul></dd><dt>マルチテナント運用での考慮事項</dt><dd><ul><li>他のTenantが3枚目のGPUを使用している間はSpare Nodeがアイドル状態にある保証なし</li><li>実験では2つのRankがそれぞれ1枚のGPUを使用して残りのNodeがSpare Nodeとして機能する構成を使用<ul><li>Spare Nodeの個別指定なし</li></ul></li></ul></dd></dl></div>
+
+        <p>今回の測定では終了頻度を測定していないためどちらの方式のコストが低いかは判断できませんでした。
+        Spare Nodeありの条件では障害注入前に利用可能なアイドル状態のGPU Nodeが1台ありました。交換Nodeを待つ条件では注入前にGPU Nodeの数を2台に減らしました。マルチテナント運用では他のTenantがそのGPUを使用している可能性があります。その場合は両Rankを配置できるGPUが利用可能になるまで再開が遅れる可能性があります。</p>
+
+        <p>EFSにはElastic ThroughputではなくBurstingを選択しました。当時の価格ではElasticの書き込み料金はGBあたり$0.07でした。このJobでは各RankがすべてのStepで書き込みを行います。
+        この判断は短時間の実験を前提としたものです。長時間稼働するJobでは同時に書き込むRankの数、Checkpointのサイズと間隔、Burst credit、保存レイテンシに基づいて再検討する必要があります。</p>
+
+        <p>実験AのSessionのコストは実際の請求額ではなく約$5.5と見積もりました。
+        最初の3台のInstanceと4台の交換InstanceについてEC2 Instanceの起動から終了要求までの時間を合計すると総GPU時間は147.5分でした。この部分の約$3.7には各Instanceの終了要求からシャットダウンまでの時間も含まれています。
+        Session前に登録したコストの上限は$36.09でした。
+        実験Bの3回目のRunで使用した1台のSpot Instanceの推定Instanceコストは約$0.60でした。</p>
+
+        <h2 id="limitations">制約<a class="anchor" href="#limitations" aria-label="この節へのリンク">#</a></h2>
+        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">実験AとBの制約</p><ul><li>信頼性<ul><li>実験Aでは障害条件ごとに2件のみのため結果から成功率は確定できない</li><li>Coreの上限の比較も条件ごとに3件のみ</li></ul></li><li>実際の学習Workload<ul><li>30-Stepのテスト用Trainer</li></ul></li><li>実際のHardware障害とSpot中断<ul><li>実験Bの障害はDCGM Cacheに注入した値</li><li>実験AのInstance終了は<code>terminate-instances</code>の呼び出しによるもの</li></ul></li><li>設計目標全体<ul><li>2026-11-04の実装に残っていた設計との差異は上記のパネルに記載</li><li>8件ではControllerの再起動、強制削除、Preemptionの処理経路は未検証</li></ul></li><li>実験BでのTest Podの配置<ul><li>正常なGPUではなく模擬GPUを通知するkind Nodeへの配置</li><li>物理A10G上でのCUDAの動作確認は1件のみ</li></ul></li><li>交換NodeのケースにおけるFence後の75s<ul><li>Nodeの準備完了から学習再開までの各段階の所要時間は未測定</li></ul></li><li>EC2のterminated状態を初めて読み取るまでの335.7~345.4s<ul><li>Guestのシャットダウン、状態遷移、APIのレイテンシ、Polling間隔への内訳の分解なし</li></ul></li><li>2026-11-06のデフォルト条件でのCore Dumpに関する仮説<ul><li>Host側の記録なし</li></ul></li><li>AZのCapacity不足とEFS障害からの復旧<ul><li>ap-northeast-2aでのみ実行</li></ul></li></ul></div></article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>
