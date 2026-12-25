@@ -1381,15 +1381,15 @@
         },
         */
         {
-          title: "A Project Role Lookup: 1,409 ms → 1 ms",
-          title_ko: "프로젝트 역할 조회: 1,409ms → 1ms",
-          title_ja: "プロジェクトのロール照会: 1,409ms → 1ms",
+          title: "A 1,409ms Role Lookup Loop With 6 Unresolved IDs Triggering Repeated Project List Fetches",
+          title_ko: "ID 6개의 조회 실패로 Project 목록을 반복 조회한 1,409ms의 Role 조회 Loop",
+          title_ja: "未解決の6個のIDがプロジェクト一覧の再取得を繰り返し発生させた1,409msのロール検索ループ",
           url: "writing/slow-screens-3-role-lookup.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "화면에 Cache가 이미 있었는데 그 Cache 때문에 느렸습니다. 찾은 8줄은 전부 0ms였고 못 찾은 6줄을 더하면 1,409ms로 타이머가 찍은 총계와 같았습니다. 못 찾을 때마다 프로젝트 전체 목록을 다시 부르고 있었는데 그 6개 id는 다시 받아도 없는 프로젝트였습니다.",
-          desc_ja: "画面にはすでに Cache がありました。その Cache のせいで遅くなっていました。解決できた 8 行はすべて 0ms でした。できなかった 6 行を足すと 1,409ms でタイマーの合計と同じでした。解決できないたびにプロジェクト全件を取り直していました。その 6 つの id は取り直しても存在しません。連載「遅い画面」③。",
+          desc_ko: "수정 전 실행 로그에서 사용자 페이지의 Role 행 Loop는 1,409ms였습니다. 미해결 Project ID 6개가 각각 Keystone에서 전체 Project 목록을 다시 가져왔기 때문입니다. 수정 후 Loop는 Cache가 만료된 실행에서 250ms, Cache가 유효한 실행에서 1ms를 기록했습니다.",
+          desc_ja: "修正前の実行ログでは、ユーザーページの Role 行 Loop は1,409ms でした。未解決の Project ID 6件が、それぞれ Keystone から Project 一覧全体を再取得していたためです。修正後の Loop は、Cache が期限切れの実行で250ms、Cache が有効な実行で1ms でした。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "The screen already had a cache and the cache was why it was slow. The eight rows that resolved cost 0 ms; the six that did not sum to 1,409 ms and that was the whole recorded span. Every failed lookup refetched the entire project list and those six ids were never in it. Part three of Slow Screens. Also in Korean and Japanese.",
+          desc: "In the logged run before the fix the role row loop of a user page took 1,409ms because 6 unresolved project IDs each refetched the whole project list from Keystone. After the fix the loop logged 250ms with an expired cache and 1ms with a valid cache.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
