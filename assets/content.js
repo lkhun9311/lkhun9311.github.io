@@ -1188,9 +1188,9 @@
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability"]
         },
         {
-          title: "2 Time-Sliced vLLM Engines on 1 A10G Met the 139ms Premium TTFT p99 Target at 1.16 and 2.31req/s While a Shared Engine Missed at All 4 Tested Rates",
-          title_ko: "A10G 1장을 Time-slicing으로 공유하는 vLLM Engine 2개는 1.16req/s와 2.31req/s에서 Premium TTFT p99 139ms 목표를 충족했고 공유 Engine은 측정한 4개 요청률 모두에서 충족하지 못했습니다",
-          title_ja: "1枚の A10G 上で Time-slicing を使用する2つの vLLM Engine は1.16req/sと2.31req/sで Premium TTFT p99 の139msの目標を達成し共有 Engine は測定した4つのリクエストレートすべてで未達でした",
+          title: "Can 2 Time-Sliced vLLM Engines on 1 GPU Meet a 139ms TTFT p99: At 2 of 4 Rates While a Shared Engine Met None",
+          title_ko: "Time-slicing한 vLLM Engine 2개는 TTFT p99 139ms를 맞출까: 요청률 4개 중 2개에서 충족하고 공유 Engine은 0개",
+          title_ja: "Time-slicing する vLLM Engine 2つは TTFT p99 139ms を満たせるか: 4つのレートのうち2つで達成し共有 Engine は達成なし",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
           source: "side", sourceLabel: "Personal Project",
