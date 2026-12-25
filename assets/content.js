@@ -1443,7 +1443,7 @@
         },
         {
           title: "How Much Slower Is Serving Through Triton Than vLLM? 1.8% Less Output Throughput and a Version Defect Reported Upstream",
-          title_ja: "Triton経由の推論サービングはvLLMよりどれほど遅いのか？出力スループットの1.8%低下とアップストリームに報告したバージョン管理の不具合",
+          title_ja: "Triton経由のサービングはvLLMよりどれほど遅いのか: 出力スループットの1.8%低下とアップストリームに報告したバージョン切り替えの不具合",
           title_ko: "Triton으로 서빙하면 vLLM보다 얼마나 느릴까: 출력 처리량 1.8% 감소와 upstream에 보고한 버전 전환 결함",
           url: "writing/triton-vs-vllm-a10g-rollback.html",
           source: "side", sourceLabel: "Personal Project",
