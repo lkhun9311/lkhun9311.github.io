@@ -306,4 +306,32 @@
     if (sel && !sel.isCollapsed && panel.contains(sel.anchorNode)) return;
     panel.open = !panel.open;
   });
+  // Older figures mark AS-IS and TO-BE with a lamp square and a label beside it.
+  // The current style puts the label inside a red or green box, so redraw the old marks on load.
+  var SVGNS = "http://www.w3.org/2000/svg";
+  Array.prototype.forEach.call(
+    document.querySelectorAll('svg rect[width="26"][height="26"]'),
+    function (r) {
+      var fill = (r.getAttribute("fill") || "").toLowerCase();
+      if (fill !== "#e0313f" && fill !== "#1fbf5b") return;
+      var c1 = r.nextElementSibling, c2 = c1 && c1.nextElementSibling, t = c2 && c2.nextElementSibling;
+      if (!c1 || !c2 || !t || c1.tagName !== "circle" || c2.tagName !== "circle" || t.tagName !== "text") return;
+      var label = t.textContent.trim();
+      if (label !== "AS-IS" && label !== "TO-BE") return;
+      var x = parseFloat(r.getAttribute("x")), y = parseFloat(r.getAttribute("y"));
+      r.setAttribute("width", "58");
+      var nt = document.createElementNS(SVGNS, "text");
+      nt.setAttribute("x", String(x + 29));
+      nt.setAttribute("y", String(y + 17.5));
+      nt.setAttribute("font-size", "12.5");
+      nt.setAttribute("font-weight", "700");
+      nt.setAttribute("fill", "#ffffff");
+      nt.setAttribute("text-anchor", "middle");
+      nt.setAttribute("letter-spacing", "0.3");
+      nt.textContent = label;
+      c1.remove();
+      c2.remove();
+      t.replaceWith(nt);
+    }
+  );
 })();
