@@ -1188,16 +1188,16 @@
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability"]
         },
         {
-          title: "Can 2 Time-Sliced vLLM Engines on 1 GPU Meet a 139ms TTFT p99: At 2 of 4 Rates While a Shared Engine Met None",
-          title_ko: "GPU 1개를 vLLM Engine 2개가 나눠 쓰면 TTFT p99 139ms를 맞출까: 요청률 4개 중 2개 충족",
-          title_ja: "Time-slicing する vLLM Engine 2つは TTFT p99 139ms を満たせるか: 4つのレートのうち2つで達成し共有 Engine は達成なし",
+          title: "Can 2 Time-Sliced vLLM Engines on 1 GPU Meet a 139ms TTFT p99: At 2 of 4 Rates at the Pre-Freeze Load",
+          title_ko: "GPU 1개를 vLLM Engine 2개가 나눠 쓰면 TTFT p99 139ms를 맞출까: 동결 이전 부하에서 요청률 4개 중 2개 충족",
+          title_ja: "Time-slicing する vLLM Engine 2つは TTFT p99 139ms を満たせるか: 凍結前の負荷では4つのレートのうち2つで達成",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
           source: "side", sourceLabel: "Personal Project",
-          desc_ko: "A10G 1장을 공유하는 2개 Tenant의 실험입니다. 고정 Workload로는 처리 용량을 확인할 수 없었으며 첫 번째 사다리는 이미 목표를 충족하지 못한 요청률에서 시작했습니다. 두 번째 사다리에서는 Time-slicing을 적용한 분리 구성이 1.16req/s와 2.31req/s에서 목표를 충족한다는 결과를 얻었습니다.",
-          desc_ja: "1枚の A10G を共有する2つの Tenant。固定 Workload では処理容量を特定できず最初の梯子はすでに目標未達だったリクエストレートから開始していました。2番目の梯子では Time-slicing による分離構成が1.16req/sと2.31req/sで目標を満たすことを確認しました。",
+          desc_ko: "A10G 1장을 공유하는 2개 Tenant의 실험입니다. 고정 Workload로는 처리 용량을 확인할 수 없었으며 첫 번째 사다리는 이미 목표를 충족하지 못한 요청률에서 시작했습니다. 두 번째 사다리에서는 Time-slicing을 적용한 분리 구성이 1.16req/s와 2.31req/s에서 목표를 충족한다는 결과를 얻었습니다. 2026-10-02에 3개 실험군을 더 긴 Prompt로 별도 재실험한 결과 분리 구성이 공유 Engine보다 높았습니다.",
+          desc_ja: "1枚の A10G を共有する2つの Tenant。固定 Workload では処理容量を特定できず最初の梯子はすでに目標未達だったリクエストレートから開始していました。2番目の梯子では Time-slicing による分離構成が1.16req/sと2.31req/sで目標を満たすことを確認しました。2026-10-02には3つの比較条件をより長い Prompt で別途再実験し分離構成が共有 Engine より高くなりました。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Two tenants on one A10G. A fixed workload could not establish capacity and my first ladder started at a rate that had already failed. The second ladder found the time-sliced split meeting the target at 1.16 and 2.31req/s.",
+          desc: "Two tenants on one A10G. A fixed workload could not establish capacity and my first ladder started at a rate that had already failed. The second ladder found the time-sliced split meeting the target at 1.16 and 2.31req/s. A separate rerun of the pilot arms on 2026-10-02 at a longer prompt put the split above the shared engine.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Performance"]
         },
         {
