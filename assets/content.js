@@ -1393,15 +1393,15 @@
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
-          title: "Listing Instances: 54-Second CLI Query → One Second",
-          title_ko: "Instance 목록: CLI 조회 54s → 1s",
-          title_ja: "Instance 一覧: CLI での取得 54s → 1s",
+          title: "A 54s CLI Instance List With Nearly Full Swap Space and 1,021 Soft-Deleted Rows",
+          title_ko: "CLI Instance 목록 조회 54s: 거의 가득 찬 Swap과 Soft Delete된 행 1,021개",
+          title_ja: "54s かかった CLI の Instance 一覧取得: ほぼ満杯の Swap と論理削除済みの1,021行",
           url: "writing/slow-screens-2-instance-list.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "Instance는 20개인데 목록이 Timeout이 났습니다. CLI로 불러도 54s여서 느린 구간이 Backend 아래에 있다는 것까지는 알았습니다. Swap이 8.0GiB 전부 차 있었고 instances Table에는 삭제 표시만 된 행이 1,021개 남아 있었습니다. 그리고 제가 쓴 명령은 운영에서 쓰면 안 되는 것이었습니다.",
-          desc_ja: "Instance は 20 個なのに一覧が Timeout しました。同じ取得を CLI で実行しても 54 秒でコードが容疑から外れました。Swap が 8.0GiB すべて埋まって instances テーブルには削除の印だけが付いた行が 1,021 件。そして私が使ったコマンドは本番で使ってはいけないものでした。連載「遅い画面」②。",
+          desc_ko: "OpenStack Private Cloud의 QA 환경에서 삭제 표시가 없는 Instance Record가 20개뿐이었지만 Instance 목록 화면에서 Timeout이 발생했으며 CLI 조회에는 54s가 걸렸습니다. Swap은 거의 가득 찼고 instances Table에는 Soft Delete된 행 1,021개가 남아 있었습니다. 2가지 정리 작업 이후 CLI 명령은 1.002s 만에 완료되었습니다.",
+          desc_ja: "OpenStack Private Cloud の QA 環境で削除済みではない Instance レコードが20件しかないにもかかわらず Instance 一覧画面で Timeout が発生し CLI でも54sかかりました。Swap はほぼ満杯で instances テーブルには論理削除済み行が1,021行残っていました。両方の整理作業後に CLI は1.002sで完了しました。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Twenty instances and the list screen timed out. The same query from the CLI also took 54 seconds and that ruled the application code out. Swap was full and the instances table held 1,021 rows only marked deleted. The commands that fixed it are not ones to run in production and this article says so. Part two of Slow Screens. Also in Korean and Japanese.",
+          desc: "In a QA environment of an OpenStack private cloud the instance list timed out and the CLI took 54s although only 20 instance records were not deleted. Swap was nearly full and the instances table held 1,021 soft-deleted rows. After both cleanups the CLI completed in 1.002s.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         {

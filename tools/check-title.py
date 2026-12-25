@@ -75,8 +75,6 @@ SUBTITLE_GRANDFATHERED = {
     "seven-of-eight-should-not-recover.ja.html",
     "slow-screens-1-volume-list.html",
     "slow-screens-1-volume-list.ja.html",
-    "slow-screens-2-instance-list.html",
-    "slow-screens-2-instance-list.ja.html",
     "slow-screens-3-role-lookup.html",
     "slow-screens-3-role-lookup.ja.html",
     "slow-screens-4-client-per-loop.html",
