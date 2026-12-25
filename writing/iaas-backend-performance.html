@@ -30,7 +30,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="Four screens that each looked like a slow query and were not, six configurations measured one at a time, and the two results that came out the opposite way round from what the review expected." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=8080eee3f1" />
+  <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -74,7 +74,7 @@
       </section>
         <details class="summary-panel" aria-label="Summary">
       <summary class="sp-head"><span class="sp-title">Summary</span></summary>
-      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>13 write-ups on the backend of an admin console for an OpenStack private cloud<ul><li>8 parts on slow screens and 5 parts on the monitoring path</li><li>Internal test environment with a declared load profile</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Four screens that each looked like a slow query<ul><li>Volume list: <span class="em-hot hl-bad">10min timeout</span></li><li>Instance list: CLI request of 54s</li><li>Role lookup: role row loop 1,409ms</li><li>Dashboard first data: median 6,776ms</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>The sources of latency found were elsewhere than in the query text<ul><li>Volume list: one external API call per volume</li><li>Instance list: nearly full swap and 1,021 rows marked as deleted, effect on the 54s not isolated</li><li>Role lookup: whole project list fetched again for every unresolved project ID</li><li>Dashboard: first-data computation run again on every connection</li></ul></li><li>Parallel calls with the cache fixed<ul><li><span class="em-hot hl-bad">P99 42.6s → 79.0s increase</span> with the median 10,974ms → 508ms decrease</li><li>Cause not confirmed (estimate): external API wait inside a lock or saturation of a shared executor</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Six configurations measured one change at a time</li><li>Caffeine cache and a background snapshot in place of hand-written caches</li><li>Instance list: QA cleanup of swap and deleted rows, both applied at once</li><li>Dashboard re-entry kept per path after the shared cache merge</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Volume list: P99 10min timeout → <span class="em-hot hl-good">23ms</span></li><li>Instance list: CLI 54s → <span class="em-hot hl-good">1.002s</span> with different commands and one run each</li><li>Role lookup: role row loop 1,409ms → 250ms with an expired cache (1ms only with a valid cache; loop only, 1 user and one run each)</li><li>Dashboard first data: median 6,776ms → <span class="em-hot hl-good">23ms</span></li><li>Shared cache regression: re-entry 5,115ms → <span class="em-hot hl-good">17ms</span></li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>13 write-ups on the backend of an admin console for an OpenStack private cloud<ul><li>8 parts on slow screens and 5 parts on the monitoring path</li><li>Internal test environment with a declared load profile</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Four screens that each looked like a slow query<ul><li>Volume list: <span class="em-hot hl-bad">10min timeout</span></li><li>Instance list: CLI request of 54s</li><li>Role lookup: role row loop 1,409ms</li><li>Dashboard first data: median 6,776ms</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>The candidate causes found were elsewhere than the first suspect<ul><li>Volume list: one external API call per volume</li><li>Instance list: nearly full swap and 1,021 rows marked as deleted, effect on the 54s not isolated</li><li>Role lookup: whole project list fetched again for every unresolved project ID</li><li>Dashboard: first-data computation run again on every connection, another improvement landed in between and its share was not separated</li></ul></li><li>Parallel calls with the cache fixed<ul><li><span class="em-hot hl-bad">P99 42.6s → 79.0s increase</span> with the median 10,974ms → 508ms decrease</li><li>Cause not confirmed (estimate): external API wait inside a lock or saturation of a shared executor</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Six configurations measured one change at a time</li><li>Caffeine cache and a background snapshot in place of hand-written caches</li><li>Instance list: QA cleanup of swap and deleted rows, both applied at once</li><li>Dashboard re-entry kept per path after the shared cache merge</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Volume list: P99 10min timeout → <span class="em-hot hl-good">23ms</span></li><li>Instance list: CLI 54s → <span class="em-hot hl-good">1.002s</span> with different commands and one run each</li><li>Role lookup: role row loop 1,409ms → 250ms with an expired cache (1ms only with a valid cache; loop only, 1 user and one run each)</li><li>Dashboard first data: median 6,776ms → <span class="em-hot hl-good">23ms</span></li><li>Shared cache regression: re-entry 5,115ms → <span class="em-hot hl-good">17ms</span></li></ul></dd></div></dl>
     </details>
 
 
@@ -101,13 +101,14 @@
         <p>It is that two results came out the opposite way round from what I expected.
         Neither was caught by reading the code.</p>
 
-        <p>Four screens each looked like a slow query.
-        The sources of latency I found were elsewhere than in the query text.
+        <p>Four screens each had a first suspect: the query three times and application code once.
+        The candidate causes I found were elsewhere than the first suspect.
         The volume list made one external API call per volume.
         The instance list had a nearly full swap and 1,021 rows still marked as deleted.
         Their effect on the 54s is not isolated.
         The role lookup fetched the whole project list again for every unresolved project ID.
-        The monitoring dashboard computed its first data again on every connection.</p>
+        The monitoring dashboard computed its first data again on every connection.
+        The median fell after a snapshot replaced it, but another improvement landed between the two measurements and their individual contributions were not isolated.</p>
 
         <p>The volume list run was split into six configurations measured one at a time.
         That is the only reason the longer P99 of the parallel version showed up.
@@ -123,7 +124,7 @@
               <text x="610" y="70" font-size="11.5" fill="#4a4a4a" text-anchor="end">10-minute timeout to 23ms (P99)</text>
               <text x="176" y="122" font-size="11.5" fill="#4f5bd5" text-anchor="end">instance list</text>
               <rect x="190" y="102" width="38" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
-              <text x="238" y="122" font-size="11.5" fill="#4a4a4a">54s to 1.002s (CLI, different commands)</text>
+              <text x="238" y="122" font-size="11.5" fill="#4a4a4a">54s to 1.002s (CLI, different commands; cause not isolated)</text>
               <text x="176" y="174" font-size="11.5" fill="#4f5bd5" text-anchor="end">dashboard first data</text>
               <rect x="190" y="154" width="18" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
               <text x="218" y="174" font-size="11.5" fill="#4a4a4a">6,776ms to 23ms (median)</text>
@@ -137,7 +138,7 @@
               <rect class="tip-hit" x="0" y="200" width="720" height="40" data-tip="role row loop&#10;1,409ms to 250ms with an expired cache&#10;1ms only with a valid cache&#10;1 user and one run each, loop only"/>
             </g>
           </svg>
-          <figcaption>Every one of these looked like a slow query at the start.<br>The sources of latency found were elsewhere than in the query text.<br>The bars mix a P99, a CLI time, a median and single observations.<br>They therefore do not support direct comparison.</figcaption>
+          <figcaption>Each had a first suspect at the start.<br>The candidate causes found were elsewhere than the first suspect.<br>The bars mix a P99, a CLI time, a median and single observations.<br>They therefore do not support direct comparison.</figcaption>
         </figure>
 
 <h2 id="none-of-them-was-the-query">Four wrong first suspects<a class="anchor" href="#none-of-them-was-the-query" aria-label="Link to this section">#</a></h2>
@@ -155,8 +156,8 @@
           <tbody>
             <tr><td><a href="slow-screens-1-volume-list.html">volume list</a></td><td>the query</td><td>one external API call per volume (the cause of the longer P99 under parallel calls is not confirmed)</td></tr>
             <tr><td><a href="slow-screens-2-instance-list.html">instance list</a></td><td>application code</td><td>a nearly full swap and 1,021 rows left marked as deleted (effect on the 54s not isolated)</td></tr>
-            <tr><td><a href="slow-screens-3-role-lookup.html">role lookup</a></td><td>the query</td><td>the whole project list fetched again for every unresolved project ID</td></tr>
-            <tr><td><a href="monitoring-the-screen-i-said-not-to-fix.html">monitoring dashboard</a></td><td>the time-series query</td><td>first-data computation run again on every connection</td></tr>
+            <tr><td><a href="slow-screens-3-role-lookup.html">role lookup</a></td><td>the query</td><td>the whole project list fetched again for every unresolved project ID (1,409ms to 250ms with an expired cache, 1ms only with a valid cache)</td></tr>
+            <tr><td><a href="monitoring-the-screen-i-said-not-to-fix.html">monitoring dashboard</a></td><td>the time-series query</td><td>first-data computation run again on every connection (another improvement landed between the measurements and its share was not separated)</td></tr>
           </tbody>
         </table>
         </div>
@@ -273,7 +274,7 @@
           That failure looks exactly like a finished review.</li>
           <li>Ship four changes, learn one fact.
           Splitting a run into configurations is what turns "it got faster" into "parallel calls lowered the median and raised the P99".</li>
-          <li>In these four screens a slow list was not a slow query.
+          <li>In three of these four screens the wait was somewhere other than the query, and for the instance list the cause is not isolated.
           Look for where the request waits: a call per item, a list fetched again for every miss, a computation repeated on every connection.</li>
           <li>Separation keeps contracts by accident. Merging caches is not a refactor; it
           is the moment those contracts have to be written down.</li>
@@ -294,12 +295,12 @@
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../assets/content.js?v=64e72b914f"></script>
+  <script src="../assets/content.js?v=fcfd4b7cfd"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
-  <script defer src="../assets/article.js?v=911ccfaad0"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
   <script>
     (function () {
       var el = document.querySelector(".article-aside");

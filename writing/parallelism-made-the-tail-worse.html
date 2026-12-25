@@ -32,7 +32,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="With the cache setting held fixed the switch from sequential to parallel took P99 from 42.6s to 79.0s. The computeIfAbsent code first suspected was not on the measured path and the cause is still a hypothesis." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../assets/styles.css?v=8080eee3f1" />
+  <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -303,11 +303,15 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
         <p>With <code>queueCapacity=0</code> the internal queue becomes a <code>SynchronousQueue</code>.
         When no worker can take a task the pool grows up to 100 threads.
-        If there is still nowhere to hand it off the submission is rejected and <code>CallerRunsPolicy</code> runs that task on the thread that submitted it.</p>
+        If there is still nowhere to hand it off the submission is rejected and <code>CallerRunsPolicy</code> runs that task on the thread that submitted it.
+        A <code>SynchronousQueue</code> accepts a task only when a worker is waiting to take it at that instant.
+        The rejection therefore does not require all 100 workers to be busy.
+        A December 2026 measurement of this shared executor recorded 186 rejections in 15s with 1 worker active.
+        It was taken after the six configurations here and does not establish whether CallerRunsPolicy contributed to their P99.</p>
 
         <p>The list path submits one <code>supplyAsync</code> task per volume.
         R requests that each handle N volumes make up to R×N submissions.
-        When <code>CallerRunsPolicy</code> fires on a saturated executor some tasks run on the Tomcat thread that was serving the request.
+        When <code>CallerRunsPolicy</code> fires some tasks run on the Tomcat thread that was serving the request.
         That thread cannot submit the next volume task until the task finishes.
         The fan-out of that request slows down and the request thread itself is tied to external I/O.
         Workers that are already running are not serialized.
@@ -316,8 +320,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         <figure class="diagram fig-play">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
             <svg viewBox="0 0 720 240" role="img" aria-labelledby="ex-t ex-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="ex-t">Saturation of the shared executor and the CallerRuns fallback</title>
-              <desc id="ex-d">On the left is the Tomcat thread serving a request. It submits one task per volume to the shared executor in the middle. The executor has worker slots and grows up to 100 workers. When every worker is busy the submission is rejected and the task follows the pink arrow back to the submitting Tomcat thread where it runs. The box on the right says the same executor is used by the list fan-out, the Caffeine refresh loader and the creation polling.</desc>
+              <title id="ex-t">The shared executor and the CallerRuns fallback</title>
+              <desc id="ex-d">On the left is the Tomcat thread serving a request. It submits one task per volume to the shared executor in the middle. The executor has worker slots and grows up to 100 workers. When the handoff to a worker fails the submission is rejected and the task follows the pink arrow back to the submitting Tomcat thread where it runs. The box on the right says the same executor is used by the list fan-out, the Caffeine refresh loader and the creation polling.</desc>
 
               <g font-size="15" fill="#7b7186">
                 <text x="16" y="30">Request thread, Tomcat</text>
@@ -339,14 +343,14 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
                 <text x="316" y="78">worker 1</text>
                 <text x="316" y="110">worker 5 … 100</text>
               </g></g>
-              <g data-s="2"><text x="316" y="142" font-size="13" fill="#7b7186">Full, rejected</text>
+              <g data-s="2"><text x="316" y="142" font-size="13" fill="#7b7186">Handoff failed, rejected</text>
               <text x="304" y="180" font-size="13" fill="#7b7186">Rejected with no free worker</text></g>
 
               <g data-s="1"><path d="M166 100 H 286" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#ex-a)"/>
               <text x="182" y="90" font-size="13" fill="#3b3344">submit</text></g>
 
               <g data-s="2"><path d="M304 137 H 240 V 210 H 91 V 194" fill="none" stroke="#d62976" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ex-b)"/>
-              <text x="150" y="228" font-size="14" fill="#d62976" font-weight="700">CallerRuns when full, run on the submitting thread</text></g>
+              <text x="150" y="228" font-size="14" fill="#d62976" font-weight="700">Failed handoff: CallerRuns on the submitting thread</text></g>
 
               <g data-s="3"><rect x="560" y="44" width="150" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
               <g font-size="13" fill="#18121d">
@@ -365,8 +369,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
             </svg>
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
-          <ol class="fp-steps"><li><span>The Tomcat thread serves the request and submits one task per volume to the shared executor.<br>The executor grows up to 100 workers.</span></li><li><span>When every worker is busy the submission is rejected.<br>The task follows the pink path back to the submitting Tomcat thread and runs there.</span></li><li><span>The list fan-out and the Caffeine refresh loader and the creation polling share the same executor.</span></li></ol>
-          <figcaption>The fan-out and the refresh loader and the creation polling share one pool.<br>When every worker is busy the extra task returns along the pink path to the submitting Tomcat thread and runs there (<code>CallerRunsPolicy</code>).<br>That much of the request's parallel work falls back onto the submitting thread.</figcaption>
+          <ol class="fp-steps"><li><span>The Tomcat thread serves the request and submits one task per volume to the shared executor.<br>The executor grows up to 100 workers.</span></li><li><span>When the handoff to a worker fails the submission is rejected.<br>The task follows the pink path back to the submitting Tomcat thread and runs there.</span></li><li><span>The list fan-out and the Caffeine refresh loader and the creation polling share the same executor.</span></li></ol>
+          <figcaption>The fan-out and the refresh loader and the creation polling share one pool.<br>When the handoff to a worker fails the extra task returns along the pink path to the submitting Tomcat thread and runs there (<code>CallerRunsPolicy</code>).<br>That much of the request's parallel work falls back onto the submitting thread.</figcaption>
         </figure>
 
         <p>This executor does more than list lookups.
@@ -543,12 +547,12 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../assets/content.js?v=64e72b914f"></script>
+  <script src="../assets/content.js?v=fcfd4b7cfd"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
-  <script defer src="../assets/article.js?v=911ccfaad0"></script>
+  <script defer src="../assets/article.js?v=154c42893e"></script>
   <script>
     (function () {
       var el = document.querySelector(".article-aside");
