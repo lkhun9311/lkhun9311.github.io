@@ -1436,9 +1436,9 @@
           url: "writing/parallelism-made-the-tail-worse.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "Cache 설정을 고정한 채 순차를 병렬로 바꾸니 P99가 42.6s에서 79.0s로 나빠졌습니다. 처음 의심한 computeIfAbsent는 측정한 경로가 아니었고 남은 후보는 Lock 안의 외부 API 대기와 공유 Executor 포화입니다. 여섯 구성을 같은 조건으로 재고 나서야 보였습니다. Volume/Snapshot 조회 성능 개선 연작 02.",
-          desc_ja: "キャッシュ設定を固定したまま逐次を並列に変えると p99 が 42.6 秒から 79.0 秒へ悪化した。computeIfAbsent の中で外部 API を呼ぶとそのビンがロックされる。6 構成を同条件で測って初めて見えたこと。連載「遅い画面」⑤。",
+          desc_ja: "キャッシュ設定を固定したまま逐次を並列に変えると P99 が 42.6s から 79.0s に増えた。最初に疑った computeIfAbsent は測定した経路になく、原因は未確認。6 構成を同条件で測って初めて見えたこと。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "With the cache held fixed going parallel took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent and the six-configuration test that made it visible. Part five of Slow Screens. Also in Korean and Japanese.",
+          desc: "With the cache held fixed going parallel took P99 from 42.6s to 79.0s. The computeIfAbsent code first suspected was not on the measured path and the cause is unconfirmed. The six-configuration test that made it visible.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
@@ -1528,7 +1528,7 @@
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Observability"]
         },
         {
-          title: "Thirteen Write-Ups and Two Results That Came Out Backwards",
+          title: "13 Write-Ups and 2 Results That Came Out Backwards",
           title_ko: "13편의 기록과 예상과 반대로 나온 2가지 결과",
           title_ja: "13本の記事と予想に反した2つの結果",
           url: "writing/iaas-backend-performance.html",

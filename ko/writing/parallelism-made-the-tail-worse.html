@@ -78,6 +78,12 @@
         <h1>Going Parallel Made the Volume List p99 1.85 Times Worse</h1>
         <p class="article-date">2026년 09월</p>
       </section>
+        <details class="summary-panel" aria-label="요약">
+      <summary class="sp-head"><span class="sp-title">요약</span></summary>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>OpenStack Private Cloud 관리 Console의 관리자 Volume 목록 화면<ul><li>JMeter 합성 부하를 쓴 내부 Test 환경</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>Volume 목록의 10min Timeout<ul><li>Cache가 없을 때 <span class="em-hot hl-bad">요청의 83.3%가 미완료</span></li></ul></li><li>Volume마다 순차로 호출하는 외부 API</li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>Cache를 고정한 병렬 호출<ul><li><span class="em-hot hl-bad">P99 42.6s → 79.0s 증가</span></li><li>중앙값 10,974ms → 508ms 감소</li></ul></li><li>처음 의심한 computeIfAbsent의 Code<ul><li>측정한 API의 경로에 없음</li></ul></li><li>남은 후보 2가지(추정)<ul><li>전역 Lock 안의 외부 API 대기</li><li>공유 Executor의 포화</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>한 번에 하나씩 바꾼 6가지 구성의 측정</li><li>자체 구현 Cache 대신 Caffeine <code>LoadingCache</code><ul><li>Miss일 때 Key마다 Loader 1번 실행</li><li><code>refreshAfterWrite</code>가 뒤에서 다시 읽는 동안 옛 값 반환</li><li>빈 결과도 값으로 Cache에 저장</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>오류율 83.3% → <span class="em-hot hl-good">0% 감소</span></li><li>P99 10min Timeout → <span class="em-hot hl-good">23ms</span></li><li>병렬 호출에서 꼬리가 길어진 원인은 미확인</li></ul></dd></div></dl>
+    </details>
+
+
       <aside class="article-aside" data-aside="writing" data-slug="parallelism-made-the-tail-worse"></aside>
         <nav class="article-toc" aria-label="목차">
           <p class="toc-label">목차</p>
@@ -92,14 +98,14 @@
             <li><a href="#마치며">마치며</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="performance">
 
         <p>사내 Cloud 관리 Console의 Volume 목록 화면이 Volume이 늘수록 선형으로 느려지다가 결국
         10min Timeout으로 죽었습니다. 원인은 Volume 하나마다 외부 API를 순차로 부르는 루프였고
         처방은 뻔해 보였습니다. 병렬로 돌리면 됩니다.</p>
 
-        <p>병렬로 돌리자 <strong>더 느려졌습니다.</strong> Cache 설정을 고정한 채 순차를 병렬로만
-        바꾸니 P99가 42.6s → 79.0s가 됐습니다.</p>
+        <p>병렬로 돌리자 더 느려졌습니다. Cache 설정을 고정한 채 순차를 병렬로만
+        바꾸니 P99가 42.6s → 79.0s로 늘었습니다.</p>
 
         <p>느려진 이유는 확인하지 못했습니다.
         처음에는 <code>computeIfAbsent</code>의 매핑 함수 안에서 외부 API를 부르는 Code를 원인으로 보았지만 그 Code는 측정한 API의 경로가 아니었습니다.
@@ -121,9 +127,9 @@
           <caption class="sr-only">여섯 가지 구성을 동일 부하 조건에서 측정한 결과.</caption>
           <thead><tr><th scope="col">#</th><th scope="col">구성</th><th scope="col">Samples</th><th scope="col">Error</th><th scope="col">Median</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
           <tbody>
-            <tr><td>①</td><td>Cache 없음, 순차</td><td>54</td><td><strong>83.3%</strong></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
+            <tr><td>①</td><td>Cache 없음, 순차</td><td>54</td><td><span class="em-hot hl-bad">83.3%</span></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
             <tr><td>②</td><td>Cache 5s, 순차</td><td>1,641</td><td>0%</td><td>10,974</td><td>42,644</td><td>2.69</td><td>0.014</td></tr>
-            <tr><td>③</td><td>Cache 없음, 병렬</td><td>541</td><td>0%</td><td>45,075</td><td><strong>129,880</strong></td><td>0.87</td><td>0.000</td></tr>
+            <tr><td>③</td><td>Cache 없음, 병렬</td><td>541</td><td>0%</td><td>45,075</td><td><span class="em-hot hl-bad">129,880</span></td><td>0.87</td><td>0.000</td></tr>
             <tr><td>④</td><td>Cache 5s, 병렬</td><td>1,560</td><td>0%</td><td>508</td><td>78,997</td><td>2.46</td><td>0.526</td></tr>
             <tr><td>⑤</td><td>④ + 부가정보 조회 최적화</td><td>5,991</td><td>0%</td><td>32</td><td>6,859</td><td>10.01</td><td>0.711</td></tr>
             <tr><td>⑥</td><td>⑤ + Caffeine Refresh</td><td>7,658</td><td>0%</td><td>4</td><td>23</td><td>12.82</td><td>1.000</td></tr>
@@ -135,6 +141,11 @@
         <p>단위는 밀리초입니다. ①의 600,017ms는 측정값이 아니라 10min Timeout 상한에 붙은 값입니다.         그 구성은 요청의 83.3%가 끝나지 못했습니다. 끝나지 못한 요청의 지연은 "600s"가 아니라 모른다가
         정답이고 표의 그 칸은 그렇게 읽어야 합니다.</p>
 
+        <p>이 부하 시험은 닫힌 루프(closed-loop)였습니다.
+        동시 사용자 50명은 앞선 응답과 Think Time이 끝난 뒤에야 다음 요청을 보냅니다.
+        그래서 느린 구성일수록 끝낸 요청이 적고 표본 수가 54건에서 7,658건까지 벌어집니다.
+        요청 수가 이렇게 다른 구성의 꼬리는 엄밀하게 비교할 수 없습니다.</p>
+
         <p>③이 ②보다 나쁘다는 게 먼저 눈에 걸립니다. 42.6s 대 129.9s입니다. 그런데
         이 두 줄은 서로의 대조군이 아닙니다. ②는 Cache 5s에 순차이고 ③은 Cache 없음에 병렬이라
         두 변수가 동시에 바뀝니다. 이 차이에서 병렬화의 효과만 떼어낼 수 없습니다.</p>
@@ -142,7 +153,7 @@
         <p>Cache를 고정한 쌍은 ②와 ④입니다. 둘 다 Cache 5s이고 순차냐 병렬이냐만 다릅니다.</p>
 
         <p>P99가 42.6s → 79.0s로 올랐습니다. 다만 같은 쌍에서 중앙값(Median)은 10,974ms → 508ms로 약 21배 빨라졌고
-        Apdex도 0.014 → 0.526으로 올랐습니다. 병렬화는 전형값을 크게 낮추고 <strong>꼬리(P99)만 1.85배로 늘렸습니다.</strong>
+        Apdex도 0.014 → 0.526으로 올랐습니다. 병렬화는 전형값을 크게 낮추고 꼬리(P99)만 1.85배로 늘렸습니다.
         이 화면에선 그 꼬리가 Timeout으로 이어지니 병렬화 단독은 P99를 악화시켰다고 말할 수 있습니다.</p>
 
         <h2 id="왜-3이-2보다-나쁜가">왜 ④가 ②보다 꼬리가 길까<a class="anchor" href="#왜-3이-2보다-나쁜가" aria-label="이 절로 가는 링크">#</a></h2>
@@ -240,14 +251,14 @@
               <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Cache를 고정한 쌍, ②와 ④</text>
             <rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="① Cache 없음, 순차&#10;P99: 600s, Timeout 상한"/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="③ Cache 없음, 병렬&#10;P99: 129.9s"/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="② Cache 5s, 순차&#10;P99: 42.6s"/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="④ Cache 5s, 병렬&#10;P99: 79.0s, 1.85배"/></g>
           </svg>
-          <figcaption>②와 ③은 Cache와 실행 방식이 동시에 바뀌어서 비교가 안 됩니다. 하나만 바뀐 쌍은 ②와 ④이고 거기서 <strong>병렬 쪽이 1.85배 나빴습니다.</strong></figcaption>
+          <figcaption>②와 ③은 Cache와 실행 방식이 동시에 바뀌어서 비교가 안 됩니다. 하나만 바뀐 쌍은 ②와 ④이고 거기서 병렬 쪽이 1.85배 나빴습니다.</figcaption>
         </figure>
 
         <h2 id="공유-executor">한 걸음 더: 그 Executor를 세 경로가 나눠 씁니다<a class="anchor" href="#공유-executor" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>②와 ④의 차이를 읽을 때 코드에서 확인되는 실행 경로가 하나 더 있습니다.
         목록 DTO를 만드는 fan-out, Caffeine의 refresh Loader, Volume 생성 완료를 기다리는 Polling이
-        <strong>같은 Executor bean</strong>을 씁니다. 이 셋은 서로 다른 일이지만 worker 자리는 하나의 Pool에서 꺼내 씁니다.</p>
+        같은 Executor bean을 씁니다. 이 셋은 서로 다른 일이지만 worker 자리는 하나의 Pool에서 꺼내 씁니다.</p>
 
 <pre data-lang="java"><code>// 세 경로가 공유하는 하나의 ThreadPoolTaskExecutor
 corePoolSize   = 5;
@@ -273,7 +284,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
         <p><code>queueCapacity=0</code>이면 내부 대기열은 <code>SynchronousQueue</code>가 됩니다.
         작업을 받을 worker가 없으면 Thread 수를 100까지 늘리고 그 상태에서도 넘길 곳이 없으면
-        제출이 거부되어 <code>CallerRunsPolicy</code>가 그 작업을 <strong>제출한 Thread</strong>에서 실행합니다.</p>
+        제출이 거부되어 <code>CallerRunsPolicy</code>가 그 작업을 제출한 Thread에서 실행합니다.</p>
 
         <p>목록 경로는 Volume마다 <code>supplyAsync</code> 작업 하나를 제출합니다.
         요청 R개가 각각 Volume N개를 처리하면 최대 R×N개의 제출이 일어납니다.
@@ -372,8 +383,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
         <p>결함이 두 겹입니다.</p>
 
-        <p><strong>하나.</strong> 병렬화된 N 개 Thread가 <code>isEmpty()</code> 검사를 동시에 통과하면
-        <strong>N 개가 전부</strong> 외부 API를 부릅니다. 흔한 Cache Stampede입니다.</p>
+        <p>하나. 병렬화된 N 개 Thread가 <code>isEmpty()</code> 검사를 동시에 통과하면
+        N 개가 전부 외부 API를 부릅니다. 흔한 Cache Stampede입니다.</p>
 
         <p>둘. 조회 결과가 0건이면 <code>forEach</code>가 한 번도 돌지 않습니다. 그러면
         Cache에 아무것도 저장되지 않습니다. 다음 요청도 Cache를 비어 있다고 보고 또 부릅니다.
@@ -399,10 +410,10 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
           <caption class="sr-only">인접한 구성 쌍의 차이로 읽은 조치별 기여.</caption>
           <thead><tr><th scope="col">전이</th><th scope="col">바뀐 것</th><th scope="col">효과</th></tr></thead>
           <tbody>
-            <tr><td>① → ②</td><td>Cache 도입</td><td>오류율 <strong>83.3% → 0%</strong>. 완주하게 만든 것이 첫 조치의 성과다</td></tr>
+            <tr><td>① → ②</td><td>Cache 도입</td><td>오류율 <span class="em-hot hl-good">83.3% → 0% 감소</span>. 완주하게 만든 것이 첫 조치의 성과다</td></tr>
             <tr><td>② → ④</td><td>병렬화만 (Cache 고정)</td><td>악화. P99 42.6s → 79.0s (1.85배)</td></tr>
             <tr><td>② ↔ ③</td><td>Cache와 실행 방식이 동시에 바뀜</td><td><em>비교 불가.</em> 어느 쪽 효과인지 나눌 수 없다</td></tr>
-            <tr><td>④ → ⑤</td><td>부가정보 조회 최적화</td><td>P99 79.0s → <strong>6.9s</strong></td></tr>
+            <tr><td>④ → ⑤</td><td>부가정보 조회 최적화</td><td>P99 79.0s → <span class="em-hot hl-good">6.9s 감소</span></td></tr>
             <tr><td>⑤ → ⑥</td><td>Caffeine Refresh</td><td>P99 6.9s → 23ms</td></tr>
           </tbody>
         </table>
@@ -442,8 +453,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         <p>①과 ⑥만 쟀다면 보고서는 이렇게 나왔을 것입니다. <em>"Cache와 병렬화를 적용해 오류율 83.3%를 0%로,
         P99를 10min에서 23ms로 개선했다."</em></p>
 
-        <p>모든 숫자가 참입니다. 그러나 <strong>그 개선을 병렬화가 이끌었다는 함의는 거짓</strong>입니다.
-        Cache를 고정한 ②↔④에서 병렬화는 중앙값을 21배 당겼지만 <strong>꼬리(P99)는 1.85배로 악화</strong>시켰고
+        <p>모든 숫자가 참입니다. 그러나 그 개선을 병렬화가 이끌었다는 함의는 거짓입니다.
+        Cache를 고정한 ②↔④에서 병렬화는 중앙값을 21배 당겼지만 꼬리(P99)는 1.85배로 악화시켰고
         목록 화면에선 그 꼬리가 Timeout으로 이어집니다. 그 사실을 모른 채 다른 화면에 "여기도 병렬화하자"를 처방했다면
         같은 함정에 다시 들어갔을 것입니다.</p>
 
@@ -457,9 +468,9 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         <p>"그냥 Thread Pool을 키우면 되지 않나?" 병목이 Lock 대기라면 Thread를 늘려도 대기자만 늘어납니다.
         다만 ②↔④ 는 Thread 수를 바꾼 실험이 아니므로 이 질문에 답하지 못합니다.</p>
 
-        <p><strong>"Median 4ms는 Cache 히트라 당연한 것 아닌가?"</strong>. 맞습니다. 그래서 Median만 보지 않습니다.
+        <p>"Median 4ms는 Cache 히트라 당연한 것 아닌가?". 맞습니다. 그래서 Median만 보지 않습니다.
         같은 줄의 P99가 23ms이고 Apdex가 1.000입니다. Apdex는 만족 표본에 1, 용인 표본에 0.5, 불만족 표본에 0을
-        적용해 집계하는 값이라 응답 시간 분포 전체를 나타내지는 않습니다. 1.000으로 표시됐더라도 모든 표본이 만족 구간이라 단정할 수는 없습니다.</p>
+        적용해 집계하는 값이라 응답 시간 분포 전체를 나타내지는 않습니다. 1.000으로 표시되더라도 모든 표본이 만족 구간이라 단정할 수는 없습니다.</p>
 
         <h2 id="이-글이-주장하지-않는-것">이 글이 주장하지 않는 것<a class="anchor" href="#이-글이-주장하지-않는-것" aria-label="이 절로 가는 링크">#</a></h2>
 
@@ -475,13 +486,13 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
           <li>②와 ③은 서로의 대조군이 아닙니다. Cache와 실행 방식이 동시에 바뀌므로 그
           차이(42.6s → 129.9s)에서 어느 쪽 효과인지 나눌 수 없습니다. 이 글이 병렬화 단독의 근거로 쓰는 것은
           Cache를 고정한 ②→④ 뿐입니다.</li>
-          <li><strong>Apdex 1.000은 표본 전체가 만족 임계 안이라는 증명이 아닙니다.</strong> 도구 표기가 소수
+          <li>Apdex 1.000은 표본 전체가 만족 임계 안이라는 증명이 아닙니다. 도구 표기가 소수
           셋째 자리 반올림이면 소수의 tolerating 표본이 있어도 1.000으로 보입니다. 반올림 전 원시값은
           확인하지 않았습니다.</li>
           <li>구성마다 한 번씩만 쟀습니다. 반복 측정으로 분산을 낸 것이 아니라서 인접한 두 구성의
           차이가 작을 때는 그 차이를 근거로 삼지 않았습니다. 이 글이 근거로 쓰는 것은 ②→④ 처럼
           배 단위의 차이뿐입니다.</li>
-          <li><strong>①의 600s는 지연이 아닙니다.</strong> Timeout 상한입니다. ①의 P99를 "600s"로 인용하면
+          <li>①의 600s는 지연이 아닙니다. Timeout 상한입니다. ①의 P99를 "600s"로 인용하면
           측정하지 못한 것을 측정한 척하는 것이 됩니다.</li>
           <li>Apdex 임계는 도구 기본값을 그대로 썼습니다. 서비스 수준 목표를 별도로 정의해 맞춘 값이
           아닙니다.</li>
@@ -491,9 +502,9 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         <h2 id="마치며">마치며<a class="anchor" href="#마치며" aria-label="이 절로 가는 링크">#</a></h2>
 
         <ul>
-          <li><strong>조치를 한꺼번에 넣으면 ‘빨라졌다’ 하나만 남습니다.</strong> 무엇이 얼마나 기여했는지는
+          <li>조치를 한꺼번에 넣으면 ‘빨라졌다’ 하나만 남습니다. 무엇이 얼마나 기여했는지는
           구성을 갈라서 각각 재야 나옵니다.</li>
-          <li><strong>Cache를 고정한 채 병렬이 더 나빴다는 것은 측정값입니다.</strong> 왜 나빠졌는지는
+          <li>Cache를 고정한 채 병렬 호출의 P99가 더 길었다는 것은 측정값입니다. 왜 길어졌는지는
           측정 판 Code가 남아 있지 않아 가설로만 말할 수 있습니다.</li>
           <li>‘값이 없다’와 ‘아직 안 물어봤다’를 자료구조가 구분하지 못하면 Cache가 빈 결과를
           정답으로 굳혀 버립니다.</li>
@@ -501,7 +512,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         </ul>
 
         <p>고친 것이 여러 개면 무엇이 고쳤는지는 따로 재야 나옵니다.
-        그리고 그렇게 재면 가끔 좋아졌다고 믿었던 조치가 혼자서는 해로웠다는 게 나옵니다.</p>
+        그렇게 재니 병렬 단계는 중앙값을 10,974ms에서 508ms로 낮추고 P99를 42.6s에서 79.0s로 높였습니다. 각각 1번 측정했습니다.</p>
 
         <p>앞 편은 인증을 반복문 밖으로 꺼낸
         <a href="slow-screens-4-client-per-loop.html">④편</a>이고 다음 편은 목록 조회가 끝나기도 전에

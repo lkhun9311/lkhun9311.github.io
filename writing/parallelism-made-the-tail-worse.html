@@ -18,7 +18,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Going Parallel Made the Volume List p99 1.85 Times Worse | Kwanghun Lee" />
-  <meta property="og:description" content="Holding the cache setting fixed, going from sequential to parallel took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent holds the bin, and only a six-configuration test made that visible." />
+  <meta property="og:description" content="With the cache setting held fixed the switch from sequential to parallel took P99 from 42.6s to 79.0s. The computeIfAbsent code first suspected was not on the measured path and the cause is still a hypothesis." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -28,9 +28,9 @@
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Going Parallel Made the Volume List p99 1.85 Times Worse | Kwanghun Lee" />
-  <meta name="twitter:description" content="Holding the cache fixed, parallelising took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent holds the bin." />
+  <meta name="twitter:description" content="With the cache fixed going parallel took P99 from 42.6s to 79.0s. The cause is still a hypothesis." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="Holding the cache setting fixed, going from sequential to parallel took p99 from 42.6s to 79.0s. An external call inside computeIfAbsent holds the bin, and only a six-configuration test made that visible." />
+  <meta name="description" content="With the cache setting held fixed the switch from sequential to parallel took P99 from 42.6s to 79.0s. The computeIfAbsent code first suspected was not on the measured path and the cause is still a hypothesis." />
   <!-- og:end -->
   <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
 </head>
@@ -75,248 +75,314 @@
         <div class="article-meta"><span class="source-tag company notranslate">Company Work</span><a class="project-tag notranslate" href="../writing/index.html?tag=IaaS">#IaaS</a><a class="project-tag notranslate" href="../writing/index.html?tag=Backend">#Backend</a></div>
       </div>
       <section class="page-hero">
-        <h1>Going Parallel Made the Volume List p99 1.85 Times Worse<br><span class="h1-sub">An external call inside computeIfAbsent locks the Bin it runs in.</span></h1>
+        <h1>Going Parallel Made the Volume List p99 1.85 Times Worse</h1>
         <p class="article-date">Sep 2026</p>
       </section>
+        <details class="summary-panel" aria-label="Summary">
+      <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Admin volume list screen of a management console for an OpenStack private cloud<ul><li>Internal test environment under a synthetic JMeter load</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>10min timeout on the volume list<ul><li><span class="em-hot hl-bad">83.3% of requests unfinished</span> without a cache</li></ul></li><li>Sequential external API call per volume</li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>P99 42.6s → <span class="em-hot hl-bad">79.0s increase</span> from going parallel with the cache fixed</li><li>computeIfAbsent code first suspected<ul><li>Code not on the measured API path</li></ul></li><li>Two remaining candidates (presumed)<ul><li>External API wait inside a global lock</li><li>Saturation of a shared executor</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Six configurations measured one change at a time</li><li>Caffeine <code>LoadingCache</code> in place of the hand-written cache<ul><li>One loader run per key on a miss</li><li>Old value served while <code>refreshAfterWrite</code> reloads in the background</li><li>Empty results cached as values</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Error rate 83.3% → <span class="em-hot hl-good">0% decrease</span></li><li>P99 10min timeout → <span class="em-hot hl-good">23ms</span></li><li>Cause of the longer tail under parallel execution not confirmed</li></ul></dd></div></dl>
+    </details>
+
       <aside class="article-aside" data-aside="writing" data-slug="parallelism-made-the-tail-worse"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-            <li><a href="#six-rows">Six rows</a></li>
-            <li><a href="#why-3-is-worse-than-2">Why ③ is worse than ②</a></li>
-            <li><a href="#not-caching-absence">The second defect: absence was never cached</a></li>
-            <li><a href="#which-fix-actually-mattered">Which fix actually mattered</a></li>
-            <li><a href="#before-and-after-only">What a before-and-after would have reported</a></li>
-            <li><a href="#what-this-does-not-claim">What this does not claim</a></li>
-            <li><a href="#wrapping-up">Wrapping up</a></li>
+            <li><a href="#six-rows">Six measured configurations</a></li>
+            <li><a href="#why-the-tail">Unconfirmed cause of the longer tail</a></li>
+            <li><a href="#shared-executor">Executor shared by three paths</a></li>
+            <li><a href="#empty-results">Uncached empty results</a></li>
+            <li><a href="#contribution">Contribution of each fix</a></li>
+            <li><a href="#before-after">Misreading of a before-and-after report</a></li>
+            <li><a href="#limits">Limits</a></li>
+            <li><a href="#closing">Lessons</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="performance">
 
-        <p>The volume list screen of an OpenStack-based private cloud management console degraded
-        linearly as volumes accumulated and eventually died on a 10-minute timeout. The cause was a loop
-        calling an external API once per volume sequentially.
-        The prescription looked obvious. Run
-        it in parallel.</p>
+        <p>The volume list screen of a management console for an OpenStack private cloud slowed down linearly as volumes accumulated.
+        In the end it died on a 10min timeout.
+        The code called an external API once per volume in a sequential loop.
+        The prescription looked obvious.
+        Run it in parallel.</p>
 
-        <p><strong>Running it in parallel made it slower.</strong> Holding the cache setting fixed and
-        switching sequential to parallel took p99 from 42.6s to 79.0s.</p>
+        <p>Running it in parallel made it <span class="em-hot hl-bad">slower</span>.
+        With the cache setting held fixed the switch from sequential to parallel took P99 from 42.6s to 79.0s.</p>
 
-        <p>The reason was that the external API was being called inside the mapping function of a
-        <code>computeIfAbsent</code>. That entry stays locked while a network round trip completes.
-        So threads using the same key queue up single file even in parallel code.
-        Nothing was gained.
-        Thread pool occupancy and context switching both went up. The only reason that cell was visible
-        is that the changes did not go in together: the configuration was split into six steps and each
-        was measured under identical conditions. This article is about those six rows and about the test
-        design that made them visible.</p>
+        <p>I could not confirm why it got slower.
+        At first I took the code that calls an external API inside the mapping function of <code>computeIfAbsent</code> as the cause.
+        That code was not on the path of the measured API.
+        The remaining candidates are an external API wait inside a lock and saturation of a shared executor.
+        Both are hypotheses.</p>
 
-<h2 id="six-rows">Six rows<a class="anchor" href="#six-rows" aria-label="Link to this section">#</a></h2>
+        <p>The parallel step was visible on its own only because the changes did not go in together.
+        I split the configuration into six steps and measured each one under the same conditions.
+        This article is about those six rows and the test design that made them visible.</p>
 
-        <p>Land every fix at once and measure before and after.
-        One fact survives: it got faster. Which
-        change bought how much of that is gone. So I split the configuration into six steps and measured each
-        one under identical conditions.</p>
+        <h2 id="six-rows">Six measured configurations<a class="anchor" href="#six-rows" aria-label="Link to this section">#</a></h2>
+
+        <p>Land every fix at once and measure before and after and one fact survives.
+        It got faster.
+        Which change bought how much is lost.
+        So I split the configuration into six steps and measured each one under the same conditions.</p>
+
+        <div class="cf-panel cf-panel--note" aria-label="Measurement"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">Test setup</p><dl><dt>Environment</dt><dd><ul><li>Internal test environment of an OpenStack private cloud</li><li>Admin volume list API of the management console backend</li><li>Work done in May 2026</li></ul></dd><dt>Load</dt><dd><ul><li>JMeter with 50 concurrent users</li><li>Ramp-up of 2min</li><li>Duration of 10min</li><li>Think time of 2~5s</li><li>Same load for all six configurations</li></ul></dd><dt>Runs</dt><dd><ul><li>One run per configuration</li><li>Apdex thresholds left at the tool defaults</li></ul></dd><dt>Not recorded</dt><dd><ul><li>Code revision measured in each configuration</li><li>Lock wait time per request</li><li>Executor saturation</li></ul></dd></dl></div>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">scroll sideways for the rest</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
         <table>
-          <caption class="sr-only">Six configurations measured under the same load profile.</caption>
-          <thead><tr><th scope="col">#</th><th scope="col">configuration</th><th scope="col">samples</th><th scope="col">error</th><th scope="col">median</th><th scope="col">p99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
+          <caption>Six configurations measured under the same load. Latency values are in milliseconds.</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Configuration</th><th scope="col">Samples</th><th scope="col">Error</th><th scope="col">Median</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
           <tbody>
-            <tr><td>①</td><td>no cache, sequential</td><td>54</td><td><strong>83.3%</strong></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
-            <tr><td>②</td><td>5s cache, sequential</td><td>1,641</td><td>0%</td><td>10,974</td><td>42,644</td><td>2.69</td><td>0.014</td></tr>
-            <tr><td>③</td><td>no cache, parallel</td><td>541</td><td>0%</td><td>45,075</td><td><strong>129,880</strong></td><td>0.87</td><td>0.000</td></tr>
-            <tr><td>④</td><td>5s cache, parallel</td><td>1,560</td><td>0%</td><td>508</td><td>78,997</td><td>2.46</td><td>0.526</td></tr>
-            <tr><td>⑤</td><td>④ + side-lookup optimisation</td><td>5,991</td><td>0%</td><td>32</td><td>6,859</td><td>10.01</td><td>0.711</td></tr>
-            <tr><td>⑥</td><td>⑤ + Caffeine refresh</td><td>7,658</td><td>0%</td><td>4</td><td>23</td><td>12.82</td><td>1.000</td></tr>
+            <tr><td>①</td><td>No cache, sequential</td><td>54</td><td><span class="em-hot hl-bad">83.3%</span></td><td>600,002</td><td>600,017</td><td>0.06</td><td>0.000</td></tr>
+            <tr><td>②</td><td>5s cache, sequential</td><td>1,641</td><td>0%</td><td>10,974</td><td><span class="em-hot">42,644</span></td><td>2.69</td><td>0.014</td></tr>
+            <tr><td>③</td><td>No cache, parallel</td><td>541</td><td>0%</td><td>45,075</td><td>129,880</td><td>0.87</td><td>0.000</td></tr>
+            <tr><td>④</td><td>5s cache, parallel</td><td>1,560</td><td>0%</td><td>508</td><td><span class="em-hot hl-bad">78,997</span></td><td>2.46</td><td>0.526</td></tr>
+            <tr><td>⑤</td><td>④ + side lookup optimization</td><td>5,991</td><td>0%</td><td>32</td><td>6,859</td><td>10.01</td><td>0.711</td></tr>
+            <tr><td>⑥</td><td>⑤ + Caffeine refresh</td><td>7,658</td><td>0%</td><td>4</td><td><span class="em-hot hl-good">23</span></td><td>12.82</td><td>1.000</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>Units are milliseconds. The 600,017 in row ① is not a measurement — it is the 10-minute
-        timeout ceiling.
-        83.3% of that configuration's requests never finished. The latency of a
-        request that never finished is not "600 seconds"; it is unknown.
-        That cell has to
-        be read that way.</p>
+        <p>The 600,017ms in row ① reflects the 10min timeout, not the latency of a finished request.
+        83.3% of the requests in that configuration did not finish before the timeout.
+        Their latency is unknown and that cell has to be read that way.</p>
 
-        <p>③ being worse than ② is what catches the eye first: 42.6s against 129.9s. But
-        those two rows are not controls for each other — ② is a 5s cache and sequential, ③ is
-        no cache and parallel.
-        So two variables change at once. Nothing about parallelism
-        alone can be separated out of that difference.</p>
+        <p>The load test was closed-loop.
+        Each of the 50 users sends the next request only after the previous response and a think time.
+        So a slower configuration completes fewer requests and the sample counts run from 54 to 7,658.
+        The different sample counts limit how strictly the tails can be compared.</p>
 
-        <p>The pair that holds the cache fixed is ② and ④. Both run a 5s cache; only
-        sequential versus parallel differs.</p>
+        <p>Row ③ being worse than row ② catches the eye first.
+        It is 42.6s against 129.9s.
+        These two rows are not controls for each other.
+        Row ② has a 5s cache and runs in sequence while row ③ has no cache and runs in parallel.
+        Two variables change at once so the effect of parallelism alone cannot be separated from that difference.</p>
 
-        <p>p99 rose from 42.6s to 79.0s. More threads and a tail 1.85 times longer. That is the
-        whole of what this experiment can say about parallelism on its own.
-        The direction is not in
-        doubt — it was harmful.</p>
+        <p>The pair that holds the cache fixed is ② and ④.
+        Both use a 5s cache and only sequential against parallel differs.</p>
 
-        <h2 id="why-3-is-worse-than-2">Why ③ is worse than ②<a class="anchor" href="#why-3-is-worse-than-2" aria-label="Link to this section">#</a></h2>
+        <p>P99 rose from 42.6s to 79.0s.
+        In the same pair the median fell from 10,974ms to 508ms and Apdex rose from 0.014 to 0.526.
+        Parallelism lowered the typical value sharply and made the <span class="em-hot hl-bad">tail (P99) 1.85 times longer</span>.
+        Neither configuration recorded errors.
+        So parallelism on its own made P99 higher.</p>
 
-        <p>The parallel code looked like this.</p>
+        <h2 id="why-the-tail">Unconfirmed cause of the longer tail<a class="anchor" href="#why-the-tail" aria-label="Link to this section">#</a></h2>
 
-<pre data-lang="java"><code>// One map caches volume groups by group id for every task.
-final Map&lt;String, VolumeGroup&gt; groupCache = new ConcurrentHashMap&lt;&gt;();
+        <p>I have not confirmed the answer.
+        No record says which code revision each of the six configurations measured.
+        The candidates below come from the material that remains.</p>
 
-final List&lt;VolumeDto&gt; dtos = volumes.stream()
-    // Each volume becomes one task on a pool thread.
-    .map(volume -&gt; CompletableFuture.supplyAsync(() -&gt; {
+        <p>At first I followed a company document and took the code that looks up a volume group inside the mapping function of <code>computeIfAbsent</code> as the cause.
+        An earlier version of this article used that explanation.
+        On a second check that code turned out to be in a different method from the measured admin volume list API.
+        That method also created a new map for every request.
+        So I dropped the hypothesis that many requests contended for the bin lock of one shared map.</p>
 
-        // many threads enter this block at once
-        final VolumeGroup group = groupCache.computeIfAbsent(
-            volume.getGroupId(),
-            gid -&gt; client.groups().get(gid)   // ← external I/O inside the lock
-        );
-        ...
-    }, executor))
-    .map(CompletableFuture::join)
-    .collect(Collectors.toList());</code></pre>
+        <p>The intermediate code excerpted in the company document shows the structure below.
+        I could not confirm that this code is the revision measured in ④.</p>
 
-        <p>It is easy to read <code>ConcurrentHashMap</code> and conclude this is safe. It is safe. The
-        question is not safety but <strong>what the safety is bought with</strong>.</p>
-
-        <p><code>computeIfAbsent</code> runs the mapping function while holding the Bin that the key
-        hashes to. That window is nanoseconds if the mapping function reads a map and returns. Here
-        it performs a network round trip inside it.</p>
-
-        <p>So when M volumes belong to the same group M threads from the executor arrive at
-        <code>computeIfAbsent</code> with the same key. One makes the external call; the
-        other M−1 queue behind that bin. What used to be a queue in sequential code
-        is still a queue in parallel code.
-        Now it pins pool threads while it waits. The
-        gain is nothing; the added cost is context switching and pool exhaustion.</p>
+        <ul>
+          <li>One global lock held while the full volume list is fetched again from Cinder
+            <ul><li>First request after the 5s cache expiry fetching the full list while other list requests wait</li></ul></li>
+          <li>One lock per project ID held while Keystone looks up the project</li>
+          <li>A global <code>synchronized</code> section that every cache lookup passes through</li>
+          <li>A stampede on the error message cache (see the uncached empty results section)</li>
+        </ul>
 
         <figure class="diagram fig-play">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
-            <svg viewBox="0 0 800 312" role="img" aria-labelledby="cia-t cia-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="cia-t">How an external call inside computeIfAbsent holds the Bin</title>
-              <desc id="cia-d">Four tasks keyed by the same group ID are submitted in parallel to four executor threads. Because the key
-              is the same they all reach one bin. T1 holds that Bin and calls the external API from inside the mapping
-              function, and the Bin stays held until the network round trip completes. T2, T3 and T4 queue in front of it
-              while continuing to occupy their pool slots. Bins belonging to other keys are not held, so that work
-              proceeds. The mapping function runs exactly once, and the waiting ends when the value is published. What
-              grows is not the number of calls: the queue that was there in the sequential code remains, and pool
-              occupancy and context switching are added on top.</desc>
-
-              <g fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5">
-                <rect x="8" y="46" width="228" height="256" rx="8"/>
-                <rect x="318" y="46" width="230" height="256" rx="8"/>
+            <svg viewBox="0 0 720 210" role="img" aria-labelledby="gl-t gl-d" xmlns="http://www.w3.org/2000/svg">
+              <title id="gl-t">Requests waiting on Cinder inside a global list lock</title>
+              <desc id="gl-d">Time runs from left to right. Request R1 arrives after the 5s cache has expired and takes the global lock. It fetches the full list again from Cinder while holding the lock. Meanwhile requests R2 and R3 that need the list wait in front of the lock. When R1 releases the lock R2 and R3 read the list from the refilled cache. This is a concept drawing of the intermediate code in the document and the bar lengths are not measurements.</desc>
+              <g font-size="14" fill="#7b7186">
+                <text x="16" y="28">Request</text>
+                <text x="120" y="28">Time →</text>
               </g>
-              <rect x="680" y="140" width="112" height="62" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g font-size="14" fill="#18121d" font-weight="700">
+                <text x="16" y="74">R1</text>
+                <text x="16" y="128">R2</text>
+                <text x="16" y="182">R3</text>
+              </g>
+              <g data-s="1"><rect x="60" y="52" width="80" height="34" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <text x="100" y="74" font-size="13" fill="#3b3344" text-anchor="middle">Take lock</text></g>
+              <g data-s="2"><rect x="140" y="52" width="380" height="34" rx="5" fill="none" stroke="#d62976" stroke-width="3"/>
+              <text x="330" y="74" font-size="14" fill="#d62976" font-weight="700" text-anchor="middle">Fetch full list from Cinder under the lock</text></g>
+              <g data-s="4"><rect x="520" y="52" width="110" height="34" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <text x="575" y="74" font-size="13" fill="#3b3344" text-anchor="middle">Store in cache</text></g>
+              <g data-s="3"><g fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4">
+                <rect x="160" y="106" width="360" height="34" rx="5"/>
+                <rect x="220" y="160" width="300" height="34" rx="5"/>
+              </g>
+              <g font-size="13" fill="#7b7186" text-anchor="middle">
+                <text x="340" y="128">Wait for the lock</text>
+                <text x="370" y="182">Wait for the lock</text>
+              </g></g>
+              <g data-s="4"><g fill="none" stroke="#3b3344" stroke-width="1.5">
+                <rect x="530" y="106" width="100" height="34" rx="5"/>
+                <rect x="530" y="160" width="100" height="34" rx="5"/>
+              </g>
+              <g font-size="13" fill="#3b3344" text-anchor="middle">
+                <text x="580" y="128">Read cache</text>
+                <text x="580" y="182">Read cache</text>
+              </g></g>
+            </svg>
+          </div>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+          <ol class="fp-steps"><li><span>R1 arrives after the 5s cache has expired and takes the global lock.</span></li><li><span>R1 fetches the full list again from Cinder while it holds the lock.</span></li><li><span>Meanwhile R2 and R3 need the list and wait in front of the lock.</span></li><li><span>R1 stores the list in the cache and releases the lock.<br>R2 and R3 read the list from the refilled cache.</span></li></ol>
+          <figcaption>Global list lock in the intermediate code from the document (concept drawing).<br>While the request holding the lock waits on Cinder the other requests that need the list wait too.<br>Bar lengths only show the idea and are not measurements.<br>Whether this structure lengthened the P99 of ④ is not confirmed.</figcaption>
+        </figure>
+
+        <p>The executor settings in the next section add to this.
+        If more threads wait on an external API inside a lock the workers of the executor could fill up and the overflow would run on the request thread itself.
+        Lock wait time per request and executor saturation were not recorded.
+        So I could not determine whether either candidate contributed to the longer P99.</p>
+
+        <p>The final code replaced the hand-written cache with Caffeine's <code>LoadingCache</code>.
+        On a cache miss <code>LoadingCache</code> runs the loader once per key and the other callers wait for its result.
+        For a key that already has a value <code>refreshAfterWrite</code> returns the old value first and reloads in the background.</p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
+            <title id="p9-t">P99 of four of the six configurations side by side</title>
+            <desc id="p9-d">Four horizontal bars. From the top they are no cache sequential, no cache parallel, 5s cache sequential and 5s cache parallel. The incomparable rows ① and ③ are gray and the comparable rows ② and ④ have their own colors to contrast the longer tail. A pink note below says only the pair with the cache fixed can be compared.</desc>
+            <g font-family="Inter, sans-serif">
+              <text x="176" y="70" font-size="11.5" fill="#8a8a8a" text-anchor="end">① No cache, sequential</text>
+              <rect x="190" y="50" width="430" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
+              <text x="614" y="70" font-size="11.5" fill="#4a4a4a" text-anchor="end">600s, timeout ceiling</text>
+              <text x="176" y="122" font-size="11.5" fill="#8a8a8a" text-anchor="end">③ No cache, parallel</text>
+              <rect x="190" y="102" width="92" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
+              <text x="292" y="122" font-size="11.5" fill="#4a4a4a">129.9s</text>
+              <text x="176" y="174" font-size="11.5" fill="#4f5bd5" text-anchor="end">② 5s cache, sequential</text>
+              <rect x="190" y="154" width="30" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
+              <text x="230" y="174" font-size="11.5" fill="#4a4a4a">42.6s</text>
+              <text x="176" y="226" font-size="11.5" fill="#d62976" text-anchor="end">④ 5s cache, parallel</text>
+              <rect x="190" y="206" width="56" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
+              <text x="256" y="226" font-size="11.5" fill="#4a4a4a">79.0s, 1.85 times</text>
+              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Pair with the cache fixed, ② and ④</text>
+            <rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="Configuration ① has no cache and runs in sequence.&#10;Its P99 sits at the 600s timeout ceiling."/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="Configuration ③ has no cache and runs in parallel.&#10;Its P99 is 129.9s."/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="Configuration ② has a 5s cache and runs in sequence.&#10;Its P99 is 42.6s."/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="Configuration ④ has a 5s cache and runs in parallel.&#10;Its P99 is 79.0s which is 1.85 times that of ②."/></g>
+          </svg>
+          <figcaption>Rows ② and ③ cannot be compared because the cache and the execution mode change together.<br>The pair with one change is ② and ④ and there the parallel side was 1.85 times worse.</figcaption>
+        </figure>
+
+        <h2 id="shared-executor">Executor shared by three paths<a class="anchor" href="#shared-executor" aria-label="Link to this section">#</a></h2>
+
+        <p>The code shows one more execution path that matters when reading the gap between ② and ④.
+        The fan-out that builds list DTOs and the Caffeine refresh loader and the polling that waits for volume creation all use the same executor bean.
+        The three do different work but take their workers from one pool.</p>
+
+<pre data-lang="java"><code>// One ThreadPoolTaskExecutor shared by three paths.
+corePoolSize   = 5;
+maxPoolSize    = 100;
+queueCapacity  = 0;                 // No queue, so a SynchronousQueue.
+rejectedPolicy = CallerRunsPolicy;  // With nowhere to hand off, the submitting thread runs the task.
+
+// (i) List DTO fan-out.
+volumes.forEach(v -&gt; CompletableFuture.supplyAsync(() -&gt; buildDto(v), executor));
+// (ii) Caffeine refresh loader.
+Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loader);
+// (iii) Creation polling repeats Thread.sleep on the same executor for up to 3600s.</code></pre>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+        <table>
+          <caption>Settings of the shared executor and what each does in the code.</caption>
+          <thead><tr><th scope="col">Setting</th><th scope="col">Behavior in the code</th></tr></thead>
+          <tbody>
+            <tr><td><code>corePoolSize=5</code></td><td>5 base workers</td></tr>
+            <tr><td><code>maxPoolSize=100</code></td><td>Up to 100 workers when needed</td></tr>
+            <tr><td><code>queueCapacity=0</code></td><td>Tasks handed straight to a worker without queueing (<code>SynchronousQueue</code>)</td></tr>
+            <tr><td><code>CallerRunsPolicy</code></td><td><span class="em-hot hl-key">Rejected task run on the submitting thread</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>With <code>queueCapacity=0</code> the internal queue becomes a <code>SynchronousQueue</code>.
+        When no worker can take a task the pool grows up to 100 threads.
+        If there is still nowhere to hand it off the submission is rejected and <code>CallerRunsPolicy</code> runs that task on the thread that submitted it.</p>
+
+        <p>The list path submits one <code>supplyAsync</code> task per volume.
+        R requests that each handle N volumes make up to R×N submissions.
+        When <code>CallerRunsPolicy</code> fires on a saturated executor some tasks run on the Tomcat thread that was serving the request.
+        That thread cannot submit the next volume task until the task finishes.
+        The fan-out of that request slows down and the request thread itself is tied to external I/O.
+        Workers that are already running are not serialized.
+        Part of the work created for parallelism still runs on the submission path.</p>
+
+        <figure class="diagram fig-play">
+          <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
+            <svg viewBox="0 0 720 240" role="img" aria-labelledby="ex-t ex-d" xmlns="http://www.w3.org/2000/svg">
+              <title id="ex-t">Saturation of the shared executor and the CallerRuns fallback</title>
+              <desc id="ex-d">On the left is the Tomcat thread serving a request. It submits one task per volume to the shared executor in the middle. The executor has worker slots and grows up to 100 workers. When every worker is busy the submission is rejected and the task follows the pink arrow back to the submitting Tomcat thread where it runs. The box on the right says the same executor is used by the list fan-out, the Caffeine refresh loader and the creation polling.</desc>
 
               <g font-size="15" fill="#7b7186">
-                <text x="16" y="34">executor, thread 4</text>
-                <text x="326" y="34">ConcurrentHashMap</text>
-                <text x="680" y="34">External API</text>
+                <text x="16" y="30">Request thread, Tomcat</text>
+                <text x="288" y="30">Shared executor, workers ≤ 100</text>
+                <text x="710" y="30" text-anchor="end">Three users of the executor</text>
               </g>
 
-              <!-- thread 넷. T1 만 실선 = 호출 중. 나머지는 점선 = 대기하면서 풀 자리를 쥔 상태 -->
-              <g data-s="1"><rect x="24" y="62" width="196" height="48" rx="6" fill="none" stroke="#3b3344" stroke-width="2"/>
-              <g fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4">
-                <rect x="24" y="122" width="196" height="48" rx="6"/>
-                <rect x="24" y="182" width="196" height="48" rx="6"/>
-                <rect x="24" y="242" width="196" height="48" rx="6"/>
+              <g data-s="1"><rect x="16" y="44" width="150" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="2"/>
+              <text x="34" y="120" font-size="14" fill="#18121d">Serving request</text>
+              <text x="34" y="140" font-size="13" fill="#7b7186">Submit per volume</text>
+
+              <rect x="288" y="44" width="196" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g>
+                <rect x="304" y="60" width="164" height="26" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+                <rect x="304" y="92" width="164" height="26" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+                <rect x="304" y="124" width="164" height="26" rx="5" fill="none" stroke="#7b7186" stroke-width="1.5" stroke-dasharray="5 4"/>
               </g>
-              <g font-size="15">
-                <text x="38" y="82" fill="#18121d" font-weight="700">T1, gid=A</text>
-                <text x="38" y="101" fill="#3b3344" font-size="13">calling, holds a pool slot</text>
-                <text x="38" y="142" fill="#18121d">T2, gid=A</text>
-                <text x="38" y="161" fill="#7b7186" font-size="13">waiting, holds a pool slot</text>
-                <text x="38" y="202" fill="#18121d">T3, gid=A</text>
-                <text x="38" y="221" fill="#7b7186" font-size="13">waiting, holds a pool slot</text>
-                <text x="38" y="262" fill="#18121d">T4, gid=A</text>
-                <text x="38" y="281" fill="#7b7186" font-size="13">waiting, holds a pool slot</text>
+              <g font-size="13" fill="#18121d">
+                <text x="316" y="78">worker 1</text>
+                <text x="316" y="110">worker 5 … 100</text>
               </g></g>
+              <g data-s="2"><text x="316" y="142" font-size="13" fill="#7b7186">Full, rejected</text>
+              <text x="304" y="180" font-size="13" fill="#7b7186">Rejected with no free worker</text></g>
 
-              <!-- 버킷. 잠긴 것은 하나뿐이고, 다른 키의 버킷은 그대로 돌아간다 -->
-              <g font-size="14" fill="#7b7186">
-                <rect x="334" y="62" width="198" height="40" rx="6" fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5"/>
-                <text x="346" y="87">other key, free to proceed</text>
-                <rect x="334" y="250" width="198" height="40" rx="6" fill="none" stroke="rgba(229,222,238,0.9)" stroke-width="1.5"/>
-                <text x="346" y="275">other key, free to proceed</text>
+              <g data-s="1"><path d="M166 100 H 286" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#ex-a)"/>
+              <text x="182" y="90" font-size="13" fill="#3b3344">submit</text></g>
+
+              <g data-s="2"><path d="M304 137 H 240 V 210 H 91 V 194" fill="none" stroke="#d62976" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ex-b)"/>
+              <text x="150" y="228" font-size="14" fill="#d62976" font-weight="700">CallerRuns when full, run on the submitting thread</text></g>
+
+              <g data-s="3"><rect x="560" y="44" width="150" height="150" rx="8" fill="none" stroke="#3b3344" stroke-width="1.5"/>
+              <g font-size="13" fill="#18121d">
+                <text x="574" y="86">List fan-out</text>
+                <text x="574" y="114">Refresh loader</text>
+                <text x="574" y="142">Creation polling</text>
+                <text x="574" y="166" font-size="12" fill="#7b7186">Polling ≤ 3600s</text>
               </g>
-              <g data-s="2"><rect x="334" y="118" width="198" height="116" rx="6" fill="none" stroke="#d62976" stroke-width="3"/>
-              <text x="346" y="143" font-size="14" fill="#18121d" font-weight="700">bucket for gid=A, locked</text>
-              <rect x="350" y="156" width="166" height="40" rx="5" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="362" y="181" font-size="14" fill="#18121d">mapping function runs</text></g>
-              <g data-s="3"><text x="356" y="224" font-size="14" fill="#7b7186">waiting T2, T3, T4</text></g>
-
-              <!-- T1 은 버킷을 잡고 들어간다 -->
-              <g data-s="2"><path d="M220 86 H 270 V 176 H 344" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#cia-a)"/></g>
-              <!-- 나머지 셋은 같은 버킷 앞으로 모인다 -->
-              <g data-s="3"><g fill="none" stroke="#8f86a0" stroke-width="2.4" stroke-dasharray="5 4" marker-end="url(#cia-c)">
-                <path d="M220 146 H 250 V 214 H 326"/>
-                <path d="M220 206 H 266 V 214 H 326"/>
-                <path d="M220 266 H 282 V 214 H 326"/>
-              </g></g>
-
-              <!-- 잠긴 버킷에서 나가는 외부 호출. 강조색은 "잡혀 있는 것"에만 쓴다 -->
-              <g data-s="4"><path d="M532 176 H 672" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#cia-b)"/>
-              <text x="542" y="166" font-size="14" fill="#d62976" font-weight="700">network round trip</text>
-              <text x="692" y="178" font-size="15" fill="#18121d">group lookup</text></g>
+              <path d="M484 119 H 558" fill="none" stroke="#8f86a0" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#ex-c)"/></g>
 
               <defs>
-                <marker id="cia-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-                </marker>
-                <marker id="cia-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-                </marker>
-                <marker id="cia-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-                </marker>
+                <marker id="ex-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker>
+                <marker id="ex-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker>
+                <marker id="ex-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker>
               </defs>
             </svg>
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
-          <ol class="fp-steps"><li><span>Four tasks keyed by the same group ID are submitted in parallel to four executor threads.</span></li><li><span>Because the key is the same they all reach one bin.<br>T1 holds that bin and runs the mapping function.</span></li><li><span>T2, T3 and T4 queue in front of the same bin.<br>They keep occupying their pool slots while they wait.</span></li><li><span>The mapping function calls the external API.<br>The bin stays held until the network round trip completes.<br>Bins for other keys are not held.</span></li></ol>
-          <figcaption>Requests sharing a key land in one bin. The solid box T1 is calling and the dashed ones T2, T3 and T4 are waiting. An external call inside the mapping function holds that Bin for a round trip while the other threads wait, still occupying pool slots. Bins for other keys are not held. The mapping function still runs <strong>once</strong>, and the wait clears when the value is published. What grew is pool occupancy and context switching, not the number of calls; the queueing is exactly the queueing the sequential code already had.</figcaption>
+          <ol class="fp-steps"><li><span>The Tomcat thread serves the request and submits one task per volume to the shared executor.<br>The executor grows up to 100 workers.</span></li><li><span>When every worker is busy the submission is rejected.<br>The task follows the pink path back to the submitting Tomcat thread and runs there.</span></li><li><span>The list fan-out and the Caffeine refresh loader and the creation polling share the same executor.</span></li></ol>
+          <figcaption>The fan-out and the refresh loader and the creation polling share one pool.<br>When every worker is busy the extra task returns along the pink path to the submitting Tomcat thread and runs there (<code>CallerRunsPolicy</code>).<br>That much of the request's parallel work falls back onto the submitting thread.</figcaption>
         </figure>
 
-        <p>That is why ③ is worse than ②. In ② the 5-second cache kept the number of external calls low. In
-        ③ with no cache every request had to pass through the held bin.</p>
+        <p>This executor does more than list lookups.
+        The Caffeine refresh loader uses it too.
+        The polling that checks for volume creation repeats <code>Thread.sleep</code> and can hold a worker of the same pool for up to 3600s.
+        When the three paths overlap they change how many workers each can use.</p>
 
-        <blockquote><p>One term. Documents often call this a "segment lock". Segments are
-        <strong>Java 7 vocabulary</strong>. Since Java 8 <code>ConcurrentHashMap</code> has no segments and
-        locks at Bin granularity. The lock got narrower; the fact that <em>the Bin is held
-        for as long as the mapping function runs</em> did not change. A narrower lock is not a licence to do
-        I/O inside it.</p></blockquote>
+        <p>Caffeine does not take the list path off this executor.
+        On a cache hit that starts no refresh the list loader and its fan-out do not run.
+        When a refresh starts the loader uses the same executor again.</p>
 
-        <p>The fix is to stop hand-rolling the lock. Caffeine's <code>LoadingCache</code> guarantees that on a
-        miss the loader runs exactly once per key while the other callers wait for its
-        result. Same "call it once" guarantee, except the waiters are not holding a Bin of the map.</p>
+        <p>All of this comes from the structure of the code.
+        The six configurations did not measure executor sharing or how often <code>CallerRunsPolicy</code> ran.
+        So the rise from 42.6s to 79.0s cannot be assigned to this executor.</p>
 
-        <figure class="diagram">
-          <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
-            <title id="p9-t">Four of the six configurations, p99 side by side</title>
-            <desc id="p9-d">Four horizontal bars, from the top: no cache sequential, no cache parallel, cache 5s sequential, cache 5s parallel. The two pairs that hold the cache fixed share a colour. A pink line underneath says only the pair with the cache held fixed can be compared.</desc>
-            <g font-family="Inter, sans-serif">
-              <text x="176" y="70" font-size="11.5" fill="#8a8a8a" text-anchor="end">1. no cache, sequential</text>
-              <rect x="190" y="50" width="430" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
-              <text x="614" y="70" font-size="11.5" fill="#4a4a4a" text-anchor="end">600s, timeout ceiling</text>
-              <text x="176" y="122" font-size="11.5" fill="#8a8a8a" text-anchor="end">3. no cache, parallel</text>
-              <rect x="190" y="102" width="92" height="28" rx="5" fill="none" stroke="#8a8a8a" stroke-width="1.8"/>
-              <text x="292" y="122" font-size="11.5" fill="#4a4a4a">129.9s</text>
-              <text x="176" y="174" font-size="11.5" fill="#4f5bd5" text-anchor="end">2. cache 5s, sequential</text>
-              <rect x="190" y="154" width="30" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
-              <text x="230" y="174" font-size="11.5" fill="#4a4a4a">42.6s</text>
-              <text x="176" y="226" font-size="11.5" fill="#d62976" text-anchor="end">4. cache 5s, parallel</text>
-              <rect x="190" y="206" width="56" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
-              <text x="256" y="226" font-size="11.5" fill="#4a4a4a">79.0s, 1.85x</text>
-              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">cache held fixed, rows 2 and 4</text>
-            <rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="1. no cache, sequential&#10;P99: 600s, timeout ceiling"/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="3. no cache, parallel&#10;P99: 129.9s"/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="2. cache 5s, sequential&#10;P99: 42.6s"/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="4. cache 5s, parallel&#10;P99: 79.0s, 1.85x"/></g>
-          </svg>
-          <figcaption>2 and 3 cannot be compared because the cache and the execution mode change together. The pair that differs in one variable is 2 and 4.
-          There <strong>the parallel side was 1.85 times worse.</strong></figcaption>
-        </figure>
-
-        <h2 id="not-caching-absence">The second defect: absence was never cached<a class="anchor" href="#not-caching-absence" aria-label="Link to this section">#</a></h2>
+        <h2 id="empty-results">Uncached empty results<a class="anchor" href="#empty-results" aria-label="Link to this section">#</a></h2>
 
         <p>Another path on the same screen had a second hand-written cache.</p>
 
@@ -324,7 +390,7 @@ final List&lt;VolumeDto&gt; dtos = volumes.stream()
     CacheManager manager = CacheManager.getInstance().init(Message.class, 10);
     final List&lt;Message&gt; cached = manager.list(Message.class);
 
-    if (cached == null || cached.isEmpty()) {              // ← many threads pass this at once
+    if (cached == null || cached.isEmpty()) {              // ← Many threads pass this check at once.
         client.messages().list(...)
               // Zero rows means forEach never runs and nothing is written to the cache.
               .forEach(r -&gt; manager.set(Message.class, r.getResourceUuid(), r));
@@ -332,183 +398,139 @@ final List&lt;VolumeDto&gt; dtos = volumes.stream()
     ...
 }</code></pre>
 
-        <p>Two defects, stacked.</p>
+        <p>Two defects are stacked here.</p>
 
-        <p><strong>One.</strong> <strong>All N</strong> call the external API when N parallel threads clear the <code>isEmpty()</code> check together. An ordinary cache stampede.</p>
+        <p>First.
+        When N parallel threads pass the <code>isEmpty()</code> check together all N call the external API.
+        This is an ordinary cache stampede.</p>
 
-        <p>Two. <code>forEach</code> never runs if the lookup returns zero rows.
-        So nothing is written to the cache. The next request sees an empty cache and calls
-        again. Absence was never cached. And on this path zero rows was the common answer — meaning
-        the cache did nothing at all in the most frequent case.</p>
+        <p>Second.
+        When the lookup returns zero rows <code>forEach</code> never runs.
+        Nothing is stored in the cache.
+        The next request sees an empty cache and calls again.
+        The answer "nothing" was never cached.
+        On this path zero rows was the common answer.
+        So in the most frequent case the cache <span class="em-hot hl-key">did not work at all</span>.</p>
 
-        <p>The prescription is the same. Caffeine caches an empty list as a value like any other.
-        So the data
-        structure distinguishes "the answer is nothing" from "nobody has asked yet". The hand-written cache
-        collapsed both into one <code>isEmpty()</code>.</p>
+        <p>The prescription is the same.
+        Caffeine caches an empty list from the loader as a value like any other.
+        The data structure tells "there is no value" apart from "nobody has asked yet".
+        The hand-written cache collapsed both into one <code>isEmpty()</code>.</p>
 
-        <p>The two defects differ in kind. The first is correct but slow. The second
-        makes you believe there is a cache. The second survived longer for an obvious reason.
-        There was a cache in the code and nobody ever counted whether it was being filled.</p>
+        <p>The two defects differ in kind.
+        The first is correct but slow.
+        The second makes you believe there is a cache.
+        The second survived longer for an obvious reason.
+        There was a cache in the code and nobody counted whether it was being filled.</p>
 
-        <figure class="diagram fig-play">
-          <svg viewBox="0 0 720 216" role="img" aria-labelledby="bk-t bk-d" class="figure-svg">
-            <title id="bk-t">Sequential against parallel in front of the same Bin</title>
-            <desc id="bk-d">Two boxes side by side. The left is sequential execution: one call to the external API at a time. The right is parallel execution: four threads queue in front of the same bin. A pink line at the bottom says the queue stays and only pool occupancy grows.</desc>
-            <g font-family="Inter, sans-serif">
-              <g data-s="1"><rect x="40" y="54" width="328" height="112" rx="12" fill="none" stroke="#4f5bd5" stroke-width="1.6"/>
-              <text x="204" y="44" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="700">sequential</text>
-              <text x="204" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">one external call at a time</text>
-              <text x="204" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">nobody is waiting</text>
-              <text x="204" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">one thread pool slot</text></g>
-              <g data-s="2"><rect x="392" y="54" width="328" height="112" rx="12" fill="none" stroke="#d62976" stroke-width="1.6"/>
-              <text x="556" y="44" font-size="12" fill="#d62976" text-anchor="middle" font-weight="700">parallel</text>
-              <text x="556" y="82" font-size="11.5" fill="#4a4a4a" text-anchor="middle">same key means the same Bin</text>
-              <text x="556" y="108" font-size="11.5" fill="#4a4a4a" text-anchor="middle">four threads queue in front of it</text>
-              <text x="556" y="134" font-size="11.5" fill="#4a4a4a" text-anchor="middle">four thread pool slots held</text></g>
-              <g data-s="3"><text x="360" y="192" font-size="11.5" fill="#d62976" text-anchor="middle">the queue stays, pool occupancy grows</text>
-            </g></g>
-          </svg>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
-          <ol class="fp-steps"><li><span>Sequential: one external call at a time and nobody is waiting.<br>It holds one thread pool slot.</span></li><li><span>Parallel: the same key means the same bin.<br>Four threads queue in front of it and hold four thread pool slots.</span></li><li><span>The queue stays and pool occupancy grows.</span></li></ol>
-          <figcaption><code>computeIfAbsent</code> runs the mapping function <strong>with the Bin locked</strong>. Do a network round trip in there and requests for the same key still queue even in parallel code.</figcaption>
-        </figure>
+        <h2 id="contribution">Contribution of each fix<a class="anchor" href="#contribution" aria-label="Link to this section">#</a></h2>
 
-        <h2 id="which-fix-actually-mattered">Which fix actually mattered<a class="anchor" href="#which-fix-actually-mattered" aria-label="Link to this section">#</a></h2>
-
-        <p>Read the six rows as adjacent pairs and each change separates out.</p>
+        <p>Selected pairs of the six rows show the observed difference of each recorded change.</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">scroll sideways for the rest</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
         <table>
-          <caption class="sr-only">Contribution of each change, read from adjacent configuration pairs.</caption>
-          <thead><tr><th scope="col">step</th><th scope="col">what changed</th><th scope="col">effect</th></tr></thead>
+          <caption>Contribution of each change read from adjacent configuration pairs.</caption>
+          <thead><tr><th scope="col">Step</th><th scope="col">What changed</th><th scope="col">Effect</th></tr></thead>
           <tbody>
-            <tr><td>① → ②</td><td>introduce cache</td><td>error rate <strong>83.3% → 0%</strong>. The first fix bought completion and not speed</td></tr>
-            <tr><td>② → ④</td><td>parallelise only (cache held fixed)</td><td>worse. p99 42.6s → 79.0s (1.85x)</td></tr>
-            <tr><td>② ↔ ③</td><td>cache and execution mode both change</td><td><em>not comparable.</em> The two effects cannot be separated</td></tr>
-            <tr><td>④ → ⑤</td><td>side-lookup optimisation</td><td>p99 79.0s → <strong>6.9s</strong></td></tr>
-            <tr><td>⑤ → ⑥</td><td>Caffeine refresh</td><td>p99 6.9s → 23ms</td></tr>
+            <tr><td>① → ②</td><td>Cache added</td><td>Error rate <span class="em-hot hl-good">83.3% → 0% decrease</span></td></tr>
+            <tr><td>② → ④</td><td>Parallelism only with the cache fixed</td><td>P99 42.6s → <span class="em-hot hl-bad">79.0s increase</span> (1.85 times)</td></tr>
+            <tr><td>② ↔ ③</td><td>Cache and execution mode changed together</td><td>Not comparable</td></tr>
+            <tr><td>④ → ⑤</td><td>Side lookup optimization</td><td>P99 79.0s → 6.9s decrease</td></tr>
+            <tr><td>⑤ → ⑥</td><td>Caffeine refresh</td><td>P99 6.9s → <span class="em-hot hl-good">23ms decrease</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <p>The last step was the largest as a ratio — 6.9s to 23ms, about 300x.
-        In absolute terms ④→⑤ is larger (a fall of roughly 72.1s against roughly 6.84s). Both
-        are true.
-        Which one you call "largest" is decided by the scale you pick. Either way it was the
-        last change added.
-        So a before-and-after would have credited it to the four ahead of
-        it.</p>
+        <p>The last step was the largest as a ratio.
+        It went from 6.9s to 23ms which is about 300 times.
+        In absolute terms ④ → ⑤ is larger with a fall of about 72.1s against about 6.84s.
+        Both are true and the scale decides which one to call the largest.
+        On either scale the last step went in last.
+        A before-and-after measurement alone would not have shown the contribution of that last change.</p>
 
-        <p>Why is ⑤→⑥ that large? Up to ⑤ a request that finds an expired entry waits for it to be
-        refilled. Caffeine's refresh keeps serving the previous value at expiry and
-        reloads in the background. What the last step removed was not lookup cost but
-        time spent waiting for a refresh — and that was most of the tail.</p>
+        <p>Why ⑤ → ⑥ is that large is a hypothesis.
+        In the intermediate code from the document the request holding the global lock fetched the list again from Cinder after the 5s cache expired and other requests waited.
+        Caffeine's refresh returns the existing value for a key that has one and reloads in the background.
+        So I think the last step removed the time spent waiting for a refresh.
+        The code revision measured in ⑥ is not in the record.
+        The same configuration also included a change that fills the cache when the server starts.
+        So the gap cannot be assigned to refresh alone.</p>
 
-        <p>The same prescription went to the other three screens. All four were measured under the same load
-        profile.</p>
+        <p>The same kind of fix went into the other three screens.
+        All four screens were measured under the same load.</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">scroll sideways for the rest</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
         <table>
-          <caption class="sr-only">The four screens, before and after.</caption>
-          <thead><tr><th scope="col">screen</th><th scope="col">error</th><th scope="col">p99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
+          <caption>The four screens before and after the fixes.</caption>
+          <thead><tr><th scope="col">Screen</th><th scope="col">Error</th><th scope="col">P99</th><th scope="col">TPS</th><th scope="col">Apdex</th></tr></thead>
           <tbody>
-            <tr><td>volumes (admin)</td><td>83.3% → 0%</td><td>10 min timeout → 23ms</td><td>0.06 → 12.82</td><td>0.0 → 1.000</td></tr>
-            <tr><td>volumes (project)</td><td>0% → 0%</td><td>6 min → 345ms</td><td>0.38 → 12.89</td><td>0.0 → 0.996</td></tr>
-            <tr><td>snapshots (admin)</td><td>0% → 0%</td><td>7 min → 14ms</td><td>0.32 → 12.86</td><td>0.006 → 1.000</td></tr>
-            <tr><td>snapshots (project)</td><td>0% → 0%</td><td>8 min 30s → 97ms</td><td>0.19 → 12.85</td><td>0.000 → 0.998</td></tr>
+            <tr><td>Volume (admin)</td><td>83.3% → 0%</td><td>10min timeout → <span class="em-hot hl-good">23ms</span></td><td>0.06 → 12.82</td><td>0.0 → 1.000</td></tr>
+            <tr><td>Volume (project)</td><td>0% → 0%</td><td>6min → 345ms</td><td>0.38 → 12.89</td><td>0.0 → 0.996</td></tr>
+            <tr><td>Snapshot (admin)</td><td>0% → 0%</td><td>7min → 14ms</td><td>0.32 → 12.86</td><td>0.006 → 1.000</td></tr>
+            <tr><td>Snapshot (project)</td><td>0% → 0%</td><td>8min 30s → 97ms</td><td>0.19 → 12.85</td><td>0.000 → 0.998</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
-        <h2 id="before-and-after-only">What a before-and-after would have reported<a class="anchor" href="#before-and-after-only" aria-label="Link to this section">#</a></h2>
+        <h2 id="before-after">Misreading of a before-and-after report<a class="anchor" href="#before-after" aria-label="Link to this section">#</a></h2>
 
-        <p>Measure only ① and ⑥ and the report writes itself. <em>"Applying caching and parallelism reduced
-        the error rate from 83.3% to 0% and p99 from 10 minutes to 23ms."</em></p>
+        <p>Had I measured only ① and ⑥ the report would have read like this.
+        <em>"Applying a cache and parallelism took the error rate from 83.3% to 0% and P99 from 10min to 23ms."</em></p>
 
-        <p>Every number in that sentence is true. The <strong>implication that parallelism contributed is
-        false</strong>. On its own it was harmful.
-        Parallel was still worse than
-        sequential with the cache held fixed.
-        So this experiment shows no positive contribution from parallelism at all.
-        The obvious next move — "let's parallelise this other screen too" — walks straight back into the same trap if that is not known.</p>
+        <p>Every number in it is true.
+        The results do not support crediting parallelism with the P99 improvement.
+        In the pair ② and ④ with the cache fixed parallelism pulled the median down to about one twenty-second.
+        It also made the tail (P99) 1.85 times longer.
+        Neither configuration recorded errors.
+        Without knowing this I could have prescribed "parallelize here too" for other screens and walked into the same trap.</p>
 
-        <p>The table also did diagnostic work. Parallelising with the cache held fixed being <em>worse</em> says
-        the bottleneck is not CPU or throughput but a serialisation point. That is what sent me looking for a
-        lock.
-        The external call inside <code>computeIfAbsent</code> is what came back. The table pointed at
-        the code.</p>
+        <p>The table supports one claim.
+        Switching to parallel with the cache fixed made P99 longer.
+        At first I followed a company document and took the external call inside <code>computeIfAbsent</code> as the cause.
+        On a second check that code sat in a different method from the measured API and created a new map for every request.
+        So the remaining hypotheses are an external API wait inside a lock and executor saturation. Neither is confirmed as the cause.</p>
 
-        <p>Two objections worth answering up front.</p>
+        <p>Two questions a reader is likely to ask are answered here.</p>
 
-        <p>"Why not just enlarge the thread pool?" — More
-        threads only add more waiters when the bottleneck is a lock. ② ↔ ④ is exactly that experiment: parallel
-        was slower than sequential at the same cache setting.</p>
+        <p>"Why not just enlarge the thread pool?"
+        If the bottleneck is a lock wait then more threads only add more waiters.
+        The pair ② and ④ did not change the thread count so it cannot answer this question.</p>
 
-        <p><strong>"A 4ms median is just a cache hit, isn't it?"</strong> — Yes. That is why the median is not
-        read alone. On the same row p99 is 23ms and Apdex is 1.000. Apdex weighs satisfied, tolerating and frustrated
-        counts.
-        So it reads the distribution rather than the middle — though the printed 1.000 does not by
-        itself prove the whole sample (see the caveats).</p>
+        <p>"Could a median of 4ms simply reflect cache hits?"
+        That is possible.
+        That is why the median is not read alone.
+        The same row has a P99 of 23ms and an Apdex of 1.000.
+        Apdex counts a satisfied sample as 1 and a tolerating sample as 0.5 and a frustrated sample as 0.
+        It does not describe the whole latency distribution.
+        A displayed 1.000 does not prove that every sample was in the satisfied band.</p>
 
-        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
 
-        <ul>
-          <li>I do not name the product, its version or any customer. Every number below was measured with JMeter in an internal test environment and not against production traffic. The load profile is identical across all six configurations: 50 concurrent users, 2-minute ramp-up, 10-minute duration, 2–5s think time. Code is quoted from the real source with internal identifiers removed.</li>
-
-          <li>Not that parallelism is bad. Parallelising code that does I/O inside a lock is
-          bad. But none of these six configurations removes that condition while staying parallel.
-          So whether parallelism pays once it is removed is not something this experiment shows. ③→④ changes only
-          the cache and does not answer it.</li>
-          <li>Not a production measurement. Synthetic load in an internal test environment.
-          Real user distribution, data volume and network differ.</li>
-          <li>② and ③ are not controls for each other. Cache and execution mode change
-          together.
-          So their difference (42.6s → 129.9s) cannot be attributed to either. The only evidence
-          this article uses for parallelism alone is ② → ④ with the cache held fixed.</li>
-          <li><strong>An Apdex of 1.000 does not prove the whole sample was inside the satisfied
-          threshold.</strong> A small number of tolerating samples
-          still displays as 1.000 if the tool rounds to three decimal places. The unrounded value was not checked.</li>
-          <li>One run per configuration. There is no repeated measurement and therefore no
-          variance estimate.
-          So where two adjacent configurations differ narrowly I do not lean on the
-          difference. The only differences this article argues from are the multiple-fold ones such as ②→④.</li>
-          <li><strong>The 600s in ① is not a latency.</strong> It is the timeout ceiling. Quoting it as a p99
-          would be reporting something that was never measured.</li>
-          <li>Apdex uses the tool's default threshold and not one derived from a service level
-          objective.</li>
-        </ul>
+        <div class="cf-panel cf-panel--warning" aria-label="Limits"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">Measurement limitations</p><dl><dt>Scope</dt><dd><ul><li>Record of one fix to the volume list screen in May 2026<ul><li>Product name, version and customer omitted</li><li>Code generalized</li></ul></li><li>Internal test environment and not production traffic<ul><li>Different user distribution, data scale and network in production</li></ul></li></ul></dd><dt>Claim</dt><dd><ul><li>No claim that parallelism is bad<ul><li>Hypothesis only for parallel work on top of a lock with an external wait or a saturated executor</li><li>No configuration among the six isolates either hypothesized mechanism</li><li>③ → ④ as a cache-only change and not an answer</li></ul></li><li>No comparison of ② and ③<ul><li>Cache and execution mode changed together</li><li>②→④ as the only evidence for parallelism alone</li></ul></li></ul></dd><dt>Measurement</dt><dd><ul><li>One run per configuration<ul><li>No variance from repeated runs</li><li>Only gaps of a multiple or more used as evidence</li></ul></li><li>600s in ① as the timeout ceiling and not a latency</li><li>Apdex 1.000 not a proof that every sample was satisfied<ul><li>Value rounded to three decimals by the tool</li><li>Raw value before rounding not checked</li></ul></li><li>Apdex thresholds left at the tool defaults and not set from a service level objective</li></ul></dd><dt>Cause</dt><dd><ul><li>Code revision per configuration not recorded</li><li>Lock wait time and executor saturation not recorded</li></ul></dd></dl></div>
 
         <div class="wrapup">
-        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+        <h2 id="closing">Lessons<a class="anchor" href="#closing" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li><strong>Ship every change at once and all you keep is "it got faster."</strong> Which change
-          bought how much only comes out if you split the configurations and measure each one.</li>
-          <li><strong>Hold a lock across a network round trip and going parallel only adds waiters.</strong>
-          More threads make the queue in front of that Bin longer and not shorter.</li>
-          <li>If the data structure cannot tell "no value" from "not asked yet," the cache
-          freezes an empty result into the answer.</li>
-          <li>The table pointed at the code. Parallel being worse with the cache held fixed
-          meant the bottleneck was a serialization point rather than throughput.
-          So I went looking for a lock.</li>
+          <li>Land every fix at once and only "it got faster" remains.
+          The contribution of each change appears only when the configuration is split and each part is measured.</li>
+          <li>That P99 was higher with parallel calls and the cache fixed is a measurement.
+          Why it got higher can only be stated as a hypothesis because the measured code revision was not kept.</li>
+          <li>When the data structure cannot tell "there is no value" from "nobody has asked yet" the cache asks the external API again for the same empty answer.</li>
+          <li>Telling the candidate causes apart needs the code revision pinned to a commit and lock wait time and executor saturation recorded together.</li>
         </ul>
 
-        <p>If you changed several things, which one changed the outcome has
-        to be measured separately. And when you do measure it the change you were
-        proudest of occasionally turns out to have been harmful on its own.</p>
+        <p>When several things are fixed which one did the fixing has to be measured separately.
+        In one run per configuration the median fell from 10,974ms to 508ms and P99 rose from 42.6s to 79.0s under parallel execution.</p>
 
-        <p>The previous part hoisted authentication out of the loop
-        (<a href="slow-screens-4-client-per-loop.html">part four</a>); the next one is about a screen that
-        re-fetched a list before the previous fetch had finished
-        (<a href="slow-screens-6-polling-pileup.html">part six</a>).</p>
-
-        <p>Thank you for reading.</p>
+        <p>The previous part is <a href="slow-screens-4-client-per-loop.html">part 4</a> which moved authentication out of the loop.
+        The next part is <a href="slow-screens-6-polling-pileup.html">part 6</a> about a screen that called again before the list lookup had finished.</p>
         </div>
 
       </article>
