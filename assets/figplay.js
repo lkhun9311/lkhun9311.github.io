@@ -95,6 +95,19 @@
           "data-swap-on": [{ opacity: 0 }, { opacity: 1 }],
           "data-swap-off": [{ opacity: 1 }, { opacity: 0 }]
         }[f.kind];
+        if (f.kind === "data-pulse" && el.tagName.toLowerCase() !== "use") {
+          // Only icons wobble.
+          // A box, line or label marked for a pulse stays still (user request, 2026-12-25).
+          var icons = el.querySelectorAll("use");
+          for (var ii = 0; ii < icons.length; ii++) {
+            var ic = icons[ii], ib = ic.getBBox();
+            ic.style.transformBox = "view-box";
+            ic.style.transformOrigin = (ib.x + ib.width / 2) + "px " + (ib.y + ib.height / 2) + "px";
+            var ia = ic.animate(kf, o);
+            running.push(ia.cancel.bind(ia));
+          }
+          continue;
+        }
         if (f.kind === "data-pulse" || f.kind === "data-turn") {
           // Turn about the icon's own centre in user units, because fill-box is not honoured on <use> and the icon would swing away.
           var bb = el.getBBox();
