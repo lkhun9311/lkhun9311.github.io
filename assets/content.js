@@ -1412,7 +1412,7 @@
           homeRank: 5,
           source: "company", sourceLabel: "Company Work",
           desc_ko: "관리 Volume 목록 조회가 부하 Test에서 54건 중 45건 Timeout으로 끝났습니다. 같은 부하로 6가지 구성을 따로 재자 Cache를 둔 채 병렬로 바꾼 구성에서 Median은 줄고 P99는 늘었습니다. 마지막 구성은 오류율 0%에 P99 23ms였습니다. 구성별 Code 판이 남아 있지 않아 원인은 가설로 남기고 다시 잰다면 무엇을 기록할지 적었습니다.",
-          desc_ja: "管理者向けボリューム一覧APIが負荷テストで54件中45件Timeoutで終了しました。同じ負荷で6種類の構成を別々に測るとCacheを維持したまま並列に変えた構成では中央値が減少しP99が増加しました。最後の構成はエラー率0%でP99は23msでした。構成ごとのコードのバージョンが残っていないため原因は仮説のままにして再測定で何を記録するかを書きました。",
+          desc_ja: "負荷テストでは管理者向けボリューム一覧APIへの54件のリクエストのうち45件がTimeoutで終了しました。同じ負荷設定で6種類の構成を別々に測るとCacheを維持したまま並列に変えた構成では中央値が減少しP99が増加しました。最後の構成はエラー率0%でP99は23msでした。構成ごとのコードのバージョンが残っていないため原因は仮説のままにして再測定で何を記録するかを書きました。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "An admin volume list timed out five runs out of six. Measured across six configurations under the same load: one cache bought the largest drop in seconds and parallelising moved the median and the tail in opposite directions. Part one of Slow Screens. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Performance"]
