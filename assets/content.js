@@ -984,15 +984,15 @@
           tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
-          title: "I Fired Every Refusal Path in a GPU Experiment Harness for Real",
-          title_ko: "GPU 실험 Harness의 모든 거부 경로를 실제로 작동시켰습니다",
-          title_ja: "GPU 実験 Harness のすべての拒否経路を実際に作動させた",
+          title: "4 Validity Gates and a Termination Canary for a GPU Experiment Harness",
+          title_ko: "GPU 실험 Harness를 위한 4개의 유효성 Gate와 종료 Canary",
+          title_ja: "GPU 実験 Harness のための 4 つの妥当性 Gate と終了 Canary",
           url: "writing/refusal-paths-exercised-for-real.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Numbers from an experiment harness are worth something only when the cluster is proven clean at the start and at the end. Four gates went up and each refusal path was fired for real by cutting one verb from a role and injecting a defect into a file. Fixing observation continuity showed the old collector's 4.8 seconds had been measurement error with an unmoved row inside the same run as the control.",
-          desc_ko: "실험 Harness가 내놓는 숫자는 클러스터가 시작할 때 깨끗했고 끝날 때도 깨끗함이 증명될 때만 값어치가 있습니다. 게이트 넷을 세우고 권한을 한 동사만 잘라 내거나 파일에 결함을 넣어 거부 경로를 실제로 발화시켰습니다. 관측 연속성을 고치자 구 컬렉터가 재던 4.8초가 측정 오차였음이 드러났고 같은 실행 안의 움직이지 않는 행이 대조군이 됐습니다.",
-          desc_ja: "実験 Harness が出す数字はクラスタが始まるときに綺麗で終わるときにも綺麗だと証明できるときにだけ価値があります。ゲートを四つ立て権限を一つの動詞だけ削ったりファイルに欠陥を入れたりして拒否経路を実際に発火させました。観測の連続性を直すと旧コレクタが測っていた4.8秒は測定誤差だったと分かりました。",
+          desc: "An experiment harness refused every run because four validity gates were missing. I implemented observation continuity, entry qualification, ownership persistence and artifact evidence plus a termination canary. On the same trace the first row went from 4.846s with the old collector to 0.524s with the new one.",
+          desc_ko: "실험 Harness는 유효성 Gate 4개가 빠져 있어 모든 실행을 거절했습니다. 관측 연속성, 실행 시작 조건 검증, 소유권 유지, 산출물 증거를 확인하는 Gate와 종료 Canary를 구현했습니다. 같은 Trace에서 첫 번째 행의 재구성된 지연 시간은 기존 Collector의 4.846s에서 새 Collector의 0.524s로 감소했습니다.",
+          desc_ja: "実験 Harness は 4 つの妥当性 Gate が未実装だったためすべての実行を拒否していました。観測の連続性、開始条件の適格性確認、所有権の維持、成果物の証拠を確認する Gate と終了 Canary を実装しました。同じトレースの 1 行目の値は旧 Collector の 4.846s から新 Collector の 0.524s になりました。",
           tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
