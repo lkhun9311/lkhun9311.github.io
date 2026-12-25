@@ -68,7 +68,6 @@ SUBTITLE_GRANDFATHERED = {
     "recovery-host-must-have-the-device.ja.html",
     "seven-of-eight-should-not-recover.html",
     "seven-of-eight-should-not-recover.ja.html",
-    "slow-screens-1-volume-list.html",
     "slow-screens-1-volume-list.ja.html",
     "slow-screens-4-client-per-loop.html",
     "slow-screens-4-client-per-loop.ja.html",
