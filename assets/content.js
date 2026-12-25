@@ -1476,15 +1476,15 @@
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "AWS", "LLM Serving", "Security", "Verification"]
         },
         {
-          title: "Why Did a Paid GPU Session That Passed Its kind Rehearsal Fail? Four Checks Before Buying the GPU",
-          title_ja: "kindでのリハーサルを通過した有料GPUセッションはなぜ失敗したのか？ GPU確保前の4段階の確認",
-          title_ko: "kind 리허설을 통과한 유료 GPU 세션은 왜 실패했을까: 점검을 4단계로 나눈 이유",
+          title: "Why Did a Paid GPU Session Fail After Its kind Rehearsal Passed: 4 Check Stages Before the GPU",
+          title_ja: "kindリハーサルを通過した有料GPUセッションはなぜ失敗したのか: GPU前の4段階の確認",
+          title_ko: "kind 리허설을 통과한 유료 GPU 세션은 왜 실패했을까: GPU 전 4단계 점검",
           url: "writing/paid-gpu-run-staged-checks.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
-          desc: "Each experiment in a paid EKS session had one kind rehearsal and one review, yet the session failed three ways: a different runtime, a harness broken by a dev change, and NetworkPolicy behaviour only EKS shows. The checks before a paid run are now four stages, and in the next experiment the second stage found two defects before any GPU was bought.",
+          desc: "A paid EKS GPU session failed in 3 ways after its kind rehearsal passed. Splitting the checks into 4 stages caught 2 defects in the next session before GPU allocation.",
           desc_ja: "有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の失敗が発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。",
-          desc_ko: "EKS 유료 세션의 실험마다 kind 리허설과 리뷰를 1번씩 거쳤지만 실행 환경 차이, dev 변경이 깬 하네스, EKS에서만 보이는 NetworkPolicy 동작으로 실패가 나왔습니다. 유료 실행 전 점검을 4단계로 나눴고 다음 실험에서는 둘째 단계가 결함 두 개를 GPU를 사기 전에 찾았습니다.",
+          desc_ko: "kind 리허설을 통과한 유료 EKS GPU Session이 3가지 방식으로 실패했습니다. 점검을 4단계로 나누자 다음 Session에서 GPU 할당 전에 결함 2건을 찾았습니다.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Verification", "Troubleshooting"]
         },
         {
