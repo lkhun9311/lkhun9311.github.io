@@ -1189,7 +1189,7 @@
         },
         {
           title: "Can 2 Time-Sliced vLLM Engines on 1 GPU Meet a 139ms TTFT p99: At 2 of 4 Rates While a Shared Engine Met None",
-          title_ko: "Time-slicing한 vLLM Engine 2개는 TTFT p99 139ms를 맞출까: 요청률 4개 중 2개에서 충족하고 공유 Engine은 0개",
+          title_ko: "GPU 1개를 vLLM Engine 2개가 나눠 쓰면 TTFT p99 139ms를 맞출까: 요청률 4개 중 2개 충족",
           title_ja: "Time-slicing する vLLM Engine 2つは TTFT p99 139ms を満たせるか: 4つのレートのうち2つで達成し共有 Engine は達成なし",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
