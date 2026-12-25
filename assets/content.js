@@ -1496,7 +1496,7 @@
           date: "2026-12", dateLabel: "Dec 2026",
           desc: "On one shared A10G the premium tenant's TTFT p99 rose to 23.0 times its solo value. On EKS a Gateway hold plus an engine prefill cap brought premium TTFT p99 to 0.280 to 0.313 of Off in the two sessions that reached a verdict, while the contender's median completion delay rose 0.76 to 1.92 s.",
           desc_ja: "1枚のA10Gを共有するとpremium TenantのTTFT p99は単独時の23.0倍に増加しました。EKSで判定に至った2セッションではGatewayのholdとEngineのprefill capを組み合わせることでpremiumのTTFT p99がOffの0.280~0.313倍になりました。一方でcontenderの完了レイテンシの中央値は0.76~1.92s増加しました。",
-          desc_ko: "A10G 1장을 두 Tenant가 나눠 쓰자 premium TTFT p99가 단독의 23.0배로 늘었습니다. EKS에서 Gateway hold와 Engine prefill 상한을 묶어 판정이 난 두 세션에서 premium TTFT p99를 Off의 0.280~0.313배로 줄였고 contender 완료 지연 중앙값은 0.76~1.92s 늘었습니다.",
+          desc_ko: "A10G 1장을 두 Tenant가 나누어 쓰자 premium TTFT p99가 단독의 23.0배로 늘었습니다. EKS에서 Gateway hold와 Engine prefill 상한을 묶어 판정이 난 두 세션에서 premium TTFT p99를 Off의 0.280~0.313배로 줄였고 contender 완료 지연 중앙값은 0.76~1.92s 늘었습니다.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "LLM Serving", "AWS", "Performance", "Design"]
         },
         {
