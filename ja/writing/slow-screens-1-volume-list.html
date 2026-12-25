@@ -18,7 +18,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Volume一覧取得：10min Timeout → P99 23ms | Kwanghun Lee" />
-  <meta property="og:description" content="管理ボリューム一覧を 6 通りの構成に分けて測りました。Cache を固定したまま逐次を並列に変えると中央値は 21 倍速くなり P99 は 1.9 倍遅くなりました。コードでは Cache のキーを 1 つ握ったまま外部 API を待っていました。ただしこの試験だけではそれが原因だと切り分けられません。" />
+  <meta property="og:description" content="管理者向けボリューム一覧APIを同じJMeter負荷で6種類の構成に分けて測定しました。Cacheを維持したまま呼び出しを並列にすると中央値は減少しP99は42.6sから79.0sに増加しました。最後の構成ではエラー率が0%でP99は23msでした。各構成のコードのバージョンは保存されていないため原因は仮説のままにしました。" />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -27,10 +27,10 @@
   <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:locale:alternate" content="ko_KR" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ボリューム一覧の P99 が 10 分の Timeout → 23ms になりました | Kwanghun Lee" />
-  <meta name="twitter:description" content="管理ボリューム一覧を 6 通りの構成に分けて測りました。Cache を固定したまま逐次を並列に変えると中央値は 21 倍速くなり P99 は 1.9 倍遅くなりました。コードでは Cache のキーを 1 つ握ったまま外部 API を待っていました。ただしこの試験だけではそれが原因だと切り分けられません。" />
+  <meta name="twitter:title" content="Volume一覧取得：10min Timeout → P99 23ms | Kwanghun Lee" />
+  <meta name="twitter:description" content="管理者向けボリューム一覧APIを同じJMeter負荷で6種類の構成に分けて測定しました。Cacheを維持したまま呼び出しを並列にすると中央値は減少しP99は42.6sから79.0sに増加しました。最後の構成ではエラー率が0%でP99は23msでした。各構成のコードのバージョンは保存されていないため原因は仮説のままにしました。" />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="管理ボリューム一覧を 6 通りの構成に分けて測りました。Cache を固定したまま逐次を並列に変えると中央値は 21 倍速くなり P99 は 1.9 倍遅くなりました。コードでは Cache のキーを 1 つ握ったまま外部 API を待っていました。ただしこの試験だけではそれが原因だと切り分けられません。" />
+  <meta name="description" content="管理者向けボリューム一覧APIを同じJMeter負荷で6種類の構成に分けて測定しました。Cacheを維持したまま呼び出しを並列にすると中央値は減少しP99は42.6sから79.0sに増加しました。最後の構成ではエラー率が0%でP99は23msでした。各構成のコードのバージョンは保存されていないため原因は仮説のままにしました。" />
   <!-- og:end -->
   <link rel="stylesheet" href="../../assets/styles.css?v=8080eee3f1" />
 </head>
@@ -75,545 +75,616 @@
         <div class="article-meta"><span class="source-tag company notranslate">Company Work</span><a class="project-tag notranslate" href="index.html?tag=IaaS">#IaaS</a><a class="project-tag notranslate" href="index.html?tag=Backend">#Backend</a></div>
       </div>
               <section class="page-hero">
-          <h1>Volume一覧取得：10min Timeout → P99 23ms<br><span class="h1-sub">自作の Cache がキーを 1 つ握ったまま外部 API を待っていました。</span></h1>
+          <h1>Volume一覧取得：10min Timeout → P99 23ms</h1>
           <p class="article-date">2026年 09月</p>
         </section>
+        <details class="summary-panel" aria-label="概要">
+      <summary class="sp-head"><span class="sp-title">概要</span></summary>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>全ボリュームを一覧取得する管理者向けAPI</li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">54件中45件のリクエストが10minのTimeoutで終了</span><ul><li>エラー率83.3%</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>ボリュームごとの外部APIの逐次呼び出し<ul><li><span class="em-hot hl-key">N個のボリュームに対して最大3×N回の呼び出し</span></li></ul></li><li>Cacheを維持した状態での並列呼び出し<ul><li><span class="em-hot hl-bad">P99が42.6s → 79.0sに増加</span></li><li>推定原因: <span class="em-hot hl-key">Lock内での外部APIの応答待ち、Thread Poolの飽和</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>Caffeineへの置き換え<ul><li>既存値があるKeyに対する既存値の即時返却</li><li>応答をブロックしないバックグラウンドでの新しい値の読み込み</li></ul></li><li>起動時のCacheへのデータ格納</li><li>エラーMessageの1回の呼び出しによる取得</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>エラー率83.3% → <span class="em-hot hl-good">0%に減少</span></li><li>最終構成のP99 <span class="em-hot hl-good">23ms</span><ul><li>全7,658件のリクエストを対象</li></ul></li><li>Throughput 0.06 → <span class="em-hot hl-good">12.82req/sに増加</span></li></ul></dd></div></dl>
+    </details>
 
         <aside class="article-aside" data-aside="writing" data-slug="slow-screens-1-volume-list"></aside>
 
         <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
-          <ul>
-            <li><a href="#どんな画面">どんな画面</a></li>
-            <li><a href="#仮説">仮説: 逐次呼び出しが問題だと思っていました</a></li>
-            <li><a href="#結論">結論: 6 通りの構成を別々に測りました</a></li>
-            <li><a href="#原因1">原因 ①: Lock の中でネットワークを待っていました</a></li>
-            <li><a href="#原因2">原因 ②: 0 件の答えを Cache に入れていませんでした</a></li>
-            <li><a href="#なぜ並ぶ">理由: ConcurrentHashMap でも列はできます</a></li>
-            <li><a href="#修正">修正: Lock をうまく扱うのではなく Lock に入る理由をなくしました</a></li>
-            <li><a href="#整合性">整合性: Cache を消すと次の人が遅くなります</a></li>
-            <li><a href="#反論">反論: 「Thread を増やせばいいのでは?」</a></li>
-            <li><a href="#測定">測定: 同じ条件で前後を測りました</a></li>
-            <li><a href="#限界">限界: この記事が主張しないこと</a></li>
-            <li><a href="#おわりに">おわりに</a></li>
+          <ul class="toc-tree">
+            <li><a href="#symptom" title="症状: 54件中45件のリクエストが10minのTimeoutで終了">症状</a>
+              <ul>
+                <li><a href="#api-calls" title="ボリュームごとに最大3回の外部APIの逐次呼び出し">ボリュームごとのAPI呼び出し</a></li>
+              </ul></li>
+            <li><a href="#measurement" title="測定: 同じ負荷設定での6種類の構成">測定</a>
+              <ul>
+                <li><a href="#test-setup" title="テスト設定">テスト設定</a></li>
+                <li><a href="#configurations" title="6種類の構成と各構成のP50、P99">6種類の構成とP50、P99</a></li>
+              </ul></li>
+            <li><a href="#analysis" title="分析: 中央値の減少とP99の増加">分析</a>
+              <ul>
+                <li><a href="#pair-1-2" title="Cacheのみ: エラー率83.3% → 0%、Timeoutの解消">Cacheのみ: Timeoutの解消</a></li>
+                <li><a href="#pair-1-3" title="並列化のみ: Timeoutの解消と依然として遅い中央値45.1s">並列化のみ: 中央値45.1s</a></li>
+                <li><a href="#pair-3-4" title="並列化にCacheを追加: 中央値の45.1s → 508msへの減少と依然として長いP99(79.0s)">並列化 + Cache: 中央値508ms</a></li>
+                <li><a href="#pair-2-4" title="Cacheを維持した状態での並列呼び出し: 中央値11.0s → 508msへの減少、P99の42.6s → 79.0sへの増加">Cacheを維持した並列化: P99の増加</a></li>
+              </ul></li>
+            <li><a href="#hypotheses" title="原因の仮説: 測定当時のコードがない状態で挙げた原因候補">原因の仮説</a>
+              <ul>
+                <li><a href="#order" title="調査の順序: 最初に疑ったBin Lockを候補から外した理由">調査の順序</a></li>
+                <li><a href="#intermediate-code" title="文書に残っていた途中段階のコードの構造">途中段階のコードの構造</a></li>
+                <li><a href="#thread-pool" title="Gitに残っていたThread Poolの設定">Thread Poolの設定</a></li>
+                <li><a href="#unverified" title="確認できなかった因果関係">未確認の因果関係</a></li>
+                <li><a href="#measure-again" title="再測定する場合">再測定する場合</a></li>
+              </ul></li>
+            <li><a href="#improvement" title="改善: DTOの組み立て処理の調整とCaffeineへの置き換え">改善</a>
+              <ul>
+                <li><a href="#cache-choice" title="Cacheの配置場所とCaffeineの選択">Cacheの配置場所とCaffeine</a></li>
+                <li><a href="#pair-4-5" title="DTOの組み立て処理の調整: P99の79.0s → 6.9sへの減少">DTOの組み立て処理の調整: P99 6.9s</a></li>
+                <li><a href="#pair-5-6" title="Caffeineへの置き換え: P99の6.9s → 23msへの減少">Caffeineへの置き換え: P99 23ms</a></li>
+              </ul></li>
+            <li><a href="#result" title="結果: P99 23ms、エラー率0%">結果</a></li>
+            <li><a href="#remaining" title="残された問題と限界">残された問題と限界</a>
+              <ul>
+                <li><a href="#consistency" title="4個のCacheから構築する1個のDTOの整合性">4個のCacheから構築するDTOの整合性</a></li>
+                <li><a href="#empty-result" title="追加対応: 空の結果を格納していなかったCache">空の結果を格納していなかったCache</a></li>
+                <li><a href="#remaining-risks" title="最終コードに残されたリスク">最終コードに残されたリスク</a></li>
+                <li><a href="#limits" title="限界">限界</a></li>
+              </ul></li>
           </ul>
         </nav>
 
-        <article class="article-body">
+        <article class="article-body" data-article-type="performance">
 
-        <p>社内クラウド管理コンソールの Backend を作っています。ボリューム一覧の画面が 10 分を超えて
-        Timeout していました。6 回開けば 5 回はそう終わる画面でした。</p>
+        <p>OpenStackベースのCloud Platformの負荷テストで管理者向けボリューム一覧APIに送信した54件のリクエストのうち45件が10minのTimeoutで終了しました(エラー率83.3%)。同じ負荷設定で6種類の構成を測定しました。最後の構成では全7,658件のリクエストで<span class="em-hot hl-good">エラー率0%とP99 23ms</span>を記録しました。</p>
 
-        <p>原因はボリューム 1 つごとに外部 API を順に呼ぶループです。処方は明らかに見えました。
-        並列で回して Cache を付ければよい。実際に両方入れると p99 が 10 分から 23ms になりました。</p>
+        <p>元のコードはボリュームごとに外部APIを最大3回順番に呼び出していました。Cacheの効果と呼び出し方式の効果を分けるために6種類の比較構成と1組の負荷条件を定めました。5sのCacheを維持して呼び出しだけを並列化すると中央値は11.0sから508msに減少しましたが<span class="em-hot hl-bad">P99は42.6sから79.0sに増加しました</span>。</p>
 
-        <p>ところがその一文では次の画面に持っていけるものがありません。何がどれだけ減らしたのかと
-        入れたもののうち逆に増やしたものがあったのかが残らないからです。そこで直したあと構成を
-        6 通りに分けて同じ負荷条件で別々に測りました。<strong>その表で 1 マスが逆に出ました。</strong>
-        Cache を固定したまま逐次を並列にだけ変えると中央値は 21 倍速くなり p99 は 1.9 倍遅く
-        なりました。この記事はその 6 行と逆に出た 1 マスの話です。</p>
+        <p>管理者向けボリューム一覧にCaffeine Cacheを導入して起動時に一覧データを格納するようにしました。またエラーMessageを1回の呼び出しで取得してCache内でボリュームごとに分けるようにしました。各構成の測定に使用したコードのバージョンは保存されていませんでした。そのためP99が増加した原因は仮説のままとし次回の測定時に記録する項目をまとめました。</p>
 
-<h2 id="どんな画面">どんな画面<a class="anchor" href="#どんな画面" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="symptom">症状: 54件中45件のリクエストが10minのTimeoutで終了<a class="anchor" href="#symptom" aria-label="この節へのリンク">#</a></h2>
 
-        <p>管理者が 全ボリュームの一覧を見る画面です。ボリューム 1 件ごとに名前とサイズのほか
-        どのプロジェクトのものか、どのボリュームグループに属するか、
-        最近のエラーメッセージがあるかも一緒に表示します。この 3 つはすべて別の API から来ます。</p>
+        <p>JMeterで50人のユーザーが同時にアクセスする負荷をかけたところ83.3%のリクエストに対して10min以内に応答がありませんでした。原因を調べるためにまずこの画面がボリュームごとに何を呼び出しているかを確認しました。</p>
 
-        <figure class="diagram fig-play">
-          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロールできる図">
-            <svg viewBox="0 0 720 216" role="img" aria-labelledby="svc1-t svc1-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="svc1-t">ボリューム一覧が描かれるまでの呼び出し構造</title>
-              <desc id="svc1-d">管理者がボリューム一覧を開くと、管理コンソールの Backend が一覧を 1 回取得します。
-              問題はその次です。ボリューム 1 件ごとにプロジェクト、ボリュームグループ、エラーメッセージを別々に
-              取得するため、ボリュームが N 個なら外部 API 呼び出しが 3N 回になります。この 3 つの呼び出しが
-              ピンクで示した区間です。</desc>
+        <h3 id="api-calls">ボリュームごとに最大3回の外部APIの逐次呼び出し</h3>
 
-              <g data-s="1"><rect x="8" y="40" width="126" height="52" rx="6" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="71" y="64" font-size="13.5" fill="#18121d" text-anchor="middle">管理者画面</text>
-              <text x="71" y="82" font-size="12.5" fill="#7b7186" text-anchor="middle">ボリューム一覧</text>
-              <path d="M134 66 H 176" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#s1-ar)"/>
+        <p>この画面はボリューム一覧を1回取得した後にボリュームごとに以下の値を個別に検索します。3種類の値はそれぞれ異なるAPIから取得します。</p>
 
-              <rect x="184" y="30" width="176" height="72" rx="6" fill="none" stroke="#18121d" stroke-width="2"/>
-              <text x="272" y="54" font-size="13.5" fill="#18121d" font-weight="700" text-anchor="middle">管理コンソール Backend</text>
-              <text x="272" y="73" font-size="12.5" fill="#3b3344" text-anchor="middle">Java、Spring</text>
-              <text x="272" y="91" font-size="12.5" fill="#7b7186" text-anchor="middle">自作の Cache</text></g>
+        <ul>
+          <li>ボリュームが所属するProject</li>
+          <li>ボリュームが所属するVolume Group(Groupがあるボリュームのみ)</li>
+          <li>最近のエラーMessageの有無</li>
+        </ul>
 
-              <g data-s="2"><path d="M360 50 H 420" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#s1-ar)"/>
-              <text x="390" y="42" font-size="12" fill="#7b7186" text-anchor="middle">一覧 1 回</text>
-              <rect x="428" y="30" width="284" height="40" rx="6" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="570" y="55" font-size="13" fill="#18121d" text-anchor="middle">ブロックストレージ API</text></g>
+        <p>一覧はBlock Storage API(Cinder)から1回の呼び出しで取得するためN個のボリュームでは一覧取得の呼び出しに加えて<span class="em-hot hl-key">最大3×N回の外部API呼び出し</span>が発生します。</p>
 
-              <g data-s="3"><path d="M272 102 V 138" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#s1-arA)"/>
-              <text x="284" y="126" font-size="12.5" fill="#d62976" font-weight="700">ボリューム 1 件ごとに 3 回</text>
-              <rect x="184" y="138" width="528" height="62" rx="6" fill="none" stroke="#d62976" stroke-width="2"/>
-              <text x="448" y="160" font-size="13" fill="#d62976" font-weight="700" text-anchor="middle">ボリューム N 個、外部 API 3N 回</text>
-              <rect x="200" y="170" width="156" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.5"/>
-              <text x="278" y="185" font-size="12" fill="#d62976" text-anchor="middle">プロジェクト取得</text>
-              <rect x="366" y="170" width="156" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.5"/>
-              <text x="444" y="185" font-size="12" fill="#d62976" text-anchor="middle">ボリュームグループ取得</text>
-              <rect x="532" y="170" width="164" height="22" rx="4" fill="none" stroke="#d62976" stroke-width="1.5"/>
-              <text x="614" y="185" font-size="12" fill="#d62976" text-anchor="middle">エラーメッセージ取得</text></g>
-              <defs>
-                <marker id="s1-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/>
-                </marker>
-                <marker id="s1-arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-                </marker>
-              </defs>
-            </svg>
-          </div>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>管理者がボリューム一覧を開きます。<br>リクエストが管理コンソール Backend に届きます。</span></li><li><span>Backend はブロックストレージ API から一覧を 1 回取得します。</span></li><li><span>ボリューム 1 件ごとにプロジェクトとボリュームグループとエラーメッセージを別々に取得します。<br>ボリュームが N 個なら外部 API の呼び出しは 3N 回です。</span></li></ol>
-          <figcaption>一覧そのものは 1 回しか取りません。ピンクで示した下側がこの記事で問題になる箇所です。
-          ボリューム 1 件ごとに 3 つを別々に訊くのでボリュームが増えるほど呼び出しが線形に増えます。</figcaption>
-        </figure>
+<figure class="diagram fig-play">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 248" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="248" fill="#fffdfa"/><defs><symbol id="nintro-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="nintro-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="nintro-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="nintro-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="nintro-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="nintro-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="nintro-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="nintro-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8f86a0"/></marker><pattern id="nintro-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><g data-s="1"><rect x="16" y="30" width="150" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19DbGllbnRfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNNDIuMjk5LDM4Ljc3MyBMNDIuMjk5LDQwLjY5NiBDNDIuMjk5LDQxLjEzNCA0MS45NDUsNDEuNDkgNDEuNTA2LDQxLjQ5IEwzMC43NjIsNDEuNDkgQzMwLjMyMyw0MS40OSAyOS45NjgsNDEuMTM0IDI5Ljk2OCw0MC42OTYgTDI5Ljk2OCwzOC43NzMgQzI5Ljk2OCwzOC4zMzUgMzAuMzIzLDM3Ljk4IDMwLjc2MiwzNy45OCBMNDEuNTA2LDM3Ljk4IEM0MS45NDUsMzcuOTggNDIuMjk5LDM4LjMzNSA0Mi4yOTksMzguNzczIEw0Mi4yOTksMzguNzczIFogTTQzLjc5Nyw0Mi4zOTkgQzQzLjc5Nyw0Mi43NTQgNDMuNTA4LDQzLjA0NCA0My4xNTMsNDMuMDQ0IEw0LjY0NSw0My4wNDQgQzQuMjg5LDQzLjA0NCA0LDQyLjc1NCA0LDQyLjM5OSBMNCwzNy4wMTEgQzQsMzYuNjU2IDQuMjg5LDM2LjM2NyA0LjY0NSwzNi4zNjcgTDQzLjE1MywzNi4zNjcgQzQzLjUwOCwzNi4zNjcgNDMuNzk3LDM2LjY1NiA0My43OTcsMzcuMDExIEw0My43OTcsNDIuMzk5IFogTTQzLjE1MywzNC4zNjcgTDQuNjQ1LDM0LjM2NyBDMy4xODcsMzQuMzY3IDIsMzUuNTUzIDIsMzcuMDExIEwyLDQyLjM5OSBDMiw0My44NTcgMy4xODcsNDUuMDQ0IDQuNjQ1LDQ1LjA0NCBMNDMuMTUzLDQ1LjA0NCBDNDQuNjExLDQ1LjA0NCA0NS43OTcsNDMuODU3IDQ1Ljc5Nyw0Mi4zOTkgTDQ1Ljc5NywzNy4wMTEgQzQ1Ljc5NywzNS41NTMgNDQuNjExLDM0LjM2NyA0My4xNTMsMzQuMzY3IEw0My4xNTMsMzQuMzY3IFogTTcuNTAxLDI3LjIxIEw0MC4yNjQsMjcuMjEgTDQwLjI2NCw3LjUwMiBMNy41MDEsNy41MDIgTDcuNTAxLDI3LjIxIFogTTQwLjg0Miw1LjUwMiBMNi45MjQsNS41MDIgQzYuMTQsNS41MDIgNS41MDEsNi4xMzkgNS41MDEsNi45MjMgTDUuNTAxLDI3Ljc4OCBDNS41MDEsMjguNTcyIDYuMTQsMjkuMjEgNi45MjQsMjkuMjEgTDQwLjg0MiwyOS4yMSBDNDEuNjI2LDI5LjIxIDQyLjI2NCwyOC41NzIgNDIuMjY0LDI3Ljc4OCBMNDIuMjY0LDYuOTIzIEM0Mi4yNjQsNi4xMzkgNDEuNjI2LDUuNTAyIDQwLjg0Miw1LjUwMiBMNDAuODQyLDUuNTAyIFogTTQzLjc5NywzMC4wNjcgQzQzLjc5NywzMC40MjIgNDMuNTA4LDMwLjcxMSA0My4xNTMsMzAuNzExIEw0LjY0NSwzMC43MTEgQzQuMjg5LDMwLjcxMSA0LDMwLjQyMiA0LDMwLjA2NyBMNCw0LjY0NCBDNCw0LjI4OSA0LjI4OSw0IDQuNjQ1LDQgTDQzLjE1Myw0IEM0My41MDgsNCA0My43OTcsNC4yODkgNDMuNzk3LDQuNjQ0IEw0My43OTcsMzAuMDY3IFogTTQzLjE1MywyIEw0LjY0NSwyIEMzLjE4NywyIDIsMy4xODYgMiw0LjY0NCBMMiwzMC4wNjcgQzIsMzEuNTI1IDMuMTg3LDMyLjcxMSA0LjY0NSwzMi43MTEgTDQzLjE1MywzMi43MTEgQzQ0LjYxMSwzMi43MTEgNDUuNzk3LDMxLjUyNSA0NS43OTcsMzAuMDY3IEw0NS43OTcsNC42NDQgQzQ1Ljc5NywzLjE4NiA0NC42MTEsMiA0My4xNTMsMiBMNDMuMTUzLDIgWiIgaWQ9IkZpbGwtMyIgZmlsbD0iIzIzMkYzRCI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="26" y="41.0" width="30" height="30"/><text x="111.0" y="52.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">管理者画面</text><text x="111.0" y="72.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">ボリューム一覧</text><line x1="168" y1="56" x2="213" y2="56" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nintro-ah)"/><circle cx="190" cy="40" r="10" fill="#5b2a86"/><text x="190.0" y="45.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">1</text><rect x="216" y="30" width="190" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19UcmFkaXRpb25hbC1zZXJ2ZXJfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfVHJhZGl0aW9uYWwtc2VydmVyXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNMTUuNDM3LDIxLjUyIEwzMi4wNjQsMjEuNTIgTDMyLjA2NCwxOS41MiBMMTUuNDM3LDE5LjUyIEwxNS40MzcsMjEuNTIgWiBNMTUuNDM3LDE3LjE5NiBMMzIuMDY0LDE3LjE5NiBMMzIuMDY0LDE1LjE5NiBMMTUuNDM3LDE1LjE5NiBMMTUuNDM3LDE3LjE5NiBaIE0xNS40MzcsMTIuNzYyIEwzMi4wNjQsMTIuNzYyIEwzMi4wNjQsMTAuNzYyIEwxNS40MzcsMTAuNzYyIEwxNS40MzcsMTIuNzYyIFogTTE1LjQzNyw4LjQ5NCBMMzIuMDY0LDguNDk0IEwzMi4wNjQsNi40OTQgTDE1LjQzNyw2LjQ5NCBMMTUuNDM3LDguNDk0IFogTTEzLDQ0LjAxMyBMMzQuNDk5LDQ0LjAxMyBMMzQuNDk5LDQgTDEzLDQgTDEzLDQ0LjAxMyBaIE0zNS4wMzIsMiBMMTIuNDY4LDIgQzExLjY1OSwyIDExLDIuNjU5IDExLDMuNDY5IEwxMSw0NC41NDUgQzExLDQ1LjM1NSAxMS42NTksNDYuMDEzIDEyLjQ2OCw0Ni4wMTMgTDM1LjAzMiw0Ni4wMTMgQzM1Ljg0MSw0Ni4wMTMgMzYuNDk5LDQ1LjM1NSAzNi40OTksNDQuNTQ1IEwzNi40OTksMy40NjkgQzM2LjQ5OSwyLjY1OSAzNS44NDEsMiAzNS4wMzIsMiBMMzUuMDMyLDIgWiIgaWQ9IkZpbGwtMTgiIGZpbGw9IiMyMzJGM0QiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="226" y="41.0" width="30" height="30"/><text x="331.0" y="52.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">Console Backend</text><text x="331.0" y="72.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Java、Spring</text></g><g data-s="2"><line x1="408" y1="56" x2="461" y2="56" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nintro-ah)"/><circle cx="434" cy="40" r="10" fill="#5b2a86"/><text x="434.0" y="45.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">2</text><rect x="464" y="30" width="220" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxODQuMzMgMTgwLjM1Ij48ZGVmcz48c3R5bGU+LmNscy0xe29wYWNpdHk6MC45ODt9LmNscy0ye2ZpbGw6I2VkMTk0NDt9PC9zdHlsZT48L2RlZnM+PHRpdGxlPk9wZW5TdGFja19Mb2dvX01hcms8L3RpdGxlPjxnIGNsYXNzPSJjbHMtMSI+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNDYxLjgyLDIxNS4yNGgtMTUwYTE3LjE3LDE3LjE3LDAsMCwwLTE3LjEyLDE3LjEydjQwLjM1aDQxLjYxdi02LjU5YTkuMjYsOS4yNiwwLDAsMSw5LjI2LTkuMjZoODIuNTNhOS4yNiw5LjI2LDAsMCwxLDkuMjYsOS4yNnY2LjU5SDQ3OVYyMzIuMzZBMTcuMTgsMTcuMTgsMCwwLDAsNDYxLjgyLDIxNS4yNFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yOTQuNjcgLTIxNS4yNCkiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik00MzcuMzMsMzQ0LjcyYTkuMjcsOS4yNywwLDAsMS05LjI2LDkuMjZIMzQ1LjU0YTkuMjcsOS4yNywwLDAsMS05LjI2LTkuMjZ2LTYuNTlIMjk0LjY3djQwLjM0YTE3LjE3LDE3LjE3LDAsMCwwLDE3LjEyLDE3LjEzaDE1MEExNy4xOCwxNy4xOCwwLDAsMCw0NzksMzc4LjQ3VjMzOC4xM0g0MzcuMzNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjk0LjY3IC0yMTUuMjQpIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB5PSI2OS4zNyIgd2lkdGg9IjQxLjYyIiBoZWlnaHQ9IjQxLjYyIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB4PSIxNDIuNjYiIHk9IjY5LjM3IiB3aWR0aD0iNDEuNjIiIGhlaWdodD0iNDEuNjIiLz48L2c+PC9zdmc+" x="474" y="41.0" width="30" height="30"/><text x="594.0" y="52.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">Block Storage API</text><text x="594.0" y="72.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Cinder、一覧取得1回</text></g><g data-s="3"><line x1="311" y1="84" x2="311" y2="136" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nintro-ah)"/><circle cx="329" cy="110" r="10" fill="#5b2a86"/><text x="329.0" y="115.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">3</text><rect x="16" y="140" width="668" height="92" rx="6" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="32.0" y="164.0" font-size="12" text-anchor="start" fill="#d62976" font-weight="bold">ボリュームごとに最大3回の外部API呼び出し</text><rect x="32" y="176" width="198" height="42" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="131.0" y="202.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">Project検索</text><rect x="246" y="176" width="198" height="42" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="345.0" y="201.5" font-size="11" text-anchor="middle" fill="#18121d" font-weight="bold">Group検索(Groupがある場合)</text><rect x="460" y="176" width="198" height="42" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="559.0" y="202.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">エラーMessage検索</text><text x="670.0" y="164.0" font-size="12" text-anchor="end" fill="#d62976" font-weight="bold">N個のボリュームに対して最大3×N回の呼び出し</text></g></svg>
+  </div>
+  <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>再開</button></div>
+  <ol class="fp-steps"><li><span>管理者がボリューム一覧画面を開くとリクエストがConsole Backendに送られます。</span></li><li><span>BackendはBlock Storage APIであるCinderから一覧を1回取得します。</span></li><li><span>ボリュームごとにProject検索、Group検索、エラーMessage検索の最大3回の外部API呼び出しを行います。<br>Group検索はボリュームにGroupがある場合にのみ行います。<br>N個のボリュームでは最大3×N回の呼び出しが発生します。</span></li></ol>
+  <figcaption>ボリューム一覧画面の外部API呼び出し構造。<span class="fig-credit">アイコン: AWS Architecture Icons。OpenStack®はOpenInfra Foundationの登録商標です。</span></figcaption>
+</figure>
 
-        <p>つまり一覧を 1 回描くのにこれだけの呼び出しが出ます。</p>
+        <h2 id="measurement">測定: 同じ負荷設定での6種類の構成<a class="anchor" href="#measurement" aria-label="この節へのリンク">#</a></h2>
 
-<pre data-lang="text"><code>ボリューム N 個を描くには
-  プロジェクト取得       N 回
-  ボリュームグループ取得  N 回
-  エラーメッセージ取得    N 回
-= 外部 API 呼び出し 3N 回</code></pre>
+        <p>6種類すべての構成で負荷設定は同じでBackendのコードだけを変更しました。6種類の比較構成と負荷条件は私が決めました。Claudeとともに測定ツールを作成しその設定が私の定めた負荷条件と一致していることを確認しました。各構成の測定は1回ずつ行い測定に使用したコードのバージョンは保存していませんでした。</p>
 
-        <p>ボリュームが増えるほど線形に遅くなります。試験環境でこの画面は
-        <strong>10 分を超えて Timeout</strong> しました。エラー率は <strong>83.3%</strong> でした。</p>
+        <h3 id="test-setup">テスト設定</h3>
 
-        <h2 id="仮説">仮説: 逐次呼び出しが問題だと思っていました<a class="anchor" href="#仮説" aria-label="この節へのリンク">#</a></h2>
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">テスト設定</span></summary><dl><dt>対象</dt><dd><ul><li>管理者向けボリューム一覧API 1個</li></ul></dd><dt>環境</dt><dd><ul><li>分離されたテスト環境</li><li>Java</li><li>Spring Backend</li></ul></dd><dt>負荷</dt><dd><ul><li>JMeter</li><li>同時ユーザー50人</li><li>Ramp-Up 2min</li><li>テスト実行時間の設定 10min</li><li>Think Time 2~5s</li><li>Timeout 10min</li></ul></dd><dt>測定指標</dt><dd><ul><li>サンプル数</li><li>エラー率</li><li>応答時間<ul><li>中央値</li><li>平均</li><li>P90</li><li>P99</li></ul></li><li>TPS</li><li>Apdex<ul><li>しきい値0.5s</li><li>しきい値1.5s</li></ul></li></ul></dd></dl></details>
 
-        <p>3N 回を<strong>順番に</strong>呼んでいたので診断は簡単に見えました。</p>
+        <h3 id="configurations">6種類の構成と各構成のP50、P99</h3>
 
-        <blockquote><p>呼び出しが逐次だから遅いのだ。並列にすれば N 倍とはいかなくても大きく減る。</p></blockquote>
+        <table>
+          <caption class="sr-only">6種類の構成の違い。</caption>
+          <thead><tr><th>構成</th><th>Cache</th><th>呼び出し方式</th><th>追加変更</th></tr></thead>
+          <tbody>
+            <tr><td>ベースライン</td><td>なし</td><td>逐次</td><td>なし</td></tr>
+            <tr><td>Cache追加</td><td>5s</td><td>逐次</td><td>なし</td></tr>
+            <tr><td>並列呼び出し</td><td>なし</td><td>並列</td><td>なし</td></tr>
+            <tr><td>Cache + 並列</td><td>5s</td><td>並列</td><td>なし</td></tr>
+            <tr><td>DTOの組み立て処理の調整</td><td>5s</td><td>並列</td><td><code>addMoreInfo()</code>の調整</td></tr>
+            <tr><td>Caffeineへの置き換え</td><td>Caffeine 5s</td><td>並列</td><td><code>addMoreInfo()</code>の調整</td></tr>
+          </tbody>
+        </table>
+        <p class="table-note">6種類の構成。最初の4種類はCacheと呼び出し方式のみが異なります。</p>
 
-        <p><code>CompletableFuture.supplyAsync</code> でボリュームごとに Task を作り Executor に投げました。
-        そして繰り返しの呼び出しを減らすため<code>ConcurrentHashMap</code> で Cache を 1 つ置きました。
-        同じグループ id は 1 回呼べば足りるからです。</p>
+        <p>そのため最初の4種類の構成は定義上の違いが1項目だけのペアを構成します。各ペアはあくまで構成の定義上その変更の効果を示すものとして解釈しました。最後の2種類の構成には複数の変更が含まれるため変更ごとの効果は分けませんでした。各ペアで違いが1項目だけなのは構成の定義上のことです。各構成に使用したコードのバージョンは保存されていなかったためほかに違いがなかったことは確認できませんでした。</p>
 
-        <h2 id="結論">結論: 6 通りの構成を別々に測りました<a class="anchor" href="#結論" aria-label="この節へのリンク">#</a></h2>
+        <p>Cache追加とCache + 並列は呼び出し方式のみが異なります。並列化によって中央値は減少しましたが<span class="em-hot hl-bad">P99は長くなりました</span>。</p>
 
-        <p>1 行にまとめるとこうです。</p>
+        <p>ベースラインのリクエストは600sのTimeoutで打ち切られたためP50とP99をともに600sとして描画しました。分かっているのは600s以内に応答がなかったことだけです。Cache追加、並列呼び出し、Cache + 並列ではP50が減少しましたがP99は40sを超えたままでした。<span class="em-hot hl-good">DTOの組み立て処理の調整とCaffeineへの置き換えでのみP99が大幅に減少しました</span>。</p>
 
-        <blockquote><p>「直す前と後」だけを測ると何が効いたのか分かりません。
-        6 通りの構成を順に測りました。並列化が中央値と裾を逆方向に動かすことが見えました。</p></blockquote>
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 404" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="404" fill="#fffdfa"/><defs><pattern id="f3-h50" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern><pattern id="f3-h99" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="7" stroke="#7266bc" stroke-width="2.4"/></pattern></defs><rect x="176" y="6" width="20" height="14" fill="#ef99ad"/><text x="204" y="18">P50</text><rect x="268" y="6" width="20" height="14" fill="#7266bc"/><text x="296" y="18">P99</text><rect x="360" y="6" width="20" height="14" fill="url(#f3-h50)"/><text x="388" y="18">斜線: Timeoutによる打ち切り</text><line x1="176.0" y1="50" x2="176.0" y2="346" stroke="#ece3f7"/><text x="176.0" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">1ms</text><line x1="251.7" y1="50" x2="251.7" y2="346" stroke="#ece3f7"/><text x="251.7" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">10ms</text><line x1="327.3" y1="50" x2="327.3" y2="346" stroke="#ece3f7"/><text x="327.3" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">100ms</text><line x1="403.0" y1="50" x2="403.0" y2="346" stroke="#ece3f7"/><text x="403.0" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">1s</text><line x1="478.7" y1="50" x2="478.7" y2="346" stroke="#ece3f7"/><text x="478.7" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">10s</text><line x1="554.3" y1="50" x2="554.3" y2="346" stroke="#ece3f7"/><text x="554.3" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">100s</text><line x1="630.0" y1="50" x2="630.0" y2="346" stroke="#ece3f7"/><text x="630.0" y="366" font-size="11.2" text-anchor="middle" fill="#7d5fa3">1000s</text><line x1="176" y1="346" x2="630" y2="346" stroke="#6b4a94"/><text x="403" y="390" font-size="11.2" text-anchor="middle" fill="#7d5fa3">応答時間(対数軸)</text><line x1="613.2" y1="50" x2="613.2" y2="346" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 4"/><text x="613.2" y="44" font-size="11.2" text-anchor="middle" fill="#7d5fa3">Timeout 600s</text><text x="164" y="87" text-anchor="end">ベースライン</text><rect x="176" y="65" width="437.2" height="16" fill="url(#f3-h50)"/><text x="619.2" y="77" font-size="11.2" font-weight="600">600s</text><rect x="176" y="85" width="437.2" height="16" fill="url(#f3-h99)"/><text x="619.2" y="97" font-size="11.2" font-weight="600">600s</text><text x="164" y="135" text-anchor="end">Cache追加</text><rect x="176" y="113" width="305.8" height="16" fill="#ef99ad"/><text x="487.8" y="125" font-size="11.2" font-weight="600">11.0s</text><rect x="176" y="133" width="350.3" height="16" fill="#7266bc"/><text x="532.3" y="145" font-size="11.2" font-weight="600">42.6s</text><text x="164" y="183" text-anchor="end">並列呼び出し</text><rect x="176" y="161" width="352.2" height="16" fill="#ef99ad"/><text x="534.2" y="173" font-size="11.2" font-weight="600">45.1s</text><rect x="176" y="181" width="386.9" height="16" fill="#7266bc"/><text x="568.9" y="193" font-size="11.2" font-weight="600">129.9s</text><text x="164" y="231" text-anchor="end">Cache + 並列</text><rect x="176" y="209" width="204.7" height="16" fill="#ef99ad"/><text x="386.7" y="221" font-size="11.2" font-weight="600">508ms</text><rect x="176" y="229" width="370.6" height="16" fill="#7266bc"/><text x="552.6" y="241" font-size="11.2" font-weight="600">79.0s</text><text x="164" y="279" text-anchor="end">DTOの組み立て処理の調整</text><rect x="176" y="257" width="113.9" height="16" fill="#ef99ad"/><text x="295.9" y="269" font-size="11.2" font-weight="600">32ms</text><rect x="176" y="277" width="290.5" height="16" fill="#7266bc"/><text x="472.5" y="289" font-size="11.2" font-weight="600">6.9s</text><text x="164" y="327" text-anchor="end">Caffeineへの置き換え</text><rect x="176" y="305" width="45.6" height="16" fill="#ef99ad"/><text x="227.6" y="317" font-size="11.2" font-weight="600">4ms</text><rect x="176" y="325" width="103.0" height="16" fill="#7266bc"/><text x="285.0" y="337" font-size="11.2" font-weight="600">23ms</text><rect class="tip-hit" x="8" y="61" width="696" height="44" data-tip="ベースライン&#10;P50: 600s(Timeoutによる打ち切り)&#10;P99: 600s(Timeoutによる打ち切り)"/><rect class="tip-hit" x="8" y="109" width="696" height="44" data-tip="Cache追加&#10;P50: 11.0s&#10;P99: 42.6s"/><rect class="tip-hit" x="8" y="157" width="696" height="44" data-tip="並列呼び出し&#10;P50: 45.1s&#10;P99: 129.9s"/><rect class="tip-hit" x="8" y="205" width="696" height="44" data-tip="Cache + 並列&#10;P50: 508ms&#10;P99: 79.0s"/><rect class="tip-hit" x="8" y="253" width="696" height="44" data-tip="DTOの組み立て処理の調整&#10;P50: 32ms&#10;P99: 6.9s"/><rect class="tip-hit" x="8" y="301" width="696" height="44" data-tip="Caffeineへの置き換え&#10;P50: 4ms&#10;P99: 23ms"/>
+</svg>
+  </div>
+  <figcaption>構成ごとのP50とP99(対数軸)。</figcaption>
+</figure>
 
-        <p>まず表を見ます。負荷条件は 6 回とも同じです。
-        中央値はリクエストを速い順に並べたときの真ん中の値です。
-        <strong>P99</strong> は遅い側から 1% が掛かる線です。TPS は 1 秒あたりに終わったリクエスト数。
-        あとで出てくる Apdex は 0.5 秒以内に終わったリクエストと 1.5 秒以内に終わった
-        リクエストの割合です。1 に近いほど良い値です。</p>
+        <h2 id="analysis">分析: 中央値の減少とP99の増加<a class="anchor" href="#analysis" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p class="table-note">見方: 表の▼は短いことを示し▲は長いことを示します。▼と▲の倍率は長い方の値を短い方の値で割った値です。TPSの倍率は変更後の値を変更前の値で割った値です。グラフは対数軸を使用しています。薄いピンク色の棒は変更前を示し紫色の棒は変更後を示します。下の行にある比率は変更後の値を変更前の値で割った値です。Timeoutを含む値は600sとして集計したため表の倍率は下限でありグラフの比率は上限(≤)です。TPSは最初のリクエストの開始から最後のリクエストの終了までの時間でサンプル数を割った値です。</p>
+
+        <h3 id="pair-1-2">Cacheのみ: エラー率83.3% → 0%、Timeoutの解消</h3>
+
+        <p>呼び出し方式を逐次のまま維持してCacheだけを追加した場合です。図は同じリクエストが3回来たときにWASがOpenStack Cinderを何回呼び出すかを示しています。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 352" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="352" fill="#fffdfa"/><defs><symbol id="p12f-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="p12f-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="p12f-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="p12f-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="p12f-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="p12f-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="p12f-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="p12f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="p12f-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><line x1="352" y1="20" x2="352" y2="312" stroke="#ece3f7" stroke-width="2"/><text x="20.0" y="30.0" font-size="13.8" text-anchor="start" fill="#18121d" font-weight="bold">Cacheなし</text><rect x="24" y="46" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19DbGllbnRfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNNDIuMjk5LDM4Ljc3MyBMNDIuMjk5LDQwLjY5NiBDNDIuMjk5LDQxLjEzNCA0MS45NDUsNDEuNDkgNDEuNTA2LDQxLjQ5IEwzMC43NjIsNDEuNDkgQzMwLjMyMyw0MS40OSAyOS45NjgsNDEuMTM0IDI5Ljk2OCw0MC42OTYgTDI5Ljk2OCwzOC43NzMgQzI5Ljk2OCwzOC4zMzUgMzAuMzIzLDM3Ljk4IDMwLjc2MiwzNy45OCBMNDEuNTA2LDM3Ljk4IEM0MS45NDUsMzcuOTggNDIuMjk5LDM4LjMzNSA0Mi4yOTksMzguNzczIEw0Mi4yOTksMzguNzczIFogTTQzLjc5Nyw0Mi4zOTkgQzQzLjc5Nyw0Mi43NTQgNDMuNTA4LDQzLjA0NCA0My4xNTMsNDMuMDQ0IEw0LjY0NSw0My4wNDQgQzQuMjg5LDQzLjA0NCA0LDQyLjc1NCA0LDQyLjM5OSBMNCwzNy4wMTEgQzQsMzYuNjU2IDQuMjg5LDM2LjM2NyA0LjY0NSwzNi4zNjcgTDQzLjE1MywzNi4zNjcgQzQzLjUwOCwzNi4zNjcgNDMuNzk3LDM2LjY1NiA0My43OTcsMzcuMDExIEw0My43OTcsNDIuMzk5IFogTTQzLjE1MywzNC4zNjcgTDQuNjQ1LDM0LjM2NyBDMy4xODcsMzQuMzY3IDIsMzUuNTUzIDIsMzcuMDExIEwyLDQyLjM5OSBDMiw0My44NTcgMy4xODcsNDUuMDQ0IDQuNjQ1LDQ1LjA0NCBMNDMuMTUzLDQ1LjA0NCBDNDQuNjExLDQ1LjA0NCA0NS43OTcsNDMuODU3IDQ1Ljc5Nyw0Mi4zOTkgTDQ1Ljc5NywzNy4wMTEgQzQ1Ljc5NywzNS41NTMgNDQuNjExLDM0LjM2NyA0My4xNTMsMzQuMzY3IEw0My4xNTMsMzQuMzY3IFogTTcuNTAxLDI3LjIxIEw0MC4yNjQsMjcuMjEgTDQwLjI2NCw3LjUwMiBMNy41MDEsNy41MDIgTDcuNTAxLDI3LjIxIFogTTQwLjg0Miw1LjUwMiBMNi45MjQsNS41MDIgQzYuMTQsNS41MDIgNS41MDEsNi4xMzkgNS41MDEsNi45MjMgTDUuNTAxLDI3Ljc4OCBDNS41MDEsMjguNTcyIDYuMTQsMjkuMjEgNi45MjQsMjkuMjEgTDQwLjg0MiwyOS4yMSBDNDEuNjI2LDI5LjIxIDQyLjI2NCwyOC41NzIgNDIuMjY0LDI3Ljc4OCBMNDIuMjY0LDYuOTIzIEM0Mi4yNjQsNi4xMzkgNDEuNjI2LDUuNTAyIDQwLjg0Miw1LjUwMiBMNDAuODQyLDUuNTAyIFogTTQzLjc5NywzMC4wNjcgQzQzLjc5NywzMC40MjIgNDMuNTA4LDMwLjcxMSA0My4xNTMsMzAuNzExIEw0LjY0NSwzMC43MTEgQzQuMjg5LDMwLjcxMSA0LDMwLjQyMiA0LDMwLjA2NyBMNCw0LjY0NCBDNCw0LjI4OSA0LjI4OSw0IDQuNjQ1LDQgTDQzLjE1Myw0IEM0My41MDgsNCA0My43OTcsNC4yODkgNDMuNzk3LDQuNjQ0IEw0My43OTcsMzAuMDY3IFogTTQzLjE1MywyIEw0LjY0NSwyIEMzLjE4NywyIDIsMy4xODYgMiw0LjY0NCBMMiwzMC4wNjcgQzIsMzEuNTI1IDMuMTg3LDMyLjcxMSA0LjY0NSwzMi43MTEgTDQzLjE1MywzMi43MTEgQzQ0LjYxMSwzMi43MTEgNDUuNzk3LDMxLjUyNSA0NS43OTcsMzAuMDY3IEw0NS43OTcsNC42NDQgQzQ1Ljc5NywzLjE4NiA0NC42MTEsMiA0My4xNTMsMiBMNDMuMTUzLDIgWiIgaWQ9IkZpbGwtMyIgZmlsbD0iIzIzMkYzRCI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="34" y="57.0" width="30" height="30"/><text x="114.0" y="68.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">画面</text><text x="114.0" y="88.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">リクエスト</text><rect x="24" y="150" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19UcmFkaXRpb25hbC1zZXJ2ZXJfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfVHJhZGl0aW9uYWwtc2VydmVyXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNMTUuNDM3LDIxLjUyIEwzMi4wNjQsMjEuNTIgTDMyLjA2NCwxOS41MiBMMTUuNDM3LDE5LjUyIEwxNS40MzcsMjEuNTIgWiBNMTUuNDM3LDE3LjE5NiBMMzIuMDY0LDE3LjE5NiBMMzIuMDY0LDE1LjE5NiBMMTUuNDM3LDE1LjE5NiBMMTUuNDM3LDE3LjE5NiBaIE0xNS40MzcsMTIuNzYyIEwzMi4wNjQsMTIuNzYyIEwzMi4wNjQsMTAuNzYyIEwxNS40MzcsMTAuNzYyIEwxNS40MzcsMTIuNzYyIFogTTE1LjQzNyw4LjQ5NCBMMzIuMDY0LDguNDk0IEwzMi4wNjQsNi40OTQgTDE1LjQzNyw2LjQ5NCBMMTUuNDM3LDguNDk0IFogTTEzLDQ0LjAxMyBMMzQuNDk5LDQ0LjAxMyBMMzQuNDk5LDQgTDEzLDQgTDEzLDQ0LjAxMyBaIE0zNS4wMzIsMiBMMTIuNDY4LDIgQzExLjY1OSwyIDExLDIuNjU5IDExLDMuNDY5IEwxMSw0NC41NDUgQzExLDQ1LjM1NSAxMS42NTksNDYuMDEzIDEyLjQ2OCw0Ni4wMTMgTDM1LjAzMiw0Ni4wMTMgQzM1Ljg0MSw0Ni4wMTMgMzYuNDk5LDQ1LjM1NSAzNi40OTksNDQuNTQ1IEwzNi40OTksMy40NjkgQzM2LjQ5OSwyLjY1OSAzNS44NDEsMiAzNS4wMzIsMiBMMzUuMDMyLDIgWiIgaWQ9IkZpbGwtMTgiIGZpbGw9IiMyMzJGM0QiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="34" y="161.0" width="30" height="30"/><text x="114.0" y="172.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">WAS</text><text x="114.0" y="192.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Spring Boot</text><rect x="24" y="254" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxODQuMzMgMTgwLjM1Ij48ZGVmcz48c3R5bGU+LmNscy0xe29wYWNpdHk6MC45ODt9LmNscy0ye2ZpbGw6I2VkMTk0NDt9PC9zdHlsZT48L2RlZnM+PHRpdGxlPk9wZW5TdGFja19Mb2dvX01hcms8L3RpdGxlPjxnIGNsYXNzPSJjbHMtMSI+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNDYxLjgyLDIxNS4yNGgtMTUwYTE3LjE3LDE3LjE3LDAsMCwwLTE3LjEyLDE3LjEydjQwLjM1aDQxLjYxdi02LjU5YTkuMjYsOS4yNiwwLDAsMSw5LjI2LTkuMjZoODIuNTNhOS4yNiw5LjI2LDAsMCwxLDkuMjYsOS4yNnY2LjU5SDQ3OVYyMzIuMzZBMTcuMTgsMTcuMTgsMCwwLDAsNDYxLjgyLDIxNS4yNFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yOTQuNjcgLTIxNS4yNCkiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik00MzcuMzMsMzQ0LjcyYTkuMjcsOS4yNywwLDAsMS05LjI2LDkuMjZIMzQ1LjU0YTkuMjcsOS4yNywwLDAsMS05LjI2LTkuMjZ2LTYuNTlIMjk0LjY3djQwLjM0YTE3LjE3LDE3LjE3LDAsMCwwLDE3LjEyLDE3LjEzaDE1MEExNy4xOCwxNy4xOCwwLDAsMCw0NzksMzc4LjQ3VjMzOC4xM0g0MzcuMzNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjk0LjY3IC0yMTUuMjQpIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB5PSI2OS4zNyIgd2lkdGg9IjQxLjYyIiBoZWlnaHQ9IjQxLjYyIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB4PSIxNDIuNjYiIHk9IjY5LjM3IiB3aWR0aD0iNDEuNjIiIGhlaWdodD0iNDEuNjIiLz48L2c+PC9zdmc+" x="34" y="265.0" width="30" height="30"/><text x="114.0" y="276.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">OpenStack</text><text x="114.0" y="296.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Cinder</text><line x1="60" y1="98" x2="60" y2="148" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="42" cy="123" r="10" fill="#5b2a86"/><text x="42.0" y="128.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">1</text><line x1="128" y1="150" x2="128" y2="100" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#p12f-ah)"/><text x="380.0" y="30.0" font-size="13.8" text-anchor="start" fill="#18121d" font-weight="bold">Cache 5s</text><rect x="384" y="46" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19DbGllbnRfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNNDIuMjk5LDM4Ljc3MyBMNDIuMjk5LDQwLjY5NiBDNDIuMjk5LDQxLjEzNCA0MS45NDUsNDEuNDkgNDEuNTA2LDQxLjQ5IEwzMC43NjIsNDEuNDkgQzMwLjMyMyw0MS40OSAyOS45NjgsNDEuMTM0IDI5Ljk2OCw0MC42OTYgTDI5Ljk2OCwzOC43NzMgQzI5Ljk2OCwzOC4zMzUgMzAuMzIzLDM3Ljk4IDMwLjc2MiwzNy45OCBMNDEuNTA2LDM3Ljk4IEM0MS45NDUsMzcuOTggNDIuMjk5LDM4LjMzNSA0Mi4yOTksMzguNzczIEw0Mi4yOTksMzguNzczIFogTTQzLjc5Nyw0Mi4zOTkgQzQzLjc5Nyw0Mi43NTQgNDMuNTA4LDQzLjA0NCA0My4xNTMsNDMuMDQ0IEw0LjY0NSw0My4wNDQgQzQuMjg5LDQzLjA0NCA0LDQyLjc1NCA0LDQyLjM5OSBMNCwzNy4wMTEgQzQsMzYuNjU2IDQuMjg5LDM2LjM2NyA0LjY0NSwzNi4zNjcgTDQzLjE1MywzNi4zNjcgQzQzLjUwOCwzNi4zNjcgNDMuNzk3LDM2LjY1NiA0My43OTcsMzcuMDExIEw0My43OTcsNDIuMzk5IFogTTQzLjE1MywzNC4zNjcgTDQuNjQ1LDM0LjM2NyBDMy4xODcsMzQuMzY3IDIsMzUuNTUzIDIsMzcuMDExIEwyLDQyLjM5OSBDMiw0My44NTcgMy4xODcsNDUuMDQ0IDQuNjQ1LDQ1LjA0NCBMNDMuMTUzLDQ1LjA0NCBDNDQuNjExLDQ1LjA0NCA0NS43OTcsNDMuODU3IDQ1Ljc5Nyw0Mi4zOTkgTDQ1Ljc5NywzNy4wMTEgQzQ1Ljc5NywzNS41NTMgNDQuNjExLDM0LjM2NyA0My4xNTMsMzQuMzY3IEw0My4xNTMsMzQuMzY3IFogTTcuNTAxLDI3LjIxIEw0MC4yNjQsMjcuMjEgTDQwLjI2NCw3LjUwMiBMNy41MDEsNy41MDIgTDcuNTAxLDI3LjIxIFogTTQwLjg0Miw1LjUwMiBMNi45MjQsNS41MDIgQzYuMTQsNS41MDIgNS41MDEsNi4xMzkgNS41MDEsNi45MjMgTDUuNTAxLDI3Ljc4OCBDNS41MDEsMjguNTcyIDYuMTQsMjkuMjEgNi45MjQsMjkuMjEgTDQwLjg0MiwyOS4yMSBDNDEuNjI2LDI5LjIxIDQyLjI2NCwyOC41NzIgNDIuMjY0LDI3Ljc4OCBMNDIuMjY0LDYuOTIzIEM0Mi4yNjQsNi4xMzkgNDEuNjI2LDUuNTAyIDQwLjg0Miw1LjUwMiBMNDAuODQyLDUuNTAyIFogTTQzLjc5NywzMC4wNjcgQzQzLjc5NywzMC40MjIgNDMuNTA4LDMwLjcxMSA0My4xNTMsMzAuNzExIEw0LjY0NSwzMC43MTEgQzQuMjg5LDMwLjcxMSA0LDMwLjQyMiA0LDMwLjA2NyBMNCw0LjY0NCBDNCw0LjI4OSA0LjI4OSw0IDQuNjQ1LDQgTDQzLjE1Myw0IEM0My41MDgsNCA0My43OTcsNC4yODkgNDMuNzk3LDQuNjQ0IEw0My43OTcsMzAuMDY3IFogTTQzLjE1MywyIEw0LjY0NSwyIEMzLjE4NywyIDIsMy4xODYgMiw0LjY0NCBMMiwzMC4wNjcgQzIsMzEuNTI1IDMuMTg3LDMyLjcxMSA0LjY0NSwzMi43MTEgTDQzLjE1MywzMi43MTEgQzQ0LjYxMSwzMi43MTEgNDUuNzk3LDMxLjUyNSA0NS43OTcsMzAuMDY3IEw0NS43OTcsNC42NDQgQzQ1Ljc5NywzLjE4NiA0NC42MTEsMiA0My4xNTMsMiBMNDMuMTUzLDIgWiIgaWQ9IkZpbGwtMyIgZmlsbD0iIzIzMkYzRCI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="394" y="57.0" width="30" height="30"/><text x="474.0" y="68.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">画面</text><text x="474.0" y="88.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">リクエスト</text><rect x="384" y="150" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19UcmFkaXRpb25hbC1zZXJ2ZXJfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfVHJhZGl0aW9uYWwtc2VydmVyXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNMTUuNDM3LDIxLjUyIEwzMi4wNjQsMjEuNTIgTDMyLjA2NCwxOS41MiBMMTUuNDM3LDE5LjUyIEwxNS40MzcsMjEuNTIgWiBNMTUuNDM3LDE3LjE5NiBMMzIuMDY0LDE3LjE5NiBMMzIuMDY0LDE1LjE5NiBMMTUuNDM3LDE1LjE5NiBMMTUuNDM3LDE3LjE5NiBaIE0xNS40MzcsMTIuNzYyIEwzMi4wNjQsMTIuNzYyIEwzMi4wNjQsMTAuNzYyIEwxNS40MzcsMTAuNzYyIEwxNS40MzcsMTIuNzYyIFogTTE1LjQzNyw4LjQ5NCBMMzIuMDY0LDguNDk0IEwzMi4wNjQsNi40OTQgTDE1LjQzNyw2LjQ5NCBMMTUuNDM3LDguNDk0IFogTTEzLDQ0LjAxMyBMMzQuNDk5LDQ0LjAxMyBMMzQuNDk5LDQgTDEzLDQgTDEzLDQ0LjAxMyBaIE0zNS4wMzIsMiBMMTIuNDY4LDIgQzExLjY1OSwyIDExLDIuNjU5IDExLDMuNDY5IEwxMSw0NC41NDUgQzExLDQ1LjM1NSAxMS42NTksNDYuMDEzIDEyLjQ2OCw0Ni4wMTMgTDM1LjAzMiw0Ni4wMTMgQzM1Ljg0MSw0Ni4wMTMgMzYuNDk5LDQ1LjM1NSAzNi40OTksNDQuNTQ1IEwzNi40OTksMy40NjkgQzM2LjQ5OSwyLjY1OSAzNS44NDEsMiAzNS4wMzIsMiBMMzUuMDMyLDIgWiIgaWQ9IkZpbGwtMTgiIGZpbGw9IiMyMzJGM0QiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="394" y="161.0" width="30" height="30"/><text x="474.0" y="172.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">WAS</text><text x="474.0" y="192.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Spring Boot</text><rect x="384" y="254" width="140" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxODQuMzMgMTgwLjM1Ij48ZGVmcz48c3R5bGU+LmNscy0xe29wYWNpdHk6MC45ODt9LmNscy0ye2ZpbGw6I2VkMTk0NDt9PC9zdHlsZT48L2RlZnM+PHRpdGxlPk9wZW5TdGFja19Mb2dvX01hcms8L3RpdGxlPjxnIGNsYXNzPSJjbHMtMSI+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNDYxLjgyLDIxNS4yNGgtMTUwYTE3LjE3LDE3LjE3LDAsMCwwLTE3LjEyLDE3LjEydjQwLjM1aDQxLjYxdi02LjU5YTkuMjYsOS4yNiwwLDAsMSw5LjI2LTkuMjZoODIuNTNhOS4yNiw5LjI2LDAsMCwxLDkuMjYsOS4yNnY2LjU5SDQ3OVYyMzIuMzZBMTcuMTgsMTcuMTgsMCwwLDAsNDYxLjgyLDIxNS4yNFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yOTQuNjcgLTIxNS4yNCkiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik00MzcuMzMsMzQ0LjcyYTkuMjcsOS4yNywwLDAsMS05LjI2LDkuMjZIMzQ1LjU0YTkuMjcsOS4yNywwLDAsMS05LjI2LTkuMjZ2LTYuNTlIMjk0LjY3djQwLjM0YTE3LjE3LDE3LjE3LDAsMCwwLDE3LjEyLDE3LjEzaDE1MEExNy4xOCwxNy4xOCwwLDAsMCw0NzksMzc4LjQ3VjMzOC4xM0g0MzcuMzNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjk0LjY3IC0yMTUuMjQpIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB5PSI2OS4zNyIgd2lkdGg9IjQxLjYyIiBoZWlnaHQ9IjQxLjYyIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB4PSIxNDIuNjYiIHk9IjY5LjM3IiB3aWR0aD0iNDEuNjIiIGhlaWdodD0iNDEuNjIiLz48L2c+PC9zdmc+" x="394" y="265.0" width="30" height="30"/><text x="474.0" y="276.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">OpenStack</text><text x="474.0" y="296.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Cinder</text><line x1="420" y1="98" x2="420" y2="148" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="402" cy="123" r="10" fill="#5b2a86"/><text x="402.0" y="128.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">1</text><line x1="488" y1="150" x2="488" y2="100" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#p12f-ah)"/><line x1="60" y1="202" x2="60" y2="252" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="42" cy="227" r="10" fill="#5b2a86"/><text x="42.0" y="232.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">2</text><line x1="128" y1="254" x2="128" y2="204" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#p12f-ah)"/><circle cx="146" cy="123" r="10" fill="#5b2a86"/><text x="146.0" y="128.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">3</text><rect x="586" y="150" width="132" height="52" rx="4" fill="#fff" stroke="#d62976" stroke-width="2.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9EYXRhYmFzZS9SZXNfQW1hem9uLUVsYXN0aUNhY2hlX0NhY2hlLU5vZGVfNDg8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvRGF0YWJhc2UvUmVzX0FtYXpvbi1FbGFzdGlDYWNoZV9DYWNoZS1Ob2RlXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNMzMuODg4Nyw3LjI4OSBMMzcuODYwNyw3LjI4OSBMMzcuODYwNyw4LjE3MiBMMzQuOTg2Nyw4LjE3MiBMMzQuOTg2NywxMC42MzkgTDM3LjM2MjcsMTAuNjM5IEwzNy4zNjI3LDExLjUyMSBMMzQuOTg2NywxMS41MjEgTDM0Ljk4NjcsMTQuMjQ4IEwzNy44NjA3LDE0LjI0OCBMMzcuODYwNywxNS4xMzEgTDMzLjg4ODcsMTUuMTMxIEwzMy44ODg3LDcuMjg5IFogTTMxLjA5MzcsNy4yODkgTDMyLjE5MTcsNy4yODkgTDMyLjE5MTcsMTUuMTMxIEwzMS4wOTM3LDE1LjEzMSBMMzEuMDkzNywxMS41NjYgTDI4LjI0MjcsMTEuNTY2IEwyOC4yNDI3LDE1LjEzMSBMMjcuMTQ0NywxNS4xMzEgTDI3LjE0NDcsNy4yODkgTDI4LjI0MjcsNy4yODkgTDI4LjI0MjcsMTAuNjczIEwzMS4wOTM3LDEwLjY3MyBMMzEuMDkzNyw3LjI4OSBaIE0yNC40NTA3LDE0LjI4MiBDMjQuNzkwNywxNC4yODIgMjUuMjgxNywxNC4xODggMjUuOTIyNywxMy45OTkgTDI1LjkyMjcsMTQuODkzIEMyNS40MzE3LDE1LjEyNyAyNC45MDA3LDE1LjI0NCAyNC4zMjY3LDE1LjI0NCBDMjIuMzA1NywxNS4yNDQgMjEuMjk0NywxMy45MDkgMjEuMjk0NywxMS4yMzggQzIxLjI5NDcsOS45MTkgMjEuNTU0Nyw4LjkxNSAyMi4wNzU3LDguMjI4IEMyMi41OTU3LDcuNTQyIDIzLjM2MTcsNy4xOTkgMjQuMzcxNyw3LjE5OSBDMjQuODU0Nyw3LjE5OSAyNS4zNDE3LDcuMzAxIDI1LjgzMTcsNy41MDUgTDI1LjgzMTcsOC4zOTggQzI1LjMyNTcsOC4yNCAyNC44ODE3LDguMTYxIDI0LjQ5NjcsOC4xNjEgQzIzLjc4NjcsOC4xNjEgMjMuMjY4Nyw4LjM5MyAyMi45NDA3LDguODU2IEMyMi42MTI3LDkuMzIgMjIuNDQ4NywxMC4wNjUgMjIuNDQ4NywxMS4wOTIgTDIyLjQ0ODcsMTEuMzYzIEMyMi40NDg3LDEyLjM4OSAyMi42MDc3LDEzLjEzMiAyMi45MjM3LDEzLjU5MiBDMjMuMjQxNywxNC4wNTIgMjMuNzQ5NywxNC4yODIgMjQuNDUwNywxNC4yODIgTDI0LjQ1MDcsMTQuMjgyIFogTTE2Ljk0OTcsMTIuMTc4IEwxNy45MjI3LDguMzQyIEwxOC44OTU3LDEyLjE3OCBMMTYuOTQ5NywxMi4xNzggWiBNMTcuMzU3Nyw3LjI4OSBMMTUuMDkzNywxNS4xMzEgTDE2LjIxMzcsMTUuMTMxIEwxNi43NDU3LDEzLjAxNSBMMTkuMTExNywxMy4wMTUgTDE5LjY1NDcsMTUuMTMxIEwyMC44MDg3LDE1LjEzMSBMMTguNTQ0Nyw3LjI4OSBMMTcuMzU3Nyw3LjI4OSBaIE0xMy4xNDc3LDE0LjI4MiBDMTMuNDg3NywxNC4yODIgMTMuOTc3NywxNC4xODggMTQuNjE4NywxMy45OTkgTDE0LjYxODcsMTQuODkzIEMxNC4xMjc3LDE1LjEyNyAxMy41OTY3LDE1LjI0NCAxMy4wMjM3LDE1LjI0NCBDMTEuMDAxNywxNS4yNDQgOS45OTE3LDEzLjkwOSA5Ljk5MTcsMTEuMjM4IEM5Ljk5MTcsOS45MTkgMTAuMjUwNyw4LjkxNSAxMC43NzE3LDguMjI4IEMxMS4yOTE3LDcuNTQyIDEyLjA1NzcsNy4xOTkgMTMuMDY4Nyw3LjE5OSBDMTMuNTUwNyw3LjE5OSAxNC4wMzc3LDcuMzAxIDE0LjUyODcsNy41MDUgTDE0LjUyODcsOC4zOTggQzE0LjAyMjcsOC4yNCAxMy41Nzc3LDguMTYxIDEzLjE5MzcsOC4xNjEgQzEyLjQ4MzcsOC4xNjEgMTEuOTY0Nyw4LjM5MyAxMS42MzY3LDguODU2IEMxMS4zMDg3LDkuMzIgMTEuMTQ0NywxMC4wNjUgMTEuMTQ0NywxMS4wOTIgTDExLjE0NDcsMTEuMzYzIEMxMS4xNDQ3LDEyLjM4OSAxMS4zMDM3LDEzLjEzMiAxMS42MTk3LDEzLjU5MiBDMTEuOTM3NywxNC4wNTIgMTIuNDQ2NywxNC4yODIgMTMuMTQ3NywxNC4yODIgTDEzLjE0NzcsMTQuMjgyIFogTTQzLjc3ODcsMzkuMzMxIEM0My43Nzg3LDQxLjc4MyA0MS43ODM3LDQzLjc3OCAzOS4zMzA3LDQzLjc3OCBMOC40NDg3LDQzLjc3OCBDNS45OTQ3LDQzLjc3OCAzLjk5OTcsNDEuNzgzIDMuOTk5NywzOS4zMzEgTDMuOTk5Nyw4LjQ0OCBDMy45OTk3LDUuOTk1IDUuOTk0Nyw0IDguNDQ4Nyw0IEwzOS4zMzA3LDQgQzQxLjc4MzcsNCA0My43Nzg3LDUuOTk1IDQzLjc3ODcsOC40NDggTDQzLjc3ODcsMzkuMzMxIFogTTM5LjMzMDcsMiBMOC40NDg3LDIgQzQuODkyNywyIDEuOTk5Nyw0Ljg5MyAxLjk5OTcsOC40NDggTDEuOTk5NywzOS4zMzEgQzEuOTk5Nyw0Mi44ODYgNC44OTI3LDQ1Ljc3OCA4LjQ0ODcsNDUuNzc4IEwzOS4zMzA3LDQ1Ljc3OCBDNDIuODg1Nyw0NS43NzggNDUuNzc4Nyw0Mi44ODYgNDUuNzc4NywzOS4zMzEgTDQ1Ljc3ODcsOC40NDggQzQ1Ljc3ODcsNC44OTMgNDIuODg1NywyIDM5LjMzMDcsMiBMMzkuMzMwNywyIFoiIGlkPSJBbWF6b24tREFUQUJBU0VfQW1hem9uLUVsYXN0aUNhY2hlX0NhY2hlLU5vZGVfUmVzb3VyY2UtSWNvbl9saWdodC1iZyIgZmlsbD0iI0M5MjVEMSI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="596" y="161.0" width="30" height="30"/><text x="672.0" y="172.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">Cache 5s</text><text x="672.0" y="192.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">JVM内</text><line x1="526" y1="160" x2="583" y2="160" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="555" cy="142" r="10" fill="#5b2a86"/><text x="555.0" y="147.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">2</text><line x1="583" y1="176" x2="528" y2="176" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#p12f-ah)"/><line x1="526" y1="192" x2="583" y2="192" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="555" cy="210" r="10" fill="#5b2a86"/><text x="555.0" y="215.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">4</text><line x1="420" y1="202" x2="420" y2="252" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p12f-ah)"/><circle cx="402" cy="227" r="10" fill="#5b2a86"/><text x="402.0" y="232.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">3</text><line x1="488" y1="254" x2="488" y2="204" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#p12f-ah)"/><circle cx="506" cy="123" r="10" fill="#5b2a86"/><text x="506.0" y="128.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">5</text><text x="430.0" y="232.0" font-size="12" text-anchor="start" fill="#d62976" font-weight="bold">miss</text><line x1="24" y1="334" x2="52" y2="334" stroke="#6b4a94" stroke-width="1.6"/><text x="58.0" y="339.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">リクエスト</text><line x1="110" y1="334" x2="138" y2="334" stroke="#6b4a94" stroke-width="1.6" stroke-dasharray="6 4"/><text x="144.0" y="339.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">応答</text><rect x="196" y="326" width="26" height="16" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="228.0" y="339.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">変更箇所</text></svg>
+  </div>
+  <figcaption>Cacheの有無によるOpenStack呼び出しの流れ。</figcaption>
+</figure>
+
+        <p>Cacheがない場合はWASがリクエストごとにCinderを呼び出すため3件のリクエストで3回の呼び出しが発生します。5sのCacheがある場合はWASがまずJVM内のCacheを確認します<span class="step-ref">(<span class="step-badge">2</span>)</span>。hitの場合は<span class="step-badge">3</span>と<span class="step-badge">4</span>を省略して即座に応答します<span class="step-ref">(<span class="step-badge">5</span>)</span>。missの場合にのみCinderを呼び出して<span class="step-ref">(<span class="step-badge">3</span>)</span>結果をCacheに格納します<span class="step-ref">(<span class="step-badge">4</span>)</span>。図は最初の検索が成功して結果がCacheに格納された場合を示しています。その後の5s以内に同じKeyをさらに2回検索するとどちらもhitとなり<span class="em-hot hl-good">呼び出しは1回になります</span>。</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると残りが見えます">
-        <table>
-          <caption class="sr-only">管理ボリューム画面の 6 通りの負荷試験結果。</caption>
-          <thead><tr><th>構成</th><th>サンプル</th><th>エラー率</th><th>中央値</th><th>平均</th><th>P99</th><th>TPS</th></tr></thead>
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">ベースラインとCache追加構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
           <tbody>
-            <tr><td>① Cache なしと逐次</td><td>54</td><td><strong>83.3%</strong></td><td>600.0 秒</td><td>579.0 秒</td><td>600.0 秒<br>(Timeout)</td><td>0.06</td></tr>
-            <tr><td>② Cache 5 秒と逐次</td><td>1,641</td><td>0%</td><td>11.0 秒</td><td>13.1 秒</td><td>42.6 秒</td><td>2.69</td></tr>
-            <tr><td>③ Cache なしと並列</td><td>541</td><td>0%</td><td>45.1 秒</td><td>47.8 秒</td><td>129.9 秒</td><td>0.87</td></tr>
-            <tr><td>④ Cache 5 秒と並列</td><td>1,560</td><td>0%</td><td>0.5 秒</td><td>14.7 秒</td><td>79.0 秒</td><td>2.46</td></tr>
-            <tr><td>⑤ ④ + <code>addMoreInfo()</code> 最適化</td><td>5,991</td><td>0%</td><td>0.03 秒</td><td>1.0 秒</td><td>6.9 秒</td><td>10.01</td></tr>
-            <tr><td>⑥ ⑤ + Caffeine 更新</td><td>7,658</td><td>0%</td><td>4ms</td><td>5.3ms</td><td>23ms</td><td>12.82</td></tr>
+            <tr><td>ベースライン</td><td class="n">54</td><td class="n">83.3%</td><td class="n">600.0s</td><td class="n">600.0s</td><td class="n">600.0s</td><td class="n">579.0s</td><td class="n">0.06</td></tr>
+            <tr><td>Cache追加</td><td class="n">1,641</td><td class="n">0%</td><td class="n">11.0s</td><td class="n">23.9s</td><td class="n">42.6s</td><td class="n">13.1s</td><td class="n">2.69</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n"><span class="dn">▼ 83.3%p</span></td><td class="n"><span class="dn">▼ 54.7倍短い</span></td><td class="n"><span class="dn">▼ 25.1倍短い</span></td><td class="n"><span class="dn">▼ 14.1倍短い</span></td><td class="n"><span class="dn">▼ 44.2倍短い</span></td><td class="n"><span class="pt">44.8x</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p class="table-note">6 回とも 同時ユーザー 50 名、Ramp-Up 2 分、継続 10 分、
-        Think Time 2〜5 秒です。変えたのは各行の左端の欄だけです。</p>
 
-        <p>読み方はこうです。いちばん悪いのは ①です。平均 579 秒とエラー率 83.3% の事実上答えを返せない状態です。Cache を 1 つ入れた ② がそれを 0% にします。</p>
+        <p>Cacheがない場合は83.3%のリクエストが600sのTimeoutで打ち切られました。そのためP50からMaxまでの値について分かっているのは600sを超えたことだけです。グラフではこれらを斜線付きの棒で表示しています。5sのCacheを追加するとP50はCacheなしの場合の<span class="em-hot hl-good">1.9%以下</span>に減少しMaxは9.1%以下に減少しました。</p>
 
-        <p>次がこの表でいちばん見どころのある箇所です。Cache を固定して逐次(②)と並列(④)だけを
-        比べると 2 つの値が逆に動きます。</p>
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl0-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">ベースライン</text><rect x="120" y="10" width="20" height="14" fill="#7266bc"/><text x="148" y="22">Cache追加</text><rect x="300" y="10" width="20" height="14" fill="url(#pl0-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="328" y="22">斜線: Timeoutによる打ち切り</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><line x1="100" y1="72.0" x2="620" y2="72.0" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 4"/><text x="628" y="76.0" font-size="11.2" font-weight="bold">Timeout</text><text x="628" y="94.0" font-size="11.2" font-weight="bold">600s</text><rect x="112.0" y="79.3" width="38" height="200.7" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="73.3" font-size="11.2" text-anchor="middle" font-weight="bold">374.7s</text><rect x="154.0" y="180.8" width="38" height="99.2" fill="#7266bc"/><text x="173.0" y="174.8" font-size="11.2" text-anchor="middle" font-weight="bold">570ms</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.15%</text><rect x="216.0" y="72.0" width="38" height="208.0" fill="url(#pl0-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="258.0" y="134.5" width="38" height="145.5" fill="#7266bc"/><text x="277.0" y="128.5" font-size="11.2" text-anchor="middle" font-weight="bold">11.0s</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤1.9%</text><rect x="320.0" y="72.0" width="38" height="208.0" fill="url(#pl0-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="362.0" y="119.8" width="38" height="160.2" fill="#7266bc"/><text x="381.0" y="113.8" font-size="11.2" text-anchor="middle" font-weight="bold">28.2s</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤4.7%</text><rect x="424.0" y="72.0" width="38" height="208.0" fill="url(#pl0-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="466.0" y="113.3" width="38" height="166.7" fill="#7266bc"/><text x="485.0" y="107.3" font-size="11.2" text-anchor="middle" font-weight="bold">42.6s</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤7.2%</text><rect x="528.0" y="72.0" width="38" height="208.0" fill="url(#pl0-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="570.0" y="109.5" width="38" height="170.5" fill="#7266bc"/><text x="589.0" y="103.5" font-size="11.2" text-anchor="middle" font-weight="bold">54.5s</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤9.1%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;ベースライン: 374.7s&#10;Cache追加: 570ms&#10;比率: 0.15%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;Cache追加: 11.0s&#10;比率: ≤1.9%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;Cache追加: 28.2s&#10;比率: ≤4.7%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;Cache追加: 42.6s&#10;比率: ≤7.2%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;Cache追加: 54.5s&#10;比率: ≤9.1%"/>
+</svg>
+  </div>
+  <figcaption>逐次呼び出しにおけるCacheの有無の比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
+
+        <p>平均応答時間は579.0sから13.1sに減少しました。ベースラインのThroughput 0.06req/sにはTimeoutで終了した45件のリクエストも含まれています。</p>
+
+        <h3 id="pair-1-3">並列化のみ: Timeoutの解消と依然として遅い中央値45.1s</h3>
+
+        <p>呼び出し方式だけを逐次から並列に変更した場合です。逐次呼び出しでは前の検索が終了してから次の検索を開始します。並列呼び出しではボリュームごとに個別のTaskを投入するため理想的な場合は<span class="em-hot">複数の検索を同時に開始します</span>。図の棒の長さは呼び出し時間が等しいと仮定したものであり測定値ではありません。</p>
+
+<figure class="diagram" data-sweep>
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="270" fill="#fffdfa"/><defs><symbol id="p13f-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="p13f-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="p13f-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="p13f-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="p13f-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="p13f-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="p13f-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="p13f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="p13f-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><text x="16.0" y="26.0" font-size="12.9" text-anchor="start" fill="#18121d" font-weight="bold">逐次呼び出し</text><rect x="110" y="40" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="200.0" y="55.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し1</text><rect x="296" y="40" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="386.0" y="55.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し2</text><rect x="482" y="40" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="572.0" y="55.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し3</text><text x="100.0" y="55.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">リクエスト1件</text><text x="16.0" y="106.0" font-size="12.9" text-anchor="start" fill="#d62976" font-weight="bold">並列呼び出し(理想的な場合)</text><text x="100.0" y="133.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">呼び出し1</text><rect x="110" y="118" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="200.0" y="133.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し1</text><text x="100.0" y="163.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">呼び出し2</text><rect x="110" y="148" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="200.0" y="163.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し2</text><text x="100.0" y="193.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">呼び出し3</text><rect x="110" y="178" width="180" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="200.0" y="193.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し3</text><line x1="110" y1="222" x2="690" y2="222" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p13f-ah)"/><text x="690.0" y="240.0" font-size="10.8" text-anchor="end" fill="#7d5fa3" font-weight="normal">時間</text><rect x="110" y="244" width="22" height="14" rx="3" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="140.0" y="256.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">Cinder呼び出し(所要時間が等しいと仮定)</text></svg>
+  </div>
+  <figcaption>逐次呼び出しと並列呼び出しの時系列(呼び出し時間が等しいと仮定した概念図)。</figcaption>
+</figure>
+
+        <p>並列呼び出しだけでTimeoutが解消されエラー率は0%に減少しました。それでも並列呼び出し構成はCache追加構成より中央値が4.1倍長くP99が3.0倍長い結果となりました。</p>
 
         <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると残りが見えます">
-        <table>
-          <caption class="sr-only">逐次と並列の分布の比較。</caption>
-          <thead><tr><th>指標</th><th>② 逐次</th><th>④ 並列</th><th>倍率</th></tr></thead>
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">ベースラインと並列呼び出し構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
           <tbody>
-            <tr><td>中央値</td><td>10,974 ms</td><td>508 ms</td><td>21.6 倍 速い</td></tr>
-            <tr><td>P90</td><td>23,907 ms</td><td>58,908 ms</td><td>2.5 倍 遅い</td></tr>
-            <tr><td>P99</td><td>42,644 ms</td><td>78,997 ms</td><td>1.85 倍 遅い</td></tr>
-            <tr><td>平均</td><td>13,108 ms</td><td>14,749 ms</td><td>1.13 倍 遅い</td></tr>
-            <tr><td>TPS</td><td>2.69</td><td>2.46</td><td>0.91 倍</td></tr>
+            <tr><td>ベースライン</td><td class="n">54</td><td class="n">83.3%</td><td class="n">600.0s</td><td class="n">600.0s</td><td class="n">600.0s</td><td class="n">579.0s</td><td class="n">0.06</td></tr>
+            <tr><td>並列呼び出し</td><td class="n">541</td><td class="n">0%</td><td class="n">45.1s</td><td class="n">81.3s</td><td class="n">129.9s</td><td class="n">47.8s</td><td class="n">0.87</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n"><span class="dn">▼ 83.3%p</span></td><td class="n"><span class="dn">▼ 13.3倍短い</span></td><td class="n"><span class="dn">▼ 7.38倍短い</span></td><td class="n"><span class="dn">▼ 4.62倍短い</span></td><td class="n"><span class="dn">▼ 12.1倍短い</span></td><td class="n"><span class="pt">14.5x</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p class="table-note">並列化は中央値を 21 倍速くしました。裾を 1.9 倍遅くしました。
-        「遅くなった」の一言ではこの分布を説明できません。</p>
 
-        <figure class="diagram">
-          <img src="../../assets/figures/volume-jmeter-seq.png" alt="構成 ② の JMeter レポート。Apdex 0.014、サンプル 1,641 件、中央値 10,974 ミリ秒、P99 42,644 ミリ秒。" loading="lazy" width="876" height="383">
-          <figcaption>② Cache 5 秒と<strong>逐次</strong>。中央値 10,974ms、P99 42,644ms。
-          4 枚とも <code>Label</code> 欄のリクエスト名だけを <code>GET (volume list)</code> に伏せました。
-          社内の経路だからです。数値はレポートに出たままです。</figcaption>
-        </figure>
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl1-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">ベースライン</text><rect x="120" y="10" width="20" height="14" fill="#7266bc"/><text x="148" y="22">並列呼び出し</text><rect x="258" y="10" width="20" height="14" fill="url(#pl1-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="286" y="22">斜線: Timeoutによる打ち切り</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><line x1="100" y1="72.0" x2="620" y2="72.0" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 4"/><text x="628" y="76.0" font-size="11.2" font-weight="bold">Timeout</text><text x="628" y="94.0" font-size="11.2" font-weight="bold">600s</text><rect x="112.0" y="79.3" width="38" height="200.7" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="73.3" font-size="11.2" text-anchor="middle" font-weight="bold">374.7s</text><rect x="154.0" y="160.4" width="38" height="119.6" fill="#7266bc"/><text x="173.0" y="154.4" font-size="11.2" text-anchor="middle" font-weight="bold">2.1s</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.57%</text><rect x="216.0" y="72.0" width="38" height="208.0" fill="url(#pl1-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="258.0" y="112.4" width="38" height="167.6" fill="#7266bc"/><text x="277.0" y="106.4" font-size="11.2" text-anchor="middle" font-weight="bold">45.1s</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤7.6%</text><rect x="320.0" y="72.0" width="38" height="208.0" fill="url(#pl1-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="362.0" y="101.0" width="38" height="179.0" fill="#7266bc"/><text x="381.0" y="95.0" font-size="11.2" text-anchor="middle" font-weight="bold">94.1s</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤15.7%</text><rect x="424.0" y="72.0" width="38" height="208.0" fill="url(#pl1-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="466.0" y="95.9" width="38" height="184.1" fill="#7266bc"/><text x="485.0" y="89.9" font-size="11.2" text-anchor="middle" font-weight="bold">129.9s</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤21.7%</text><rect x="528.0" y="72.0" width="38" height="208.0" fill="url(#pl1-hb)" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="66.0" font-size="11.2" text-anchor="middle" font-weight="bold">600s</text><rect x="570.0" y="92.9" width="38" height="187.1" fill="#7266bc"/><text x="589.0" y="86.9" font-size="11.2" text-anchor="middle" font-weight="bold">157.3s</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">≤26.3%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;ベースライン: 374.7s&#10;並列呼び出し: 2.1s&#10;比率: 0.57%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;並列呼び出し: 45.1s&#10;比率: ≤7.6%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;並列呼び出し: 94.1s&#10;比率: ≤15.7%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;並列呼び出し: 129.9s&#10;比率: ≤21.7%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;ベースライン: 600s(Timeoutによる打ち切り)&#10;並列呼び出し: 157.3s&#10;比率: ≤26.3%"/>
+</svg>
+  </div>
+  <figcaption>逐次呼び出しと並列呼び出しの比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
 
-        <figure class="diagram">
-          <img src="../../assets/figures/volume-jmeter-par.png" alt="構成 ④ の JMeter レポート。Apdex 0.526、サンプル 1,560 件、中央値 508 ミリ秒、P99 78,997 ミリ秒。" loading="lazy" width="876" height="381">
-          <figcaption>④ Cache 5 秒と<strong>並列</strong>。中央値が 508ms に下がります。P99 は 78,997ms に上がります。
-          変えたのは逐次か並列かだけです。</figcaption>
-        </figure>
+        <h3 id="pair-3-4">並列化にCacheを追加: 中央値の45.1s → 508msへの減少と依然として長いP99(79.0s)</h3>
 
-        <p>真ん中にいるリクエストは速くなりました。代わりに
-        遅い側の 1% が 79 秒の向こうへ押し出されました。
-        P99 は「100 人に 1 人が 79 秒待った」ではなくリクエストを遅い順に並べたとき
-        上から 1% が掛かる線です。ユーザー 1 人が何度も呼ぶので人数とそのまま置き換えられません。</p>
+        <p>並列呼び出しを維持して5sのCacheを追加した場合です。Cacheがない場合は3回の検索すべてが取得元のAPIを呼び出します。5sのCacheがある場合はmissした検索だけが取得元のAPIを呼び出し<span class="em-hot">すでにCacheにあるKeyの検索はすぐに終了します</span>。図の検索2と検索3はそれぞれの値がすでにCacheに格納されている異なるKeyの検索です。</p>
 
-        <p>Apdex も 0.014 から 0.526 に上がりました。Apdex は 0.5 秒以内に終わったリクエストと
-        1.5 秒以内に終わったリクエストの割合です。中央値から出る値ではありません。
-        この区間に入ったリクエストが増えたから上がったのです。
-        平均だけを見ると「1.13 倍遅くなった」です。その一行が両方向を消します。</p>
+<figure class="diagram" data-sweep>
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 314" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="314" fill="#fffdfa"/><defs><symbol id="p34f-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="p34f-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="p34f-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="p34f-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="p34f-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="p34f-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="p34f-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="p34f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="p34f-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><text x="16.0" y="26.0" font-size="12.9" text-anchor="start" fill="#18121d" font-weight="bold">並列呼び出し、Cacheなし</text><text x="100.0" y="53.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索1</text><rect x="110" y="38" width="300" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="260.0" y="53.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し</text><text x="100.0" y="83.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索2</text><rect x="110" y="68" width="300" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="260.0" y="83.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し</text><text x="100.0" y="113.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索3</text><rect x="110" y="98" width="300" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="260.0" y="113.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">Cinder呼び出し</text><text x="16.0" y="150.0" font-size="12.9" text-anchor="start" fill="#d62976" font-weight="bold">並列呼び出し、5sのCache(検索2と検索3はすでにCacheにあるKeyの検索)</text><text x="100.0" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索1</text><rect x="110" y="162" width="300" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="260.0" y="177.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">miss: Cinder呼び出し</text><text x="100.0" y="207.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索2</text><rect x="110" y="192" width="22" height="22" rx="4" fill="#5b3fc4"/><text x="100.0" y="237.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">検索3</text><rect x="110" y="222" width="22" height="22" rx="4" fill="#5b3fc4"/><line x1="110" y1="266" x2="690" y2="266" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p34f-ah)"/><text x="690.0" y="284.0" font-size="10.8" text-anchor="end" fill="#7d5fa3" font-weight="normal">時間</text><rect x="110" y="288" width="22" height="14" rx="3" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="140.0" y="300.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">Cinder呼び出し</text><rect x="273" y="288" width="22" height="14" rx="3" fill="#5b3fc4"/><text x="303.0" y="300.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">Cache hit</text></svg>
+  </div>
+  <figcaption>並列呼び出しにおけるCacheの有無による検索時間(概念図)。</figcaption>
+</figure>
 
-        <p>どの構成がどれだけ稼いだかはどの指標で見るかによって答えが変わります。
-        平均で測ると秒を最も減らしたのは ①→②です。579.0 秒が 13.1 秒になりました。565.9 秒を減らしました。
-        Cache を 1 つ入れただけです。倍率で最も減らしたのは ⑤→⑥です。1.0 秒を 5.3ms にしました。
-        どちらの文も平均基準です。中央値で測ると順位が変わります。</p>
+        <p>Cacheの追加によって中央値は45.1sから<span class="em-hot hl-good">508ms</span>に減少し約89分の1になりました。P99は129.9sから79.0sへと39%しか減少しませんでした。</p>
 
-        <p>⑤ の中で何がどれだけ稼いだかはこの記録では切り分けられません。
-        原本には <code>addMoreInfo() optimized</code> としか書かれていません。ボリューム 1 件を作る関数の中を
-        まとめて直したものというところまでが確認できた範囲です。</p>
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">並列呼び出しとCache + 並列構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
+          <tbody>
+            <tr><td>並列呼び出し</td><td class="n">541</td><td class="n">0%</td><td class="n">45.1s</td><td class="n">81.3s</td><td class="n">129.9s</td><td class="n">47.8s</td><td class="n">0.87</td></tr>
+            <tr><td>Cache + 並列</td><td class="n">1,560</td><td class="n">0%</td><td class="n">508ms</td><td class="n">58.9s</td><td class="n">79.0s</td><td class="n">14.7s</td><td class="n">2.46</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">変化なし</td><td class="n"><span class="dn">▼ 88.7倍短い</span></td><td class="n"><span class="dn">▼ 1.38倍短い</span></td><td class="n"><span class="dn">▼ 1.64倍短い</span></td><td class="n"><span class="dn">▼ 3.24倍短い</span></td><td class="n"><span class="pt">2.83x</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
 
-                <figure class="diagram fig-play">
-          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロールできる図">
-            <svg viewBox="0 0 720 250" role="img" aria-labelledby="lock-t lock-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="lock-t">同じキーを持つ Thread が computeIfAbsent の前に並ぶ構造</title>
-              <desc id="lock-d">2 枚のカードが同じ一覧取得をそれぞれ描いたものです。上のカードが修正前で、
-              同じグループ id を持つ Thread 4 つが computeIfAbsent に同時に入り、T1 だけが外部 API を往復します。
-              残りの 3 つはマップの枠を握ったまま待ちます。下のカードが修正後で、同じキーを待つ Thread は
-              やはり待ちますが、マップの枠を握らないので別のキーを探す Thread は止まりません。</desc>
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl2-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">並列呼び出し</text><rect x="162" y="10" width="20" height="14" fill="#7266bc"/><text x="190" y="22">Cache + 並列</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><rect x="112.0" y="160.4" width="38" height="119.6" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="154.4" font-size="11.2" text-anchor="middle" font-weight="bold">2.1s</text><rect x="154.0" y="269.2" width="38" height="10.8" fill="#7266bc"/><text x="173.0" y="263.2" font-size="11.2" text-anchor="middle" font-weight="bold">2ms</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.09%</text><rect x="216.0" y="112.4" width="38" height="167.6" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="106.4" font-size="11.2" text-anchor="middle" font-weight="bold">45.1s</text><rect x="258.0" y="182.6" width="38" height="97.4" fill="#7266bc"/><text x="277.0" y="176.6" font-size="11.2" text-anchor="middle" font-weight="bold">508ms</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">1.1%</text><rect x="320.0" y="101.0" width="38" height="179.0" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="95.0" font-size="11.2" text-anchor="middle" font-weight="bold">94.1s</text><rect x="362.0" y="106.5" width="38" height="173.5" fill="#7266bc"/><text x="381.0" y="100.5" font-size="11.2" text-anchor="middle" font-weight="bold">66.0s</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">70.1%</text><rect x="424.0" y="95.9" width="38" height="184.1" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="89.9" font-size="11.2" text-anchor="middle" font-weight="bold">129.9s</text><rect x="466.0" y="103.7" width="38" height="176.3" fill="#7266bc"/><text x="485.0" y="97.7" font-size="11.2" text-anchor="middle" font-weight="bold">79.0s</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">60.8%</text><rect x="528.0" y="92.9" width="38" height="187.1" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="86.9" font-size="11.2" text-anchor="middle" font-weight="bold">157.3s</text><rect x="570.0" y="102.8" width="38" height="177.2" fill="#7266bc"/><text x="589.0" y="96.8" font-size="11.2" text-anchor="middle" font-weight="bold">83.7s</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">53.2%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;並列呼び出し: 2.1s&#10;Cache + 並列: 2ms&#10;比率: 0.09%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;並列呼び出し: 45.1s&#10;Cache + 並列: 508ms&#10;比率: 1.1%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;並列呼び出し: 94.1s&#10;Cache + 並列: 66.0s&#10;比率: 70.1%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;並列呼び出し: 129.9s&#10;Cache + 並列: 79.0s&#10;比率: 60.8%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;並列呼び出し: 157.3s&#10;Cache + 並列: 83.7s&#10;比率: 53.2%"/>
+</svg>
+  </div>
+  <figcaption>並列呼び出しにおけるCacheの有無の比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
 
-              <rect x="0" y="0" width="720" height="112" rx="10" fill="rgba(214,41,118,0.06)"/>
-              <rect x="10" y="10" width="72" height="24" rx="12" fill="none" stroke="#d62976" stroke-width="1.5"/>
-              <text x="46" y="27" font-size="12.5" fill="#d62976" font-weight="700" text-anchor="middle">AS-IS</text>
-              <g data-s="1"><rect x="10" y="48" width="150" height="26" rx="4" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="85" y="66" font-size="12.5" fill="#18121d" text-anchor="middle">Thread 4 つ、同じキー</text></g>
-              <g data-s="2"><path d="M160 61 H 200" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#v-arA)"/>
-              <rect x="208" y="42" width="196" height="38" rx="4" fill="none" stroke="#d62976" stroke-width="2"/>
-              <text x="306" y="58" font-size="12.5" fill="#d62976" font-weight="700" text-anchor="middle">computeIfAbsent、キーが Lock</text>
-              <text x="306" y="74" font-size="11.5" fill="#7b7186" text-anchor="middle">T1 のみ進入 / T2、T3、T4 は待機</text></g>
-              <g data-s="3"><path d="M404 61 H 444" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#v-arA)"/>
-              <rect x="452" y="42" width="258" height="38" rx="4" fill="none" stroke="#d62976" stroke-width="2"/>
-              <text x="581" y="66" font-size="12.5" fill="#d62976" font-weight="700" text-anchor="middle">外部 API 往復、その間ずっと席を占有</text>
-              <rect x="10" y="88" width="700" height="16" rx="3" fill="rgba(214,41,118,0.22)" stroke="#d62976" stroke-width="1.5"/>
-              <text x="360" y="101" font-size="12" fill="#d62976" font-weight="700" text-anchor="middle">Executor の席 4 つが往復のあいだ塞がる</text></g>
+        <p>その結果 Cache + 並列構成では<span class="em-hot hl-bad">P99が中央値の約156倍</span>になりました。</p>
 
-              <rect x="0" y="124" width="720" height="112" rx="10" fill="rgba(79,91,213,0.06)"/>
-              <rect x="10" y="134" width="72" height="24" rx="12" fill="none" stroke="#4f5bd5" stroke-width="1.5"/>
-              <text x="46" y="151" font-size="12.5" fill="#4f5bd5" font-weight="700" text-anchor="middle">TO-BE</text>
-              <g data-s="1"><rect x="10" y="172" width="150" height="26" rx="4" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="85" y="190" font-size="12.5" fill="#18121d" text-anchor="middle">Thread 4 つ、同じキー</text></g>
-              <g data-s="2"><path d="M160 185 H 200" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#v-arB)"/>
-              <rect x="208" y="166" width="196" height="38" rx="4" fill="none" stroke="#4f5bd5" stroke-width="2"/>
-              <text x="306" y="182" font-size="12.5" fill="#4f5bd5" font-weight="700" text-anchor="middle">LoadingCache、Loader 1 つ</text>
-              <text x="306" y="198" font-size="11.5" fill="#7b7186" text-anchor="middle">残りも Loader を待つ</text></g>
-              <g data-s="3"><path d="M404 185 H 444" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#v-arB)"/>
-              <rect x="452" y="166" width="258" height="38" rx="4" fill="none" stroke="#4f5bd5" stroke-width="2"/>
-              <text x="581" y="190" font-size="12.5" fill="#4f5bd5" font-weight="700" text-anchor="middle">外部 API 往復 1 回</text>
-              <rect x="10" y="212" width="700" height="16" rx="3" fill="rgba(79,91,213,0.22)" stroke="#4f5bd5" stroke-width="1.5"/>
-              <text x="360" y="225" font-size="12" fill="#4f5bd5" font-weight="700" text-anchor="middle">ここでも列はできる。マップの Lock を握って並ばないだけ</text></g>
-              <defs>
-                <marker id="v-arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-                </marker>
-                <marker id="v-arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/>
-                </marker>
-              </defs>
-            </svg>
-          </div>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>両方のカードで 4 つの Thread が同じキーを引きます。</span></li><li><span>修正前は computeIfAbsent でキーが Lock され T1 だけが進入します。<br>T2 と T3 と T4 は待機します。<br>修正後は LoadingCache が Loader を 1 つ動かし残りもその Loader を待ちます。</span></li><li><span>修正前は外部 API の往復のあいだ Executor の席 4 つが塞がります。<br>修正後は外部 API の往復が 1 回です。<br>ここでも列はできますがマップの Lock を握ったまま並びません。</span></li></ol>
-          <figcaption><strong>2 枚のカードの違いは「並ぶかどうか」ではありません。</strong>同期式の
-          <code>LoadingCache.get</code> も Loader が終わるまで残りを待たせます。
-          違うのはマップの Lock を握ったまま待つかどうかです。上のカードではそのキーが住む枠が
-          Lock されるので同じ枠にある別のキーまで影響を受けます。</figcaption>
-        </figure>
+        <h3 id="pair-2-4">Cacheを維持した状態での並列呼び出し: 中央値11.0s → 508msへの減少、P99の42.6s → 79.0sへの増加</h3>
 
-        <h2 id="原因1">原因 ①: Lock の中でネットワークを待っていました<a class="anchor" href="#原因1" aria-label="この節へのリンク">#</a></h2>
+        <p>5sのCacheは維持したまま呼び出し方式だけを逐次から並列に変更しました。中央値は11.0sから508msに減少しP99は42.6sから79.0sに増加しました。</p>
 
-        <p>問題の形はこうです。</p>
+        <p>構成の定義上このペアで異なるのは呼び出し方式だけですがP99は42.6sから79.0sに増加しました。測定に使用したコードのバージョンは保存されていなかったためほかに違いがなかったことは確認できませんでした。P99が増加した原因の候補は<a href="#hypotheses">原因の仮説</a>にまとめています。</p>
 
-<pre data-lang="java"><code>// 1 つのマップがすべてのタスクのためにグループ id ごとのボリュームグループを保持します。
-final Map&lt;String, VolumeGroup&gt; groupCache = new ConcurrentHashMap&lt;&gt;();
+        <p>グラフでは<span class="em-hot hl-bad">P95も28.2sから66.0sへと2.34倍に増加しています</span>。応答時間が長くなったP95、P99、Maxの比率はピンク色で示しています。</p>
 
-final List&lt;VolumeDto&gt; dtos = volumes.stream()
-    // ボリューム 1 件が Executor のタスク 1 つになります。
-    .map(v -&gt; CompletableFuture.supplyAsync(() -&gt; {
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Cache追加とCache + 並列構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
+          <tbody>
+            <tr><td>Cache追加</td><td class="n">1,641</td><td class="n">0%</td><td class="n">11.0s</td><td class="n">23.9s</td><td class="n">42.6s</td><td class="n">13.1s</td><td class="n">2.69</td></tr>
+            <tr><td>Cache + 並列</td><td class="n">1,560</td><td class="n">0%</td><td class="n">508ms</td><td class="n">58.9s</td><td class="n">79.0s</td><td class="n">14.7s</td><td class="n">2.46</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">変化なし</td><td class="n"><span class="dn">▼ 21.6倍短い</span></td><td class="n"><span class="up">▲ 2.46倍長い</span></td><td class="n"><span class="up">▲ 1.85倍長い</span></td><td class="n"><span class="up">▲ 1.13倍長い</span></td><td class="n"><span class="up">0.91x</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
 
-        // ← 複数の thread が同時にこのブロックに入る
-        final VolumeGroup group = groupCache.computeIfAbsent(
-            v.getGroupId(),
-            gid -&gt; client.groups().get(gid)   // 外部 I/O を lock の中で呼ぶ
-        );
-        ...
-    }, executor))
-    // join は各タスクの終了を待ちます。
-    .map(CompletableFuture::join)
-    .collect(Collectors.toList());</code></pre>
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl3-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">Cache追加</text><rect x="204" y="10" width="20" height="14" fill="#7266bc"/><text x="232" y="22">Cache + 並列</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><rect x="112.0" y="180.8" width="38" height="99.2" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="174.8" font-size="11.2" text-anchor="middle" font-weight="bold">570ms</text><rect x="154.0" y="269.2" width="38" height="10.8" fill="#7266bc"/><text x="173.0" y="263.2" font-size="11.2" text-anchor="middle" font-weight="bold">2ms</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.35%</text><rect x="216.0" y="134.5" width="38" height="145.5" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="128.5" font-size="11.2" text-anchor="middle" font-weight="bold">11.0s</text><rect x="258.0" y="182.6" width="38" height="97.4" fill="#7266bc"/><text x="277.0" y="176.6" font-size="11.2" text-anchor="middle" font-weight="bold">508ms</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">4.6%</text><rect x="320.0" y="119.8" width="38" height="160.2" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="113.8" font-size="11.2" text-anchor="middle" font-weight="bold">28.2s</text><rect x="362.0" y="106.5" width="38" height="173.5" fill="#7266bc"/><text x="381.0" y="100.5" font-size="11.2" text-anchor="middle" font-weight="bold">66.0s</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#d62976" font-weight="bold">234%</text><rect x="424.0" y="113.3" width="38" height="166.7" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="107.3" font-size="11.2" text-anchor="middle" font-weight="bold">42.6s</text><rect x="466.0" y="103.7" width="38" height="176.3" fill="#7266bc"/><text x="485.0" y="97.7" font-size="11.2" text-anchor="middle" font-weight="bold">79.0s</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#d62976" font-weight="bold">185%</text><rect x="528.0" y="109.5" width="38" height="170.5" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="103.5" font-size="11.2" text-anchor="middle" font-weight="bold">54.5s</text><rect x="570.0" y="102.8" width="38" height="177.2" fill="#7266bc"/><text x="589.0" y="96.8" font-size="11.2" text-anchor="middle" font-weight="bold">83.7s</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#d62976" font-weight="bold">154%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;Cache追加: 570ms&#10;Cache + 並列: 2ms&#10;比率: 0.35%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;Cache追加: 11.0s&#10;Cache + 並列: 508ms&#10;比率: 4.6%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;Cache追加: 28.2s&#10;Cache + 並列: 66.0s&#10;比率: 234%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;Cache追加: 42.6s&#10;Cache + 並列: 79.0s&#10;比率: 185%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;Cache追加: 54.5s&#10;Cache + 並列: 83.7s&#10;比率: 154%"/>
+</svg>
+  </div>
+  <figcaption>5sのCacheを使った逐次呼び出しと並列呼び出しの比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
 
-        <p>ボリュームが N 個なら Executor に Task が N 個入ります。そのうち
-        <strong>同じグループ id を持つものが M 個あれば M 個の Thread が同時に同じキーで
-        <code>computeIfAbsent</code> に入ります。</strong>
-        1 つが外部 API を往復するあいだ残りの M−1 個はその場で待ちます。</p>
+        <p>Percentileは2種類の構成でそれぞれ個別に測定したサンプルから算出しました。同じリクエストを追跡したものではありません。P99は応答時間を短い順に並べたときの99%の位置にある値です。つまり最も遅い1%とそれ以外を分ける値です。1人のユーザーが複数のリクエストを送るため人数として解釈することはできません。</p>
 
-        <p>待っているあいだもその Thread たちは <strong>Executor の席を握っています。</strong>
-        そのため別のボリュームの Task が後ろに詰まります。</p>
+        <p>Apdexは0.014から0.526に増加しました。この測定では満足のしきい値を0.5sに設定し許容のしきい値を1.5sに設定しました。成功したリクエストのうち0.5s以下を1として数え0.5sを超えて1.5s以下のものを0.5として数えます。それ以外は0として数えます。その合計を全リクエスト数で割ります。中央値が0.5s付近まで減少したことで1または0.5として数えられるリクエストが増加しました。</p>
 
-        <p>この因果はコードを読んで立てたものです。試験が証明したものではありません。
-        6 通りの試験が示すのは「Cache を固定したまま並列にすると悪化した」までです。
-        その悪化が Lock 競合によるものか、Thread 切り替えのコストか、外部 API 側の制限かは
-        この試験では切り分けられません。切り分けるには Lock を外した並列 Arm を別に回す
-        必要があります。しかしそれはしていません。</p>
+        <h2 id="hypotheses">原因の仮説: 測定当時のコードがない状態で挙げた原因候補<a class="anchor" href="#hypotheses" aria-label="このセクションへのリンク">#</a></h2>
 
-        <h2 id="原因2">原因 ②: 0 件の答えを Cache に入れていませんでした<a class="anchor" href="#原因2" aria-label="この節へのリンク">#</a></h2>
+        <p>各構成で使用したコードのバージョンの記録が残っていなかったためCache + 並列構成のP99が長くなった原因は確認できませんでした。以下の表は残っている資料と各資料から確認できる内容をまとめたものです。</p>
 
-        <p>自作の Cache には欠陥がもう 1 つありました。エラーメッセージを読む側です。
-        この欠陥は同じ製品の別画面(プロジェクトのボリューム)でまとめたものです。
-        構造が同じなのでここに併せて書きます。上の 6 通りの表は管理ボリューム画面の数値です。</p>
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table>
+          <caption class="sr-only">原因分析に使用した資料と確認可能な範囲。</caption>
+          <thead><tr><th>資料</th><th>目次</th><th>確認できる内容</th></tr></thead>
+          <tbody>
+            <tr><td>JMeterの集計結果</td><td>構成ごとのサンプル数、エラー率、Percentile</td><td>測定値</td></tr>
+            <tr><td>社内文書に残された途中段階のコードの抜粋</td><td>CacheとLockの構造</td><td>コードは確認済みでどの構成に属するかは未確認</td></tr>
+            <tr><td>Git</td><td>Thread Poolの設定、Caffeineへの置き換えのコミット</td><td>コードは確認済みでどの構成に使用されたかは未確認</td></tr>
+            <tr><td>測定時のバージョンのコード、JMeterの元ファイル、Thread Dump</td><td>-</td><td>保存されていない資料</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
 
-<pre data-lang="java"><code>// 自作の Cache からエラーメッセージを読みます。
+        <h3 id="order">調査の順序: 最初に疑ったBin Lockを候補から外した理由</h3>
+
+        <ol>
+          <li><strong>仮定: 逐次呼び出しが遅延の原因です。</strong> Cacheだけを追加するとエラー率は83.3%から0%に減少しました。中央値は依然として11.0sでP99は42.6sだったため遅延はまだ長いままでした。Cacheの追加後も遅延が残っていたため遅延のすべてが逐次呼び出しによるものとは判断できませんでした。</li>
+          <li><strong>仮定: 呼び出しの並列化によって応答時間が減少します。</strong> Cacheなしの並列呼び出し構成では中央値が45.1sでした。Cacheを維持した状態で呼び出しを並列化すると中央値は508msに減少しましたがP99は42.6sから79.0sに増加しました。このP99の測定結果を理由にこの仮定を棄却しました。</li>
+          <li><strong>最初に疑った原因: <code>computeIfAbsent</code>のBin Lock。</strong> 社内文書では<code>computeIfAbsent</code>のMapping Function内でVolume Groupを検索するコードがP99の増加の原因とされていました。この記事の以前のバージョンもその説明に従っていました。改めて確認したところそのコードは私が測定した管理者向けボリューム一覧APIとは異なるメソッド内にありました。そのメソッドはリクエストごとに新しいMapを作成していました。そのため複数のリクエストが1個の共有MapのBin Lockを奪い合っていたという仮説を棄却しました。Bin Lockの動作については<a href="../notes/bin-lock.html">Bin Lockのノート</a>にまとめています。</li>
+        </ol>
+
+        <h3 id="intermediate-code">文書に残っていた途中段階のコードの構造</h3>
+
+        <p>社内文書にはCacheを追加した途中段階のバージョンのコードの抜粋が残っています。このコードがCache + 並列の測定に使用したものと同じバージョンであることは確認できませんでした。抜粋から4種類の構造を確認しました。</p>
+
+        <ul>
+          <li>1個のグローバルLockを保持した状態でCinderからボリューム一覧全体を再取得する構造
+            <ul><li>格納から5sが経過すると最初にLockを取得したリクエストが一覧全体を再取得しその間ほかの一覧取得リクエストは待機</li></ul></li>
+          <li>Project idごとにLockを保持した状態でKeystoneからProjectを検索する構造</li>
+          <li>すべてのCache検索が通過するグローバルな<code>synchronized</code>区間
+            <ul><li>一覧全体のコピー中は一覧の読み取りがLockされる構造</li><li>この区間内での外部API呼び出しなし</li></ul></li>
+          <li>エラーMessage CacheのStampede
+            <ul><li>空であることを確認する処理と値を格納する処理が同期されていないため格納が完了する前に空のCacheを確認したすべてのリクエストが外部APIを呼び出す構造</li><li>0件の結果が格納されないため空の状態が継続</li></ul></li>
+        </ul>
+
+        <h3 id="thread-pool">Gitに残っていたThread Poolの設定</h3>
+
+        <p>並列Taskを実行するThread Poolの設定はGitに残っています。Cache + 並列を測定したときにこの設定が使用されていたかは確認できませんでした。</p>
+
+        <ul>
+          <li>Core Thread数5本、最大100本</li>
+          <li>待機Queueなし(<code>SynchronousQueue</code>)</li>
+          <li><code>CallerRunsPolicy</code>
+            <ul><li>100本すべてのThreadが使用中の場合は処理を投入したThread自身が新しい処理を実行</li><li>処理を投入したThreadがリクエストThreadの場合は外部API呼び出しが終了するまで残りの処理の投入が遅延</li></ul></li>
+        </ul>
+
+        <p>このThread Poolの飽和がP99を増加させたかどうかについては<a href="parallelism-made-the-tail-worse.html">並列化したら Volume 一覧の p99 が1.85倍に悪化した</a>で扱っています。</p>
+
+        <h3 id="unverified">確認できなかった因果関係</h3>
+
+        <div class="cf-panel cf-panel--error" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.7 7.7a2.35 2.35 0 1 1 3.3 2.15c-.65.32-1 .85-1 1.55v.35" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="14.3" r="1.05" fill="#fff"/></svg><p class="co-title">P99が長くなった原因の候補</p><dl><dt>確認済み</dt><dd><ul><li>文書に残された途中段階のコードにおける2個のLock、グローバルな<code>synchronized</code>区間、Stampede構造</li><li>Gitに残っていたThread Poolの設定</li></ul></dd><dt>未確認</dt><dd><ul><li>測定に使用したコードのバージョンに上記の構造が含まれていたかどうか</li><li>以下の項目がP99の増加に影響したかどうか<ul><li>一覧のグローバルLockの待機</li><li>Project Lockの待機</li><li>グローバルな<code>synchronized</code>での競合</li><li>エラーMessageのStampede</li><li>Thread Poolの飽和</li></ul></li><li>リクエストごとのLock待機時間<ul><li>未測定</li></ul></li></ul></dd></dl></div>
+
+        <h3 id="measure-again">再測定する場合</h3>
+
+        <p>各候補を確認するためには異なる観測が必要です。再測定するなら各構成のコードをコミットで固定して複数回測定します。毎回以下の項目を記録します。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table>
+          <caption class="sr-only">原因候補ごとの記録項目と記録方法。</caption>
+          <thead><tr><th>候補</th><th>記録項目</th><th>記録方法</th></tr></thead>
+          <tbody>
+            <tr><td>一覧のグローバルLock</td><td>Lock待機時間とLock保持中の外部API呼び出し時間</td><td>JFR(Java Flight Recorder)のLock待機Event、Thread Dump</td></tr>
+            <tr><td>Project Lock</td><td>Project idごとの待機時間</td><td>Lock取得前後のTimestamp</td></tr>
+            <tr><td>グローバルな<code>synchronized</code></td><td>Monitor競合回数とコピー時間</td><td>JFRのMonitor待機Event</td></tr>
+            <tr><td>エラーMessageのStampede</td><td>Cache miss回数と実際の外部API呼び出し回数</td><td>呼び出し回数のMetric</td></tr>
+            <tr><td>Thread Poolの飽和</td><td>Active Thread数と処理を投入したThreadが直接実行したTask数</td><td>ExecutorのMetric</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>また同じデータを用いてCache追加前後の応答を比較します。以前の値を返したことで応答が速くなったのかを確認するために各応答についてCacheが使用されたかどうかと返却された値がいつ格納されたかを記録する必要があります。</p>
+
+        <h2 id="improvement">改善: DTOの組み立て処理の調整とCaffeineへの置き換え<a class="anchor" href="#improvement" aria-label="このセクションへのリンク">#</a></h2>
+
+        <h3 id="cache-choice">Cacheの配置場所とCaffeineの選択</h3>
+
+        <div class="cf-panel cf-panel--decision" aria-label="設計判断"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">Cacheの配置場所</p><dl><dt>採用</dt><dd><ul><li>JVM内でのCacheの維持</li><li>自作CacheからCaffeineへの置き換え</li><li>値が存在するKeyに対する以前の値の先行返却とバックグラウンドでの更新</li></ul></dd><dt>採用理由</dt><dd><ul><li>Sticky Routingによる同一ユーザーのリクエストの同一App Serverへの転送</li></ul></dd><dt>不採用</dt><dd><ul><li>Redisなどの分散Cache</li></ul></dd><dt>不採用理由</dt><dd><ul><li>リクエストごとに1回のNetwork往復の追加</li><li>運用対象となるComponentが1個増加</li></ul></dd></dl></div>
+
+        <p>CacheをJVM内に維持した理由はSticky Routingです。1人のユーザーのリクエストは同じApp Serverに送られるためそのユーザーが見る一覧は1台のServerのCacheから取得されます。ほかのユーザーによる変更がすべて同じServerに集まるわけではないため別のServerを経由して作成されたボリュームはこのServerのCacheの更新が成功した後に表示されます。この遅延については<a href="#consistency">4個のCacheから構築する1個のDTOの整合性</a>で扱っています。</p>
+
+        <p>自作のCacheManagerにはグローバルな<code>synchronized</code> BlockがありKeyごとのLoaderがなかったため複数のThreadが同じKeyを同時に検索するとStampedeが発生し得る構造でした。Caffeineの<a href="https://github.com/ben-manes/caffeine/wiki/Population"><code>LoadingCache</code></a>は1個のCache Instance内でKeyごとに1個のLoaderだけを実行します。</p>
+
+        <p><a href="https://github.com/ben-manes/caffeine/wiki/Faq#write-contention">Caffeine</a>も値を初めて格納するときに内部の<code>ConcurrentHashMap</code>でcomputeを使用するためその間は同じBin内のほかのKeyに対する処理が待機する場合があります。Cacheを置き換えた目的はリクエストがLock内で外部APIの応答を待つ頻度を減らすことでした。値が存在するKeyを<a href="https://github.com/ben-manes/caffeine/wiki/Refresh"><code>refreshAfterWrite</code></a>の設定時間が経過した後に検索すると以前の値を即座に返して非同期で更新を実行します。一覧で使用する値はServerの起動時に格納されます。</p>
+
+        <h4 id="design-change">途中段階の構造をCaffeineに置き換えた理由</h4>
+
+        <p>文書に残された途中段階のバージョンの各構造はリクエストが待機する箇所でした。リクエストは主に外部APIの応答を待っていました(グローバルな<code>synchronized</code>区間ではほかのCache検索による一覧のコピーを待っていました)。以下はこれらの箇所が最終コードでどのように変わったかを示したものです。各変更によってP99がどの程度減少したかは個別に測定していません。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table>
+          <caption class="sr-only">途中段階の構造と最終コードの対応箇所。</caption>
+          <thead><tr><th>途中段階の構造</th><th>リクエストの待機対象</th><th>最終コード</th></tr></thead>
+          <tbody>
+            <tr><td>グローバルLock内での一覧の再取得</td><td>5sのCacheの有効期限が切れた後にLockを取得したリクエストが待つCinderの応答</td><td><code>refreshAfterWrite(5s)</code>による以前の一覧の即時返却とバックグラウンドでの更新</td></tr>
+            <tr><td>Project idごとのLock内でのKeystone検索</td><td>同じProjectを最初に検索したリクエストが待つKeystoneの応答</td><td>Project CacheのCaffeineへの置き換えとKeyごとに1個のLoaderのみの実行</td></tr>
+            <tr><td>グローバルな<code>synchronized</code>区間</td><td>ほかのCache検索による一覧のコピー</td><td>自作CacheからCaffeineへの置き換えによるグローバル区間の解消</td></tr>
+            <tr><td>エラーMessage CacheのStampede</td><td>空のCacheを確認した各リクエストが個別に呼び出す外部API</td><td>Messageを1回の呼び出しで取得するLoaderを1個だけ実行し空の一覧も格納</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>StampedeとはCacheが空であるか有効期限が切れた状態で同じ値を検索するリクエストが一斉に取得元を呼び出す現象です(<a href="../notes/cache-stampede.html">Cache Stampedeのノート</a>)。途中段階のバージョンのエラーMessage Cacheは0件の結果を格納していませんでした。そのため結果が0件である間は空の状態が続きその間に到着したすべてのリクエストが外部APIを呼び出していました。Caffeineの<code>LoadingCache</code>は同じKeyに対して1個のLoaderだけを実行しほかのリクエストはその結果を待つため同じ値が何度も取得されることはありません。</p>
+
+        <p>以下はGitに残っている私の2個のコミットで確認した変更です。</p>
+
+        <ul>
+          <li>管理者向けボリューム一覧のCache
+            <ul><li>自作CacheからCaffeineの<code>LoadingCache</code>への置き換え</li><li>一覧とProject情報への<code>refreshAfterWrite(5s)</code>の使用</li><li>ボリュームごとに付加する情報の並列Taskによる検索</li></ul></li>
+          <li>起動時の一覧データの格納
+            <ul><li><a href="https://docs.spring.io/spring-boot/api/java/org/springframework/boot/context/event/ApplicationReadyEvent.html"><code>ApplicationReadyEvent</code></a>から<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html"><code>CompletableFuture.runAsync</code></a>を使用して実行</li><li>起動をブロックしないため格納が完了する前に到着したリクエストはそのリクエスト内で直接一覧を取得</li></ul></li>
+          <li>エラーMessage Cache(翌日のコミット)
+            <ul><li>Messageを1回の呼び出しで取得してボリュームごとに分けて格納</li><li><code>refreshAfterWrite(10s)</code></li><li>0件の結果も格納</li></ul></li>
+        </ul>
+
+        <p>これらのコミットが6種類の構成のどれに反映されたかについての記録はありません。文書に残された途中段階のバージョンのLockがいつなくなったかも確認できませんでした。</p>
+
+        <p>社内コードであるためRepositoryへのリンクは掲載できません。変更したCacheの設定と起動時の格納処理を一般化したサンプルコードとして示します。</p>
+
+        <pre data-lang="java"><code>// 管理者向けボリューム一覧のCacheをCaffeineのLoadingCacheに置き換えます。
+final LoadingCache&lt;String, List&lt;Volume&gt;&gt; volumesCache = Caffeine.newBuilder()
+    // 格納されてから5sを超えたKeyは以前の値を先に返しバックグラウンドで再取得します。
+    .refreshAfterWrite(Duration.ofSeconds(5))
+    // Keyごとに1個のLoaderだけが実行されます。
+    .build(key -&gt; client.volumes().listAll());
+
+@EventListener(ApplicationReadyEvent.class)
+public void warmUp() {
+    // 起動をブロックしないように非同期で一覧データを格納します。
+    CompletableFuture.runAsync(() -&gt; volumesCache.get("all"));
+}</code></pre>
+        <h3 id="pair-4-5">DTOの組み立て処理の調整: P99の79.0s → 6.9sへの減少</h3>
+
+        <p>Cinderから取得した各ボリュームは<code>addMoreInfo()</code>を経由してDTOになります。社内文書ではこの構成を「<code>addMoreInfo()</code>の調整」と記録しています。この構成のコードは保存されておらず文書には構成名しか残っていないため<span class="em-hot">具体的な変更内容や誰が変更したかは確認できませんでした</span>。以下の数値は測定値としてのみ記録します。</p>
+
+<figure class="diagram fig-play">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="180" fill="#fffdfa"/><defs><symbol id="p45f-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="p45f-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="p45f-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="p45f-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="p45f-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="p45f-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="p45f-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="p45f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8f86a0"/></marker><pattern id="p45f-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><g data-s="1"><rect x="16" y="60" width="150" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxODQuMzMgMTgwLjM1Ij48ZGVmcz48c3R5bGU+LmNscy0xe29wYWNpdHk6MC45ODt9LmNscy0ye2ZpbGw6I2VkMTk0NDt9PC9zdHlsZT48L2RlZnM+PHRpdGxlPk9wZW5TdGFja19Mb2dvX01hcms8L3RpdGxlPjxnIGNsYXNzPSJjbHMtMSI+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNNDYxLjgyLDIxNS4yNGgtMTUwYTE3LjE3LDE3LjE3LDAsMCwwLTE3LjEyLDE3LjEydjQwLjM1aDQxLjYxdi02LjU5YTkuMjYsOS4yNiwwLDAsMSw5LjI2LTkuMjZoODIuNTNhOS4yNiw5LjI2LDAsMCwxLDkuMjYsOS4yNnY2LjU5SDQ3OVYyMzIuMzZBMTcuMTgsMTcuMTgsMCwwLDAsNDYxLjgyLDIxNS4yNFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yOTQuNjcgLTIxNS4yNCkiLz48cGF0aCBjbGFzcz0iY2xzLTIiIGQ9Ik00MzcuMzMsMzQ0LjcyYTkuMjcsOS4yNywwLDAsMS05LjI2LDkuMjZIMzQ1LjU0YTkuMjcsOS4yNywwLDAsMS05LjI2LTkuMjZ2LTYuNTlIMjk0LjY3djQwLjM0YTE3LjE3LDE3LjE3LDAsMCwwLDE3LjEyLDE3LjEzaDE1MEExNy4xOCwxNy4xOCwwLDAsMCw0NzksMzc4LjQ3VjMzOC4xM0g0MzcuMzNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjk0LjY3IC0yMTUuMjQpIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB5PSI2OS4zNyIgd2lkdGg9IjQxLjYyIiBoZWlnaHQ9IjQxLjYyIi8+PHJlY3QgY2xhc3M9ImNscy0yIiB4PSIxNDIuNjYiIHk9IjY5LjM3IiB3aWR0aD0iNDEuNjIiIGhlaWdodD0iNDEuNjIiLz48L2c+PC9zdmc+" x="26" y="71.0" width="30" height="30"/><text x="111.0" y="82.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">ボリューム一覧</text><text x="111.0" y="102.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">Cinder</text></g><g data-s="2"><line x1="168" y1="86" x2="193" y2="86" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#p45f-ah)"/><rect x="196" y="52" width="176" height="68" rx="4" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="284.0" y="82.0" font-size="13.8" text-anchor="middle" fill="#18121d" font-weight="bold">addMoreInfo()</text><text x="284.0" y="104.0" font-size="11.2" text-anchor="middle" fill="#7d5fa3" font-weight="normal">ボリュームごとのCacheの値</text></g><g data-s="3"><line x1="374" y1="86" x2="397" y2="86" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#p45f-ah)"/><rect x="400" y="60" width="150" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19UcmFkaXRpb25hbC1zZXJ2ZXJfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfVHJhZGl0aW9uYWwtc2VydmVyXzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNMTUuNDM3LDIxLjUyIEwzMi4wNjQsMjEuNTIgTDMyLjA2NCwxOS41MiBMMTUuNDM3LDE5LjUyIEwxNS40MzcsMjEuNTIgWiBNMTUuNDM3LDE3LjE5NiBMMzIuMDY0LDE3LjE5NiBMMzIuMDY0LDE1LjE5NiBMMTUuNDM3LDE1LjE5NiBMMTUuNDM3LDE3LjE5NiBaIE0xNS40MzcsMTIuNzYyIEwzMi4wNjQsMTIuNzYyIEwzMi4wNjQsMTAuNzYyIEwxNS40MzcsMTAuNzYyIEwxNS40MzcsMTIuNzYyIFogTTE1LjQzNyw4LjQ5NCBMMzIuMDY0LDguNDk0IEwzMi4wNjQsNi40OTQgTDE1LjQzNyw2LjQ5NCBMMTUuNDM3LDguNDk0IFogTTEzLDQ0LjAxMyBMMzQuNDk5LDQ0LjAxMyBMMzQuNDk5LDQgTDEzLDQgTDEzLDQ0LjAxMyBaIE0zNS4wMzIsMiBMMTIuNDY4LDIgQzExLjY1OSwyIDExLDIuNjU5IDExLDMuNDY5IEwxMSw0NC41NDUgQzExLDQ1LjM1NSAxMS42NTksNDYuMDEzIDEyLjQ2OCw0Ni4wMTMgTDM1LjAzMiw0Ni4wMTMgQzM1Ljg0MSw0Ni4wMTMgMzYuNDk5LDQ1LjM1NSAzNi40OTksNDQuNTQ1IEwzNi40OTksMy40NjkgQzM2LjQ5OSwyLjY1OSAzNS44NDEsMiAzNS4wMzIsMiBMMzUuMDMyLDIgWiIgaWQ9IkZpbGwtMTgiIGZpbGw9IiMyMzJGM0QiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="410" y="71.0" width="30" height="30"/><text x="495.0" y="82.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">DTO一覧</text><text x="495.0" y="102.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">ボリュームごとに1個</text><line x1="552" y1="86" x2="577" y2="86" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#p45f-ah)"/><rect x="580" y="60" width="124" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19DbGllbnRfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNNDIuMjk5LDM4Ljc3MyBMNDIuMjk5LDQwLjY5NiBDNDIuMjk5LDQxLjEzNCA0MS45NDUsNDEuNDkgNDEuNTA2LDQxLjQ5IEwzMC43NjIsNDEuNDkgQzMwLjMyMyw0MS40OSAyOS45NjgsNDEuMTM0IDI5Ljk2OCw0MC42OTYgTDI5Ljk2OCwzOC43NzMgQzI5Ljk2OCwzOC4zMzUgMzAuMzIzLDM3Ljk4IDMwLjc2MiwzNy45OCBMNDEuNTA2LDM3Ljk4IEM0MS45NDUsMzcuOTggNDIuMjk5LDM4LjMzNSA0Mi4yOTksMzguNzczIEw0Mi4yOTksMzguNzczIFogTTQzLjc5Nyw0Mi4zOTkgQzQzLjc5Nyw0Mi43NTQgNDMuNTA4LDQzLjA0NCA0My4xNTMsNDMuMDQ0IEw0LjY0NSw0My4wNDQgQzQuMjg5LDQzLjA0NCA0LDQyLjc1NCA0LDQyLjM5OSBMNCwzNy4wMTEgQzQsMzYuNjU2IDQuMjg5LDM2LjM2NyA0LjY0NSwzNi4zNjcgTDQzLjE1MywzNi4zNjcgQzQzLjUwOCwzNi4zNjcgNDMuNzk3LDM2LjY1NiA0My43OTcsMzcuMDExIEw0My43OTcsNDIuMzk5IFogTTQzLjE1MywzNC4zNjcgTDQuNjQ1LDM0LjM2NyBDMy4xODcsMzQuMzY3IDIsMzUuNTUzIDIsMzcuMDExIEwyLDQyLjM5OSBDMiw0My44NTcgMy4xODcsNDUuMDQ0IDQuNjQ1LDQ1LjA0NCBMNDMuMTUzLDQ1LjA0NCBDNDQuNjExLDQ1LjA0NCA0NS43OTcsNDMuODU3IDQ1Ljc5Nyw0Mi4zOTkgTDQ1Ljc5NywzNy4wMTEgQzQ1Ljc5NywzNS41NTMgNDQuNjExLDM0LjM2NyA0My4xNTMsMzQuMzY3IEw0My4xNTMsMzQuMzY3IFogTTcuNTAxLDI3LjIxIEw0MC4yNjQsMjcuMjEgTDQwLjI2NCw3LjUwMiBMNy41MDEsNy41MDIgTDcuNTAxLDI3LjIxIFogTTQwLjg0Miw1LjUwMiBMNi45MjQsNS41MDIgQzYuMTQsNS41MDIgNS41MDEsNi4xMzkgNS41MDEsNi45MjMgTDUuNTAxLDI3Ljc4OCBDNS41MDEsMjguNTcyIDYuMTQsMjkuMjEgNi45MjQsMjkuMjEgTDQwLjg0MiwyOS4yMSBDNDEuNjI2LDI5LjIxIDQyLjI2NCwyOC41NzIgNDIuMjY0LDI3Ljc4OCBMNDIuMjY0LDYuOTIzIEM0Mi4yNjQsNi4xMzkgNDEuNjI2LDUuNTAyIDQwLjg0Miw1LjUwMiBMNDAuODQyLDUuNTAyIFogTTQzLjc5NywzMC4wNjcgQzQzLjc5NywzMC40MjIgNDMuNTA4LDMwLjcxMSA0My4xNTMsMzAuNzExIEw0LjY0NSwzMC43MTEgQzQuMjg5LDMwLjcxMSA0LDMwLjQyMiA0LDMwLjA2NyBMNCw0LjY0NCBDNCw0LjI4OSA0LjI4OSw0IDQuNjQ1LDQgTDQzLjE1Myw0IEM0My41MDgsNCA0My43OTcsNC4yODkgNDMuNzk3LDQuNjQ0IEw0My43OTcsMzAuMDY3IFogTTQzLjE1MywyIEw0LjY0NSwyIEMzLjE4NywyIDIsMy4xODYgMiw0LjY0NCBMMiwzMC4wNjcgQzIsMzEuNTI1IDMuMTg3LDMyLjcxMSA0LjY0NSwzMi43MTEgTDQzLjE1MywzMi43MTEgQzQ0LjYxMSwzMi43MTEgNDUuNzk3LDMxLjUyNSA0NS43OTcsMzAuMDY3IEw0NS43OTcsNC42NDQgQzQ1Ljc5NywzLjE4NiA0NC42MTEsMiA0My4xNTMsMiBMNDMuMTUzLDIgWiIgaWQ9IkZpbGwtMyIgZmlsbD0iIzIzMkYzRCI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="590" y="71.0" width="30" height="30"/><text x="662.0" y="82.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">画面</text><text x="662.0" y="102.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">応答</text></g><rect x="16" y="150" width="26" height="16" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="48" y="163.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">変更箇所</text></svg>
+  </div>
+  <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>再開</button></div>
+  <ol class="fp-steps"><li><span>Cinderからボリューム一覧を取得します。</span></li><li><span>各ボリュームは<code>addMoreInfo()</code>を経由します。<br>ピンク色の枠はこの構成で変更した部分を示します。</span></li><li><span>ボリュームごとに1個のDTOが組み立てられDTO一覧が応答として画面に渡されます。</span></li></ol>
+  <figcaption>ボリュームごとのDTOの組み立てと変更した部分。</figcaption>
+</figure>
+
+        <p>中央値は508msから32msに減少しP99は79.0sから<span class="em-hot hl-good">6.9s</span>に減少しました。複数の変更を同時に入れたため変更ごとの効果は分けませんでした。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Cache + 並列とDTOの組み立て処理の調整構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
+          <tbody>
+            <tr><td>Cache + 並列</td><td class="n">1,560</td><td class="n">0%</td><td class="n">508ms</td><td class="n">58.9s</td><td class="n">79.0s</td><td class="n">14.7s</td><td class="n">2.46</td></tr>
+            <tr><td>DTOの組み立て処理の調整</td><td class="n">5,991</td><td class="n">0%</td><td class="n">32ms</td><td class="n">4.0s</td><td class="n">6.9s</td><td class="n">1.0s</td><td class="n">10.01</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">変化なし</td><td class="n"><span class="dn">▼ 15.9倍短い</span></td><td class="n"><span class="dn">▼ 14.6倍短い</span></td><td class="n"><span class="dn">▼ 11.5倍短い</span></td><td class="n"><span class="dn">▼ 14.3倍短い</span></td><td class="n"><span class="pt">4.07x</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl4-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">Cache + 並列</text><rect x="232" y="10" width="20" height="14" fill="#7266bc"/><text x="260" y="22">DTOの組み立て処理の調整</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><rect x="112.0" y="269.2" width="38" height="10.8" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="263.2" font-size="11.2" text-anchor="middle" font-weight="bold">2ms</text><rect x="154.0" y="269.2" width="38" height="10.8" fill="#7266bc"/><text x="173.0" y="263.2" font-size="11.2" text-anchor="middle" font-weight="bold">2ms</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">100%</text><rect x="216.0" y="182.6" width="38" height="97.4" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="176.6" font-size="11.2" text-anchor="middle" font-weight="bold">508ms</text><rect x="258.0" y="225.8" width="38" height="54.2" fill="#7266bc"/><text x="277.0" y="219.8" font-size="11.2" text-anchor="middle" font-weight="bold">32ms</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">6.3%</text><rect x="320.0" y="106.5" width="38" height="173.5" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="100.5" font-size="11.2" text-anchor="middle" font-weight="bold">66.0s</text><rect x="362.0" y="145.9" width="38" height="134.1" fill="#7266bc"/><text x="381.0" y="139.9" font-size="11.2" text-anchor="middle" font-weight="bold">5.3s</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">8.0%</text><rect x="424.0" y="103.7" width="38" height="176.3" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="97.7" font-size="11.2" text-anchor="middle" font-weight="bold">79.0s</text><rect x="466.0" y="141.8" width="38" height="138.2" fill="#7266bc"/><text x="485.0" y="135.8" font-size="11.2" text-anchor="middle" font-weight="bold">6.9s</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">8.7%</text><rect x="528.0" y="102.8" width="38" height="177.2" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="96.8" font-size="11.2" text-anchor="middle" font-weight="bold">83.7s</text><rect x="570.0" y="134.2" width="38" height="145.8" fill="#7266bc"/><text x="589.0" y="128.2" font-size="11.2" text-anchor="middle" font-weight="bold">11.2s</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">13.4%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;Cache + 並列: 2ms&#10;DTOの組み立て処理の調整: 2ms&#10;比率: 100%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;Cache + 並列: 508ms&#10;DTOの組み立て処理の調整: 32ms&#10;比率: 6.3%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;Cache + 並列: 66.0s&#10;DTOの組み立て処理の調整: 5.3s&#10;比率: 8.0%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;Cache + 並列: 79.0s&#10;DTOの組み立て処理の調整: 6.9s&#10;比率: 8.7%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;Cache + 並列: 83.7s&#10;DTOの組み立て処理の調整: 11.2s&#10;比率: 13.4%"/>
+</svg>
+  </div>
+  <figcaption>addMoreInfo()の調整前後の比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
+
+        <p>Throughputは2.46req/sから10.01req/sに増加しました。</p>
+
+        <h3 id="pair-5-6">Caffeineへの置き換え: P99の6.9s → 23msへの減少</h3>
+
+        <p>Cacheに値があり最後に格納されてから5s経過したKeyを検索する場合です。自作CacheではリクエストがCinderからの再取得を待っていました。Caffeineで<code>refreshAfterWrite(5s)</code>を使用すると<span class="em-hot hl-key">以前の値を即座に返し</span>バックグラウンドで更新を実行します。</p>
+
+<figure class="diagram" data-sweep>
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="250" fill="#fffdfa"/><defs><symbol id="p56f-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="p56f-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="p56f-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="p56f-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="p56f-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="p56f-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="p56f-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="p56f-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="p56f-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><text x="16.0" y="26.0" font-size="12.9" text-anchor="start" fill="#18121d" font-weight="bold">自作Cache 5s: 値があり5sが経過したKey</text><text x="100.0" y="53.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">リクエスト</text><rect x="110" y="38" width="300" height="22" rx="4" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="260.0" y="53.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">更新: Cinder呼び出しを待機</text><rect x="416" y="38" width="22" height="22" rx="4" fill="#5b3fc4"/><text x="16.0" y="102.0" font-size="12.9" text-anchor="start" fill="#d62976" font-weight="bold">Caffeine refreshAfterWrite(5s): 値があり5sが経過したKey</text><text x="100.0" y="129.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal">リクエスト</text><rect x="110" y="114" width="22" height="22" rx="4" fill="#5b3fc4"/><text x="140.0" y="130.0" font-size="11.2" text-anchor="start" fill="#5b3fc4" font-weight="bold">以前の値を即座に返却</text><text x="100.0" y="153.0" font-size="11.2" text-anchor="end" fill="#7d5fa3" font-weight="normal"><tspan x="100.0">応答の</tspan><tspan x="100.0" dy="13">後ろで実行</tspan></text><rect x="110" y="144" width="300" height="22" rx="4" fill="#fff" stroke="#a58fe0" stroke-width="1.4" stroke-dasharray="5 3"/><text x="260.0" y="159.5" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">応答の後ろでの更新: Cinder呼び出し</text><line x1="110" y1="192" x2="690" y2="192" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#p56f-ah)"/><text x="690.0" y="210.0" font-size="10.8" text-anchor="end" fill="#7d5fa3" font-weight="normal">時間</text><rect x="110" y="224" width="22" height="14" rx="3" fill="#efe9fb" stroke="#a58fe0" stroke-width="1.4"/><text x="140.0" y="236.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">リクエストが待つ呼び出し</text><rect x="299" y="224" width="22" height="14" rx="3" fill="#fff" stroke="#a58fe0" stroke-width="1.4" stroke-dasharray="4 2"/><text x="329.0" y="236.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">応答の後ろで行う呼び出し</text><rect x="510" y="224" width="22" height="14" rx="3" fill="#5b3fc4"/><text x="540.0" y="236.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">Cacheの応答</text></svg>
+  </div>
+  <figcaption>更新の完了を待つ方式と以前の値を先に返す方式の比較(概念図)。</figcaption>
+</figure>
+
+        <p>中央値は32msから4msに減少しP99は6.9sから<span class="em-hot hl-good">23ms</span>に減少しました。Gitに記録されている実装ではCacheの置き換えによって応答を終了できる時点も変わります。この実装が測定した構成で使用されていたかは確認できませんでした。更新が必要なリクエストも以前の値を受け取った時点で終了するため23msには以前の値を受け取ったリクエストが含まれている可能性があります。リクエストごとのCacheの状態は記録していません。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">DTOの組み立て処理の調整とCaffeineへの置き換え構成の測定値。</caption>
+          <thead><tr><th>構成</th><th class="n">サンプル数</th><th class="n">エラー率</th><th class="n">中央値</th><th class="n">P90</th><th class="n">P99</th><th class="n">平均</th><th class="n">TPS</th></tr></thead>
+          <tbody>
+            <tr><td>DTOの組み立て処理の調整</td><td class="n">5,991</td><td class="n">0%</td><td class="n">32ms</td><td class="n">4.0s</td><td class="n">6.9s</td><td class="n">1.0s</td><td class="n">10.01</td></tr>
+            <tr><td>Caffeineへの置き換え</td><td class="n">7,658</td><td class="n">0%</td><td class="n">4ms</td><td class="n">9ms</td><td class="n">23ms</td><td class="n">5.3ms</td><td class="n">12.82</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">変化なし</td><td class="n"><span class="dn">▼ 8倍短い</span></td><td class="n"><span class="dn">▼ 448倍短い</span></td><td class="n"><span class="dn">▼ 298倍短い</span></td><td class="n"><span class="dn">▼ 194倍短い</span></td><td class="n"><span class="pt">1.28x</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="340" fill="#fffdfa"/><defs><pattern id="pl5-hb" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><rect x="24" y="10" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="52" y="22">DTOの組み立て処理の調整</text><rect x="232" y="10" width="20" height="14" fill="#7266bc"/><text x="260" y="22">Caffeineへの置き換え</text><line x1="100" y1="280.0" x2="620" y2="280.0" stroke="#ece3f7"/><text x="92" y="285.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1ms</text><line x1="100" y1="244.0" x2="620" y2="244.0" stroke="#ece3f7"/><text x="92" y="249.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10ms</text><line x1="100" y1="208.0" x2="620" y2="208.0" stroke="#ece3f7"/><text x="92" y="213.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100ms</text><line x1="100" y1="172.0" x2="620" y2="172.0" stroke="#ece3f7"/><text x="92" y="177.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1s</text><line x1="100" y1="136.0" x2="620" y2="136.0" stroke="#ece3f7"/><text x="92" y="141.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">10s</text><line x1="100" y1="100.0" x2="620" y2="100.0" stroke="#ece3f7"/><text x="92" y="105.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">100s</text><line x1="100" y1="64.0" x2="620" y2="64.0" stroke="#ece3f7"/><text x="92" y="69.0" font-size="11.2" text-anchor="end" fill="#7d5fa3">1000s</text><line x1="100" y1="280" x2="620" y2="280" stroke="#6b4a94"/><text transform="translate(30,172) rotate(-90)" text-anchor="middle" font-size="11.2" fill="#7d5fa3">応答時間(対数軸)</text><rect x="112.0" y="269.2" width="38" height="10.8" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="131.0" y="263.2" font-size="11.2" text-anchor="middle" font-weight="bold">2ms</text><rect x="154.0" y="280.0" width="38" height="0.0" fill="#7266bc"/><text x="173.0" y="274.0" font-size="11.2" text-anchor="middle" font-weight="bold">1ms</text><text x="152.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Min</text><text x="152.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">50.0%</text><rect x="216.0" y="225.8" width="38" height="54.2" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="235.0" y="219.8" font-size="11.2" text-anchor="middle" font-weight="bold">32ms</text><rect x="258.0" y="258.3" width="38" height="21.7" fill="#7266bc"/><text x="277.0" y="252.3" font-size="11.2" text-anchor="middle" font-weight="bold">4ms</text><text x="256.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P50</text><text x="256.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">12.5%</text><rect x="320.0" y="145.9" width="38" height="134.1" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="339.0" y="139.9" font-size="11.2" text-anchor="middle" font-weight="bold">5.3s</text><rect x="362.0" y="241.1" width="38" height="38.9" fill="#7266bc"/><text x="381.0" y="235.1" font-size="11.2" text-anchor="middle" font-weight="bold">12ms</text><text x="360.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P95</text><text x="360.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.23%</text><rect x="424.0" y="141.8" width="38" height="138.2" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="443.0" y="135.8" font-size="11.2" text-anchor="middle" font-weight="bold">6.9s</text><rect x="466.0" y="231.0" width="38" height="49.0" fill="#7266bc"/><text x="485.0" y="225.0" font-size="11.2" text-anchor="middle" font-weight="bold">23ms</text><text x="464.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">P99</text><text x="464.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">0.34%</text><rect x="528.0" y="134.2" width="38" height="145.8" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="547.0" y="128.2" font-size="11.2" text-anchor="middle" font-weight="bold">11.2s</text><rect x="570.0" y="190.5" width="38" height="89.5" fill="#7266bc"/><text x="589.0" y="184.5" font-size="11.2" text-anchor="middle" font-weight="bold">306ms</text><text x="568.0" y="302" font-size="12" text-anchor="middle" font-weight="bold">Max</text><text x="568.0" y="324" font-size="12" text-anchor="middle" fill="#5b2a86" font-weight="bold">2.7%</text><rect class="tip-hit" x="100" y="40" width="104" height="292" data-tip="Min&#10;DTOの組み立て処理の調整: 2ms&#10;Caffeineへの置き換え: 1ms&#10;比率: 50.0%"/><rect class="tip-hit" x="204" y="40" width="104" height="292" data-tip="P50&#10;DTOの組み立て処理の調整: 32ms&#10;Caffeineへの置き換え: 4ms&#10;比率: 12.5%"/><rect class="tip-hit" x="308" y="40" width="104" height="292" data-tip="P95&#10;DTOの組み立て処理の調整: 5.3s&#10;Caffeineへの置き換え: 12ms&#10;比率: 0.23%"/><rect class="tip-hit" x="412" y="40" width="104" height="292" data-tip="P99&#10;DTOの組み立て処理の調整: 6.9s&#10;Caffeineへの置き換え: 23ms&#10;比率: 0.34%"/><rect class="tip-hit" x="516" y="40" width="104" height="292" data-tip="Max&#10;DTOの組み立て処理の調整: 11.2s&#10;Caffeineへの置き換え: 306ms&#10;比率: 2.7%"/>
+</svg>
+  </div>
+  <figcaption>自作CacheとCaffeineの比較: 応答時間(Min、P50、P95、P99、Max、対数軸)。</figcaption>
+</figure>
+
+        <p>平均応答時間は1,028msから5.3msへと約194分の1に減少しました。23msは全7,658件のサンプルを集計したP99でありCache hitのサンプルから選んだ値ではありません。Serverの起動時にCacheへデータを格納する変更もGitに残っています。この構成で使用したコードのバージョンは記録にないためこの差を<code>refreshAfterWrite</code>や上記のコミットだけの効果とは読み取れません。</p>
+
+        <h2 id="result">結果: P99 23ms、エラー率0%<a class="anchor" href="#result" aria-label="この節へのリンク">#</a></h2>
+
+        <p>同じJMeter負荷設定でベースラインとCaffeineへの置き換え構成を比べるとエラー率は83.3%から<span class="em-hot hl-good">0%</span>に減少しThroughputは0.06req/sから<span class="em-hot hl-good">12.82req/s</span>に増加しました。Caffeineへの置き換え構成のP99は全7,658件のリクエストで<span class="em-hot hl-good">23ms</span>です。ベースラインのP99の600sはTimeoutで打ち切られた値であるため2つのP99の比を改善の倍率としては使いません。下のグラフは指標ごとに軸が異なりP99だけが対数軸です。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 272" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="272" fill="#fffdfa"/><defs><symbol id="nba-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="nba-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="nba-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="nba-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="nba-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="nba-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="nba-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="nba-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="nba-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><text x="16.0" y="30.0" font-size="12" text-anchor="start" fill="#18121d" font-weight="bold">エラー率</text><line x1="40" y1="44" x2="40" y2="70" stroke="#6b4a94"/><rect x="40" y="46" width="199.9" height="22" rx="2" fill="#ef99ad" stroke="#ef99ad"/><text x="245.9" y="62.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">83.3%</text><line x1="40" y1="76" x2="40" y2="102" stroke="#6b4a94"/><text x="46.0" y="94.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">0%</text><text x="368.0" y="30.0" font-size="12" text-anchor="start" fill="#18121d" font-weight="bold">P99(対数軸、1ms~1000s)</text><line x1="392" y1="44" x2="392" y2="70" stroke="#6b4a94"/><rect x="392" y="46" width="231.1" height="22" rx="2" fill="#ef99ad" stroke="#ef99ad"/><text x="629.1" y="79.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">600s</text><line x1="392" y1="76" x2="392" y2="102" stroke="#6b4a94"/><rect x="392" y="78" width="54.5" height="22" rx="2" fill="#7266bc" stroke="#7266bc"/><text x="452.5" y="94.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">23ms</text><text x="16.0" y="148.0" font-size="12" text-anchor="start" fill="#18121d" font-weight="bold">Throughput(req/s)</text><line x1="40" y1="162" x2="40" y2="188" stroke="#6b4a94"/><rect x="40" y="164" width="1.0" height="22" rx="2" fill="#ef99ad" stroke="#ef99ad"/><text x="47.0" y="180.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">0.06</text><line x1="40" y1="194" x2="40" y2="220" stroke="#6b4a94"/><rect x="40" y="196" width="219.8" height="22" rx="2" fill="#7266bc" stroke="#7266bc"/><text x="265.8" y="212.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">12.82</text><text x="368.0" y="148.0" font-size="12" text-anchor="start" fill="#18121d" font-weight="bold">Apdex(0~1)</text><line x1="392" y1="162" x2="392" y2="188" stroke="#6b4a94"/><text x="398.0" y="180.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">0.000</text><line x1="392" y1="194" x2="392" y2="220" stroke="#6b4a94"/><rect x="392" y="196" width="240.0" height="22" rx="2" fill="#7266bc" stroke="#7266bc"/><text x="638.0" y="212.0" font-size="11.6" text-anchor="start" fill="#18121d" font-weight="bold">1.000</text><rect x="16" y="244" width="20" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.4"/><text x="44" y="256">修正前(ベースライン)</text><rect x="220" y="244" width="20" height="14" fill="#7266bc"/><text x="248" y="256">修正後(Caffeineへの置き換え)</text><rect class="tip-hit" x="16" y="14" width="340" height="100" data-tip="エラー率&#10;修正前(ベースライン): 83.3%&#10;修正後(Caffeineへの置き換え): 0%"/><rect class="tip-hit" x="368" y="14" width="340" height="100" data-tip="P99&#10;修正前(ベースライン): 600s(Timeoutによる打ち切り)&#10;修正後(Caffeineへの置き換え): 23ms"/><rect class="tip-hit" x="16" y="132" width="340" height="100" data-tip="Throughput(req/s)&#10;修正前(ベースライン): 0.06&#10;修正後(Caffeineへの置き換え): 12.82"/><rect class="tip-hit" x="368" y="132" width="340" height="100" data-tip="Apdex&#10;修正前(ベースライン): 0.000&#10;修正後(Caffeineへの置き換え): 1.000"/>
+</svg>
+  </div>
+  <figcaption>同じJMeter負荷設定で測定したベースラインとCaffeineへの置き換え構成の4つの指標。</figcaption>
+</figure>
+
+        <h2 id="remaining">残された問題と限界<a class="anchor" href="#remaining" aria-label="この節へのリンク">#</a></h2>
+
+        <p>P99は減少しましたが複数のCacheを維持することで整合性のトレードオフが生じました。</p>
+
+        <h3 id="consistency">4個のCacheから構築する1個のDTOの整合性</h3>
+
+        <h4 id="refresh-timing"><code>refreshAfterWrite(5s)</code>は次の検索で更新を開始する</h4>
+
+        <p><code>refreshAfterWrite(5s)</code>の5sは画面が5sごとに一覧を再取得する間隔に合わせたTeamの目標値です。<code>refreshAfterWrite</code>は一定間隔で実行されるジョブではないため鮮度の上限を保証しません。有効期限がないため5sが経過した後にだれかがそのKeyを再び検索したときに更新が始まりそのリクエストは以前の値を受け取ります。そのKeyを検索するリクエストがなければ更新も始まらず更新が失敗した場合は以前の値が残ります。</p>
+
+        <p>有効期限(<a href="https://github.com/ben-manes/caffeine/wiki/Eviction"><code>expireAfterWrite</code></a>)を追加すると同じ項目をCacheが返し続ける時間に上限を設けられます。取得元での変更が画面に現れるまでの時間はほかのCacheの更新にも左右されるためこの上限とは一致しません。有効期限を設けると期限切れ直後の最初のリクエストは外部APIによる検索が完了するまで待つことになります。そのためボリューム一覧のCacheには有効期限を設定しませんでした。</p>
+
+        <h4 id="dto-reuse">組み立て済みDTOの最大30sの再利用</h4>
+
+        <p>画面に送られる1個のボリュームDTOは4個のCacheの値を組み合わせて構築されます。4個すべてのCacheは設定時間が経過した後に次の検索が行われるとバックグラウンドで更新されます。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールして残りを表示</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールして残りを表示">
+        <table>
+          <caption class="sr-only">DTOの構成要素ごとの取得経路とCache設定。</caption>
+          <thead><tr><th>DTOの構成要素</th><th>取得経路</th><th>Cache設定</th><th>再利用判定の対象</th></tr></thead>
+          <tbody>
+            <tr><td>statusやsizeなどの値のField</td><td>ボリューム一覧</td><td><code>refreshAfterWrite(5s)</code></td><td>対象</td></tr>
+            <tr><td>エラーMessage</td><td>Message Cache</td><td><code>refreshAfterWrite(10s)</code></td><td>対象外</td></tr>
+            <tr><td>Group情報</td><td>Group Cache</td><td><code>refreshAfterWrite(30s)</code></td><td>対象外</td></tr>
+            <tr><td>Project名</td><td>Project Cache</td><td><code>refreshAfterWrite(5s)</code></td><td>対象外</td></tr>
+            <tr><td>組み立て済みDTO全体</td><td>DTO Cache</td><td><code>expireAfterWrite(30s)</code></td><td>該当なし</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>更新時間が5s、10s、30sと異なる4個のCacheの値をDTOの組み立て時に組み合わせます。組み立て済みDTOはexpireAfterWrite(30s)を設定したDTO Cacheに格納され応答時に再利用されます。再利用判定ではボリューム自体のFieldのみを比較するため<span class="em-hot hl-bad">Project名、エラーMessage、Group情報のいずれかだけが変更された場合にその変更を検出できない可能性があります</span>。</p>
+
+<figure class="diagram">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="290" fill="#fffdfa"/><defs><symbol id="ndto5-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="ndto5-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="ndto5-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="ndto5-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="ndto5-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="ndto5-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="ndto5-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="ndto5-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8.6" markerHeight="8.6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b4a94"/></marker><pattern id="ndto5-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><rect x="16" y="24" width="200" height="50" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="116.0" y="46.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">ボリューム一覧</text><text x="116.0" y="65.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">refreshAfterWrite 5s</text><line x1="218" y1="49" x2="250" y2="49" stroke="#6b4a94" stroke-width="1.6"/><rect x="16" y="88" width="200" height="50" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="116.0" y="110.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">エラーMessage</text><text x="116.0" y="129.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">refreshAfterWrite 10s</text><line x1="218" y1="113" x2="250" y2="113" stroke="#6b4a94" stroke-width="1.6"/><rect x="16" y="152" width="200" height="50" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="116.0" y="174.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">Group情報</text><text x="116.0" y="193.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">refreshAfterWrite 30s</text><line x1="218" y1="177" x2="250" y2="177" stroke="#6b4a94" stroke-width="1.6"/><rect x="16" y="216" width="200" height="50" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="116.0" y="238.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">Project名</text><text x="116.0" y="257.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">refreshAfterWrite 5s</text><line x1="218" y1="241" x2="250" y2="241" stroke="#6b4a94" stroke-width="1.6"/><line x1="250" y1="49" x2="250" y2="241" stroke="#6b4a94" stroke-width="1.6"/><line x1="250" y1="152" x2="285" y2="152" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#ndto5-ah)"/><circle cx="268" cy="136" r="10" fill="#5b2a86"/><text x="268.0" y="141.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">1</text><rect x="288" y="124" width="132" height="56" rx="4" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="354.0" y="149.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">DTOの組み立て</text><text x="354.0" y="168.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">ボリューム1個</text><circle cx="354" cy="112" r="10" fill="#5b2a86"/><text x="354.0" y="117.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">2</text><text x="358.0" y="212.0" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">再利用判定では値のFieldのみを比較</text><text x="358.0" y="230.0" font-size="10.8" text-anchor="middle" fill="#18121d" font-weight="normal">statusやsizeなど</text><text x="358.0" y="254.0" font-size="10.8" text-anchor="middle" fill="#d62976" font-weight="bold">Project名、Message、Group情報</text><text x="358.0" y="272.0" font-size="10.8" text-anchor="middle" fill="#d62976" font-weight="bold">は比較対象外</text><line x1="422" y1="152" x2="449" y2="152" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#ndto5-ah)"/><rect x="452" y="124" width="132" height="56" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="518.0" y="149.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">DTO Cache</text><text x="518.0" y="168.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">expireAfterWrite 30s</text><circle cx="518" cy="112" r="10" fill="#5b2a86"/><text x="518.0" y="117.0" font-size="11.2" text-anchor="middle" fill="#fff" font-weight="bold">3</text><line x1="586" y1="152" x2="597" y2="152" stroke="#6b4a94" stroke-width="1.6" marker-end="url(#ndto5-ah)"/><rect x="600" y="126" width="112" height="52" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iNDhweCIgaGVpZ2h0PSI0OHB4IiB2aWV3Qm94PSIwIDAgNDggNDgiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1SZXNvdXJjZS9HZW5lcmFsLVJlc291cmNlL1Jlc19DbGllbnRfNDhfTGlnaHQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tUmVzb3VyY2UvR2VuZXJhbC1SZXNvdXJjZS9SZXNfQ2xpZW50XzQ4IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8cGF0aCBkPSJNNDIuMjk5LDM4Ljc3MyBMNDIuMjk5LDQwLjY5NiBDNDIuMjk5LDQxLjEzNCA0MS45NDUsNDEuNDkgNDEuNTA2LDQxLjQ5IEwzMC43NjIsNDEuNDkgQzMwLjMyMyw0MS40OSAyOS45NjgsNDEuMTM0IDI5Ljk2OCw0MC42OTYgTDI5Ljk2OCwzOC43NzMgQzI5Ljk2OCwzOC4zMzUgMzAuMzIzLDM3Ljk4IDMwLjc2MiwzNy45OCBMNDEuNTA2LDM3Ljk4IEM0MS45NDUsMzcuOTggNDIuMjk5LDM4LjMzNSA0Mi4yOTksMzguNzczIEw0Mi4yOTksMzguNzczIFogTTQzLjc5Nyw0Mi4zOTkgQzQzLjc5Nyw0Mi43NTQgNDMuNTA4LDQzLjA0NCA0My4xNTMsNDMuMDQ0IEw0LjY0NSw0My4wNDQgQzQuMjg5LDQzLjA0NCA0LDQyLjc1NCA0LDQyLjM5OSBMNCwzNy4wMTEgQzQsMzYuNjU2IDQuMjg5LDM2LjM2NyA0LjY0NSwzNi4zNjcgTDQzLjE1MywzNi4zNjcgQzQzLjUwOCwzNi4zNjcgNDMuNzk3LDM2LjY1NiA0My43OTcsMzcuMDExIEw0My43OTcsNDIuMzk5IFogTTQzLjE1MywzNC4zNjcgTDQuNjQ1LDM0LjM2NyBDMy4xODcsMzQuMzY3IDIsMzUuNTUzIDIsMzcuMDExIEwyLDQyLjM5OSBDMiw0My44NTcgMy4xODcsNDUuMDQ0IDQuNjQ1LDQ1LjA0NCBMNDMuMTUzLDQ1LjA0NCBDNDQuNjExLDQ1LjA0NCA0NS43OTcsNDMuODU3IDQ1Ljc5Nyw0Mi4zOTkgTDQ1Ljc5NywzNy4wMTEgQzQ1Ljc5NywzNS41NTMgNDQuNjExLDM0LjM2NyA0My4xNTMsMzQuMzY3IEw0My4xNTMsMzQuMzY3IFogTTcuNTAxLDI3LjIxIEw0MC4yNjQsMjcuMjEgTDQwLjI2NCw3LjUwMiBMNy41MDEsNy41MDIgTDcuNTAxLDI3LjIxIFogTTQwLjg0Miw1LjUwMiBMNi45MjQsNS41MDIgQzYuMTQsNS41MDIgNS41MDEsNi4xMzkgNS41MDEsNi45MjMgTDUuNTAxLDI3Ljc4OCBDNS41MDEsMjguNTcyIDYuMTQsMjkuMjEgNi45MjQsMjkuMjEgTDQwLjg0MiwyOS4yMSBDNDEuNjI2LDI5LjIxIDQyLjI2NCwyOC41NzIgNDIuMjY0LDI3Ljc4OCBMNDIuMjY0LDYuOTIzIEM0Mi4yNjQsNi4xMzkgNDEuNjI2LDUuNTAyIDQwLjg0Miw1LjUwMiBMNDAuODQyLDUuNTAyIFogTTQzLjc5NywzMC4wNjcgQzQzLjc5NywzMC40MjIgNDMuNTA4LDMwLjcxMSA0My4xNTMsMzAuNzExIEw0LjY0NSwzMC43MTEgQzQuMjg5LDMwLjcxMSA0LDMwLjQyMiA0LDMwLjA2NyBMNCw0LjY0NCBDNCw0LjI4OSA0LjI4OSw0IDQuNjQ1LDQgTDQzLjE1Myw0IEM0My41MDgsNCA0My43OTcsNC4yODkgNDMuNzk3LDQuNjQ0IEw0My43OTcsMzAuMDY3IFogTTQzLjE1MywyIEw0LjY0NSwyIEMzLjE4NywyIDIsMy4xODYgMiw0LjY0NCBMMiwzMC4wNjcgQzIsMzEuNTI1IDMuMTg3LDMyLjcxMSA0LjY0NSwzMi43MTEgTDQzLjE1MywzMi43MTEgQzQ0LjYxMSwzMi43MTEgNDUuNzk3LDMxLjUyNSA0NS43OTcsMzAuMDY3IEw0NS43OTcsNC42NDQgQzQ1Ljc5NywzLjE4NiA0NC42MTEsMiA0My4xNTMsMiBMNDMuMTUzLDIgWiIgaWQ9IkZpbGwtMyIgZmlsbD0iIzIzMkYzRCI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="610" y="137.0" width="30" height="30"/><text x="676.0" y="148.0" font-size="12.9" text-anchor="middle" fill="#18121d" font-weight="bold">画面</text><text x="676.0" y="168.0" font-size="10.8" text-anchor="middle" fill="#7d5fa3" font-weight="normal">応答</text></svg>
+  </div>
+  <figcaption>1個のボリュームDTOの組み立て経路と再利用判定の範囲。</figcaption>
+</figure>
+
+        <p>再利用判定では以下のコードのように値のFieldのみを比較します。そのため<code>expireAfterWrite(30s)</code>で設定した時間が経過するまで以前のDTOが返される可能性があります。</p>
+
+        <pre data-lang="java"><code>boolean canReuse(VolumeDto cached, CinderVolume fresh) {
+    return cached.status().equals(fresh.status())
+        &amp;&amp; cached.name().equals(fresh.name())
+        &amp;&amp; cached.size() == fresh.size()
+        &amp;&amp; cached.description().equals(fresh.description())
+        &amp;&amp; cached.volumeType().equals(fresh.volumeType())
+        &amp;&amp; cached.migrationStatus().equals(fresh.migrationStatus());
+    // projectName、messages、groupInfoは比較されません。
+    // これらの値だけが変更された場合は以前のDTOの再利用が阻止されません。
+}</code></pre>
+
+        <h3 id="empty-result">追加対応: 空の結果を格納していなかったCache</h3>
+
+        <p>Project Volume画面の追加対応でエラーMessage Cacheのもう1つの不具合を発見しました。エラーMessage Cacheは0件の結果を格納していなかったため結果が0件である間はリクエストごとに外部APIを再び呼び出していました。</p>
+
+        <pre data-lang="java"><code>// 自作CacheからエラーMessageを読み取ります。
 List&lt;Message&gt; messages = manager.list(Message.class);
 
-// 空なら毎回また外部 API を呼ぶ
+// 空の場合は毎回外部APIを再び呼び出します。
 if (messages == null || messages.isEmpty()) {
     client.messages().list(...)
-          // 0 件なら forEach が回らず何も保存しません。
+          // 0件の場合はforEachが一度も実行されず何も格納されません。
           .forEach(r -&gt; manager.set(Message.class, r.getResourceUuid(), r));
 }</code></pre>
 
-        <p>2 つが重なっています。</p>
+        <p>私のコミットではMessageを1回の呼び出しで取得してボリュームごとに分けて格納し<span class="em-hot hl-good">空の一覧も格納するようにしました</span>。Cacheに値が保持されている間は次のリクエストに格納済みの結果が返されます。管理者向けボリューム一覧もこのコードを経由します。この変更が本記事の最後の構成に含まれていたかどうかは記録から確認できません。</p>
+
+<figure class="diagram fig-play">
+  <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 228" font-family="Pretendard,'Noto Sans KR',sans-serif" font-size="12" fill="#18121d"><rect width="720" height="228" fill="#fffdfa"/><defs><symbol id="nempty-i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol><symbol id="nempty-i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol><symbol id="nempty-i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol><symbol id="nempty-i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></symbol><symbol id="nempty-i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="nempty-i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol><symbol id="nempty-i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol><marker id="nempty-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8f86a0"/></marker><pattern id="nempty-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde6da"/><line x1="0" y1="0" x2="0" y2="7" stroke="#f47230" stroke-width="2.4"/></pattern></defs><text x="16.0" y="24.0" font-size="12.9" text-anchor="start" fill="#18121d" font-weight="bold">修正前</text><g data-s="1"><rect x="16" y="36" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="91.0" y="64.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">Queryが0件を返却</text></g><g data-s="2"><line x1="168" y1="59" x2="193" y2="59" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="196" y="36" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="271.0" y="64.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">格納Loopの実行回数0回</text></g><g data-s="3"><line x1="348" y1="59" x2="373" y2="59" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="376" y="36" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="451.0" y="64.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">空のCache</text><line x1="528" y1="59" x2="553" y2="59" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="556" y="36" width="150" height="46" rx="4" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="631.0" y="57.0" font-size="12" text-anchor="middle" fill="#d62976" font-weight="bold"><tspan x="631.0">次のリクエストも</tspan><tspan x="631.0" dy="15">外部APIを呼び出し</tspan></text></g><text x="16.0" y="118.0" font-size="12.9" text-anchor="start" fill="#18121d" font-weight="bold">修正後</text><g data-s="1"><rect x="16" y="130" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="91.0" y="158.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">Queryが0件を返却</text></g><g data-s="2"><line x1="168" y1="153" x2="193" y2="153" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="196" y="130" width="150" height="46" rx="4" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="271.0" y="158.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold">空の一覧も格納</text></g><g data-s="3"><line x1="348" y1="153" x2="373" y2="153" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="376" y="130" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="451.0" y="151.0" font-size="12" text-anchor="middle" fill="#18121d" font-weight="bold"><tspan x="451.0">Cacheに</tspan><tspan x="451.0" dy="15">空の一覧を保持</tspan></text><line x1="528" y1="153" x2="553" y2="153" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nempty-ah)"/><rect x="556" y="130" width="150" height="46" rx="4" fill="#fff" stroke="#6b4a94" stroke-width="1.4"/><text x="631.0" y="151.0" font-size="12" text-anchor="middle" fill="#5b3fc4" font-weight="bold"><tspan x="631.0">次のリクエストには</tspan><tspan x="631.0" dy="15">Cacheから応答</tspan></text></g><rect x="16" y="200" width="26" height="16" fill="#fff" stroke="#d62976" stroke-width="2.4"/><text x="48" y="213.0" font-size="11.2" text-anchor="start" fill="#18121d" font-weight="normal">変更箇所</text></svg>
+  </div>
+  <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>再開</button></div>
+  <ol class="fp-steps"><li><span>どちらの場合もQueryは0件を返します。</span></li><li><span>修正前は格納Loopの実行回数が0回です。<br>修正後は空の一覧も格納されます。</span></li><li><span>修正前はCacheが空であるため次のリクエストも外部APIを呼び出します。<br>修正後はCacheに空の一覧が保持されているため次のリクエストにはCacheから応答します。</span></li></ol>
+  <figcaption>空のQuery結果をCacheに格納するかどうかによる呼び出し経路。</figcaption>
+</figure>
+
+        <h3 id="remaining-risks">最終コードに残されたリスク</h3>
+
+        <p>以下は最終コードを読み直した際に発見した潜在的な問題です。今回の測定データからは実際に発生するかどうかを確認できず最終コードには関連する修正もありません。</p>
 
         <ul>
-          <li><strong>0 件なら何も保存されません。</strong><code>forEach</code> が一度も回らないからです。
-          <strong>取得結果が 0 件だとその答えが Cache に残らないので次のリクエストがまた外部 API を呼びます。</strong>
-          原本には「0 件がどれくらい頻繁だったか」が残っていません。構造がそうだというところまでが
-          確認できた範囲です。</li>
-          <li>検査と保存のあいだが開いています。複数の Thread が同時に <code>isEmpty()</code>
-          を通過すると全部が外部 API を呼びます。</li>
+          <li>Volume Group Cacheをクリアしない更新経路
+            <ul><li>ボリュームDTO CacheはクリアするがGroup Cacheはクリアしない構造</li><li>Group名の変更後は30sの更新時間が経過して次の検索が行われるまで以前の名前が表示される可能性</li></ul></li>
+          <li>非同期検索結果の格納順序
+            <ul><li>先に開始されて以前の値を取得した検索の結果が後から格納されると先に格納された新しい値を上書きする可能性</li></ul></li>
+          <li>更新失敗時の処理
+            <ul><li>失敗を<code>log.warn</code>にのみ記録して以前の値を返し続ける処理</li></ul></li>
+          <li>一覧APIのQuery条件
+            <ul><li>最終コードではリクエストのQuery条件(<code>filteringParams</code>)を読み取らず一覧全体を返却</li><li>現在の画面は条件を指定せずに一覧全体をリクエストしてBrowser内で検索するため画面上の結果に違いなし</li><li>条件を指定するClientにも条件を適用せず一覧全体を返却</li></ul></li>
         </ul>
 
-        <p>「無い」を入れない Cache はその答えについては Cache ではありません。</p>
+        <h3 id="limits">限界</h3>
+        <div class="cf-panel cf-panel--warning" aria-label="限界"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M10 5.5v5.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="14.3" r="1.1" fill="#fff"/></svg><p class="co-title">今回の測定では確認できないこと</p><ul><li>各構成の測定に使用したコードのバージョン<ul><li>各構成とコミットを対応付ける記録なし</li></ul></li><li>構成ごとに1回の測定<ul><li>繰り返し測定した場合の分散は確認不可</li></ul></li><li>ベースライン構成のP50とP99<ul><li>600sのTimeoutが適用された値</li><li>Timeoutで終了したリクエストの実際の完了時間は未確認</li><li>サンプル数54件ではP99は分布の上位数件のサンプルによって決まる値</li></ul></li><li>Throughput<ul><li>JMeterの同時ユーザー50人はそれぞれ応答を受け取った後に2~5s待機して再びリクエスト</li><li>平均待機時間が3.5sの場合は応答時間が0sであっても負荷モデルの上限は約14req/s</li><li>12.82req/sはこの負荷設定で観測されたThroughputでありServerの最大Throughputではない</li></ul></li><li>記録に残っていない項目<ul><li>JMeterのリクエストのQuery条件</li><li>データ規模(ボリューム数、Project数、Group数)</li><li>測定開始時のCacheの状態</li></ul></li><li>DTOの組み立て処理の調整とCaffeineへの置き換え<ul><li>構成ごとの測定のみで個々の変更の効果は確認不可</li></ul></li><li>社内製品であるためコードは一般化した形式で掲載</li></ul></div>
 
-                <figure class="diagram fig-play">
-          <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロールできる図">
-            <svg viewBox="0 0 720 176" role="img" aria-labelledby="empty-t empty-d" xmlns="http://www.w3.org/2000/svg">
-              <title id="empty-t">0 件を入れない Cache は、その答えについて Cache ではない</title>
-              <desc id="empty-d">上のカードが修正前です。取得結果が 0 件だと保存ループが一度も回らず、
-              Cache に何も残らないまま次のリクエストがまた外部 API を呼びます。取得結果が 0 件のあいだは、
-              この経路に Cache が無いのと同じです。下のカードが修正後で、空のリストも値として保存するので
-              次のリクエストは Cache から答えを受け取ります。</desc>
-
-              <rect x="0" y="0" width="720" height="76" rx="10" fill="rgba(214,41,118,0.06)"/>
-              <rect x="10" y="10" width="72" height="22" rx="11" fill="none" stroke="#d62976" stroke-width="1.5"/>
-              <text x="46" y="26" font-size="12" fill="#d62976" font-weight="700" text-anchor="middle">AS-IS</text>
-              <g data-s="1"><rect x="98" y="40" width="126" height="24" rx="4" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="161" y="56" font-size="12" fill="#18121d" text-anchor="middle">取得結果 0 件</text></g>
-              <g data-s="2"><path d="M224 52 H 262" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#e-arA)"/>
-              <rect x="270" y="40" width="176" height="24" rx="4" fill="none" stroke="#d62976" stroke-width="2"/>
-              <text x="358" y="56" font-size="12" fill="#d62976" font-weight="700" text-anchor="middle">保存ループ 0 回</text></g>
-              <g data-s="3"><path d="M446 52 H 484" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#e-arA)"/>
-              <rect x="492" y="40" width="218" height="24" rx="4" fill="none" stroke="#d62976" stroke-width="2"/>
-              <text x="601" y="56" font-size="12" fill="#d62976" font-weight="700" text-anchor="middle">次のリクエストも外部 API</text></g>
-
-              <rect x="0" y="88" width="720" height="76" rx="10" fill="rgba(79,91,213,0.06)"/>
-              <rect x="10" y="98" width="72" height="22" rx="11" fill="none" stroke="#4f5bd5" stroke-width="1.5"/>
-              <text x="46" y="114" font-size="12" fill="#4f5bd5" font-weight="700" text-anchor="middle">TO-BE</text>
-              <g data-s="1"><rect x="98" y="128" width="126" height="24" rx="4" fill="none" stroke="#3b3344" stroke-width="1.5"/>
-              <text x="161" y="144" font-size="12" fill="#18121d" text-anchor="middle">取得結果 0 件</text></g>
-              <g data-s="2"><path d="M224 140 H 262" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#e-arB)"/>
-              <rect x="270" y="128" width="176" height="24" rx="4" fill="none" stroke="#4f5bd5" stroke-width="2"/>
-              <text x="358" y="144" font-size="12" fill="#4f5bd5" font-weight="700" text-anchor="middle">空のリストも保存</text></g>
-              <g data-s="3"><path d="M446 140 H 484" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#e-arB)"/>
-              <rect x="492" y="128" width="218" height="24" rx="4" fill="none" stroke="#4f5bd5" stroke-width="2"/>
-              <text x="601" y="144" font-size="12" fill="#4f5bd5" font-weight="700" text-anchor="middle">次のリクエストは Cache から</text></g>
-              <defs>
-                <marker id="e-arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#d62976"/>
-                </marker>
-                <marker id="e-arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto-start-reverse">
-                  <path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/>
-                </marker>
-              </defs>
-            </svg>
-          </div>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>両方のカードで取得結果が 0 件です。</span></li><li><span>修正前は保存ループが 0 回で Cache に何も入りません。<br>修正後は空のリストも保存します。</span></li><li><span>修正前は次のリクエストも外部 API を呼びます。<br>修正後は次のリクエストが Cache から答えます。</span></li></ol>
-          <figcaption>空のリストを保存しないと結果が 0 件のあいだ Cache は空のままです。そのたびに外部 API を
-          また呼ぶことになります。</figcaption>
-        </figure>
-
-        <h2 id="なぜ並ぶ">理由: ConcurrentHashMap でも列はできます<a class="anchor" href="#なぜ並ぶ" aria-label="この節へのリンク">#</a></h2>
-
-        <p><code>ConcurrentHashMap</code> はマップ全体を Lock しません。だから「並行データ構造を使ったから
-        大丈夫」と読みやすいのです。ところが <code>computeIfAbsent</code> は
-        <strong>そのキーが住む枠(Bin)を Lock して</strong>マッピング関数を回します。</p>
-
-        <blockquote><p><strong>同じキーは完全に塞がります。</strong>そしてその時間はマッピング関数がする仕事の
-        時間です。別のキーでも hash が同じ枠に落ちれば一緒に塞がります。</p></blockquote>
-
-        <p>マッピング関数がメモリ上の計算ならその時間はマイクロ秒です。ところがここでは
-        ネットワークの往復でした。ミリ秒単位ではなく数十から数百ミリ秒です。</p>
-
-        <p>社内文書ではこれを「セグメント Lock」と書いていました。しかし正確ではありません。
-        セグメントは Java 7 の実装です。Java 8 から <code>ConcurrentHashMap</code> は Bin 単位で
-        Lock します。誤った名前を使うと次の人が間違った場所を探しに行くことになります。</p>
-
-        <h2 id="修正">修正: Lock をうまく扱うのではなく Lock に入る理由をなくしました<a class="anchor" href="#修正" aria-label="この節へのリンク">#</a></h2>
-
-        <p>先にはっきりさせておくことがあります。<strong><code>computeIfAbsent</code> も同じキーの
-        マッピング関数は 1 つだけ実行します。残りは待ちます。</strong>Caffeine の <code>LoadingCache</code> に
-        変えても列が消えるわけではありません。2 つの違いは「並ぶかどうか」ではなく
-        <strong>マップの Lock を握ったまま待つかどうか</strong>です。その差だけで 10 分が 23ms になるわけでもありません。
-        (マッピング関数が <code>null</code> を返すと何も保存されません。次の呼び出しがまた計算します。
-        削除済みのグループを引く経路がそれです。)</p>
-
-        <p>ですからこの画面でやったことは Lock をうまく扱う方ではなく Lock に入る理由をなくす方
-        でした。自作の Cache と <code>synchronized</code> ブロックを取り除いて Caffeine に替えました。
-        キーごとに Loader が 1 つと保証されるので Stampede を防ぐために別途 Lock を掛ける必要がなくなります。</p>
-
-        <p>⑥ で得たのは 更新の方式です。値が古くなったら消して次の人に埋めさせる代わりに
-        古い値をそのまま返しながら裏で読み直します。
-        この性質は 値がすでにあるときにだけ現れます。そのキーを最初に引くリクエストは
-        Loader が終わるまで待ちます。</p>
-
-        <p>この画面で実際に変えたのは 5 つです。</p>
-
-        <ul>
-          <li>自作の Cache を Caffeine に替えました。<code>CacheManager</code> と
-          <code>synchronized</code> ブロックがしていた仕事をライブラリがします。</li>
-          <li>更新を裏に回しました。<code>refreshAfterWrite(5s)</code> により
-          一覧の取得は持っている値をすぐ返します。更新は裏で起きます。</li>
-          <li>サーバー起動時に先に埋めます。<code>ApplicationReadyEvent</code> を受けて
-          <code>CompletableFuture.runAsync</code> で埋めます。起動を止めません。
-          ですからこれはコールドスタートを無くす仕掛けではなく出くわす確率を下げる仕掛けです。
-          Warming が終わる前に来た最初のリクエストはやはり自分で読みます。Warming が失敗したときも同じです。
-          設計文書ではこの段階を「同期 Warming」と書いていました。しかしコードは <code>runAsync</code> でした。
-          文書ではなくコードを書きました。</li>
-          <li>ボリュームを作成または削除したら Cache を無効化します。ただし消して空のままにはしません。
-          持っていた値を残したまま裏で読み直して原子的に差し替えます。</li>
-          <li>volume group を修正する経路がボリュームの Cache を無効化していませんでした。
-          自分の Cache だけ消しました。ボリュームの DTO Cache はそのままでした。修正の経路で両方を一緒に
-          無効化するよう直しました。</li>
-        </ul>
-
-        <h2 id="整合性">整合性: Cache を消すと次の人が遅くなります<a class="anchor" href="#整合性" aria-label="この節へのリンク">#</a></h2>
-
-        <p>Cache を入れると いつ消すのかが付いてきます。ボリュームを作成または削除すると一覧が
-        変わるので無効化しなければなりません。ところが 無効化した直後の取得は外部 API を通ります。
-        消した本人ではなくその次に入ってきた人がそのコストを払います。</p>
-
-        <p>そこで 既存の値を残したまま裏で埋め直す方式にしました。しばらく古い値を見せることと
-        誰か 1 人が遅くなることのあいだの取引です。<strong>5 秒という数字には根拠があります。</strong>
-        画面が 5 秒ごとに一覧を取り直しているのでその周期のあいだだけ古ければよいとチームで合意した値です。</p>
-
-        <p>ただし <strong>「5 秒」は上限ではありません。</strong>ボリューム一覧に掛けてあるのは
-        <code>refreshAfterWrite(5s)</code> だけです。期限切れはありません。読み直しは
-        5 秒が過ぎたあとに誰かがその値をまた引いたときに始まります。その人は古い値を受け取ります。
-        誰も引かなければ更新も起きません。読み直しに失敗すれば古い値がそのまま残ります。
-        つまり値がどれだけ古くなりうるかに 決まった天井がありません。
-        期限切れも一緒に掛ければ天井はできます。ところがその瞬間この節の最初の段落に戻ります。
-        誰か 1 人がそのコストを払います。</p>
-
-        <h2 id="反論">反論: 「Thread を増やせばいいのでは?」<a class="anchor" href="#反論" aria-label="この節へのリンク">#</a></h2>
-
-        <p>まっさきに出てくる処方です。ここでは間違いです。</p>
-
-        <p>塞いでいるのが Thread の数ではなく <strong>キー 1 つ</strong>だからです。Thread を増やしても
-        同じキーの前に並ぶ人が増えるだけです。② と ④ がまさにそこで分かれます。
-        並列に変えると <strong>中央値は 21 倍速くなりました。P99 は 1.9 倍遅くなりました。</strong>
-        列が短くなったのではなく分布が広がったのです。
-        リクエストがどの順で終わったかは測っていません。2 つのパーセンタイルが逆に動いた
-        というところまでがこの試験の言えるすべてです。</p>
-
-        <p>同じ理由で Executor を大きくするのも答えではありません。列が短くなるのではなく
-        並ぶ人が席をより多く占めるだけです。</p>
-
-        <h2 id="測定">測定: 同じ条件で前後を測りました<a class="anchor" href="#測定" aria-label="この節へのリンク">#</a></h2>
-
-        <p>負荷条件は前後で同じです。<strong>同時ユーザー 50 名、Ramp-Up 2 分、継続 10 分、
-        Think Time 2〜5 秒。</strong>変えたのはコードだけです。</p>
-
-        <div class="table-scroll">
-<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
-<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると残りが見えます">
-        <table>
-          <caption class="sr-only">管理ボリューム画面の改善前後の比較。</caption>
-          <thead><tr><th>指標</th><th>修正前</th><th>修正後</th></tr></thead>
-          <tbody>
-            <tr><td>エラー率</td><td>83.3%</td><td><strong>0%</strong></td></tr>
-            <tr><td>P99</td><td>10 分 Timeout</td><td>23 ms</td></tr>
-            <tr><td>スループット</td><td>0.06 req/s</td><td>12.82 req/s</td></tr>
-            <tr><td>Apdex</td><td>0.0</td><td>1.000</td></tr>
-          </tbody>
-        </table>
-        </div>
-        </div>
-        <p class="table-note">サンプル 54 件のうち 45 件が失敗しました。エラー率は 83.3% です。レポートのエラー表には
-        <code>java.net.SocketTimeoutException · Read timed out</code> の 1 種類だけが 45 件出ています。
-        失敗はすべて Timeout でした。</p>
-
-        <p>同じ欠陥を残りの 3 画面でも見つけて直しました。4 画面とも同じ方向に動きました。</p>
-
-                <figure class="diagram">
-          <img src="../../assets/figures/volume-jmeter-before.png" alt="修正前の JMeter レポート。Apdex 0.000、サンプル 54 件のうち 45 件が失敗、エラー率 83.33%、P99 600,017 ミリ秒。エラーはすべて read timeout。" loading="lazy" width="876" height="571">
-          <figcaption>修正前(構成 ①)の JMeter レポートです。サンプル 54 件のうち 45 件が失敗しました。
-          <strong>エラーはすべて <code>Read timed out</code></strong> でした。P99 が 600,017ms です。
-          つまり Timeout 上限の 10 分にそのまま当たっています。</figcaption>
-        </figure>
-
-        <figure class="diagram">
-          <img src="../../assets/figures/volume-jmeter-after.png" alt="修正後の JMeter レポート。Apdex 1.000、サンプル 7,658 件がすべて成功、平均 5.34 ミリ秒、P99 23 ミリ秒、毎秒 12.82 件。" loading="lazy" width="645" height="317">
-          <figcaption>修正後(構成 ⑥)です。試験の継続時間の設定は同じです。<strong>終わったサンプルが 54 件から
-          7,658 件</strong>になりました。スループットでは 0.06 から 12.82 件/秒です。中央値 4ms、P99 23ms、
-          Apdex 1.000 です。</figcaption>
-        </figure>
-
-        <h2 id="限界">限界: この記事が主張しないこと<a class="anchor" href="#限界" aria-label="この節へのリンク">#</a></h2>
-
-        <ul>
-          <li>運用の数値ではありません。隔離した試験環境で JMeter により測った値です。
-          「10 分」は負荷試験の Timeout 上限です。ユーザーが実際に待った時間ではありません。</li>
-          <li>並列化が悪いという話ではありません。このコードで並列化が害になった理由として
-          Lock の中のネットワークを疑っています。その Lock を外したあとは並列化が効きます。
-          ただし疑いの根拠はコードであってこの試験ではありません。</li>
-          <li>Caffeine でなければならないわけでもありません。必要な性質は「キーごとに Loader 1 つ」
-          であって特定のライブラリではありません。自作でもよいです。ただし自作したことがこの記事の原因でした。</li>
-          <li><strong>4 画面の数値を 1 つの原因に帰しません。</strong>画面ごとに枝葉の原因が少しずつ違います。
-          この記事が詳しく書いたのは最初の画面だけです。</li>
-          <li><strong>23ms は 7,658 件全体の集計 P99</strong> であって Cache ヒットのサンプルだけを選んだ値では
-          ありません。原本が Cache hit として説明しているのは中央値 4ms のほうです。</li>
-          <li>⑤ と ⑥ の改善を 1 つずつ帰属できません。原本は ⑤ を
-          <code>addMoreInfo() optimized</code> としか書いていません。その中に複数の修正が一緒に入っています。</li>
-          <li>並列が悪化した理由はこの試験では切り分けられません。Lock 競合という説明は
-          コードを読んで立てたものです。</li>
-        </ul>
-
-        <div class="wrapup">
-        <h2 id="おわりに">おわりに<a class="anchor" href="#おわりに" aria-label="この節へのリンク">#</a></h2>
-
-        <ul>
-          <li><strong>並列化が遅くする側に回ることがあります。</strong>無かった競合を作ってしまえばそうなります。</li>
-          <li><code>computeIfAbsent</code> のマッピング関数は <strong>短く単純であるべきです。</strong>
-          Java の文書がそう書いています。その中に I/O があればそのキーは往復の時間だけ Lock されます。</li>
-          <li>「無い」も値です。0 件を入れない Cache は取得結果が 0 件のあいだ Cache ではありません。</li>
-          <li>並行データ構造を使ったことと競合が無いことは別の主張です。</li>
-        </ul>
-
-        <p>最後に 1 行だけ残すならこれです。
-        「直す前と後」だけを測ると何が効いたのか分かりません。
-        6 通りの構成を分けて測って初めて並列化がこのコードで害になる区間があると見えました。</p>
-
-        <p>次回は同じ製品の別の画面です。今度は コードに問題が無かったのに
-        Instance 20 個の取得に 54 秒かかりました。</p>
-
-        <p>お読みいただきありがとうございました。</p>
-        </div>
+        <p>本記事の測定値は1個の管理者向けボリューム一覧APIを対象としたものです。Cacheを固定して逐次呼び出しと並列呼び出しのみを比較した結果は<a href="parallelism-made-the-tail-worse.html">並列化したら Volume 一覧の p99 が1.85倍に悪化した</a>にまとめています。</p>
 
 </article>
     </main>
