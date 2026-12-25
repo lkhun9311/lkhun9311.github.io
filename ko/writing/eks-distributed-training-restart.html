@@ -30,7 +30,7 @@
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta name="description" content="기존 분산 학습 Job은 Rank 하나를 잃으면 전체가 실패했습니다. 두 Rank를 함께 재시작해 EFS Checkpoint에서 재개하도록 구현하고 EKS에서 장애 4종을 2건씩 만들었더니 8건 모두 기준 실행 대비 1e-6 이내의 최종 Parameter로 끝났습니다. Instance 종료 복구의 대부분은 EC2의 terminated 보고를 기다린 335.7~345.4s였습니다." />
   <!-- og:end -->
-  <link rel="stylesheet" href="../../assets/styles.css?v=8080eee3f1" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -125,9 +125,9 @@
         Indexed Job이 <code>backoffLimit</code> 0으로 돌았고 기존 MLTrainingJob 구현은 분산 Job에 Checkpoint를 담을 상태 Volume을 붙일 수 없었습니다.
         그래서 학습 도중 GPU 하나나 Instance 하나를 잃으면 <span class="em-hot hl-bad">그때까지의 학습 진행 상태가 사라졌습니다</span>.</p>
 
-        <p>저는 두 Rank를 함께 재시작해 EFS의 Checkpoint에서 재개하도록 구현했습니다.
+        <p>저는 두 Rank를 함께 재시작해 EFS의 Checkpoint에서 재개하기로 정했습니다. 이 결정을 실험 3개(A, B, C)로 검증했습니다. 실험 A와 C는 EKS에서, 실험 B는 한 대짜리 kind 클러스터에서 돌렸고 모두 실제 A10G를 썼습니다. 아래 표가 세 실험을 정의합니다.
         설계는 두 Rank가 모두 멈춘 것을 확인한 뒤에만 새 실행을 만든다는 조건을 둡니다. 2026-11-04 구현에서 이 확인이 빠져 있던 경로는 설계 절에 따로 적었습니다.
-        2026-11-04에 GPU Node가 ap-northeast-2a에 있는 EKS에서 g5.xlarge Node로 2 Rank NCCL 학습 Job을 돌리며 장애 조건 4개마다 장애 주입 사례를 2건씩 실행했습니다.
+        실험 A는 2026-11-04에 GPU Node가 ap-northeast-2a에 있는 EKS에서 g5.xlarge Node로 2 Rank NCCL 학습 Job을 돌리며 장애 조건 4개마다 장애 주입 사례를 2건씩 실행했습니다.
         Trainer는 Checkpoint 저장 중에 Rank 1을 <code>SIGKILL</code>로 끊었습니다.
         외부에서는 Rank 1 Node의 DCGM Cache에 Xid 79 값을 넣거나 EC2 API로 Rank 1 Instance를 종료했습니다.
         Instance 종료는 빈 Spare Node가 있는 경우와 교체 Node를 기다리는 경우로 나눴습니다.
@@ -137,6 +137,23 @@
         잃은 Step은 건마다 0 또는 1이었습니다.
         Instance 종료 사례의 복구 중앙값은 Spare Node 재개 2건에서 346.3s이었고 교체 Node 대기 2건에서 411.2s이었습니다.
         그 대부분은 <span class="em-hot hl-key">EC2가 Instance를 terminated로 보고하기까지 기다린 시간</span>이었습니다.</p>
+
+        <p>실험 B는 Platform이 GPU 장애를 얼마나 빨리 감지하는지 쟀고 실험 C는 실제 언어 모델 학습에서도 재시작과 복구를 쟀습니다. 실험마다 절이 따로 있고 수치는 합치지 않습니다.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">실험 A, B, C의 워크로드, 규모, 장애 유형, 유형별 사례 수와 결과.</caption>
+          <thead><tr><th>실험</th><th>워크로드</th><th>규모</th><th>장애 유형</th><th>유형별 사례</th><th>결과</th></tr></thead>
+          <tbody>
+            <tr><td>A (2026-11-04)</td><td>30 Step 테스트 Trainer와 2 Rank NCCL</td><td>g5.xlarge Node 3대에 Node마다 A10G 1장인 EKS (교체 대기 사례는 Node 2대)</td><td>Rank 종료, DCGM Xid 79 주입, Spare Node가 있는 Instance 종료, 교체 Node를 기다리는 Instance 종료</td><td>유형마다 2건 (모두 8건)</td><td><span class="em-hot hl-good">8건 중 8건 재개</span>; 최종 Parameter는 기준 실행 대비 1e-6 이내; 잃은 Step은 0 또는 1</td></tr>
+            <tr><td>B (2026-11-01)</td><td>학습 없음, Scheduling 확인용 BusyBox 테스트 Pod</td><td>A10G 1장이 있는 EC2 g5.2xlarge Spot Instance 1대 위의 kind</td><td>Xid 79, ECC double-bit, Single-bit ECC, 장애 없음 (DCGM 값 주입)</td><td>조건마다 5건 (모두 20건)</td><td>감지 상한 중앙값은 Xid 79 <span class="em-hot hl-good">1.634s</span>이고 ECC double-bit 1.666s; Single-bit ECC와 장애 없음은 무반응</td></tr>
+            <tr><td>C (2026-12-13)</td><td>300 Step의 nanoGPT와 2 Rank NCCL DDP</td><td>g5.xlarge Spot Node 2대에 Node마다 A10G 1장이고 Spare Node 없는 EKS</td><td>Rank 종료, 정지(stall), 교체 Node를 기다리는 Instance 종료</td><td>유형마다 3건 (모두 9건)</td><td><span class="em-hot hl-good">9건 모두 기준 실행과 동일</span>; 매 Step의 Loss와 최종 State dict digest 모두 일치; 복구 중앙값은 Rank 종료 11.7s와 정지 71.2s와 교체 대기 386.7s</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
 
         <h2 id="장애-영역">장애 영역별 재개 Node<a class="anchor" href="#장애-영역" aria-label="이 절로 가는 링크">#</a></h2>
 
@@ -609,11 +626,11 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=92ac1df39a"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
-  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
   <script>
     (function () {
       var el = document.querySelector(".article-aside");
