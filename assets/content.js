@@ -1484,9 +1484,9 @@
           url: "writing/paid-gpu-run-staged-checks.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
-          desc: "A paid EKS GPU session failed in 3 ways after its kind rehearsal passed. Splitting the checks into 4 stages caught 2 defects in the next session before GPU allocation.",
-          desc_ja: "有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の失敗が発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。",
-          desc_ko: "kind 리허설을 통과한 유료 EKS GPU Session이 3가지 방식으로 실패했습니다. 점검을 4단계로 나누자 다음 Session에서 GPU 할당 전에 결함 2건을 찾았습니다.",
+          desc: "A paid EKS GPU session had 4 failures of 3 kinds after its kind rehearsal passed. Splitting the checks into 4 stages caught 2 defects in the next session before GPU allocation.",
+          desc_ja: "有料EKSセッション内の各実験で1回のkindリハーサルと1回のレビューを実施しましたが実行環境の違い、devの変更によるハーネスの破損、EKSでしか確認できないNetworkPolicyの挙動という3種類の障害が4件発生しました。有料実行前の確認を4段階に分けた結果、次の実験ではGPUを確保する前に第2段階で2件の不具合を検出しました。",
+          desc_ko: "kind 리허설을 통과한 유료 EKS GPU Session에서 3가지 유형의 장애 4건이 발생했습니다. 점검을 4단계로 나누자 다음 Session에서 GPU 할당 전에 결함 2건을 찾았습니다.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Verification", "Troubleshooting"]
         },
         {
