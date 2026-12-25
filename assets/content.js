@@ -1381,9 +1381,9 @@
         },
         */
         {
-          title: "A 1,409ms Role Lookup Loop With 6 Unresolved IDs Triggering Repeated Project List Fetches",
-          title_ko: "ID 6개의 조회 실패로 Project 목록을 반복 조회한 1,409ms의 Role 조회 Loop",
-          title_ja: "未解決の6個のIDがプロジェクト一覧の再取得を繰り返し発生させた1,409msのロール検索ループ",
+          title: "Why Did a Role Lookup Take 1,409ms: 6 Unresolved IDs Caused Repeated Project List Fetches",
+          title_ko: "Role 조회는 왜 1,409ms가 걸렸을까: 찾지 못한 ID 6개로 인한 Project 목록 반복 조회",
+          title_ja: "ロール検索はなぜ1,409msかかったのか: 解決できなかった6個のIDによるプロジェクト一覧の繰り返し取得",
           url: "writing/slow-screens-3-role-lookup.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "수정 전 실행 로그에서 사용자 페이지의 Role 행 Loop는 1,409ms였습니다. 미해결 Project ID 6개가 각각 Keystone에서 전체 Project 목록을 다시 가져왔기 때문입니다. 수정 후 Loop는 Cache가 만료된 실행에서 250ms, Cache가 유효한 실행에서 1ms를 기록했습니다.",
