@@ -255,6 +255,8 @@
     function enter(e) {
       box.textContent = "";
       var lines = this.getAttribute("data-tip").split("\n");
+      // A tip written as sentences shows one sentence per line without a bold heading line (user request, 2026-12-25).
+      box.classList.toggle("fig-tip-prose", /[.。]$/.test(lines[0]));
       for (var i = 0; i < lines.length; i++) {
         var d = document.createElement("div");
         d.textContent = lines[i];
