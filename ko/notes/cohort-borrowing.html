@@ -73,64 +73,51 @@
           <ul>
             <li><a href="#무엇">개요</a></li>
             <li><a href="#장치">Quota 회수와 장치 회수의 차이</a></li>
-            <li><a href="#오해">흔한 오해: Quota 반환과 서비스 복구의 혼동</a></li>
+            <li><a href="#오해">흔한 오해: Quota 반환과 Service 복구의 혼동</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="notes">
 
         <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p class="term-oneline"><strong>Cohort Borrowing은 같은 Cohort에 묶인 ClusterQueue끼리 서로 쓰지 않는 Quota를 빌려 쓰는 Kueue의 동작입니다.
-        Reclaim은 소유자가 빌려 준 Quota를 차용한 Workload의 선점으로 되찾는 동작입니다.</strong></p>
+        Reclaim은 적용되는 정책이 허용할 때 ClusterQueue가 Quota를 빌리고 있는 ClusterQueue의 Workload를 선점해 자신의 Nominal Quota를 되찾을 수 있게 하는 동작입니다.</strong></p>
 
-        <p>Kueue에서 ClusterQueue는 Workload에 Quota를 내주는 단위입니다. 여러 ClusterQueue를 한 Cohort로 묶으면
-        한 테넌트가 비워 둔 GPU를 다른 테넌트가 빌려 쓸 수 있습니다. 놀고 있는 장치를 줄이려는 설정입니다.</p>
+        <p>Kueue에서 ClusterQueue는 Workload의 Quota를 관리하는 단위입니다. 여러 ClusterQueue를 같은 Cohort로 묶으면 설정된 제한 안에서 다른 Tenant가 사용하지 않는 GPU Resource의 Quota를 빌려 쓸 수 있습니다. 이를 통해 Resource 사용률을 높일 수 있지만 물리 Device를 직접 할당하는 것은 아닙니다.</p>
 
-        <p>소유자가 돌아왔을 때 무슨 일이 일어날지는 <code>reclaimWithinCohort</code>가 정합니다.
-        <code>Never</code>는 소유자를 기다리게 하고 <code>Any</code>는 빌려 간 Workload를 선점해 Quota를 도로 가져옵니다.
-        차용자의 실행 시간을 고정한 한 쌍의 실행에서 두 값은 대가가 갈렸습니다. 회수를 끄면 버린 GPU-초는 0이었고
-        소유자가 10.1초를 기다렸습니다. 켜면 소유자는 약 120ms 만에 들어왔지만 39.3 GPU-초를 버렸습니다.</p>
+        <p><code>reclaimWithinCohort</code>는 새 Workload가 차용된 Quota를 회수하기 위한 선점을 일으킬 수 있는지 정하는 정책입니다. <code>Never</code>는 이 목적의 선점을 허용하지 않습니다. Classic Preemption에서 <code>Any</code>는 새 Workload가 자신의 ClusterQueue의 Nominal Quota 범위에 들어올 때 우선순위와 관계없이 Quota를 빌리는 ClusterQueue의 Workload를 선점할 수 있게 합니다. Fair Sharing에서는 별도의 Preemption Strategy가 적용됩니다.
+        차용자의 실행 시간을 고정한 실험 1쌍에서는 Admission 지연과 중단된 작업의 손실 사이에 차이가 나타났습니다. Reclaim을 끄면 소유자는 Admission까지 10.1초를 기다렸고 작업 중단으로 발생한 손실은 0GPU-s였습니다. Reclaim을 켜면 소유자는 약 120ms 만에 Admission을 통과했지만 손실은 39.3GPU-s였습니다. 이 GPU-s는 실제 GPU 연산 시간이 아니라 모의 GPU Resource의 사용 시간을 나타냅니다.</p>
 
         <h2 id="장치">Quota 회수와 장치 회수의 차이<a class="anchor" href="#장치" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>Reclaim이 먼저 돌려주는 것은 Quota입니다. 소유자의 Workload는 그 Quota로
-        <a href="admission-control.html">입장 판정</a>을 통과합니다. 그런데 GPU는 아직 차용자의 Pod가 쥐고 있습니다.
-        소유자의 Pod가 그 장치에 올라가려면 차용자의 Pod가 실제로 끝나야 합니다.</p>
+        <p>이번 실험에서 Reclaim은 차용자가 모의 GPU Resource를 반환하기 전에 Quota를 돌려줬습니다. 소유자의 Workload는 차용자의 Pod가 아직 Resource를 점유하고 있는 동안 그 Quota로 <a href="admission-control.html">Admission</a>을 통과했습니다. 소유자의 Pod는 해당 Resource가 사용 가능해진 뒤에야 이를 사용할 수 있습니다. Quota 반환과 Pod 종료의 순서는 Kueue의 Version과 Workload Integration 및 Quota 반환 정책에 따라 달라질 수 있습니다.</p>
 <figure class="diagram fig-play fp-trail">
 <svg viewBox="-2 -2 788 358" role="img" aria-labelledby="ncb-t ncb-d" class="figure-svg"><title id="ncb-t">Reclaim은 장치보다 Quota를 먼저 돌려줍니다</title><desc id="ncb-d">Kueue Cohort 틀 안에 GPU Quota의 주인인 ClusterQueue A와 빌리는 쪽인 ClusterQueue B가 있습니다. 오른쪽 점선 틀은 GPU가 있는 Node입니다. A가 쉬는 동안 B가 A의 Quota를 빌리고 B의 Pod가 GPU에서 돕니다. reclaimWithinCohort가 Any이면 A가 돌아올 때 B를 선점하고 A의 Quota가 돌아와 A의 Workload가 승인됩니다. B의 Pod는 SIGTERM을 받고 따르지 않으면 Grace Period가 끝날 때 강제로 종료됩니다. 그것이 끝난 뒤에야 A의 Pod가 GPU에 올라갑니다.</desc><defs><marker id="ncb-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="ncb-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="ncb-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="ncb-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="ncb-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="ncb-i2" viewBox="0 0 16 16"><path fill="#3a3340" d="M8.293 2h3.414L14 4.293v3.414l-6.5 6.5L1.793 8.5Zm.414 1-5.5 5.5L7.5 12.793l5.5-5.5V4.707L11.293 3ZM9 5.5a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9 5.5m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="440" height="350" rx="4" fill="none" stroke="#7266bc" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#7266bc"/><use href="#ncb-i0" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">Cohort</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">쓰지 않는 Quota를 빌려주는 Kueue ClusterQueue 묶음</tspan></text><rect x="480" y="1" width="302" height="350" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="480" y="1" width="26" height="26" fill="#8a8a8a"/><use href="#ncb-i1" x="485" y="6" width="16" height="16"/><text x="514" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">Node</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">GPU</tspan></text><g><use href="#ncb-i2" x="92.0" y="60" width="36" height="36"/><text x="110" y="114" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">ClusterQueue A</text><text x="110" y="130" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU Quota의 주인</text></g><g><use href="#ncb-i2" x="312.0" y="60" width="36" height="36"/><text x="330" y="114" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">ClusterQueue B</text><text x="330" y="130" font-size="11.5" fill="#8a8a8a" text-anchor="middle">빌리는 쪽</text></g><text x="220" y="330" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#8a8a8a" text-anchor="middle">reclaimWithinCohort: Any</text><rect x="560" y="150" width="140" height="90" rx="6" fill="#ffffff" stroke="#8f86a0" stroke-width="1.3"/><g data-s="1"><path d="M150 150 H 290" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#ncb-p)" data-draw="1:0"/><text x="220" y="172" font-size="12" fill="#d62976" text-anchor="middle">A가 쉬는 동안 B가 A의 Quota를 빌림</text><path d="M380 150 C 450 150, 500 195, 554 195" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#ncb-p)" data-draw="1:500"/><g data-pulse="1:900"><rect x="574" y="174" width="112" height="42" rx="6" fill="#fde9ef" stroke="#d62976" stroke-width="1.4"/><text x="630" y="200" font-size="12" fill="#d62976" text-anchor="middle">B의 Pod</text></g><g data-badge="1"><circle cx="350" cy="58" r="9" fill="#5b2a86"/><text x="350" y="62" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M290 205 H 150" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ncb-b)" data-draw="2:0"/><text x="220" y="227" font-size="12" fill="#4f5bd5" text-anchor="middle">A가 돌아오면 B를 선점하고 Nominal Quota까지 되찾음</text><g data-pulse="2:600"><rect x="60" y="250" width="100" height="28" rx="14" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="110" y="268" font-size="12" fill="#4f5bd5" text-anchor="middle">A 승인</text></g><g data-badge="2"><circle cx="130" cy="58" r="9" fill="#5b2a86"/><text x="130" y="62" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><text x="500" y="134" font-size="10.5" fill="#d62976">여기까지 B의 Pod가 GPU를 씀</text><text x="631" y="270" font-size="11" fill="#3a3340" text-anchor="middle">SIGTERM: 정상 종료</text><text x="631" y="286" font-size="11" fill="#3a3340" text-anchor="middle">또는 Grace Period 만료 시 강제 종료</text><g data-pulse="3:400"><rect x="574" y="174" width="112" height="42" rx="6" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.4"/><text x="630" y="200" font-size="12" fill="#4f5bd5" text-anchor="middle">A의 Pod</text></g><path d="M160 264 C 330 300, 480 220, 554 215" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ncb-b)" data-draw="3:0"/><text x="631" y="308" font-size="12" fill="#4f5bd5" text-anchor="middle">B의 Pod가 끝난 뒤에야 A의 Pod가 올라감</text><g data-badge="3"><circle cx="696" cy="146" r="9" fill="#5b2a86"/><text x="696" y="150" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
 <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
-<ol class="fp-steps"><li><span>A가 쉬는 동안 B가 A의 쓰지 않는 Quota를 빌립니다.<br>B의 Pod가 GPU에서 돕니다.</span></li><li><span>A가 돌아옵니다.<br>reclaimWithinCohort: Any이면 빌린 Workload를 선점하고 A는 자기 Nominal Quota까지 Quota를 되찾습니다.<br>A의 Workload가 Admission을 통과합니다.</span></li><li><span>B의 Pod는 끝날 때까지 GPU를 쥐고 있습니다.<br>SIGTERM을 받으면 정상 종료를 진행합니다.<br>Grace Period가 끝날 때까지 끝나지 않으면 kubelet이 강제로 종료합니다.<br>그 뒤에야 A의 Pod가 올라갑니다.</span></li></ol>
-<figcaption>Quota를 돌려받는 것과 장치를 돌려받는 것은 다릅니다. 한 측정에서 A는 111ms에 승인되었고 A의 Pod는 약 10초 뒤에 Ready가 되었습니다.</figcaption>
+<ol class="fp-steps"><li><span>A가 쉬는 동안 B가 A의 쓰지 않는 Quota를 빌립니다.<br>B의 Pod가 모의 GPU Resource를 점유합니다.</span></li><li><span>이번 실험에서는 A가 돌아오면 reclaimWithinCohort: Any 정책에 따라 차용한 Workload가 선점됩니다.<br>A는 자신의 Nominal Quota 범위 안에서 Quota를 되찾고 B의 Pod가 Resource를 반환하기 전에 Admission을 통과합니다.</span></li><li><span>B의 Pod는 종료 처리 중에도 모의 GPU Resource를 점유합니다.<br>일반적인 Pod 종료 과정에서는 kubelet의 요청에 따라 Container Runtime이 SIGTERM을 보낼 수 있습니다.<br>Grace Period가 끝날 때까지 Process가 종료되지 않으면 강제로 종료될 수 있습니다.<br>해당 Resource가 사용 가능해지면 A의 Pod가 이를 사용할 수 있습니다.</span></li></ol>
+<figcaption>Quota 회수와 Device를 사용할 수 있게 되는 시점은 다릅니다. 한 측정에서 A는 111ms 만에 Admission을 통과했고 A의 Pod는 그로부터 약 10초 뒤에 Ready가 되었습니다.</figcaption>
 </figure>
 
 
-        <p>선점은 차용자에게 종료 신호를 보내고 그 종료는 <a href="grace-period.html">Grace Period</a>를 기다립니다.
-        신호를 존중하는 작업은 곧바로 나갑니다. 신호를 무시하는 작업은 남은 일을 마치거나 Grace에서 잘릴 때까지 장치를 놓지 않습니다.
-        장치를 쥐고 있는 시간은 남은 작업과 Grace 가운데 짧은 쪽입니다.</p>
+        <p>선점은 차용자 Pod의 종료 처리를 유발할 수 있습니다. 일반적인 Pod 종료 과정에서는 kubelet이 Container Runtime에 Container의 정지를 요청합니다. 종료 신호를 처리하는 Process는 <a href="grace-period.html">Grace Period</a>가 끝나기 전에 종료 처리를 시작할 수 있습니다. 신호를 무시하는 Process는 스스로 종료되거나 강제로 종료될 때까지 실행을 지속할 수 있습니다. 이처럼 단순한 실험에서는 남은 실행 시간과 Grace Period가 Resource를 사용할 수 있게 되는 시점을 좌우하는 주요 요인이 될 수 있습니다.</p>
 
-        <p>실측에서 그 틈이 드러났습니다. 차용자를 <code>sh -c "sleep N"</code>으로 돌렸더니 <code>sleep</code>이 PID 1이 되었습니다.
-        PID 1은 핸들러가 없으면 SIGTERM을 무시합니다. 소유자의 Workload는 111ms 만에 입장했지만
-        소유자의 Pod가 Ready가 된 것은 그로부터 약 10초 뒤였습니다.</p>
+        <p>실측에서 그 시간 차이가 드러났습니다. 차용자를 <code>sh -c "sleep N"</code>으로 실행한 이번 실험에서는 <code>sleep</code>이 PID 1로 동작했습니다. PID Namespace의 PID 1은 SIGTERM에 대응하는 Handler가 없으면 해당 신호를 무시할 수 있습니다. 소유자의 Workload는 111ms 만에 Admission을 통과했지만 소유자의 Pod가 Ready가 된 것은 그로부터 약 10초 뒤였습니다.</p>
 
-        <h2 id="오해">흔한 오해: Quota 반환과 서비스 복구의 혼동<a class="anchor" href="#오해" aria-label="이 절로 가는 링크">#</a></h2>
+        <h2 id="오해">흔한 오해: Quota 반환과 Service 복구의 혼동<a class="anchor" href="#오해" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>Reclaim을 켜면 소유자의 서비스가 곧 돌아온다고 읽기 쉽습니다. 큐 정책을 입장 지연만으로 비교하면
-        회수하는 쪽이 언제나 이기기 때문입니다.</p>
+        <p>Reclaim을 켜면 소유자의 Service가 바로 복구된다고 생각하기 쉽습니다. 이번 실험의 Queue 정책을 Admission 지연만으로 비교하면 Reclaim을 켠 쪽이 더 우수해 보입니다.</p>
 
-        <p>세 조건을 조건마다 다섯 번씩 돌린 실측은 다른 그림을 보여 줍니다. 소유자가 다시 뜰 때까지 걸린 시간의 평균입니다.</p>
+        <p>3개 조건에서 각각 5번씩 실행한 실측은 다른 결과를 보여 줍니다. 소유자가 다시 뜰 때까지 걸린 시간의 평균입니다.</p>
 
         <ul>
-          <li>선점 없음: 23.40초</li>
-          <li>선점을 존중하는 차용자: 2.79초</li>
-          <li>선점을 무시하는 차용자: 19.42초</li>
+          <li>선점 없음<ul><li>23.40초</li></ul></li>
+          <li>SIGTERM을 처리하는 차용자<ul><li>2.79초</li></ul></li>
+          <li>SIGTERM을 무시하는 차용자<ul><li>19.42초</li></ul></li>
         </ul>
 
-        <p>무시하는 조건에서 소유자는 0.11초 만에 Quota를 얻었고 다시 뜬 것은 19.42초였습니다.
-        그 차이 전부가 차용자가 남은 서비스를 다 쓸 때까지 기다린 시간입니다.
-        이 조건의 Reclaim은 Quota를 즉시 얻지만 장치는 얻지 못합니다.</p>
+        <p>종료 신호를 무시하는 조건에서 소유자는 0.11초 만에 Quota를 얻었고 다시 실행되기까지 19.42초가 걸렸습니다. 차용자의 남은 실행이 끝날 때까지 기다린 것이 그 시간 차이의 주요 원인이었습니다. 이 조건에서 Reclaim은 Quota를 빠르게 반환했지만 Resource를 즉시 사용할 수 있게 하지는 못했습니다.</p>
 
-        <p>19초는 차용자의 남은 서비스 시간이 정한 값입니다. 더 긴 작업이면 Grace에서 잘립니다.
-        이 실행들은 kind 클러스터와 가짜 장치 플러그인 위에서 돌았고 실제 장치가 아닙니다.</p>
+        <p>차용자의 남은 실행 시간은 관측된 약 19초의 지연에 크게 영향을 줬습니다. Grace Period를 넘겨 계속 실행되는 Process는 강제로 종료될 수 있습니다. 이 실험에는 kind Cluster와 가짜 Device Plugin을 사용했으며 실제 GPU Device는 사용하지 않았습니다.</p>
 
       </article>
     </main>
@@ -142,7 +129,7 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script>

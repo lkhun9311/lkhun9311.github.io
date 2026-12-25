@@ -75,76 +75,76 @@
             <li><a href="#통로">대표적인 Streaming 방식 2가지</a></li>
             <li><a href="#프록시">중간 Proxy의 역할</a></li>
             <li><a href="#사용량">usage Block</a></li>
-            <li><a href="#오해">Streaming으로 빨라지지 않는 답변 생성</a></li>
+            <li><a href="#오해">Streaming과 답변 생성 속도의 차이</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="notes">
         <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
 
-        <p class="term-oneline"><strong>Streaming 응답은 답변을 생성하는 도중에 조금씩 보내므로 Client는 마지막 Token이 생성되기 전에 앞쪽 Token을 받아 볼 수 있습니다.</strong></p>
+        <p class="term-oneline"><strong>Streaming 응답은 생성 중인 답변을 부분별로 보내는 방식입니다. 중간에서 출력이 보류되지 않는다면 Client는 전체 답변이 생성되기 전에 첫 출력을 받을 수 있습니다.</strong></p>
 
-        <p>LLM은 <a href="prefill-decode.html">decode</a> 단계에서 Token을 하나씩 생성해 답변을 작성합니다.
+        <p>일반적인 자기회귀 방식의 <a href="prefill-decode.html">Decode</a>에서는 LLM이 답변의 Token을 순차적으로 생성합니다.
         긴 답변을 생성하는 데는 수 초 이상 걸릴 수 있습니다.
         Streaming을 쓰지 않으면 Client는 전체 답변이 생성될 때까지 기다린 다음 한꺼번에 받습니다.
-        Streaming을 쓰면 Server는 출력이 생성되는 대로 각 부분을 보냅니다.
-        요청을 보낸 시점부터 생성된 첫 Token을 받을 때까지 걸린 시간을 TTFT(Time to First Token)라고 합니다.
+        Streaming을 쓰면 Server는 전체 답변의 생성을 기다리지 않고 생성된 출력을 보낼 수 있습니다. Chunk 1개에 여러 Token에 해당하는 출력이 포함될 수도 있습니다.
+        Client 측에서 측정하는 TTFT(Time to First Token)는 요청을 보낸 시점부터 생성된 첫 Token을 받을 때까지 걸린 시간입니다.
         첫 Chunk에는 Role 같은 Metadata만 들어 있을 수도 있습니다.
-        그래서 Client는 보통 내용이 비어 있지 않은 첫 Event를 받을 때까지의 시간을 TTFT로 측정합니다.</p>
+        따라서 Text 생성 측정에서는 Client가 비어 있지 않은 생성 Text를 처음 받을 때까지 걸린 시간을 TTFT의 근삿값으로 사용하기도 합니다.</p>
 
         <h2 id="통로">대표적인 Streaming 방식 2가지<a class="anchor" href="#통로" aria-label="Link to this section">#</a></h2>
 
         <ul>
-          <li><strong>HTTP 기반 SSE.</strong> Server는 <code>Content-Type: text/event-stream</code>으로 응답하고 연결을 유지합니다. 각 Event에는 하나 이상의 <code>data:</code> 줄이 들어 있고 빈 줄로 끝납니다. OpenAI 호환 Chat API는 요청에서 <code>stream: true</code>를 설정하면 이 방식을 씁니다. Protocol 자체는 <a href="sse.html">SSE 노트</a>에서 설명합니다.</li>
-          <li><strong>gRPC Server Streaming.</strong> Client는 요청 하나를 보내고 Server는 같은 호출에서 여러 Message를 돌려보냅니다. Content Type은 <code>application/grpc</code>입니다. 호출은 최종 상태를 담은 Trailer로 끝납니다.</li>
+          <li><strong>HTTP 기반 SSE.</strong> Server는 <code>Content-Type: text/event-stream</code>으로 응답하고 연결을 유지합니다. 이 형식에서 출력을 전달하는 Event에는 1개 이상의 <code>data:</code> 줄이 들어 있고 빈 줄로 구분됩니다. OpenAI의 Chat Completion API에서는 요청에 <code>stream: true</code>를 설정하면 이 방식을 사용합니다. Protocol 자체는 <a href="sse.html">SSE 노트</a>에서 설명합니다.</li>
+          <li><strong>gRPC Server Streaming.</strong> Client는 요청 1개를 보내고 Server는 같은 호출에서 여러 Message를 돌려보낼 수 있습니다. 기본 Content Type은 <code>application/grpc</code>입니다. 일반적으로 호출은 최종 상태를 담은 Trailer로 끝납니다.</li>
         </ul>
 
-        <p>NDJSON(한 줄에 JSON 객체 하나) 같은 다른 형식도 같은 방식으로 동작합니다.
-        공통점은 Body가 한 덩어리로 오지 않고 시간에 걸쳐 Chunk 단위로 도착한다는 것입니다.</p>
+        <p>NDJSON(1줄에 JSON 값 1개) 같은 형식도 Streaming에 사용할 수 있습니다.
+        이러한 형식을 Streaming에 사용하는 경우의 공통점은 전체 출력이 완성되기를 기다리지 않고 출력의 일부를 보낼 수 있다는 것입니다.</p>
 
         <h2 id="프록시">중간 Proxy의 역할<a class="anchor" href="#프록시" aria-label="Link to this section">#</a></h2>
 
-        <p>Model로 보내는 요청은 Client에서 Server로 바로 가는 경우가 드뭅니다.
-        그 사이에 Gateway나 Router가 있습니다.
-        각 Chunk는 이 구성 요소를 통과해야 합니다.
+        <p>Model로 보내는 요청은 Client에서 Server로 바로 가기도 하고 중간 구성 요소를 거치기도 합니다.
+        중간 구성 요소로 Gateway나 Router를 사용하는 경우가 있습니다.
+        이러한 구성에서는 각 Chunk가 해당 구성 요소를 통과합니다.
         Chunk를 다루는 서로 반대되는 2가지 방식을 비교하면 차이가 드러납니다.</p>
 
         <ul>
-          <li><strong>Buffering.</strong> Proxy는 모든 Chunk를 모아 두었다가 Stream이 끝나면 Body를 전달합니다. Body 전체를 한꺼번에 읽거나 고치려는 Proxy가 이 방식을 씁니다. Client는 모든 Token을 마지막에 받습니다.</li>
-          <li><strong>Passthrough.</strong> Proxy는 각 Chunk가 도착하는 대로 바꾸지 않고 전달합니다. Client는 Server가 첫 Token을 만든 직후에 받을 수 있습니다.</li>
+          <li><strong>Full Buffering.</strong> Proxy는 모든 Chunk를 모아 두었다가 Stream이 끝나면 Body를 전달합니다. Body 전체를 읽거나 고치려는 Proxy가 이 방식을 사용하기도 합니다. 전송이 정상적으로 완료되면 Client는 전체 출력을 마지막에 받습니다.</li>
+          <li><strong>Passthrough.</strong> Proxy는 각 Chunk가 도착하는 대로 바꾸지 않고 전달합니다. Client는 전체 출력의 생성을 기다리지 않고 첫 출력을 받을 수 있습니다.</li>
         </ul>
 
-        <p>실제 Proxy는 두 방식의 중간에서 Chunk 몇 개를 한 번에 보관하거나 검사할 수도 있습니다.</p>
+        <p>실제 Proxy는 2가지 방식의 중간 형태로 Chunk 여러 개를 모아서 보관하거나 검사할 수도 있습니다.</p>
 
         <figure class="diagram fig-play">
           <svg viewBox="-2 -2 788 342" role="img" aria-labelledby="sr1-t sr1-d" class="figure-svg"><title id="sr1-t">Buffering Proxy와 Passthrough Proxy</title><desc id="sr1-d">두 행에 각각 Model Server, Proxy, Client가 있습니다. 위 행에서는 Proxy가 Stream이 끝날 때까지 Body 전체를 Buffer에 모으므로 Client는 모든 Token을 마지막에 받습니다. 아래 행에서는 Proxy가 각 Chunk를 도착하는 대로 바꾸지 않고 전달하므로 Client는 출력이 만들어지는 대로 받습니다.</desc><defs><marker id="sr1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="sr1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="sr1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="sr1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="sr1-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="sr1-i2" viewBox="0 0 16 16"><path fill="#d62976" d="M5 12V4h1v8Zm5 0V4h1v8Z"/></symbol><symbol id="sr1-i3" viewBox="0 0 16 16"><path fill="#d62976" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M10.793 8.5H3v-1h7.793L7.646 4.354l.708-.708L12.707 8l-4.353 4.354-.708-.708z"/></symbol><symbol id="sr1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="sr1-i6" viewBox="0 0 16 16"><path fill="#ffffff" d="M6 3a2 2 0 1 1 2.5 1.937v1.626c.512.132.944.461 1.211.902l1.291-.387Q10.999 7.039 11 7a2 2 0 1 1 .289 1.035l-1.29.387L10 8.5c0 .513-.193.98-.51 1.334l.852 1.277a2 2 0 1 1-.832.555l-.852-1.277a2 2 0 0 1-1.316 0l-.852 1.277a2 2 0 1 1-.832-.555l.852-1.277A2 2 0 0 1 6 8.5l.001-.078-1.29-.387A2 2 0 1 1 5 7l-.001.078 1.29.387c.267-.441.699-.77 1.211-.902V4.937A2 2 0 0 1 6 3m2 4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m3 4.5a.997.997 0 0 0-1 1 1 1 0 1 0 1-1m-6 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2m8-6a1 1 0 1 0 0 2 1 1 0 0 0 0-2M3 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2m5-4a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="336" rx="4" fill="none" stroke="#3a3340" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#3a3340"/><use href="#sr1-i6" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">응답 경로</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Model Server, Proxy, Client</tspan></text><rect x="14" y="40" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">Buffering Proxy</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Body 전체를 Buffer에 보관</tspan></text><rect x="14" y="188" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="188" width="26" height="26" fill="#8a8a8a"/><use href="#sr1-i0" x="19" y="193" width="16" height="16"/><text x="48" y="206" font-size="13" fill="#3a3340"><tspan font-weight="600">Passthrough Proxy</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Body를 바꾸지 않고 전달</tspan></text><g data-s="1"><g><use href="#sr1-i1" x="72.0" y="84" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">Model Server</text><text x="90.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">출력이 나오는 대로 전송</text></g><g data-badge="1"><circle cx="110.0" cy="82" r="9" fill="#5b2a86"/><text x="110.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g><use href="#sr1-i1" x="72.0" y="232" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">Model Server</text><text x="90.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">출력이 나오는 대로 전송</text></g></g><g data-s="2"><path d="M116.0 102 H 344.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="2:0"/><g><use href="#sr1-i2" x="352.0" y="84" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">Proxy가 Chunk를 모두 보관</text><text x="370.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Stream이 끝날 때까지</text></g><g data-badge="2"><circle cx="390.0" cy="82" r="9" fill="#5b2a86"/><text x="390.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M116.0 250 H 344.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="2:0"/><g><use href="#sr1-i4" x="352.0" y="232" width="36" height="36" data-pulse="2:500"/><text x="370.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">Proxy가 Chunk를 바로 전달</text><text x="370.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">바꾸지 않고 도착하는 대로</text></g></g><g data-s="3"><path d="M396.0 102 H 624.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#sr1-p)" data-draw="3:0"/><g><use href="#sr1-i3" x="632.0" y="84" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">Client가 Text를 받음</text><text x="650.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">끝에 한꺼번에</text></g><g data-badge="3"><circle cx="670.0" cy="82" r="9" fill="#5b2a86"/><text x="670.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M396.0 250 H 624.0" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#sr1-b)" data-draw="3:0"/><g><use href="#sr1-i5" x="632.0" y="232" width="36" height="36" data-pulse="3:500"/><text x="650.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">Client가 출력을 순차적으로 받음</text><text x="650.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">만들어지는 대로</text></g></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
-          <ol class="fp-steps"><li><span>두 행 모두 Model Server는 출력이 생성되는 대로 Chunk를 보냅니다.</span></li><li><span>Buffering: Proxy는 Stream이 끝날 때까지 모든 Chunk를 보관합니다.<br>Passthrough: Proxy는 각 Chunk가 도착하는 대로 바꾸지 않고 전달합니다.</span></li><li><span>Buffering: Client는 모든 Token을 마지막에 받습니다.<br>Passthrough: Client는 출력이 만들어지는 대로 받습니다.</span></li></ol>
-          <figcaption>두 행의 답변은 같습니다. Client가 Text를 받는 시점만 다릅니다.</figcaption>
+          <ol class="fp-steps"><li><span>이 그림의 2개 행 모두 Model Server는 출력이 생성되면 Chunk를 보냅니다.</span></li><li><span>Buffering: Proxy는 Stream이 끝날 때까지 모든 Chunk를 보관합니다.<br>Passthrough: Proxy는 각 Chunk가 도착하는 대로 바꾸지 않고 전달합니다.</span></li><li><span>Buffering: Client는 전체 출력을 마지막에 받습니다.<br>Passthrough: Client는 전체 출력의 생성을 기다리지 않고 출력을 순차적으로 받습니다.</span></li></ol>
+          <figcaption>이 그림에서는 같은 답변이 내용 변경 없이 정상적으로 전달되는 경우를 비교합니다. 비교하는 차이는 Client가 Text를 받는 시점입니다.</figcaption>
         </figure>
 
         <p>Proxy는 응답마다 어떤 처리 방식이 필요한지 알아야 합니다.
-        Content Type만 보고 판단하면 SSE는 Streaming으로 보내면서 gRPC Stream은 Buffer에 모아 둘 수 있습니다.
-        Buffer에 모은 Stream이 끝나면 답변은 여전히 완전하고 정확합니다.
+        Content Type만으로 처리 방식을 선택하는 구성에서는 SSE를 Streaming으로 보내면서 gRPC Stream은 Buffer에 모아 둘 수도 있습니다.
+        Buffer에 모은 Stream이 내용 손실 없이 정상적으로 전달되면 Client는 원래 출력을 그대로 받을 수 있습니다.
         다만 마지막에 한꺼번에 도착합니다.
-        긴 Stream을 모아 두는 동안 Timeout이 나거나 메모리 한도에 걸릴 수도 있습니다.</p>
+        긴 Stream을 모아 두는 동안 Timeout이 나거나 Memory 한도에 걸릴 수도 있습니다.</p>
 
         <h2 id="사용량">usage Block<a class="anchor" href="#사용량" aria-label="Link to this section">#</a></h2>
 
         <p>OpenAI 호환 응답에는 Token 수를 담은 <code>usage</code> Block이 들어갈 수 있습니다.
-        여기에는 <code>prompt_tokens</code>와 <code>completion_tokens</code>가 있고 때로는 <code>cached_tokens</code>(<a href="prefix-cache.html">Prefix Cache</a>에서 재사용한 Prompt Token 수)도 있습니다.
-        OpenAI 방식의 Chat Completion을 Streaming으로 받으면 Client가 요청한 경우에만 usage Block이 옵니다(<code>stream_options</code>의 <code>include_usage</code>).
-        이 Block은 Stream이 정상적으로 끝난 경우에만 <code>[DONE]</code> 바로 앞의 마지막 Chunk로 도착합니다.</p>
+        OpenAI의 Chat Completion 형식에서는 <code>usage</code>에 <code>prompt_tokens</code>와 <code>completion_tokens</code>가 포함됩니다. <code>prompt_tokens_details</code> 내부의 <code>cached_tokens</code>를 통해 <a href="prefix-cache.html">Cache</a>에서 재사용한 Prompt Token 수가 보고되는 경우도 있습니다.
+        OpenAI의 Chat Completion API에서 Streaming을 사용할 때 Client가 <code>stream_options</code>의 <code>include_usage</code>를 true로 설정하면 전체 요청의 Token 사용량을 담은 Chunk가 추가됩니다.
+        최종 usage Chunk는 <code>[DONE]</code>보다 앞서 전송됩니다. Stream이 중단되면 수신하지 못할 수도 있습니다.</p>
 
-        <p>usage Chunk를 바꾸지 않고 전달하는 것은 문제가 없습니다.
+        <p>usage 내용을 변경할 필요가 없다면 usage Chunk를 그대로 전달할 수 있습니다.
         바꾸려 할 때 문제가 생깁니다.
-        Token 수를 바꾸려는 Proxy는 Stream을 읽고 그 값이 들어 있는 Chunk를 고쳐 써야 합니다.
-        나머지 Chunk는 모두 도착하는 대로 전달할 수 있습니다.</p>
+        Token 수를 바꾸려는 Proxy는 Stream을 분석하고 대상 값이 들어 있는 Chunk를 수정해야 합니다.
+        수정 대상 Chunk만으로 필요한 처리를 마칠 수 있다면 나머지 Chunk는 도착하는 대로 전달할 수 있습니다.</p>
 
-        <h2 id="오해">Streaming으로 빨라지지 않는 답변 생성<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
+        <h2 id="오해">Streaming과 답변 생성 속도의 차이<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
 
-        <p>Streaming을 쓰면 Model이 더 빨라진다고 생각하기 쉽습니다.
-        Streaming 자체는 Model이 답변을 생성하는 작업량을 줄이지 않습니다.
-        Streaming은 첫 출력이 보이는 시점을 앞당깁니다.
+        <p>Streaming을 쓰면 Model의 생성 속도가 빨라진 것처럼 느껴질 수 있습니다.
+        Streaming 자체는 Model이 답변을 생성하는 작업량을 줄이는 방식이 아닙니다.
+        Streaming에서는 중간에서 출력이 보류되지 않는다면 첫 출력을 확인하는 시점이 앞당겨집니다.
         그래서 TTFT와 전체 응답 시간을 따로 측정합니다.
         Chunk가 Proxy를 통과하는 방식을 바꾸면 TTFT는 크게 달라져도 전체 응답 시간은 거의 그대로일 수 있습니다.</p>
 
@@ -158,7 +158,7 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

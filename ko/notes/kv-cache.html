@@ -72,89 +72,89 @@
           <p class="toc-label">목차</p>
           <ul>
             <li><a href="#무엇">개요</a></li>
-            <li><a href="#세-가지">KV 데이터, Block ID, 다른 곳의 사본</a></li>
+            <li><a href="#세-가지">KV Data, Block ID, 다른 곳의 사본</a></li>
             <li><a href="#재사용">저장 또는 Load 도중의 Block ID 재할당 원인</a></li>
             <li><a href="#오해">Block ID 재사용</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="notes">
 
         <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p class="term-oneline"><strong>KV Cache는 Attention이 앞선 Token마다 계산한 Key와 Value를 GPU 메모리에 남겨 두었다가 다음 Token을 만들 때 다시 읽는 공간입니다.</strong></p>
+        <p class="term-oneline"><strong>KV Cache는 Attention이 앞선 Token마다 계산한 Key와 Value를 GPU Memory에 남겨 두었다가 다음 Token을 만들 때 다시 읽는 공간입니다.</strong></p>
 
-        <p><a href="prefill-decode.html">Prefill</a>이 Prompt의 KV를 한 번에 채우고 Decode는 Token을 하나 만들 때마다 KV를 덧붙입니다.
-        다시 계산하지 않으려고 남겨 두는 값이라 Prompt 앞부분이 같은 요청끼리는 이미 계산한 KV를 함께 쓸 수 있습니다.
+        <p><a href="prefill-decode.html">Prefill은 Prompt의 KV를 계산해 저장합니다. Chunked Prefill에서는 이 작업을 여러 차례로 나눌 수 있습니다. Decode에서는 생성이 진행되면서 새 Token의 KV를 덧붙입니다.</a>
+        다시 계산하지 않으려고 남겨 두는 값이라 같은 Prefix를 가진 요청끼리는 대응하는 재사용 가능한 Block이 Cache에 남아 있고 Cache Key가 일치할 때 이미 계산한 KV를 함께 쓸 수 있습니다.
         이것이 Prefix Cache입니다.</p>
 
-        <p>vLLM은 이 메모리를 고정 크기 Block으로 나눕니다.
+        <p>vLLM은 이 Memory를 고정 크기 Block으로 나눕니다.
         Scheduler가 요청마다 Block을 주고 필요 없어지면 거둬 다른 요청에 줍니다.</p>
 
-        <h2 id="세-가지">KV 데이터, Block ID, 다른 곳의 사본<a class="anchor" href="#세-가지" aria-label="이 절로 가는 링크">#</a></h2>
+        <h2 id="세-가지">KV Data, Block ID, 다른 곳의 사본<a class="anchor" href="#세-가지" aria-label="이 절로 가는 링크">#</a></h2>
 
         <ul>
-          <li><strong>KV 데이터</strong>는 GPU 메모리의 Block 안에 든 실제 Key와 Value 값입니다.</li>
-          <li><strong>Block ID</strong>는 그 Block을 가리키는 번호입니다. 요청이 어떤 Block을 쥐고 있는지는 Scheduler(vLLM의 <code>KVCacheManager</code>)가 압니다.</li>
-          <li><strong>사본</strong>은 Block의 내용을 CPU 메모리나 외부 저장소에 복사해 둔 것입니다. Offloading Connector가 만들고 나중에 GPU로 다시 읽어 옵니다(Load). 사본은 Prompt 내용에서 만든 key(Hash)로 찾습니다.</li>
+          <li>KV Data는 GPU Memory의 Block 안에 든 실제 Key와 Value 값입니다.</li>
+          <li>Block ID는 그 Block을 가리키는 번호입니다. 요청이 어떤 Block을 쥐고 있는지는 Scheduler(vLLM의 <code>KVCacheManager</code>)가 압니다.</li>
+          <li>사본은 Block의 내용을 CPU Memory나 외부 저장소에 복사해 둔 것입니다. Offloading Connector가 만들고 나중에 GPU로 다시 읽어 옵니다(Load). 사본은 Block 내용에 대응하는 Hash로 찾습니다. vLLM의 Prefix Cache에서 사용하는 Block Hash에는 해당 Block의 Token과 앞선 Prefix의 정보가 반영됩니다. 필요한 경우 추가 식별 정보도 포함됩니다.</li>
         </ul>
 
-        <p>세 가지는 수명이 다릅니다.
-        KV 데이터는 Block이 다른 요청에 넘어가면 덮어써집니다.
+        <p>3개 요소는 수명이 다릅니다.
+        KV Data는 Block이 재사용되어 새 KV가 기록될 때 덮어써집니다.
         Block ID는 Scheduler가 그 Block을 그 요청에 할당해 둔 동안만 그 요청의 KV를 가리킵니다.
-        사본은 요청이 끝나도 남고 같은 Prompt가 다시 오면 Cache 적중이 됩니다.</p>
+        사본은 요청이 끝난 뒤에도 남을 수 있습니다. 이후 요청에 대응하는 재사용 가능한 사본이 남아 있고 Cache Key가 일치하면 Cache Hit가 발생합니다.</p>
 <figure class="diagram fig-play fp-trail">
 <svg viewBox="-2 -2 788 338" role="img" aria-labelledby="nkv-t nkv-d" class="figure-svg"><title id="nkv-t">Block ID 하나와 그 KV 데이터와 다른 곳의 사본</title><desc id="nkv-d">vLLM 틀 안에 Scheduler와 GPU Block 5에서 9까지의 줄이 있고 오른쪽 점선 틀은 CPU 메모리 또는 외부 저장소입니다. 요청 A가 Block 7을 쥐고 KV를 씁니다. 그 KV의 사본이 A의 Prompt로 만든 key로 오른쪽에 저장됩니다. 이어서 Block 7이 해제되어 요청 B에 넘어가고 같은 Block ID에 B의 KV가 들어가지만 사본은 남습니다.</desc><defs><marker id="nkv-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nkv-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nkv-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nkv-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nkv-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="m8 .923 3.75 2.165V6.84L15 8.717v4.33l-3.75 2.165L8 13.335l-3.25 1.877L1 13.047v-4.33L4.25 6.84V3.088ZM5.75 3.376 8 4.675l2.25-1.299L8 2.077ZM7.5 9.871 5.25 11.17v2.598l2.25-1.299Zm0-1.732V5.541L5.25 4.242V6.84Zm3.25-1.299V4.242L8.5 5.541v2.598Zm-6 .866L2.5 9.005l2.25 1.299L7 9.005Zm-.5 6.062V11.17L2 9.871v2.598Zm4.25-1.299 2.25 1.299V11.17L8.5 9.871ZM14 9.871l-2.25 1.299v2.598L14 12.469Zm-5-.866 2.25 1.299 2.25-1.299-2.25-1.299Z"/></symbol><symbol id="nkv-i2" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="nkv-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="500" height="330" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#4f5bd5"/><use href="#nkv-i0" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">vLLM</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Block으로 나눈 GPU 메모리</tspan></text><rect x="520" y="1" width="262" height="330" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="520" y="1" width="26" height="26" fill="#8a8a8a"/><use href="#nkv-i1" x="525" y="6" width="16" height="16"/><text x="554" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">CPU 메모리 또는 외부 저장소</tspan></text><text x="651" y="44" font-size="11" fill="#8a8a8a" text-anchor="middle">KV Offloading을 켠 경우</text><g><use href="#nkv-i2" x="232.0" y="50" width="36" height="36"/><text x="250" y="104" font-size="13" fill="#3a3340" text-anchor="middle">Scheduler</text><text x="250" y="120" font-size="11.5" fill="#8a8a8a" text-anchor="middle">KVCacheManager</text></g><rect x="120" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="149" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 5</text><rect x="186" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="215" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 6</text><rect x="252" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="281" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 7</text><rect x="318" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="347" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 8</text><rect x="384" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="413" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 9</text><g data-s="1"><path d="M250 134 V 186" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nkv-b)" data-draw="1:0"/><g data-pulse="1:600"><rect x="252" y="190" width="58" height="44" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.6"/><text x="281" y="217" font-size="11.5" fill="#4f5bd5" text-anchor="middle">A의 KV</text></g><text x="240" y="166" font-size="12" fill="#4f5bd5" text-anchor="end">Block 7을 요청 A에 할당</text><g data-badge="1"><circle cx="270" cy="48" r="9" fill="#5b2a86"/><text x="270" y="52" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M296 188 C 312 120, 520 110, 600 108" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nkv-b)" data-draw="2:0"/><g><use href="#nkv-i3" x="633.0" y="70" width="36" height="36" data-pulse="2:800"/><text x="651" y="124" font-size="13" fill="#3a3340" text-anchor="middle">A의 KV 사본</text><text x="651" y="140" font-size="11.5" fill="#8a8a8a" text-anchor="middle">key: Prompt 내용의 Hash</text></g><g data-badge="2"><circle cx="671" cy="68" r="9" fill="#5b2a86"/><text x="671" y="72" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-pulse="3:300"><rect x="252" y="190" width="58" height="44" rx="4" fill="#fde9ef" stroke="#d62976" stroke-width="1.6"/><text x="281" y="217" font-size="11.5" fill="#d62976" text-anchor="middle">B의 KV</text></g><text x="250" y="282" font-size="12.5" fill="#d62976" text-anchor="middle">Block 7을 쓰는 요청이 없어 B에 할당</text><text x="250" y="300" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Block ID는 같고 KV 데이터는 바뀜</text><text x="651" y="196" font-size="12.5" fill="#3a3340" text-anchor="middle">사본은 남음</text><text x="651" y="214" font-size="11.5" fill="#8a8a8a" text-anchor="middle">남아 있는 동안 같은 Prompt가 오면 Cache 적중</text><g data-badge="3"><circle cx="310" cy="188" r="9" fill="#5b2a86"/><text x="310" y="192" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
 <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
-<ol class="fp-steps"><li><span>Scheduler가 요청 A에 Block 7을 주고 A의 KV가 그 안에 쓰입니다.</span></li><li><span>KV Offloading을 켜 두면 Connector가 Block이 다시 쓰이기 전에 Offload 대상 Block의 KV 사본을 GPU 밖에 저장합니다.<br>사본은 Prompt 내용으로 만든 Hash로 찾습니다.</span></li><li><span>Block 7을 쓰는 요청이 더 없으면 Scheduler가 Block 7을 해제해 B에 줍니다.<br>Block ID는 같지만 KV 데이터는 이제 B의 것입니다.<br>사본이 남아 있는 동안 같은 Prompt가 다시 오면 Cache 적중이 됩니다.</span></li></ol>
-<figcaption>세 가지는 수명이 다릅니다. Block ID는 한 요청의 KV가 아니라 메모리의 칸을 가리키는 번호입니다.</figcaption>
+<ol class="fp-steps"><li><span>Scheduler가 요청 A에 Block 7을 주고 A의 KV가 그 안에 쓰입니다.</span></li><li><span>KV Offloading에서는 Connector가 Offload 대상 Block의 KV를 GPU 밖에 저장합니다.<br>올바른 사본을 저장하려면 대상 KV를 읽는 작업이 끝날 때까지 그 Block의 내용이 다른 KV로 덮어써지지 않도록 해야 합니다.<br>사본은 대응하는 Block의 Hash로 찾습니다.</span></li><li><span>Block 7을 사용 중인 요청이 더 없으면 Scheduler가 Block 7을 해제해 B에 재할당할 수 있습니다.<br>B의 KV가 기록되면 Block ID는 같더라도 KV Data는 B의 것이 됩니다.<br>A의 재사용 가능한 사본이 남아 있고 이후 요청의 Cache Key가 일치하면 Cache Hit가 발생합니다.</span></li></ol>
+<figcaption>3개 요소는 수명이 다릅니다. Block ID는 개별 요청의 KV가 아니라 Memory의 칸을 가리키는 번호입니다.</figcaption>
 </figure>
 
 
         <p>vLLM의 OffloadingConnector는 실행 중인 요청마다 Block ID 목록을 따로 복사해 둡니다.
         요청이 계산되는 대로 어느 GPU Block을 Chunk 단위로 저장할지 알아야 하기 때문입니다.
         이 목록은 Scheduler의 목록을 따라가는 사본이라 둘이 어긋날 수 있습니다.
-        Prefill과 Decode를 나눈 구성에서는 Decode Pod도 Prefill이 저장한 Prompt Block을 가져와 씁니다.</p>
+        Prefill과 Decode를 나누어 KV를 전달하는 구성에서는 Decode Pod가 Prefill 쪽에서 계산한 Prompt의 KV를 받아 씁니다.</p>
 
         <h2 id="재사용">저장 또는 Load 도중의 Block ID 재할당 원인<a class="anchor" href="#재사용" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>Scheduler는 Block이 더 필요 없어지면 풀고 빈 Block 목록으로 돌려놓습니다.
-        요청이 끝났을 때, Preemption으로 밀려났을 때, Sliding Window 밖으로 나간 위치가 그렇습니다.</p>
+        요청의 종료나 Preemption으로 Block이 해제될 수 있습니다. Sliding Window 밖으로 나가 더 이상 필요하지 않은 위치의 Block도 해제 대상이 됩니다.</p>
 
-        <p>반면 Offload 저장과 Load는 Scheduler와 따로 돕니다.
+        <p>반면 Offload 저장과 Load는 Scheduler와 따로 동작합니다.
         저장이 Background Thread에서 기다리기도 합니다.
-        그래서 저장이 Block ID로 GPU 메모리를 읽는 순간에 그 Block이 이미 다른 요청의 KV를 담고 있을 수 있습니다.</p>
+        그래서 저장이 Block ID로 GPU Memory를 읽는 순간에 그 Block이 이미 다른 요청의 KV를 담고 있을 수 있습니다.</p>
 
         <p>제가 다룬 사례가 이 모양이었습니다.</p>
 
         <ul>
           <li>vllm-project/vllm#69271에서는 HF3FS 저장이 Background Thread에서 기다리는 동안 Preemption이 요청의 Block을 먼저 풀었습니다. 다른 요청의 KV가 Preempt된 요청의 Hash로 저장될 수 있었습니다. A10G에서 main은 15 Page 중 14개에 잘못된 KV를 저장했고 <code>handle_preemptions</code>가 그 저장을 먼저 기다리게 한 수정 뒤에는 15개 모두 맞았습니다.</li>
-          <li>LMCache/LMCache#6778에서는 vLLM이 GDN 경계 Block을 풀고 약 0.1 ms 뒤 같은 요청에 다시 줍니다. 그때 LMCache의 저장 목록에는 그 Block이 남아 있습니다. A10G에서 이 경합을 재현했습니다. Test용 500 ms 지연을 넣으면 3번 중 0번 일치했고 대조군은 3번 모두 일치했습니다. 경합이 있다는 것을 보인 것이고 얼마나 자주 일어나는지나 보고된 실패의 원인인지는 보이지 않았습니다.</li>
+          <li>LMCache/LMCache#6778에서는 vLLM이 GDN 경계 Block을 풀고 약 0.1ms 뒤 같은 요청에 다시 줍니다. 그때 LMCache의 저장 목록에는 그 Block이 남아 있습니다. A10G에서 이 경합을 재현했습니다. Test용 500ms 지연을 넣으면 3번 중 0번 일치했고 대조군은 3번 모두 일치했습니다. 경합이 있다는 것을 보인 것이고 얼마나 자주 일어나는지나 보고된 실패의 원인인지는 보이지 않았습니다.</li>
           <li>vllm-project/vllm#69095에서는 제 Test가 HF3FS Load 실패 처리에서 재사용된 Block ID가 다른 요청을 실패로 만드는 경우를 찾았습니다. CPU에서 돌렸고 GPU에서는 돌리지 않았습니다.</li>
         </ul>
 
         <h2 id="오해">Block ID 재사용<a class="anchor" href="#오해" aria-label="이 절로 가는 링크">#</a></h2>
 
         <p>Block ID를 요청의 KV 이름처럼 다루기 쉽습니다.
-        한 번 받은 ID는 요청이 끝날 때까지 같은 KV를 가리킨다고 보는 것입니다.
-        Block ID는 메모리 칸의 번호입니다.
-        그 칸의 주인과 내용은 Scheduler가 Block을 풀 때 바뀌고 한 요청 안에서도 바뀝니다.</p>
+        받은 ID가 요청이 끝날 때까지 같은 KV를 가리킨다고 보는 것입니다.
+        Block ID는 Memory 칸의 번호입니다.
+        Scheduler가 Block을 해제해 재할당하면 그 칸의 할당 대상이 바뀔 수 있습니다. 새 KV가 기록되면 내용도 바뀝니다. 같은 요청 안에서도 이런 변화가 일어납니다.</p>
 
-        <p>vLLM의 Sliding Window Attention 그룹이 그 예입니다.
+        <p>vLLM의 Sliding Window Attention Group이 그 예입니다.
         Scheduler는 Window 밖으로 나간 Block을 풀어 다른 위치에 줍니다.
         OffloadingConnector는 저장이 지나간 만큼 자기 사본의 해당 ID를 0으로 지우며 따라갔습니다.
-        그런데 Connector Cache를 Reset하면 저장이 Chunk 0부터 다시 시작했고 한 번도 지우지 않은 앞쪽 ID를 읽었습니다.
+        그런데 Connector Cache를 Reset하면 저장이 Chunk 0부터 다시 시작했고 아직 0으로 지우지 않은 앞쪽 ID를 읽었습니다.
         그 ID는 이미 풀려 뒤쪽 위치에 다시 쓰인 Block이었습니다.</p>
 
-        <p>결과는 두 가지가 될 수 있었습니다.
+        <p>가능한 결과는 2가지였습니다.
         뒤쪽 위치에 다시 쓰인 Block이 앞쪽 위치의 key로 저장되어 CPU Cache에 틀린 KV가 남습니다.
-        또는 같은 Block에 fence가 두 번 걸려 <code>_remove_pending_job</code>이 <code>KeyError</code>를 냅니다.
-        main에서는 새 Unit Test 두 개가 실패했습니다.
-        A10G 1장의 실행에서는 Reset 두 번 뒤 Scheduler가 더 이상 쥐고 있지 않은 ID가 330개와 384개 남았고 수정 뒤에는 0개였습니다.
+        또는 같은 Block에 fence가 2번 걸려 <code>_remove_pending_job</code>이 <code>KeyError</code>를 냅니다.
+        main에서는 새 Unit Test 2개가 실패했습니다.
+        A10G 1장의 실행에서는 Reset 2번 뒤 Scheduler가 더 이상 쥐고 있지 않은 ID가 330개와 384개 남았고 수정 뒤에는 0개였습니다.
         그 실행에서 main의 남은 ID는 <code>KeyError</code>나 출력 변화로 이어지지 않았습니다.</p>
 
-        <p>수정은 Reset할 때 Scheduler의 현재 Block ID를 Connector의 사본 위에 복사합니다.
+        <p>수정 후에는 Reset할 때 Scheduler의 현재 Block ID로 Connector의 사본을 갱신합니다.
         Scheduler가 더 이상 쥐지 않은 위치는 0이 되고 저장은 그 위치를 건너뜁니다.
-        대가로 Window를 이미 벗어난 Block은 Reset 뒤에 저장되지 않아 CPU Cache 적중이 줄어듭니다.
+        대가로 Window를 이미 벗어난 Block은 Reset 뒤에 저장되지 않으므로 CPU Cache에서 재사용할 기회가 줄어들 수 있습니다.
         Block ID는 Scheduler가 지금 그 요청에 할당해 둔 동안만 믿을 수 있는 값입니다.</p>
 
       </article>
@@ -167,7 +167,7 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script>

@@ -72,82 +72,82 @@
           <p class="toc-label">目次</p>
           <ul>
             <li><a href="#무엇">概要</a></li>
-            <li><a href="#흐름">リクエストからトークンまでの流れ</a></li>
+            <li><a href="#흐름">Request から Token 生成までの流れ</a></li>
             <li><a href="#배치">Continuous Batching</a></li>
-            <li><a href="#선점">プリエンプション</a></li>
+            <li><a href="#선점">Preemption</a></li>
             <li><a href="#오해">よくある誤解</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="notes">
 
         <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
 
-        <p class="term-oneline"><strong>LLM サーバーはテキストをトークン ID に変換してから多数のリクエストを含むバッチでモデルを 1 ステップずつ実行して新しく生成されたテキストをストリーミングで返します。</strong></p>
+        <p class="term-oneline"><strong>Text 生成で Streaming 応答を返す場合は LLM Server が入力 Text を Token ID に変換して Model を Step ごとに実行します。複数の Request を Batch にまとめることもできます。</strong></p>
 
-        <p>モデルは文字を直接読みません。
-        テキストの断片を数値で表したトークン ID を読みます。
+        <p>Model は文字を直接読みません。
+        Text の断片を数値で表した Token ID を読みます。
         回答全体を一度に書くこともありません。
-        通常のデコードではSchedulerがそのステップで選んだリクエストごとに新しいトークンが 1 個生まれます。
-        vLLM や SGLang などの推論サーバーは数百件のリクエストが別々の時点で届いて別々の長さで終わる間も GPU を休ませないために存在します。</p>
+        通常の Decode では Scheduler がその Step で選んだ Request ごとに新しい Token が 1 個生成されます。
+        vLLM や SGLang などの推論 Server は数百件の Request が別々の時点で届いて生成する長さも異なる状況で GPU の利用率を高める仕組みを備えています。</p>
 
-        <h2 id="흐름">リクエストからトークンまでの流れ<a class="anchor" href="#흐름" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="흐름">Request から Token 生成までの流れ<a class="anchor" href="#흐름" aria-label="この節へのリンク">#</a></h2>
 
         <ol>
-          <li><strong>トークン化。</strong> サーバーはモデルのトークナイザーでプロンプトをトークン ID に変換します。プロンプトがモデルのコンテキスト長より長い場合はここでリクエストを拒否できます。</li>
-          <li><strong>待機。</strong> リクエストが待機Queueに入ります。</li>
-          <li><strong>スケジューリング。</strong> Schedulerはステップごとに実行するリクエストを選んでそれぞれに <a href="kv-cache.html">KV Cache</a> メモリのブロックを割り当てます。</li>
-          <li><strong>モデルの実行。</strong> 1 回のフォワードパスで選ばれたリクエストのロジットを計算します。サンプラーはトークンを出す番になったリクエストごとに次のトークンを選びます。1 つのバッチに 2 種類の処理を一緒に入れられます。新しいリクエストは最初にプロンプトを処理する <a href="prefill-decode.html">Prefill</a> を通ります。この処理は複数のステップに分けられます。プロンプトを処理し終えていない Prefill ステップは出力トークンを出しません。すでに生成中のリクエストが選ばれると通常は Decode ステップを 1 回実行します。</li>
-          <li><strong>送信。</strong> 新しいトークンをテキストに戻してクライアントにストリーミングで送ります。リクエストは停止トークンかトークン数の上限に達すると終わります。そのリクエストのブロックのうち他のリクエストが参照していないブロックは再利用できるようになります。</li>
+          <li>Tokenization。 Server は Model の Tokenizer で Prompt を Token ID に変換します。Prompt が Model の Context Length を超える場合はここで Request を拒否できます。</li>
+          <li>待機。 Request が待機 Queue に入ります。</li>
+          <li>Scheduling。 Scheduler は Step ごとに実行する Request を選んで必要に応じて <a href="kv-cache.html">KV Cache</a> Memory の Block を割り当てます。</li>
+          <li>Model の実行。 1 回の Forward Pass で選ばれた Request の Logits を計算します。Sampler は出力 Token を生成する段階の Request ごとに次の Token を選びます。対応する Engine と設定では同じ Batch に Prefill と Decode を含められます。新しい Request は最初に Prompt を処理する <a href="prefill-decode.html">Prefill</a> を通ります。Chunked Prefill に対応する Engine と設定ではこの処理を複数の Step に分けられます。Prompt の処理が完了していない Prefill Step では出力 Token を生成しません。すでに生成中の Request が選ばれると通常は Decode Step を 1 回実行します。</li>
+          <li>送信。 新しい Token を Text に変換して Client に Streaming で送ります。Request は Stop Token や Token 数の上限などの終了条件を満たすと終了します。その Request の Block のうち他の Request が参照していない Block は再利用できるようになります。</li>
         </ol>
 
         <figure class="diagram fig-play fp-trail">
           <svg viewBox="-2 -2 788 370" role="img" aria-labelledby="nsb1-t nsb1-d" class="figure-svg"><title id="nsb1-t">推論サーバーがリクエストをトークンに変える流れ</title><desc id="nsb1-d">クライアントのリクエストはトークン化されるか拒否されます。待機QueueからSchedulerが選んだリクエストはフォワードパスを通り生成されたテキストがストリーミングで返ります。Schedulerはこれをステップごとに繰り返してリクエストをプリエンプションでQueueに戻すこともあります。</desc><defs><marker id="nsb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nsb1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nsb1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nsb1-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nsb1-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nsb1-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nsb1-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nsb1-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nsb1-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nsb1-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nsb1-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nsb1-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nsb1-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nsb1-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nsb1-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nsb1-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nsb1-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nsb1-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nsb1-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nsb1-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nsb1-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nsb1-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nsb1-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nsb1-i2" viewBox="0 0 16 16"><path fill="#3a3340" d="M7.5 4H4V3h8v1H8.5v9h-1Z"/></symbol><symbol id="nsb1-i3" viewBox="0 0 16 16"><path fill="#d62976" d="M7.5 5.5h1V9h-1Zm0 4.5h1v1h-1Z"/><path fill="#d62976" d="M15.707 8 8 15.707.293 8 8 .293ZM8 14.293 14.293 8 8 1.707 1.707 8Z" clip-rule="evenodd"/></symbol><symbol id="nsb1-i4" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nsb1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.211 3.505 8.354.646l-.708.707 1.651 1.652H8.004a5 5 0 0 0-4.831 6.294l.966-.258a4 4 0 0 1 3.865-5.036h1.29L7.647 5.646l.706.708zm1.623 3.196q.168.623.169 1.295a5 5 0 0 1-5 5l-1.295-.001 1.646 1.652-.708.706-2.849-2.858 2.849-2.849.707.708-1.642 1.641 1.292.001a4 4 0 0 0 3.865-5.036z"/></symbol><symbol id="nsb1-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nsb1-i7" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M5 3.629 12.492 8 5 12.37ZM6 5.37v5.26L10.508 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="364" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nsb1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">推論サーバー</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">例: vLLM、SGLang</tspan></text><g data-s="1"><g transform="translate(0,20)"><g><use href="#nsb1-i1" x="52.0" y="90" width="36" height="36" data-pulse="1:200"/><text x="70" y="144" font-size="13" fill="#3a3340" text-anchor="middle">クライアント</text></g><g data-badge="1"><circle cx="90" cy="88" r="9" fill="#5b2a86"/><text x="90" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M96 108 H 164" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nsb1-a)" data-draw="1:500"/><g><use href="#nsb1-i2" x="172.0" y="90" width="36" height="36" data-pulse="1:1000"/><text x="190" y="144" font-size="13" fill="#3a3340" text-anchor="middle">トークン化</text><text x="190" y="160" font-size="11.5" fill="#8a8a8a" text-anchor="middle">テキストをトークン ID に</text></g><path d="M190 170 V 240" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#nsb1-p)" data-draw="1:1500"/><g><use href="#nsb1-i3" x="172.0" y="244" width="36" height="36" data-pulse="1:2000"/><text x="190" y="298" font-size="13" fill="#3a3340" text-anchor="middle">拒否</text><text x="190" y="314" font-size="11.5" fill="#8a8a8a" text-anchor="middle">プロンプトが長すぎる</text></g><path d="M216 108 H 294" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nsb1-a)" data-draw="1:1500"/><g><use href="#nsb1-i4" x="302.0" y="90" width="36" height="36" data-pulse="1:2000"/><text x="320" y="144" font-size="13" fill="#3a3340" text-anchor="middle">待機Queue</text></g></g></g><g data-s="2"><g transform="translate(0,20)"><path d="M346 108 H 424" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nsb1-b)" data-draw="2:0"/><g><use href="#nsb1-i5" x="432.0" y="90" width="36" height="36" data-pulse="2:600"/><text x="450" y="144" font-size="13" fill="#3a3340" text-anchor="middle">Scheduler</text><text x="450" y="160" font-size="11.5" fill="#8a8a8a" text-anchor="middle">ステップごとにバッチを選ぶ</text></g><g data-badge="2"><circle cx="470" cy="88" r="9" fill="#5b2a86"/><text x="470" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M476 108 H 559" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nsb1-b)" data-draw="2:1100"/><g><use href="#nsb1-i6" x="567.0" y="90" width="36" height="36" data-pulse="2:1700"/><text x="585" y="144" font-size="13" fill="#3a3340" text-anchor="middle">フォワードパス</text></g><text x="585" y="178" font-size="11.5" fill="#8a8a8a" text-anchor="middle">1 つのバッチに Prefill、Decode またはその両方</text></g></g><g data-s="3"><g transform="translate(0,20)"><path d="M611 108 H 689" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nsb1-b)" data-draw="3:0"/><g><use href="#nsb1-i7" x="697.0" y="90" width="36" height="36" data-pulse="3:600"/><text x="715" y="144" font-size="13" fill="#3a3340" text-anchor="middle">テキストを送信</text><text x="715" y="160" font-size="11.5" fill="#8a8a8a" text-anchor="middle">完了したら抜ける</text></g><g data-badge="3"><circle cx="735" cy="88" r="9" fill="#5b2a86"/><text x="735" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M585 84 C 585 50, 450 50, 450 82" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nsb1-b)" data-draw="3:900"/><text x="517.5" y="52" font-size="11.5" fill="#4f5bd5" text-anchor="middle">次のステップ</text><path d="M450 190 C 450 260, 320 260, 320 154" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#nsb1-p)" data-draw="3:1500"/><text x="385.0" y="268" font-size="11.5" fill="#d62976" text-anchor="middle">プリエンプション: ブロックを回収</text></g></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>クライアントがプロンプトを送ります。サーバーはプロンプトをトークン化して長すぎればここで拒否します。そうでなければリクエストは待機Queueに入ります。</span></li><li><span>Schedulerはステップごとにバッチを選んで KV Cache のブロックを割り当てます。1 回のフォワードパスがそのリクエストの Prefill か Decode かその両方を実行してトークンを出す番のリクエストでサンプリングします。</span></li><li><span>新しいテキストをストリーミングで送り終わったリクエストは抜けます。次のステップのためにSchedulerに戻ります。プリエンプションされたリクエストはブロックを失ってQueueに戻ります。</span></li></ol>
-          <figcaption>Schedulerはステップごとにバッチを決め直します。これが Continuous Batching です。</figcaption>
+          <ol class="fp-steps"><li><span>Client が Prompt を送ります。Server は Prompt を Token ID に変換し長さの上限を超えていればここで拒否できます。受理された Request は待機 Queue に入ります。</span></li><li><span>Scheduler は Step ごとに Batch を選び必要に応じて KV Cache の Block を割り当てます。1 回の Forward Pass で Prefill または Decode を実行します。対応する Engine と設定では両方をまとめて実行できます。出力 Token を生成する段階の Request に対して Sampling を行います。</span></li><li><span>新しい Text を Streaming で送ります。終了した Request は Batch から抜けます。終了していない Request は次の Step の Scheduling 対象になります。この例では Preemption の対象となった Request の Block を回収して待機 Queue に戻します。</span></li></ol>
+          <figcaption>Scheduler は Step ごとに Batch を決め直します。これが Continuous Batching です。</figcaption>
         </figure>
 
-        <p>この繰り返しから 2 つのレイテンシ指標が出てきます。
-        TTFT(Time to First Token)はリクエストを送ってから最初のトークンを受け取るまでの時間です。
-        トークン化と待機と Prefill を含みます。
-        TPOT(Time per Output Token)は最初のトークン以降のトークン 1 個あたりの平均時間です。
-        リクエストが待機もプリエンプションもなく毎ステップ実行される場合は Decode ステップ 1 回の時間に近くなります。
-        128 トークンの回答には最初のトークン 1 個とその後の間隔 127 個があります。</p>
+        <p>この処理に関する Latency 指標を 2 つ紹介します。
+        TTFT(Time to First Token)は Request を送ってから最初の Token を受け取るまでの時間です。
+        Tokenization と待機と Prefill を含みます。
+        TPOT(Time per Output Token)は最初の Token 以降の Token 1 個あたりの平均時間です。
+        Request が待機も Preemption もなく毎 Step 実行されて Token が 1 個ずつ生成される場合に Streaming や転送などの追加の遅延が小さければ TPOT は Decode Step の平均実行時間に近くなります。
+        128 Token の回答には最初の Token 1 個とその後の間隔 127 個があります。</p>
 
         <h2 id="배치">Continuous Batching<a class="anchor" href="#배치" aria-label="この節へのリンク">#</a></h2>
 
-        <p>GPU は 1 回のフォワードパスで多くのリクエストをまとめて実行すると 1 秒あたりの処理量が大きく増えます。
-        以前のサーバーはバッチを作ってその中のリクエストがすべて終わるまで実行してから新しいリクエストを受け付けていました。
-        早く終わったリクエストのスロットはそのバッチで最も長い回答が終わるまで空いたままでした。</p>
+        <p>1 回の Forward Pass で複数の Request をまとめて実行すると GPU の利用効率が上がって Throughput が向上する場合があります。
+        固定 Batch 方式では Batch を作って実行を開始した後にその Batch へ新しい Request を追加しません。
+        早く終わった Request の Slot はその Batch の最も長い回答が終わるまで新しい Request に割り当てられません。</p>
 
-        <p>Continuous Batching はステップごとにバッチを決め直します。
-        終わったリクエストはすぐに抜けます。
-        待機中のリクエストは次のステップで加われます。
-        そのためバッチは固定された組ではなく入れ替わり続けるリクエストの集合です。</p>
+        <p>Continuous Batching は Step ごとに Batch を決め直します。
+        終わった Request はすぐに抜けます。
+        待機中の Request は Scheduling 条件を満たせば次の Step で加われます。
+        そのため Batch は固定された組ではなく入れ替わり続ける Request の集合です。</p>
 
         <p>小さな例です。
-        リクエスト A は 3 トークンを求めてリクエスト B は 50 トークンを求めます。
-        固定バッチでは A のスロットが 47 ステップ空いたままで新しいリクエストもそのスロットを使えません。
-        Continuous Batching では A がステップ 3 の後に抜けてリクエスト C がステップ 4 でその場所に入ります。</p>
+        Request A は Token 3 個を生成し Request B は Token 50 個を生成するとします。両方が同じ Step から Token を 1 個ずつ生成する場合を考えます。
+        固定 Batch では A の終了後に残る 47 Step の間は新しい Request を A の Slot に追加できません。
+        Continuous Batching では A が Step 3 の後に抜けて Scheduling 条件を満たす Request C が Step 4 でその Slot に入れます。</p>
 
-        <h2 id="선점">プリエンプション<a class="anchor" href="#선점" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="선점">Preemption<a class="anchor" href="#선점" aria-label="この節へのリンク">#</a></h2>
 
-        <p>KV Cache メモリには限りがあります。
-        実行中のリクエストに必要なブロックが空きブロックより多くなるとSchedulerは一部のリクエストをプリエンプションします。
-        そのリクエストのブロックを回収してリクエストを待機Queueに戻します。
-        プリエンプションされたリクエストは後でプロンプトとすでに生成したトークンの KV を再計算します。
-        サーバーが対応していれば別の場所に保存した KV を読み込み直します。</p>
+        <p>KV Cache Memory には限りがあります。
+        実行中の Request に追加で必要な Block が空き Block より多くなると Scheduler は Scheduling 方針に応じて一部の Request を Preemption の対象にする場合があります。
+        Block を回収する方式では対象の Request の Block を回収して Request を待機 Queue に戻します。
+        Recompute 方式では Request を再開するときに Prompt とすでに生成した Token の KV のうち再利用できない部分を再計算します。
+        Server が対応していれば別の場所に保存した KV を読み込み直す方式もあります。</p>
 
-        <p>回収したブロックは同じステップの中でも他のリクエストに割り当てられます。
-        プリエンプションされたリクエストのブロック ID をまだ持っているコードは別のリクエストのものになったメモリを見ている可能性があります。
+        <p>回収した Block は同じ Step の中でも他の Request に割り当てられる場合があります。
+        Preemption の対象となった Request の古い Block ID を保持している Code は別の Request に再割り当てされた Memory を参照する可能性があります。
         下に挙げた vLLM HF3FS の記事の不具合がまさにこれです。</p>
 
         <h2 id="오해">よくある誤解<a class="anchor" href="#오해" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
-          <li><strong>1 文字は 1 トークンではありません。</strong> 比率はテキストによって変わります。このサイトで文字数を 4 で割った推定は短いプロンプトのトークンを実際より少なく数えて長いプロンプトのトークンを実際より多く数えました。</li>
-          <li><strong>サーバーが受け付けただけではリクエストは実行中ではありません。</strong> トークン化や長さの検査で落ちたリクエストはSchedulerに届きません。こうしたリクエストを開始済みと数えるメトリクスは誤った値を出します。</li>
-          <li><strong>バッチを大きくするのはただではありません。</strong> スループットは上がりえますがバッチ内のリクエストのトークンがそれぞれ遅くなることもあります。</li>
+          <li>1 文字は 1 Token ではありません。 比率は Text によって変わります。このサイトで文字数を 4 で割った推定は短い Prompt の Token を実際より少なく数えて長い Prompt の Token を実際より多く数えました。</li>
+          <li>Server が受け付けただけでは Request は実行中ではありません。 Scheduling 前の Tokenization や長さの検査で拒否された Request は Scheduler に届きません。Model の実行が開始された Request を測る Metric にこうした Request を含めると誤った値になります。</li>
+          <li>Batch を大きくするのはただではありません。 Throughput は上がりえますが Batch 内の各 Request の Token 生成間隔が長くなることもあります。</li>
         </ul>
 
       </article>
@@ -160,7 +160,7 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

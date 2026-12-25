@@ -72,63 +72,63 @@
           <p class="toc-label">目次</p>
           <ul>
             <li><a href="#무엇">概要</a></li>
-            <li><a href="#세-가지">KV データ、Block ID、ほかの場所に保存された写し</a></li>
+            <li><a href="#세-가지">KV Data、Block ID、ほかの場所に保存された写し</a></li>
             <li><a href="#재사용">保存または Load の途中での Block ID 再割り当ての原因</a></li>
             <li><a href="#오해">Block ID の再利用</a></li>
           </ul>
         </nav>
-      <article class="article-body">
+      <article class="article-body" data-article-type="notes">
 
         <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
 
-        <p class="term-oneline"><strong>KV Cache は Attention が前の Token ごとに計算した Key と Value を GPU メモリに残しておき次の Token を作るときに読み直す領域です。</strong></p>
+        <p class="term-oneline"><strong>KV Cache は Attention が前の Token ごとに計算した Key と Value を GPU Memory に残しておき次の Token を作るときに読み直す領域です。</strong></p>
 
-        <p><a href="prefill-decode.html">Prefill</a> が Prompt の KV を一度に埋めて Decode は Token を一つ作るたびに KV を足します。
-        計算し直さないために残す値なので Prompt の先頭が同じ要求どうしはすでに計算した KV を共有できます。
+        <p><a href="prefill-decode.html">Prefill では Prompt の KV を計算して保存します。Chunked Prefill ではこの処理を複数回に分けることがあります。Decode では生成が進むにつれて新しい Token の KV を追加します。</a>
+        計算し直さないために残す値なので同じ Prefix を持つ要求どうしは対応する再利用可能な Block が Cache に残っていて Cache Key が一致する場合に計算済みの KV を共有できます。
         これが Prefix Cache です。</p>
 
-        <p>vLLM はこのメモリを固定サイズの Block に分けます。
+        <p>vLLM はこの Memory を固定サイズの Block に分けます。
         Scheduler が要求ごとに Block を渡し不要になると回収してほかの要求に渡します。</p>
 
-        <h2 id="세-가지">KV データ、Block ID、ほかの場所に保存された写し<a class="anchor" href="#세-가지" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="세-가지">KV Data、Block ID、ほかの場所に保存された写し<a class="anchor" href="#세-가지" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
-          <li><strong>KV データ</strong>は GPU メモリの Block に入った実際の Key と Value の値です。</li>
-          <li><strong>Block ID</strong> はその Block を指す番号です。要求がどの Block を持っているかは Scheduler(vLLM の <code>KVCacheManager</code>)が知っています。</li>
-          <li><strong>写し</strong>は Block の中身を CPU メモリや外部ストアにコピーしたものです。Offloading Connector が作り後で GPU に読み戻します(Load)。写しは Prompt の内容から作った key(Hash)で探します。</li>
+          <li>KV Data は GPU Memory の Block に入った実際の Key と Value の値です。</li>
+          <li>Block ID はその Block を指す番号です。要求がどの Block を持っているかは Scheduler(vLLM の <code>KVCacheManager</code>)が知っています。</li>
+          <li>写しは Block の中身を CPU Memory や外部 Storage に複製したものです。Offloading Connector が作り後で GPU に読み戻します(Load)。写しは Block の内容に対応する Hash を使って探します。vLLM の Prefix Cache で使う Block Hash にはその Block の Token と先行する Prefix の情報が反映されます。必要に応じて追加の識別情報も含まれます。</li>
         </ul>
 
         <p>三つは寿命が違います。
-        KV データは Block がほかの要求に渡ると上書きされます。
+        KV Data は Block が再利用されて新しい KV が書き込まれると上書きされます。
         Block ID は Scheduler がその Block をその要求に割り当てている間だけその要求の KV を指します。
-        写しは要求が終わっても残り同じ Prompt がまた来ると Cache ヒットになります。</p>
+        写しは要求が終わった後も残ることがあります。後続の要求に対応する再利用可能な写しが残っていて Cache Key が一致すれば Cache Hit になります。</p>
 <figure class="diagram fig-play fp-trail">
 <svg viewBox="-2 -2 788 338" role="img" aria-labelledby="nkv-t nkv-d" class="figure-svg"><title id="nkv-t">1 つの Block ID とその KV データとほかの場所の写し</title><desc id="nkv-d">vLLM の枠の中に Scheduler と GPU Block 5 から 9 の列があります。右の点線の枠は CPU メモリまたは外部ストアです。リクエスト A が Block 7 を保持して KV を書きます。その KV の写しが A の Prompt から作った key で右側に保存されます。続いて Block 7 が解放されてリクエスト B に渡ります。同じ Block ID に B の KV が入りますが写しは残ります。</desc><defs><marker id="nkv-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nkv-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nkv-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nkv-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nkv-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="m8 .923 3.75 2.165V6.84L15 8.717v4.33l-3.75 2.165L8 13.335l-3.25 1.877L1 13.047v-4.33L4.25 6.84V3.088ZM5.75 3.376 8 4.675l2.25-1.299L8 2.077ZM7.5 9.871 5.25 11.17v2.598l2.25-1.299Zm0-1.732V5.541L5.25 4.242V6.84Zm3.25-1.299V4.242L8.5 5.541v2.598Zm-6 .866L2.5 9.005l2.25 1.299L7 9.005Zm-.5 6.062V11.17L2 9.871v2.598Zm4.25-1.299 2.25 1.299V11.17L8.5 9.871ZM14 9.871l-2.25 1.299v2.598L14 12.469Zm-5-.866 2.25 1.299 2.25-1.299-2.25-1.299Z"/></symbol><symbol id="nkv-i2" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="nkv-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="500" height="330" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#4f5bd5"/><use href="#nkv-i0" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">vLLM</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">Block に分けた GPU メモリ</tspan></text><rect x="520" y="1" width="262" height="330" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="520" y="1" width="26" height="26" fill="#8a8a8a"/><use href="#nkv-i1" x="525" y="6" width="16" height="16"/><text x="554" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">CPU メモリまたは外部ストア</tspan></text><text x="651" y="44" font-size="11" fill="#8a8a8a" text-anchor="middle">KV Offloading を有効にした場合</text><g><use href="#nkv-i2" x="232.0" y="50" width="36" height="36"/><text x="250" y="104" font-size="13" fill="#3a3340" text-anchor="middle">Scheduler</text><text x="250" y="120" font-size="11.5" fill="#8a8a8a" text-anchor="middle">KVCacheManager</text></g><rect x="120" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="149" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 5</text><rect x="186" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="215" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 6</text><rect x="252" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="281" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 7</text><rect x="318" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="347" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 8</text><rect x="384" y="190" width="58" height="44" rx="4" fill="#ffffff" stroke="#8f86a0" stroke-width="1.2"/><text x="413" y="250" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="middle">Block 9</text><g data-s="1"><path d="M250 134 V 186" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nkv-b)" data-draw="1:0"/><g data-pulse="1:600"><rect x="252" y="190" width="58" height="44" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.6"/><text x="281" y="217" font-size="11.5" fill="#4f5bd5" text-anchor="middle">A の KV</text></g><text x="240" y="166" font-size="12" fill="#4f5bd5" text-anchor="end">Block 7 をリクエスト A に割り当て</text><g data-badge="1"><circle cx="270" cy="48" r="9" fill="#5b2a86"/><text x="270" y="52" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M296 188 C 312 120, 520 110, 600 108" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nkv-b)" data-draw="2:0"/><g><use href="#nkv-i3" x="633.0" y="70" width="36" height="36" data-pulse="2:800"/><text x="651" y="124" font-size="13" fill="#3a3340" text-anchor="middle">A の KV の写し</text><text x="651" y="140" font-size="11.5" fill="#8a8a8a" text-anchor="middle">key: Prompt の内容の Hash</text></g><g data-badge="2"><circle cx="671" cy="68" r="9" fill="#5b2a86"/><text x="671" y="72" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-pulse="3:300"><rect x="252" y="190" width="58" height="44" rx="4" fill="#fde9ef" stroke="#d62976" stroke-width="1.6"/><text x="281" y="217" font-size="11.5" fill="#d62976" text-anchor="middle">B の KV</text></g><text x="250" y="282" font-size="12.5" fill="#d62976" text-anchor="middle">Block 7 を使うリクエストがなくなり B に割り当て</text><text x="250" y="300" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Block ID は同じで KV データは変わる</text><text x="651" y="196" font-size="12.5" fill="#3a3340" text-anchor="middle">写しは残る</text><text x="651" y="214" font-size="11.5" fill="#8a8a8a" text-anchor="middle">残っている間に同じ Prompt が来れば Cache ヒット</text><g data-badge="3"><circle cx="310" cy="188" r="9" fill="#5b2a86"/><text x="310" y="192" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
 <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-<ol class="fp-steps"><li><span>Scheduler がリクエスト A に Block 7 を渡します。A の KV がそこに書かれます。</span></li><li><span>KV Offloading を有効にしていれば Connector が Block が再利用される前にOffload 対象の Block の KV の写しを GPU の外に保存します。<br>写しは Prompt の内容から作った Hash で探します。</span></li><li><span>Block 7 を使うリクエストがなくなると Scheduler が Block 7 を解放して B に渡します。<br>Block ID は同じですが KV データはもう B のものです。写しが残っている間に同じ Prompt のリクエストが来れば Cache ヒットになります。</span></li></ol>
-<figcaption>3 つは寿命が違います。Block ID は 1 つのリクエストの KV ではなくメモリの区画を指す番号です。</figcaption>
+<ol class="fp-steps"><li><span>Scheduler が Request A に Block 7 を渡します。A の KV がそこに書かれます。</span></li><li><span>KV Offloading では Connector が Offload 対象の Block の KV を GPU の外に保存します。正しい写しを保存するには対象の KV の読み出しが終わるまでその Block の内容が別の KV で上書きされないようにする必要があります。<br>写しは対応する Block の Hash で探します。</span></li><li><span>Block 7 を使用中の Request がなくなると Scheduler は Block 7 を解放して B に再割り当てできます。<br>B の KV が書き込まれると Block ID は同じでも KV Data は B のものになります。A の再利用可能な写しが残っていて後続の Request の Cache Key が一致すれば Cache Hit になります。</span></li></ol>
+<figcaption>3 つは寿命が違います。Block ID は 1 つの Request の KV ではなく Memory の区画を指す番号です。</figcaption>
 </figure>
 
 
-        <p>vLLM の OffloadingConnector は実行中の要求ごとに Block ID の一覧を別にコピーして持ちます。
+        <p>vLLM の OffloadingConnector は実行中の要求ごとに Block ID の一覧を別に複製して保持します。
         要求の計算が進むにつれてどの GPU Block を Chunk 単位で保存するかを知る必要があるからです。
         この一覧は Scheduler の一覧を追う写しなので二つはずれることがあります。
-        Prefill と Decode を分けた構成では Decode Pod も Prefill が保存した Prompt の Block を取り込んで使います。</p>
+        Prefill と Decode を分けて KV を転送する構成では Decode Pod が Prefill 側で計算された Prompt の KV を受け取って使います。</p>
 
         <h2 id="재사용">保存または Load の途中での Block ID 再割り当ての原因<a class="anchor" href="#재사용" aria-label="この節へのリンク">#</a></h2>
 
         <p>Scheduler は Block が要らなくなると解放して空き Block の一覧に戻します。
-        要求が終わったとき、Preemption で押し出されたとき、Sliding Window の外に出た位置がそうです。</p>
+        要求の終了や Preemption によって Block が解放される場合があります。Sliding Window の外に出て不要になった位置の Block も解放の対象になります。</p>
 
         <p>一方で Offload の保存と Load は Scheduler とは別に動きます。
         保存が Background Thread で待つこともあります。
-        だから保存が Block ID で GPU メモリを読む瞬間にその Block がすでに別の要求の KV を入れていることがあります。</p>
+        だから保存が Block ID で GPU Memory を読む瞬間にその Block がすでに別の要求の KV を入れていることがあります。</p>
 
         <p>私が扱った事例はこの形でした。</p>
 
         <ul>
           <li>vllm-project/vllm#69271 では HF3FS の保存が Background Thread で待っている間に Preemption が要求の Block を先に解放しました。別の要求の KV が Preempt された要求の Hash で保存されることがありました。A10G で main は 15 Page 中 14 に誤った KV を保存しました。<code>handle_preemptions</code> がその保存を先に待つ修正の後は 15 すべて一致しました。</li>
-          <li>LMCache/LMCache#6778 では vLLM が GDN の境界 Block を解放して約 0.1 ms 後に同じ要求へ戻します。そのとき LMCache の保存一覧にはその Block が残っています。A10G でこの競合を再現しました。Test 用の 500 ms の遅延を入れると 3 回中 0 回一致して対照は 3 回とも一致しました。競合があることを示したもので頻度や報告された失敗の原因かどうかは示していません。</li>
+          <li>LMCache/LMCache#6778 では vLLM が GDN の境界 Block を解放して約 0.1ms 後に同じ要求へ戻します。そのとき LMCache の保存一覧にはその Block が残っています。A10G でこの競合を再現しました。Test 用の 500ms の遅延を入れると 3 回中 0 回一致して対照は 3 回とも一致しました。競合があることを示したもので頻度や報告された失敗の原因かどうかは示していません。</li>
           <li>vllm-project/vllm#69095 では私の Test が HF3FS の Load 失敗処理で再利用された Block ID が別の要求を失敗にする場合を見つけました。CPU で実行し GPU では実行していません。</li>
         </ul>
 
@@ -136,10 +136,10 @@
 
         <p>Block ID を要求の KV の名前のように扱いがちです。
         一度受け取った ID は要求が終わるまで同じ KV を指すと考えることです。
-        Block ID はメモリの区画の番号です。
-        その区画の持ち主と中身は Scheduler が Block を解放したときに変わり一つの要求の中でも変わります。</p>
+        Block ID は Memory の区画の番号です。
+        Scheduler が Block を解放して再割り当てすると区画の割り当て先が変わることがあります。新しい KV が書き込まれると中身も変わります。これは同じ要求の中でも起こります。</p>
 
-        <p>vLLM の Sliding Window Attention のグループがその例です。
+        <p>vLLM の Sliding Window Attention の Group がその例です。
         Scheduler は Window の外に出た Block を解放してほかの位置に渡します。
         OffloadingConnector は保存が進んだ分だけ自分の写しの該当 ID を 0 にして追いかけていました。
         ところが Connector の Cache を Reset すると保存が Chunk 0 からやり直しになり一度も 0 にしていない前の方の ID を読みました。
@@ -152,9 +152,9 @@
         A10G 1 枚での実行では 2 回の Reset の後に Scheduler がもう持っていない ID が 330 個と 384 個残り修正後は 0 個でした。
         その実行で main に残った ID は <code>KeyError</code> にも出力の変化にもつながりませんでした。</p>
 
-        <p>修正は Reset のときに Scheduler の現在の Block ID を Connector の写しの上にコピーします。
+        <p>修正後は Reset のときに Scheduler の現在の Block ID で Connector の写しを更新します。
         Scheduler がもう持っていない位置は 0 になり保存はその位置を飛ばします。
-        代わりに Window をすでに出た Block は Reset 後に保存されず CPU Cache ヒットが減ります。
+        代わりに Window をすでに出た Block は Reset 後に保存されなくなるため CPU Cache での再利用の機会が減る可能性があります。
         Block ID は Scheduler がいまその要求に割り当てている間だけ信じられる値です。</p>
 
       </article>
@@ -167,7 +167,7 @@
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script>

@@ -73,19 +73,17 @@
           <ul>
             <li><a href="#무엇">Overview</a></li>
             <li><a href="#시간">Serialization from waiting inside the lock</a></li>
-            <li><a href="#고치기">Safety versus speed</a></li>
+            <li><a href="#고치기">Moving external lookups outside the lock</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
 
         <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
 
-        <p><strong>A bin lock is how ConcurrentHashMap locks the one bucket the key falls into
-        rather than the whole map.</strong> The mapping function of <code>computeIfAbsent</code> runs inside
-        that lock.</p>
+        <p><strong>A bin lock is how ConcurrentHashMap limits the scope of locking to an individual bin rather than the whole map. When <code>computeIfAbsent</code> computes a missing value the computation can block other updates to the same bin.</strong></p>
 
         <p>Plenty of writing still calls this a segment lock. Segments are Java 7 vocabulary.
-        Since Java 8 ConcurrentHashMap has dropped them and <strong>locks per bin.</strong></p>
+        Since Java 8 ConcurrentHashMap has dropped them and locks per bin.</p>
 
         <p>What changed is the scope of the lock. That something is locked at all did not
         change. A narrower scope is not permission to do slow work inside it.</p>
@@ -97,23 +95,16 @@
 
         <h2 id="시간">Serialization from waiting inside the lock<a class="anchor" href="#시간" aria-label="Link to this section">#</a></h2>
 
-        <p>A mapping function that reads the map and returns holds the lock for nanoseconds. Call an external
-        API there and <strong>the bin stays locked for the entire network round trip.</strong></p>
+        <p>A mapping function that performs only a simple lookup can finish quickly. Call an external API synchronously there and the bin can stay locked for the entire network round trip.<span class="em-hot hl-key"></span></p>
 
-        <p>One task makes the round trip while the other M−1 line up at that bin when M tasks share the same key.
-        The queue that existed in the sequential version is still there in the parallel one. Thread pool
-        slots stay pinned throughout. What grew is not the number of calls but
-        <strong>pool occupancy and context switching</strong>. Bins for other keys stay unlocked so that
-        work proceeds.</p>
+        <p>When M tasks call <code>computeIfAbsent</code> concurrently for the same missing key and the first computation successfully stores a value only one task makes the round trip. The other M−1 tasks wait for the computation to finish.
+        The queue that existed in the sequential version is still there in the parallel one. Waiting tasks can occupy thread pool slots and increase context switching without increasing the number of external calls. Updates to different bins are not directly blocked by this bin lock. Different keys that fall into the same bin can still contend for the lock.</p>
 
-        <h2 id="고치기">Safety versus speed<a class="anchor" href="#고치기" aria-label="Link to this section">#</a></h2>
+        <h2 id="고치기">Moving external lookups outside the lock<a class="anchor" href="#고치기" aria-label="Link to this section">#</a></h2>
 
-        <p>“We used ConcurrentHashMap, so it is safe” is true. The question is what the safety was bought
-        with. Here it was bought with a round trip's worth of serialization.</p>
+        <p>ConcurrentHashMap provides atomicity for <code>computeIfAbsent</code> but does not guarantee the safety of the entire application. In this example the cost of performing the external lookup inside the atomic computation is serialization for the duration of the network round trip.</p>
 
-        <p>The fix is to stop handling the lock yourself. Caffeine's LoadingCache runs the loader exactly
-        once per key and lets the other callers wait on that result. It gives the same “called only once”
-        guarantee while <strong>the waiters hold no bucket of the map.</strong>
+        <p>One approach is to store a <code>CompletableFuture</code> instead of the value itself. Caffeine's <code>AsyncLoadingCache</code> atomically registers a future for the key and allows the external lookup to run asynchronously without holding the bin lock until the lookup completes. Other callers can share the same future. The benefit can be lost if the loader calls the external API synchronously before returning the future. A caller that invokes <code>join</code> still waits for the result. Another approach is to let callers use an existing value during refresh. Caffeine's synchronous <code>LoadingCache</code> can block updates to other keys in the same bin during the initial load because it uses the underlying ConcurrentHashMap computation. With <code>refreshAfterWrite</code> a lookup can return the existing value while an asynchronous refresh is in progress if the value is still present in the cache. An initial load still requires waiting for the result.
         The companion problem here is <a href="cache-stampede.html">cache stampede</a>.</p>
 
       </article>
@@ -126,7 +117,7 @@
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../assets/content.js?v=15d2161e44"></script>
+  <script src="../assets/content.js?v=b42d58a1c8"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script>
