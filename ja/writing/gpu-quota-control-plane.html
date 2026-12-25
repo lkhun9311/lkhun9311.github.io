@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee</title>
+  <title>Kueue は所有者の Workload を 112ms で Admission したが Pod が Ready になったのは 9.4 秒後 | Kwanghun Lee</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
@@ -16,18 +16,18 @@
   <!-- og:start -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Kwanghun Lee" />
-  <meta property="og:title" content="Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee" />
-  <meta property="og:description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <meta property="og:title" content="Kueue は所有者の Workload を 112ms で Admission したが Pod が Ready になったのは 9.4 秒後 | Kwanghun Lee" />
+  <meta property="og:description" content="1 つの GPU 予算にモードごとに 1 つの Quota 台帳を使う設計と当日に訂正した Kueue の Reclaim 実験結果。Admission は Quota の予約で Preempt されたように見えた借り手は自力で完了した後に再実行されました。" />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:url" content="https://lkhun9311.github.io/ja/writing/gpu-quota-control-plane.html" />
   <meta property="og:locale" content="ja_JP" /><meta property="og:locale:alternate" content="en_US" /><meta property="og:locale:alternate" content="ko_KR" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後 | Kwanghun Lee" />
-  <meta name="twitter:description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <meta name="twitter:title" content="Kueue は所有者の Workload を 112ms で Admission したが Pod が Ready になったのは 9.4 秒後 | Kwanghun Lee" />
+  <meta name="twitter:description" content="1 つの GPU 予算にモードごとに 1 つの Quota 台帳を使う設計と当日に訂正した Kueue の Reclaim 実験結果。Admission は Quota の予約で Preempt されたように見えた借り手は自力で完了した後に再実行されました。" />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。" />
+  <meta name="description" content="1 つの GPU 予算にモードごとに 1 つの Quota 台帳を使う設計と当日に訂正した Kueue の Reclaim 実験結果。Admission は Quota の予約で Preempt されたように見えた借り手は自力で完了した後に再実行されました。" />
   <!-- og:end -->
   <link rel="stylesheet" href="../../assets/styles.css?v=c727dbf17f" />
 </head>
@@ -68,144 +68,527 @@
         <div class="article-meta"><span class="source-tag side notranslate">Personal Project</span><a class="project-tag notranslate" href="index.html?tag=GPUaaS%20Platform%20Control%20Plane">#GPUaaS Platform Control Plane</a></div>
       </div>
       <section class="page-hero">
-        <h1>Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後</h1>
+        <h1>Kueue は所有者の Workload を 112ms で Admission したが Pod が Ready になったのは 9.4 秒後</h1>
         <p class="article-date">2026年 09月</p>
       </section>
+    <details class="summary-panel" aria-label="概要">
+      <summary class="sp-head"><span class="sp-title">概要</span></summary>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>自作の Kubernetes GPU Control Plane における GPU 予算の適用箇所と Kueue の Cohort 内 Reclaim</li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li><code>Any</code><ul><li>約 120ms での所有者の Admission</li><li><span class="em-hot hl-bad">当初は借り手の破棄された処理として記録された 39.3 GPU 秒と 39.6 GPU 秒</span></li></ul></li><li><code>Never</code><ul><li>当初の破棄量の推定値 0 GPU 秒と 10.1 秒後の所有者の Admission</li></ul></li><li>無駄を Preemption で打ち切られた処理とみなした当初の解釈</li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">PID 1 として動作する <code>sleep</code> による SIGTERM の無視</span><ul><li>借り手の正常終了とその後の最初からの再実行</li><li>記録されていたものの参照されなかった終了理由 <code>Succeeded</code></li></ul></li><li>Quota の予約としての Admission<ul><li>Workload の Admission から 9.394 秒後の所有者の Pod の Ready</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>公開当日の訂正</li><li>失敗を示す最終 Phase の観測を条件とした無駄の帰属</li><li>SIGTERM への対応による実験群の区分</li><li>合格条件としての台帳保存</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>SIGTERM を無視する実験群と従う実験群の所有者の待機時間の差<ul><li><span class="em-hot hl-good">kind で 29.0 秒と 4 基の A10G で 28.8 秒</span></li></ul></li><li>予約時間と実 Device での観測時間の比較<ul><li>ほぼ同じ予約時間に対する観測時間 48.115 Device 秒と 12.193 Device 秒</li></ul></li></ul></dd></div></dl>
+    </details>
+
       <aside class="article-aside" data-aside="writing" data-slug="gpu-quota-control-plane"></aside>
                         <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul>
-            <li><a href="#where-the-budget-is-enforced">割り当て量を適用する場所</a></li>
-            <li><a href="#the-knob-that-has-two-answers">2つの結果を持つ設定項目</a></li>
-            <li><a href="#the-correction">同日に公開した訂正</a></li>
-            <li><a href="#the-same-question-on-hardware">実機での同じ検証</a></li>
-            <li><a href="#what-this-does-not-claim">本記事で主張しないこと</a></li>
-            <li><a href="#おわりに">おわりに</a></li>
-          </ul>
+<li><a href="#where-the-budget-is-enforced">予算の宣言と適用箇所</a></li>
+<li><a href="#the-knob-that-has-two-answers">reclaimWithinCohort の Trade-off</a></li>
+<li><a href="#the-correction">公開当日の訂正</a></li>
+<li><a href="#the-same-question-on-hardware">A10G での実 Device 観測による再実験</a></li>
+<li><a href="#what-this-does-not-claim">実験結果の限界</a></li>
+<li><a href="#まとめ">まとめ</a></li>
+</ul>
         </nav>
 
-      <article class="article-body">
+      <article class="article-body" data-article-type="design">
 
-        <p>GPUの割り当て量を宣言することは容易ですが適用する場所を決めることは困難です。1つのオブジェクトで宣言しても割り当て量を超える処理を拒否する別の仕組みが必要です。その仕組みは1つではありません。学習ジョブのAdmissionはキューが担当します。推論リクエストのAdmissionはエッジで行われます。両方を同じ場所で計上すると同じGPUを二重に計上することになります。</p>
+        <h2 id="where-the-budget-is-enforced">予算の宣言と適用箇所<a class="anchor" href="#where-the-budget-is-enforced" aria-label="このセクションへのリンク">#</a></h2>
 
-        <p>そのためテナントの割り当て量を<code>GPUQuotaPolicy</code>で1度だけ宣言してそれぞれの処理を担当するエンジンで適用します。学習にはKueueを使用して推論にはゲートウェイのトークンバケットを使用します。</p>
+        <p>個人プロジェクトとして <a href="../projects/gpuaas-control-plane.html">Kubernetes Native の GPU Control Plane</a> を開発しています。
+        Tenant の GPU 予算は <code>GPUQuotaPolicy</code> で 1 度だけ宣言します。
+        Multi-tenant 環境の Quota は Cluster 管理者が定義する Policy であるためこの Object は Cluster Scope です。
+        この Scope は既存の <code>NodeHealth</code> Object とも一致します。</p>
 
-        <p>Kueueの<code>reclaimWithinCohort</code>設定について同じ台帳を使って有効時と無効時を測定しました。Reclaimを無効にすると無駄は発生せず所有者は10.1 s待機しました。Reclaimを有効にすると約120 msで所有者のAdmissionが行われ、39.3 GPU秒が無駄になりました。<strong>後者の測定値について最初に公開した解釈はその原因を誤っていました</strong>。この誤りを訂正した対照実験は批判的なレビューをきっかけに実施されました。</p>
+        <p>より難しかったのはその 1 つの数値をどこで適用するかという問題です。
+        最初は Namespace の <code>ResourceQuota</code> を使用しました。
+        学習 Quota が無効な場合は現在も同じ方法を使用しています。
+        学習機能の導入に伴って Kueue を導入しました。
+        Kueue は ClusterQueue で独自の Admission Quota を管理します。
+        両方が同じ GPU を計上すると <span class="em-hot hl-bad">Kueue がすでに Admission した Pod を ResourceQuota が拒否する可能性があります</span>。</p>
 
-<figure class="diagram fig-play fp-trail">
-          <svg viewBox="-2 -2 788 342" role="img" aria-labelledby="kx3-t kx3-d" class="figure-svg"><title id="kx3-t">GPUの割り当て量を適用する場所：宣言から推論サービングのエッジまで</title><desc id="kx3-d">4つのボックスが左から右へ並び、灰色の矢印で接続されています。GPUQuotaPolicyオブジェクト、同期先のKueue ClusterQueue、学習ジョブのAdmission、推論の手前にあるゲートウェイのトークンバケットです。下部のピンク色の行には学習と推論が異なる場所で計上されることが示されています。</desc><defs><marker id="kx3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="kx3-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="kx3-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="kx3-i0" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.kx3-i0-cls-1{fill:#fff}.kx3-i0-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="kx3-i0-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="kx3-i0-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="kx3-i0-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="kx3-i0-cls-1"/></symbol><symbol id="kx3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="m4.286 8-.683-1.092Q3.316 6.999 3 7a2 2 0 1 1 1.612-3.183l1.404-.562a2 2 0 1 1 3.968 0l1.404.561a2 2 0 1 1 1.01 3.092L11.715 8l.683 1.092Q12.684 9.001 13 9a2 2 0 1 1-1.612 3.184l-1.404.561Q10 12.87 10 13a2 2 0 1 1-3.984-.255l-1.404-.562a2 2 0 1 1-1.009-3.091ZM14 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0m-5 2a1 1 0 1 0-2 0 1 1 0 0 0 2 0m5-8a1 1 0 1 0-2 0 1 1 0 0 0 2 0M3 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0-5a1 1 0 1 0 0-2 1 1 0 0 0 0 2M3 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5.603-1.092a2 2 0 0 1-1.205 0L6.421 6.47l.176.105A2 2 0 0 1 8 6a2 2 0 0 1 1.403.575l.176-.105ZM8 11q.317.001.603.092l.976-1.561-.176-.106A2 2 0 0 1 8 10a2 2 0 0 1-1.403-.575l-.176.105.977 1.562Q7.684 11.001 8 11M6.388 4.184l-1.404.561Q5 4.871 5 5q-.001.297-.082.568l.646.387.986-1.578a2 2 0 0 1-.162-.193m-.824 5.861-.646.387a2 2 0 0 1 .066.823l1.404.561q.075-.102.162-.193Zm5.452-5.3-1.404-.562a2 2 0 0 1-.162.194l.987 1.578.645-.387a2 2 0 0 1-.066-.823M9.45 11.623q.088.092.162.194l1.404-.562a2 2 0 0 1 .066-.823l-.645-.387Zm.659-2.941L10.536 8l-.427-.682-.191.114a2 2 0 0 1 0 1.136ZM5.891 7.318 5.465 8l.426.682.191-.114a2 2 0 0 1 0-1.136Zm5.234 1.625-.158.254.507.304Zm-.158-2.14.158.254.349-.558Zm-6.44 2.698.507-.304-.159-.254Zm.507-2.698-.507-.304.348.558Z"/></symbol><symbol id="kx3-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Zm8 3H5V5h6Zm0 3H5V8h6Z"/></symbol><symbol id="kx3-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="kx3-i4" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="kx3-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m4.286 8-.683-1.092Q3.316 6.999 3 7a2 2 0 1 1 1.612-3.183l1.404-.562a2 2 0 1 1 3.968 0l1.404.561a2 2 0 1 1 1.01 3.092L11.715 8l.683 1.092Q12.684 9.001 13 9a2 2 0 1 1-1.612 3.184l-1.404.561Q10 12.87 10 13a2 2 0 1 1-3.984-.255l-1.404-.562a2 2 0 1 1-1.009-3.091ZM14 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0m-5 2a1 1 0 1 0-2 0 1 1 0 0 0 2 0m5-8a1 1 0 1 0-2 0 1 1 0 0 0 2 0M3 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0-5a1 1 0 1 0 0-2 1 1 0 0 0 0 2M3 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5.603-1.092a2 2 0 0 1-1.205 0L6.421 6.47l.176.105A2 2 0 0 1 8 6a2 2 0 0 1 1.403.575l.176-.105ZM8 11q.317.001.603.092l.976-1.561-.176-.106A2 2 0 0 1 8 10a2 2 0 0 1-1.403-.575l-.176.105.977 1.562Q7.684 11.001 8 11M6.388 4.184l-1.404.561Q5 4.871 5 5q-.001.297-.082.568l.646.387.986-1.578a2 2 0 0 1-.162-.193m-.824 5.861-.646.387a2 2 0 0 1 .066.823l1.404.561q.075-.102.162-.193Zm5.452-5.3-1.404-.562a2 2 0 0 1-.162.194l.987 1.578.645-.387a2 2 0 0 1-.066-.823M9.45 11.623q.088.092.162.194l1.404-.562a2 2 0 0 1 .066-.823l-.645-.387Zm.659-2.941L10.536 8l-.427-.682-.191.114a2 2 0 0 1 0 1.136ZM5.891 7.318 5.465 8l.426.682.191-.114a2 2 0 0 1 0-1.136Zm5.234 1.625-.158.254.507.304Zm-.158-2.14.158.254.349-.558Zm-6.44 2.698.507-.304-.159-.254Zm.507-2.698-.507-.304.348.558Z"/></symbol><symbol id="kx3-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7 3H6V2h4v1H9v1.1A5.002 5.002 0 0 1 8 14a5 5 0 0 1-1-9.9Zm1 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8m-.707 3.293L6.74 6.231l.966-.259.553 2.062a1 1 0 1 1-.966.259"/></symbol><symbol id="kx3-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Zm8 3H5V5h6Zm0 3H5V8h6Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="336" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#kx3-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind クラスタ</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">偽の Device Plugin、実 GPU なし</tspan></text><rect x="14" y="40" width="756" height="124" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#kx3-i1" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">学習</tspan></text><rect x="14" y="176" width="756" height="124" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="176" width="26" height="26" fill="#8a8a8a"/><use href="#kx3-i2" x="19" y="181" width="16" height="16"/><text x="48" y="194" font-size="13" fill="#3a3340"><tspan font-weight="600">推論</tspan></text><g data-s="1"><g><use href="#kx3-i3" x="112.0" y="82" width="36" height="36" data-pulse="1:300"/><text x="130" y="136" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">GPUQuotaPolicy</text><text x="130" y="152" font-size="11.5" fill="#8a8a8a" text-anchor="middle">テナント別に宣言した予算</text></g><g data-badge="1"><circle cx="150" cy="80" r="9" fill="#5b2a86"/><text x="150" y="84" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M156 100 H 364" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#kx3-b)" data-draw="2:0"/><text x="260.0" y="92" font-size="11.5" fill="#4f5bd5" text-anchor="middle">同期</text><g><use href="#kx3-i4" x="372.0" y="82" width="36" height="36" data-pulse="2:500"/><text x="390" y="136" font-size="13" fill="#3a3340" text-anchor="middle">Kueue ClusterQueue</text><text x="390" y="152" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Kueue がこれを基準に Admission を判定</text></g><g data-badge="2"><circle cx="410" cy="80" r="9" fill="#5b2a86"/><text x="410" y="84" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M416 100 H 624" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#kx3-b)" data-draw="3:0"/><g><use href="#kx3-i5" x="632.0" y="82" width="36" height="36" data-pulse="3:500"/><text x="650" y="136" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#3a3340" text-anchor="middle">MLTrainingJob</text><text x="650" y="152" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Admission または待機</text></g><g data-badge="3"><circle cx="670" cy="80" r="9" fill="#5b2a86"/><text x="670" y="84" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g><use href="#kx3-i6" x="372.0" y="218" width="36" height="36" data-pulse="4:300"/><text x="390" y="272" font-size="13" fill="#3a3340" text-anchor="middle">ゲートウェイのトークンバケット</text><text x="390" y="288" font-size="11.5" fill="#8a8a8a" text-anchor="middle">推論は別に計上</text></g><g data-badge="4"><circle cx="410" cy="216" r="9" fill="#5b2a86"/><text x="410" y="220" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g><use href="#kx3-i7" x="112.0" y="218" width="36" height="36" data-pulse="4:0"/><text x="130" y="272" font-size="13" fill="#3a3340" text-anchor="middle">推論</text></g><path d="M156 236 H 364" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#kx3-b)" data-draw="4:100"/><text x="392" y="322" font-size="12.5" font-weight="600" fill="#d62976" text-anchor="middle">学習と推論は異なる場所で計上</text></g></g></svg>
-          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span><code>GPUQuotaPolicy</code>でテナントごとの割り当て量を宣言します。</span></li><li><span>KueueのClusterQueueに同期します。<br>
-ClusterQueueはAdmissionを担当するエンジンです。</span></li><li><span>そこで<code>MLTrainingJob</code>のAdmissionまたはキューへの登録が行われます。</span></li><li><span>推論はゲートウェイのトークンバケットを経由して学習とは別に計上されます。<br>
-学習と推論は異なる場所で計上されます。</span></li></ol>
-          <figcaption>割り当て量を1度だけ宣言してそれぞれの処理を担当するエンジンで適用します。<strong>学習用GPUのAdmissionはKueueが担当します。推論リクエストはゲートウェイが制限します。</strong> 両方を1つの名前空間の<code>ResourceQuota</code>に設定すると同じGPUを二重に計上することになります。</figcaption>
-        </figure>
+        <p>そこで Policy の <code>trainingQuota</code> Field によって使用する台帳を 1 つに決めます。</p>
 
-<h2 id="where-the-budget-is-enforced">割り当て量を適用する場所<a class="anchor" href="#where-the-budget-is-enforced" aria-label="このセクションへのリンク">#</a></h2>
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption class="sr-only">GPU Quota と Request Rate の制限方法。</caption>
+          <thead><tr><th scope="col">設定</th><th scope="col">制限の適用箇所</th><th scope="col">上限到達時の動作</th></tr></thead>
+          <tbody>
+            <tr><td><code>trainingQuota: false</code></td><td><code>requests.nvidia.com/gpu</code> に対する Namespace の <code>ResourceQuota</code></td><td>上限を超えると Pod の作成に失敗</td></tr>
+            <tr><td><code>trainingQuota: true</code></td><td>LocalQueue 経由で適用される Kueue ClusterQueue の Quota</td><td>Workload は Queue で待機</td></tr>
+            <tr><td><code>rateLimit</code></td><td>Gateway の Tenant ごとの Token Bucket</td><td>Tenant の Request 用 Token がなくなると HTTP 429</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
 
-        <p><code>GPUQuotaPolicy</code>はクラスタスコープのリソースです。マルチテナントのクォータは名前空間が所有するものではなくクラスタ管理者が宣言するものだからです。そのstatusには<code>NodeHealth</code>と同じ形式でphase、conditions、<code>observedGeneration</code>を保持しています。そのため2つのオブジェクトを同じ方法で読み取ることができます。</p>
+        <p>学習モードでは Controller が Namespace の <code>ResourceQuota</code> を削除します。</p>
 
-        <p>議論すべき点は同期先です。まず考えられるのは名前空間の<code>ResourceQuota</code>ですが学習用GPUに関してはその選択は誤りです。<strong>それらのジョブのAdmissionクォータはすでにKueueが管理しています。</strong> 同じGPU数を<code>ResourceQuota</code>にも設定すると2つの管理主体が1枚のGPUを計上することになります。どちらが先に拒否するかで結果が決まり、その理由を追跡できなくなります。そのためポリシーは代わりにKueueの<code>ClusterQueue</code>と<code>ResourceFlavor</code>に同期します。</p>
+        <div class="cf-panel cf-panel--decision" aria-label="設計判断"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">学習用 GPU の計上主体</p><dl><dt>採用</dt><dd><ul><li>学習モードでは Kueue ClusterQueue を唯一の GPU 台帳として使用</li></ul></dd><dt>採用理由</dt><dd><ul><li>学習の Admission 判断をすでに Kueue が担当</li><li>2 つの仕組みによる同一 GPU Request の二重計上の回避</li></ul></dd><dt>不採用</dt><dd><ul><li>学習用 GPU も計上する Namespace の <code>ResourceQuota</code></li></ul></dd><dt>不採用理由</dt><dd><ul><li>Kueue が Admission した Pod が拒否される可能性</li></ul></dd><dt>選択肢として維持</dt><dd><ul><li>Namespace 単位で意図的に大まかな上限を設ける方法<ul><li>不変条件 <code>Kueue quota ≤ ceiling</code> の明文化</li></ul></li></ul></dd></dl></div>
 
-        <p>推論は異なる経路を通り、障害の発生形態も異なります。ゲートウェイでトークンバケットを使ってAPIキーごとに制限します。<strong>この制限機構は実装済みで単体テストも完了していますがデプロイされたことはありません</strong>。アーキテクチャの説明ではこの点を明示する必要があります。</p>
+        <p>その後の 2 つの変更によって Quota の管理主体に関するこの規則を強化しました。
+        2026-08-19 に Admission Guard を有効にできるよう Serving Workload を Quota の適用経路に組み込みました。
+        学習モードでは Serving Workload の GPU も同じ ClusterQueue に計上されます。
+        2026-10-12 に <code>trainingQuota</code> を変更不可にしました。
+        <span class="em-hot hl-key">既存の Object の設定を直接切り替えると 1 回の Reconcile で上限が別の台帳に移動し</span> 実行中の GPU Pod がどちらの台帳にも計上されなくなっていました。
+        現在のモード変更手順は削除してから Drain し再作成するというものです。</p>
 
-        <h2 id="the-knob-that-has-two-answers">2つの結果を持つ設定項目<a class="anchor" href="#the-knob-that-has-two-answers" aria-label="このセクションへのリンク">#</a></h2>
-
-        <p>KueueのCohort内の借用機能を使うとテナントは別のテナントの未使用リソースを利用できます。所有者が再びリソースを必要としたときの動作は<code>reclaimWithinCohort</code>で決まります。<code>Never</code>では所有者を待機させ、<code>Any</code>ではリソースを回収します。</p>
-
-        <p>kind上で実際のKueueを動かして2つの実験条件を比較しました。打ち切りを考慮したライフサイクル台帳を使用してタイムスタンプから推測するのではなくControllerのUIDでイベントを関連付けました。</p>
-
-        <figure class="diagram">
-          <svg viewBox="0 0 720 300" role="img" aria-labelledby="rc-t rc-d" class="figure-svg">
-            <title id="rc-t">同じ台帳で測定した2つのreclaimポリシー</title>
-            <desc id="rc-d">4本の横棒が2組に分かれています。最初の組はreclaimを無効にしたポリシーです。無駄は0 GPU秒で所有者のAdmissionレイテンシは10.1秒です。2番目の組はreclaimを有効にしたポリシーです。無駄は39.3 GPU秒でAdmissionレイテンシは120ミリ秒です。下部のピンク色の行にはAdmissionだけを測定した場合に4つの数値のうち1つしか見えないことが示されています。</desc>
-            <g font-family="Inter, sans-serif">
-              <text x="176" y="70" font-size="11.5" fill="#4f5bd5" text-anchor="end">reclaim無効時の無駄</text>
-              <rect x="190" y="50" width="18" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
-              <text x="218" y="70" font-size="11.5" fill="#4a4a4a">0.0 GPU秒</text>
-              <text x="176" y="122" font-size="10.5" fill="#4f5bd5" text-anchor="end">reclaim無効時の所有者Admission</text>
-              <rect x="190" y="102" width="430" height="28" rx="5" fill="none" stroke="#4f5bd5" stroke-width="1.8"/>
-              <text x="630" y="122" font-size="11.5" fill="#4a4a4a">10.1 s</text>
-              <text x="176" y="174" font-size="11.5" fill="#d62976" text-anchor="end">reclaim有効時の無駄</text>
-              <rect x="190" y="154" width="369" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
-              <text x="569" y="174" font-size="11.5" fill="#4a4a4a">39.3 GPU秒</text>
-              <text x="176" y="226" font-size="10.5" fill="#d62976" text-anchor="end">reclaim有効時の所有者Admission</text>
-              <rect x="190" y="206" width="18" height="28" rx="5" fill="none" stroke="#d62976" stroke-width="1.8"/>
-              <text x="218" y="226" font-size="11.5" fill="#4a4a4a">約120 ms</text>
-              <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">Admissionだけを測定するとreclaim有効時がコストなしで優位になる</text>
-              <rect class="tip-hit" x="0" y="40" width="720" height="52" data-tip="reclaim無効時の無駄&#10;0.0 GPU秒"/>
-              <rect class="tip-hit" x="0" y="92" width="720" height="52" data-tip="reclaim無効時の所有者のAdmission&#10;10.1 s"/>
-              <rect class="tip-hit" x="0" y="144" width="720" height="52" data-tip="reclaim有効時の無駄&#10;39.3 GPU秒"/>
-              <rect class="tip-hit" x="0" y="196" width="720" height="52" data-tip="reclaim有効時の所有者のAdmission&#10;約120 ms"/>
-            </g>
-          </svg>
-          <figcaption>キューポリシーの比較では多くの場合2番目と4番目の棒だけが報告されます。その解釈ではreclaimの有効時が2桁の差で優れています。<strong>1番目と3番目の棒はその代償を示しており、同じ台帳から得られたものです。</strong></figcaption>
-        </figure>
-
-        <p>無駄になった処理時間は<strong>プリエンプションの決定時点ではなく借用者のPodが実際に終了した時点まで</strong>測定します。猶予期間内に行われた処理も破棄されます。そのため決定時点で測定を終了すると猶予期間の長さだけreclaimを行うポリシーが有利に評価されてしまいます。</p>
-
-        <h2 id="the-correction">同日に公開した訂正<a class="anchor" href="#the-correction" aria-label="このセクションへのリンク">#</a></h2>
-
-        <p>この結果の初版では39.3 GPU秒についてプリエンプションによって中断された実行中の処理と説明していました。3回の批判的なレビューでその説明に疑問が示されました。その後に再現実験と対照実験を行った結果、実際の仕組みは異なることが判明しました。</p>
+        <p>Gateway の Token Bucket が制限するのは Request Rate であり GPU 数ではありません。
+        各 Tenant の上限は Policy の <code>requestsPerMinute</code> と <code>burst</code> で設定します。
+        Token Bucket に Token がなくなると Gateway は 429 を返します。
+        2026-09-25 に Gateway を GitOps の経路で EKS に Deploy しました。
+        その Deploy で到達したのは認証と Key Store までであり Model の Serving は行いませんでした。</p>
 
         <figure class="diagram fig-play fp-trail">
-          <svg viewBox="-2 -2 788 366" role="img" aria-labelledby="kx4-t kx4-d" class="figure-svg"><title id="kx4-t">訂正前後におけるreclaimの測定値の意味</title><desc id="kx4-d">2つのボックスが横に並んでいます。左側は最初に公開した解釈です。プリエンプションによって借用者の処理が中断され、約40 GPU秒が破棄されたという説明です。右側は対照実験で判明した内容です。借用者は停止信号を無視して処理を完了しましたが実績として計上されなかったため最初から再実行しました。下部のピンク色の行には測定値は正しいままでしたが仕組みについての説明は誤っていたことが示されています。</desc><defs><marker id="kx4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="kx4-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="kx4-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="kx4-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="kx4-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M4 4h8v8H4Zm1 1v6h6V5Z"/></symbol><symbol id="kx4-i2" viewBox="0 0 16 16"><path fill="#3a3340" d="M5 13h6V5h1v9H4V5h1ZM6 1h4v2h3v1H3V3h3Zm1 2h2V2H7Z"/></symbol><symbol id="kx4-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="kx4-i4" viewBox="0 0 16 16"><path fill="#d62976" d="m8 .984 7.357 13.014H.643ZM2.357 12.998h11.286L8 3.016ZM7.5 10V6.5h1V10Zm0 2v-1h1v1Z"/></symbol><symbol id="kx4-i5" viewBox="0 0 16 16"><path fill="#d62976" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#d62976" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="kx4-i6" viewBox="0 0 16 16"><path fill="#d62976" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="kx4-i7" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.kx4-i7-cls-1{fill:#fff}.kx4-i7-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="kx4-i7-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="kx4-i7-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="kx4-i7-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="kx4-i7-cls-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="360" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#kx4-i7" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind クラスタ</tspan><tspan dx="10" font-size="12" fill="#8a8a8a">偽の Device Plugin、reclaim 有効</tspan></text><rect x="14" y="40" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="40" width="26" height="26" fill="#8a8a8a"/><use href="#kx4-i0" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">最初に公開した解釈</tspan></text><rect x="14" y="188" width="756" height="132" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="188" width="26" height="26" fill="#8a8a8a"/><use href="#kx4-i0" x="19" y="193" width="16" height="16"/><text x="48" y="206" font-size="13" fill="#3a3340"><tspan font-weight="600">対照実験で判明した内容</tspan></text><g data-s="1"><g><use href="#kx4-i1" x="72.0" y="84" width="36" height="36" data-pulse="1:500"/><text x="90.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">プリエンプション</text><text x="90.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">借用者が停止</text></g><g data-badge="1"><circle cx="110.0" cy="82" r="9" fill="#5b2a86"/><text x="110.0" y="86" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M116.0 102 H 344.0" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kx4-a)" data-draw="1:700"/><g><use href="#kx4-i2" x="352.0" y="84" width="36" height="36" data-pulse="1:1200"/><text x="370.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">約40 GPU秒</text><text x="370.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">破棄</text></g><path d="M396.0 102 H 624.0" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kx4-a)" data-draw="1:1400"/><g><use href="#kx4-i3" x="632.0" y="84" width="36" height="36" data-pulse="1:1900"/><text x="650.0" y="138" font-size="13" fill="#3a3340" text-anchor="middle">所有者がデバイスを取得</text><text x="650.0" y="154" font-size="11.5" fill="#8a8a8a" text-anchor="middle">120 ms</text></g></g><g data-s="2"><g><use href="#kx4-i4" x="72.0" y="232" width="36" height="36" data-pulse="2:500"/><text x="90.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">PID 1</text><text x="90.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">SIGTERM を無視</text></g><g data-badge="2"><circle cx="110.0" cy="230" r="9" fill="#5b2a86"/><text x="110.0" y="234" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M116.0 250 H 344.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#kx4-p)" data-draw="2:700"/><g><use href="#kx4-i5" x="352.0" y="232" width="36" height="36" data-pulse="2:1200"/><text x="370.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">処理は完了</text><text x="370.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">実績として未計上</text></g><path d="M396.0 250 H 624.0" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#kx4-p)" data-draw="2:1400"/><g><use href="#kx4-i6" x="632.0" y="232" width="36" height="36" data-pulse="2:1900"/><text x="650.0" y="286" font-size="13" fill="#3a3340" text-anchor="middle">所有者がデバイスを取得</text><text x="650.0" y="302" font-size="11.5" fill="#8a8a8a" text-anchor="middle">10 s後、Admission は120 ms</text></g><text x="392" y="346" font-size="12.5" font-weight="600" fill="#d62976" text-anchor="middle">数値は残り仕組みの説明は誤り</text></g></g></svg>
+          <svg viewBox="-2 -2 788 446" role="img" aria-labelledby="gq1-t gq1-d" class="figure-svg"><title id="gq1-t">1 つの GPU 予算と設定ごとに使用する台帳</title><desc id="gq1-d">kind Cluster 内の 3 つの破線で囲まれた行が同じ GPUQuotaPolicy から始まります。trainingQuota が false の場合は requests.nvidia.com/gpu に対する Namespace の ResourceQuota が予算を管理し上限を超える Pod 作成リクエストは Forbidden になります。trainingQuota が true の場合は Kueue ClusterQueue が予算を管理します。ResourceQuota が削除されるため学習または Serving の Workload は Queue で待機します。rateLimit フィールドは Tenant ごとの Token Bucket を設定します。Gateway で検査されたリクエストは Tenant のリクエスト用 Token が残っていない場合に HTTP 429 を受け取ります。</desc><defs><marker id="gq1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="gq1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="gq1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="gq1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 4.5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0m0 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0M4.5 3a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 3m0 7a1.5 1.5 0 1 0 .001 3.001A1.5 1.5 0 0 0 4.5 10M14 5H9V4h5Zm0 7H9v-1h5Z"/></symbol><symbol id="gq1-i1" viewBox="0 0 16 16"><path fill="#3a3340" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="gq1-i2" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="gq1-i2-defs13820" />
+  <sodipodi:namedview
+     id="gq1-i2-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="gq1-i2-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="gq1-i2-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="gq1-i2-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="gq1-i2-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="gq1-i2-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="gq1-i2-g3340"
+       transform="translate(0.19821438,1.0923103)">
+      <path
+         sodipodi:nodetypes="cccsscccccsccccccsscssccccssscscccccccscccccsccccccccccccccsccccccscccsccccccsccccccccccsccccccccccccccccccc"
+         inkscape:connector-curvature="0"
+         id="gq1-i2-path6933"
+         d="m 7.6643247,3.2185244 c -0.00874,0 -0.3153973,0.114869 -0.6814892,0.255202 -0.3660922,0.140326 -0.6799322,0.260197 -0.697384,0.266452 -0.017452,0.0063 -0.031787,0.01797 -0.031787,0.02588 0,0.0079 0.073047,0.204806 0.1623361,0.437539 0.089289,0.232732 0.1607937,0.431393 0.158764,0.441647 -0.00249,0.01261 -0.08309,0.04904 -0.248772,0.11233 -0.1348269,0.0515 -0.2436373,0.09885 -0.2416288,0.10519 0.00535,0.01693 1.6596799,0.755489 1.685687,0.752565 0.017467,-0.002 0.099812,-0.176733 0.3952135,-0.838824 0.2052227,-0.459967 0.3730696,-0.843272 0.3730696,-0.85186 0,-0.0086 -0.00438,-0.01389 -0.00965,-0.01178 -0.2018484,0.08106 -0.4893423,0.183997 -0.5011163,0.17948 -0.00867,-0.0035 -0.090417,-0.201228 -0.1816239,-0.43986 C 7.7387952,3.3721444 7.6745823,3.2185164 7.6643202,3.2185164 Z m 2.1501928,2.215556 c -2.2081446,0 -4.1566855,1.408429 -4.852756,3.5076367 -0.2548091,0.7684534 -0.3197364,1.6315619 -0.183945,2.4461109 0.1905627,1.143092 0.7745362,2.193072 1.6547911,2.975625 0.05075,0.04512 0.094827,0.08215 0.098045,0.08215 0.00321,0 0.2379835,-0.232485 0.5216545,-0.516475 0.2894218,-0.289748 0.5211646,-0.530909 0.5280827,-0.549513 0.030336,-0.08159 -0.037243,-0.22968 -0.1610858,-0.353247 -0.12775,-0.127463 -0.2642395,-0.190528 -0.350746,-0.161978 -0.022843,0.0075 -0.1247838,0.100542 -0.2782393,0.25413 -0.133175,0.133287 -0.2508183,0.242343 -0.2614521,0.242343 -0.022481,0 -0.150351,-0.156221 -0.2832395,-0.346103 -0.3045811,-0.43521 -0.5262815,-0.927757 -0.6557732,-1.457274 -0.04227,-0.172849 -0.097759,-0.500071 -0.088936,-0.524511 0.00401,-0.01113 0.089381,-0.01447 0.373605,-0.01447 0.3994528,0 0.4219443,-0.0028 0.4691492,-0.06286 0.048952,-0.06223 0.074544,-0.154369 0.080364,-0.289134 0.0062,-0.143589 -0.012352,-0.241332 -0.061613,-0.325385 -0.049366,-0.08424 -0.047912,-0.0841 -0.4745069,-0.08429 -0.2081513,-9.3e-5 -0.3858913,-0.0049 -0.3950355,-0.01071 -0.014428,-0.0091 -0.013972,-0.03442 0.00321,-0.191981 0.073354,-0.6721305 0.3217755,-1.3595193 0.6920264,-1.9144581 0.085696,-0.1284438 0.2399143,-0.328781 0.2530583,-0.328781 0.00718,0 0.1494039,0.135719 0.3160995,0.301636 l 0.3030636,0.3016318 0.062327,-0.0064 c 0.175522,-0.01811 0.405418,-0.228523 0.4543266,-0.4159287 0.00858,-0.03286 0.012325,-0.07526 0.00839,-0.0943 C 7.580153,7.872215 7.4977136,7.7818494 7.2774985,7.5605513 7.0047833,7.2864986 6.9783406,7.2564354 6.9931864,7.2383825 7.0452244,7.1750925 7.363229,6.9432393 7.5718103,6.8165574 8.0910404,6.5012025 8.7938212,6.2638034 9.3301825,6.2225744 l 0.09554,-0.0073 0.0034,0.4468281 0.0034,0.4466449 0.04786,0.04465 c 0.137582,0.128299 0.5118594,0.1324638 0.6566665,0.0073 l 0.04554,-0.03947 0.0057,-0.4484323 0.0059,-0.4484339 0.09233,0.00169 c 0.113385,0.0024 0.385702,0.04885 0.59416,0.1016169 0.59871,0.1515299 1.162725,0.432814 1.64354,0.8195369 0.06063,0.04876 0.110367,0.09734 0.110367,0.1078651 0,0.010541 -0.133756,0.1529399 -0.297169,0.316458 l -0.29717,0.2971679 7.34e-4,0.06626 c 0.002,0.1984881 0.271845,0.4686097 0.468971,0.4696847 l 0.06661,6.78e-4 0.297347,-0.2971685 c 0.163519,-0.163414 0.302952,-0.297171 0.309851,-0.297171 0.0069,0 0.05508,0.05696 0.107152,0.126621 0.400383,0.5356355 0.682455,1.1854219 0.7965,1.8349843 0.03927,0.2237034 0.0615,0.4498535 0.04607,0.4684345 -0.01095,0.0132 -0.08367,0.01607 -0.40325,0.01607 l -0.390036,0 -0.03376,0.02841 c -0.07416,0.0624 -0.128331,0.259391 -0.112331,0.408786 0.01297,0.121129 0.04778,0.217001 0.09822,0.271096 l 0.04429,0.04751 0.393249,0.0034 c 0.389665,0.0033 0.393071,0.0035 0.393071,0.02732 0,0.0534 -0.03806,0.279765 -0.07536,0.448255 -0.120507,0.544293 -0.367004,1.099957 -0.685954,1.546031 -0.135113,0.188966 -0.245486,0.323055 -0.265738,0.323065 -0.0096,5e-6 -0.126275,-0.10909 -0.259487,-0.242522 -0.273172,-0.273622 -0.283188,-0.280029 -0.38825,-0.249486 -0.187587,0.05453 -0.39264,0.280888 -0.410394,0.452897 l -0.0064,0.06126 0.455933,0.464864 c 0.583107,0.594534 0.590812,0.601878 0.617913,0.587374 0.04346,-0.02326 0.329631,-0.295499 0.453791,-0.431646 0.34547,-0.378825 0.603375,-0.753134 0.82418,-1.196535 0.544189,-1.092788 0.676134,-2.342889 0.373425,-3.5387069 C 14.508414,8.2880907 13.948493,7.3777365 13.176801,6.7000256 12.246604,5.8831144 11.053992,5.4341994 9.8145355,5.4341994 Z m -0.9645507,2.107152 c -0.2027993,0.00141 -0.4310042,0.1178071 -0.4966513,0.253416 -0.022318,0.0461 -0.023952,0.05857 -0.0125,0.09679 0.00723,0.024119 0.2156465,0.5646523 0.4632565,1.2011807 l 0.4502189,1.1572459 -0.040897,0.08304 c -0.1311303,0.265387 -0.082398,0.564087 0.1262616,0.772747 0.183795,0.183794 0.447462,0.245967 0.6884555,0.162158 0.04655,-0.01619 0.120048,-0.05372 0.163229,-0.08322 0.321157,-0.219438 0.385522,-0.672838 0.138406,-0.974553 C 10.248206,10.110487 10.161162,10.0521 9.9916789,9.9832309 9.9655789,9.9726209 9.9124589,9.8426555 9.5084195,8.8016961 9.2587326,8.1584083 9.0472723,7.6205566 9.0385567,7.6064116 c -0.029409,-0.04773 -0.081966,-0.06592 -0.1885888,-0.06518 z"
+         style="fill:#ffffff;fill-opacity:1;stroke-width:0.01153845" />
+      <path
+         transform="matrix(0.28222222,0,0,0.28222222,0.99262638,1.174181)"
+         inkscape:connector-curvature="0"
+         id="gq1-i2-path3344"
+         d="m 19.062498,46.468956 c -0.703011,-0.598733 -2.115758,-2.256368 -2.831392,-3.322192 -1.230282,-1.832311 -2.255707,-4.365136 -2.725409,-6.731826 -0.33362,-1.681014 -0.304034,-5.066952 0.05915,-6.769016 1.469224,-6.885567 6.496712,-12.185832 13.193976,-13.909841 5.012271,-1.290258 10.216806,-0.392403 14.59711,2.518207 1.329816,0.883632 3.615416,3.09608 4.496602,4.352685 3.421514,4.879218 4.316279,10.776288 2.473492,16.301891 -0.852857,2.557293 -2.196327,4.749308 -4.160978,6.789078 l -1.250362,1.29817 -1.852344,-1.849256 c -1.083861,-1.082054 -1.852345,-1.947502 -1.852345,-2.086065 0,-0.587565 0.984329,-1.578818 1.56779,-1.578818 0.12418,0 0.639404,0.401066 1.14494,0.891258 1.07232,1.039771 0.984824,1.058722 2.015352,-0.436517 1.319733,-1.914856 2.228877,-4.21594 2.587267,-6.548491 l 0.08163,-0.53125 -1.445278,0 -1.445277,0 -0.204284,-0.395042 c -0.238895,-0.461972 -0.199362,-1.714445 0.06414,-2.03194 0.132339,-0.159458 0.441283,-0.198018 1.586534,-0.198018 l 1.422195,0 0,-0.486191 c 0,-1.26262 -0.72098,-3.834803 -1.527994,-5.451309 -0.424907,-0.851118 -1.69499,-2.8125 -1.82122,-2.8125 -0.04584,0 -0.571191,0.485591 -1.167454,1.079091 -0.95412,0.949698 -1.123415,1.069226 -1.411873,0.996827 -0.505292,-0.12682 -1.303697,-0.914951 -1.386362,-1.36852 -0.06585,-0.361326 0.01813,-0.49051 0.987863,-1.519562 1.226634,-1.301667 1.243107,-1.157571 -0.250375,-2.190015 -1.872745,-1.294628 -4.64284,-2.371899 -6.621618,-2.575102 l -0.761533,-0.0782 -0.07549,1.597806 c -0.05499,1.163875 -0.125709,1.648018 -0.260384,1.782694 -0.277291,0.277291 -1.313511,0.336852 -1.863373,0.107105 l -0.465182,-0.194365 0,-1.631378 0,-1.631379 -0.46875,0.0027 c -1.220066,0.007 -4.130165,0.919278 -5.648283,1.770582 -0.949661,0.532535 -2.632967,1.739506 -2.632967,1.887901 0,0.06655 0.481056,0.612604 1.069013,1.213447 0.962614,0.983713 1.060343,1.126985 0.981908,1.439496 -0.112764,0.449287 -0.915211,1.249706 -1.366401,1.362948 -0.319324,0.08015 -0.451969,-0.01158 -1.44241,-0.997432 -0.632705,-0.629774 -1.149616,-1.049311 -1.230934,-0.999054 -0.220256,0.136126 -1.310186,1.80043 -1.750492,2.672971 -0.802789,1.590861 -1.803334,5.279249 -1.585845,5.846017 0.05211,0.135794 0.376782,0.175419 1.437309,0.175419 1.509377,0 1.675832,0.06924 1.827602,0.760244 0.04685,0.213297 0.04813,0.634885 0.0028,0.93686 -0.12142,0.80969 -0.36447,0.927896 -1.907906,0.927896 -1.492063,0 -1.430506,-0.08454 -1.096066,1.50533 0.488373,2.321644 1.600037,4.641719 3.168516,6.612784 l 0.243193,0.305612 0.997644,-0.899362 c 0.574344,-0.517764 1.1098,-0.899364 1.261975,-0.899364 0.337868,0 1.189289,0.765318 1.389705,1.249165 0.146859,0.354549 0.125161,0.404299 -0.476442,1.092401 -0.34667,0.396514 -1.182775,1.266043 -1.858011,1.932288 l -1.227701,1.211352 -0.584998,-0.498223 z"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="gq1-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M9.707 2 13 5.293V7h-1V6H9V3H4v10h3v1H3V2Zm1.586 3L10 3.707V5Z"/><path fill="#4f5bd5" d="M11 11V8.5h1V11h2.5v1H12v2.5h-1V12H8.5v-1z"/></symbol><symbol id="gq1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#4f5bd5" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="gq1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="gq1-i6" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="gq1-i6-defs13820" />
+  <sodipodi:namedview
+     id="gq1-i6-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="gq1-i6-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="gq1-i6-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="gq1-i6-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="gq1-i6-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="gq1-i6-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="gq1-i6-g3345"
+       transform="translate(0.30405635,1.0923112)">
+      <rect
+         y="10.877846"
+         x="5.4527321"
+         height="2.1426713"
+         width="2.2029927"
+         id="gq1-i6-rect8971"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="gq1-i6-rect8973"
+         width="2.2029927"
+         height="2.1426713"
+         x="8.6047411"
+         y="10.877846" />
+      <rect
+         y="10.877846"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="gq1-i6-rect8975"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="gq1-i6-rect8977"
+         width="2.2029927"
+         height="2.1426713"
+         x="11.756749"
+         y="7.7276535" />
+      <rect
+         y="7.7607269"
+         x="8.6148129"
+         height="2.1426713"
+         width="2.2029927"
+         id="gq1-i6-rect8979"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="gq1-i6-rect8981"
+         width="2.2029927"
+         height="2.1426713"
+         x="5.4728899"
+         y="7.7607269" />
+      <rect
+         y="4.6436005"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="gq1-i6-rect8983"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="gq1-i7" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="gq1-i8" viewBox="0 0 16 16"><path fill="#d62976" d="M6 3a2 2 0 1 1 2.5 1.937v1.626c.512.132.944.461 1.211.902l1.291-.387Q10.999 7.039 11 7a2 2 0 1 1 .289 1.035l-1.29.387L10 8.5c0 .513-.193.98-.51 1.334l.852 1.277a2 2 0 1 1-.832.555l-.852-1.277a2 2 0 0 1-1.316 0l-.852 1.277a2 2 0 1 1-.832-.555l.852-1.277A2 2 0 0 1 6 8.5l.001-.078-1.29-.387A2 2 0 1 1 5 7l-.001.078 1.29.387c.267-.441.699-.77 1.211-.902V4.937A2 2 0 0 1 6 3m2 4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m3 4.5a.997.997 0 0 0-1 1 1 1 0 1 0 1-1m-6 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2m8-6a1 1 0 1 0 0 2 1 1 0 0 0 0-2M3 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2m5-4a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="gq1-i9" viewBox="0 0 16 16"><path fill="#d62976" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Zm8 3H5V5h6Zm0 3H5V8h6Z"/></symbol><symbol id="gq1-i10" viewBox="0 0 16 16"><path fill="#d62976" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#d62976" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="gq1-i11" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.gq1-i11-cls-1{fill:#fff}.gq1-i11-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="gq1-i11-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="gq1-i11-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="gq1-i11-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="gq1-i11-cls-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="440" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#gq1-i11" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind クラスタ</tspan></text><rect x="14" y="36" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="36" width="26" height="26" fill="#8a8a8a"/><use href="#gq1-i0" x="19" y="41" width="16" height="16"/><text x="48" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">trainingQuota: false</tspan></text><rect x="14" y="172" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="172" width="26" height="26" fill="#8a8a8a"/><use href="#gq1-i0" x="19" y="177" width="16" height="16"/><text x="48" y="190" font-size="13" fill="#3a3340"><tspan font-weight="600">trainingQuota: true</tspan></text><rect x="14" y="308" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="308" width="26" height="26" fill="#8a8a8a"/><use href="#gq1-i0" x="19" y="313" width="16" height="16"/><text x="48" y="326" font-size="13" fill="#3a3340"><tspan font-weight="600">rateLimit</tspan></text><g data-s="1"><g><use href="#gq1-i1" x="86.0" y="72" width="36" height="36" data-pulse="1:0"/><text x="104" y="126" font-size="13" fill="#3a3340" text-anchor="middle">GPUQuotaPolicy</text><text x="104" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Cluster スコープ</text></g><path d="M134 90 H 266" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="1:300"/><g><use href="#gq1-i2" x="278.0" y="72" width="36" height="36" data-pulse="1:600"/><text x="296" y="126" font-size="13" fill="#3a3340" text-anchor="middle">ResourceQuota</text><text x="296" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">requests.nvidia.com/gpu</text></g><path d="M326 90 H 458" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="1:900"/><g><use href="#gq1-i3" x="470.0" y="72" width="36" height="36" data-pulse="1:1200"/><text x="488" y="126" font-size="13" fill="#3a3340" text-anchor="middle">Pod 作成リクエスト</text></g><path d="M518 90 H 650" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="1:1500"/><g><use href="#gq1-i4" x="662.0" y="72" width="36" height="36" data-pulse="1:1800"/><text x="680" y="126" font-size="13" fill="#3a3340" text-anchor="middle">Forbidden</text></g><g data-badge="1"><circle cx="126" cy="70" r="9" fill="#5b2a86"/><text x="126" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><g><use href="#gq1-i1" x="86.0" y="208" width="36" height="36" data-pulse="2:0"/><text x="104" y="262" font-size="13" fill="#3a3340" text-anchor="middle">GPUQuotaPolicy</text><text x="104" y="278" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Cluster スコープ</text></g><path d="M134 226 H 266" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="2:300"/><g><use href="#gq1-i5" x="278.0" y="208" width="36" height="36" data-pulse="2:600"/><text x="296" y="262" font-size="13" fill="#3a3340" text-anchor="middle">ClusterQueue</text></g><path d="M326 226 H 458" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="2:900"/><g><use href="#gq1-i6" x="470.0" y="208" width="36" height="36" data-pulse="2:1200"/><text x="488" y="262" font-size="13" fill="#3a3340" text-anchor="middle">Kueue Workload</text><text x="488" y="278" font-size="11.5" fill="#8a8a8a" text-anchor="middle">学習または Serving</text></g><path d="M518 226 H 650" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq1-b)" data-draw="2:1500"/><g><use href="#gq1-i7" x="662.0" y="208" width="36" height="36" data-pulse="2:1800"/><text x="680" y="262" font-size="13" fill="#3a3340" text-anchor="middle">待機</text></g><g data-badge="2"><circle cx="126" cy="206" r="9" fill="#5b2a86"/><text x="126" y="210" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g><use href="#gq1-i1" x="86.0" y="344" width="36" height="36" data-pulse="3:0"/><text x="104" y="398" font-size="13" fill="#3a3340" text-anchor="middle">GPUQuotaPolicy</text><text x="104" y="414" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Cluster スコープ</text></g><path d="M134 362 H 266" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq1-p)" data-draw="3:300"/><g><use href="#gq1-i8" x="278.0" y="344" width="36" height="36" data-pulse="3:600"/><text x="296" y="398" font-size="13" fill="#3a3340" text-anchor="middle">Token Bucket</text><text x="296" y="414" font-size="11.5" fill="#8a8a8a" text-anchor="middle">requestsPerMinute と burst</text></g><path d="M326 362 H 458" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq1-p)" data-draw="3:900"/><g><use href="#gq1-i9" x="470.0" y="344" width="36" height="36" data-pulse="3:1200"/><text x="488" y="398" font-size="13" fill="#3a3340" text-anchor="middle">リクエスト検査</text></g><path d="M518 362 H 650" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq1-p)" data-draw="3:1500"/><g><use href="#gq1-i10" x="662.0" y="344" width="36" height="36" data-pulse="3:1800"/><text x="680" y="398" font-size="13" fill="#3a3340" text-anchor="middle">HTTP 429</text></g><g data-badge="3"><circle cx="126" cy="342" r="9" fill="#5b2a86"/><text x="126" y="346" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
-          <ol class="fp-steps"><li><span>最初に公開した解釈ではプリエンプションによって借用者の処理が停止して約40 GPU秒が破棄されたと説明していました。<br>
-所有者は120 msの時点でデバイスを取得したと説明していました。</span></li><li><span>対照実験ではPID 1が<code>SIGTERM</code>を無視していたことが判明しました。<br>
-処理は完了しましたが実績として計上されませんでした。<br>
-所有者がデバイスを取得したのは10 s後でした。<br>
-測定値は正しいままでしたが仕組みについての説明は誤っていました。</span></li></ol>
-          <figcaption>待機処理は<code>sh -c "sleep N"</code>として実行されたため<code>sleep</code>がPID 1になりました。PID 1はハンドラがない場合に<code>SIGTERM</code>を無視します。<strong>Kueueのプリエンプションは何も停止させていませんでした。</strong> 無駄は実際に発生していました。その原因は中断ではなく再実行でした。</figcaption>
+          <ol class="fp-steps"><li><span><code>trainingQuota: false</code> の場合は Namespace の <code>ResourceQuota</code> が予算を管理します。<br>上限を超える Pod 作成 Request は拒否されます。</span></li><li><span><code>trainingQuota: true</code> の場合は Kueue ClusterQueue を通じて予算を適用します。<br>Controller は <code>ResourceQuota</code> を削除し利用できる割当量がなければ Workload は Queue で待機します。</span></li><li><span><code>rateLimit</code> は Gateway の Token Bucket を設定します。<br>各 Request は Gateway で検査され Token が残っていない場合は 429 が返されます。<br>GPU 数は計上しません。</span></li></ol>
+          <figcaption>GPU Request は既定で 1 つの Quota 台帳に計上されます。<br>使用する台帳は <code>trainingQuota</code> で決まり Gateway は別途 Request Rate を制限します。</figcaption>
         </figure>
 
-        <p>これには2つの結果があります。無駄の測定値は仕組みに依存しないタイムスタンプから算出されているため依然として有効です。<strong>Admissionの測定値は当初の解釈とは異なる意味を持っていました</strong>。再現実験では所有者の<code>Workload</code>のAdmissionが111 msで行われました。しかし借用者がデバイスを解放していなかったため所有者のPodがReadyになったのはその約10秒後でした。</p>
+        <h2 id="the-knob-that-has-two-answers"><code>reclaimWithinCohort</code> の Trade-off<a class="anchor" href="#the-knob-that-has-two-answers" aria-label="このセクションへのリンク">#</a></h2>
 
-        <p>3つ目の結果は実験手順に関するものです。最初の2回の実験は<code>-out</code>を指定せずに実行したため<strong>台帳が保存されていませんでした</strong>。そのため元の記録を読み直すのではなく再実行によって結論を出す必要がありました。現在は台帳の保存が実験結果の受け入れ条件になっています。</p>
+        <p>Kueue の Cohort 内での借用により Tenant は他の Tenant の未使用の割当量を利用できます。
+        所有者が自身の Quota を再び必要とした場合の動作は <code>reclaimWithinCohort</code> で決まります。
+        <code>Never</code> の場合はこの Reclaim Policy によって借り手が Preempt されることはありません。
+        <code>Any</code> の場合は割当量を取り戻すために Kueue が借り手を Preempt することがあります。</p>
 
-        <h2 id="the-same-question-on-hardware">実機での同じ検証<a class="anchor" href="#the-same-question-on-hardware" aria-label="このセクションへのリンク">#</a></h2>
+        <p>私の Controller は自身が管理するすべての Queue に <code>Any</code> を強制的に設定します。
+        そのため自作の Policy Object を通じてこの設定を Test することはしませんでした。
+        実験環境では実行ごとに専用の ClusterQueue と LocalQueue を作成しました。
+        Workload の投入には <code>MLTrainingJob</code> から Job を経由して Kueue Workload に至る実際の経路を使用しました。
+        Controller が Test 対象の設定を上書きしないようにするためです。</p>
 
-        <p>実験ランナー独自の判定条件を満たしたkind上の12回の実験には<code>device: NOT OBSERVED</code>という表示がありました。つまりこれらの実験におけるすべてのGPU秒は予約時間を表しています。その後の有料セッションでは4枚のA10Gを使ってさらに8回の実験を行い、<code>-require-device</code>の条件を満たしました。</p>
+        <p>Kueue v0.18.3 と偽の Device Plugin を使用した kind Cluster で 2 つの実験群を実行しました。
+        Watch に基づく台帳で Controller の UID の連鎖をたどって Event を対応付けました。</p>
 
-        <p>所有者の待機時間の差はkind上では<strong>29.0 s</strong>、実機上では<strong>28.8 s</strong>でした。測定環境を変更しても結果は維持されました。その後の追加調査では予約時間と使用時間を直接分けて測定しました。2組の実験における予約時間は51.084 GPU秒と50.802 GPU秒でした（下限値の20分の1以内の差で一致しています）。一方で実測されたGPUのデバイス稼働時間は48.115デバイス秒と12.193デバイス秒でした。予約に基づくすべての測定値が変わらない一方で4倍の差がありました。</p>
+        <div class="cf-panel cf-panel--note" aria-label="測定"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">測定環境</p><dl><dt>Reclaim 実験</dt><dd><ul><li>Node 3 台の kind Cluster</li><li>Kueue v0.18.3</li><li><code>nvidia.com/gpu</code> を広告する偽の Device Plugin</li><li>Controller UID の連鎖で Event をつなぐ Watch ベースの台帳</li></ul></dd><dt>Device 観測実験</dt><dd><ul><li>A10G 4 基の g5.12xlarge Spot Instance</li><li>カードごとに Pod UID を記録する DCGM Exporter</li><li>実験群ごとに 4 回ずつ交互に実行した 8 回</li><li><code>-require-device</code> による受け入れ判定</li><li>D-full と D-quarter の実験群ごとに 3 回ずつ実行した追加の 6 回</li></ul></dd><dt>比較</dt><dd><ul><li>同じ台帳での <code>Never</code> と <code>Any</code></li><li>SIGTERM を無視する実験群と従う実験群</li></ul></dd></dl></div>
 
-        <h2 id="what-this-does-not-claim">本記事で主張しないこと<a class="anchor" href="#what-this-does-not-claim" aria-label="このセクションへのリンク">#</a></h2>
-
-        <ul>
-          <li>以下の数値は模擬デバイスプラグインを使用したkindクラスタ上の実験とその後の有料セッションで4枚のA10Gを使用した実験から得られたものです。シミュレーションされたリソース容量に基づく測定値については本記事内で明記しています。</li>
-
-          <li><strong>クォータの同期機構はスケジューラではありません。</strong> AdmissionはKueueが担当します。
-          本プロジェクトはその上に<code>MLTrainingJob</code>の抽象化とstatusの変換機能を提供します。</li>
-          <li>ゲートウェイの制限機構はデプロイされたことがありません。
-          実装と単体テストは完了しています。
-          リクエスト経路上にこの機構を描いたアーキテクチャ図は稼働中のシステムではなく設計を説明しています。</li>
-          <li>reclaimに関する2つの測定値はいずれも分布を表すものではありません。
-          借用者の処理時間を固定した1組の実験条件から得られた値です。特に39.3という値は借用者がそれまでに実行していた時間に応じて変化します。</li>
-          <li><strong>120 msはデバイスへのアクセスに要した時間ではありません。</strong> これは上述の訂正内容です。
-          この値をデバイスへのアクセスレイテンシとして引用すると本記事が記録しようとしている誤りを繰り返すことになります。</li>
-          <li>制約を適用することとその制約が破られないことは同じではありません。
-          このクォータに基づいて構築した4つの保証は後に攻撃によって破られました。
-          いずれもテナントが書き込むフィールドを検証処理が読み取っていたことが原因でした。</li>
-          <li>台帳とCLIは設計のみです。
-          どちらもコードは存在しません。</li>
-        </ul>
-
-        <div class="wrapup">
-        <h2 id="おわりに">おわりに<a class="anchor" href="#おわりに" aria-label="このセクションへのリンク">#</a></h2>
-
-        <ul>
-          <li><strong>割り当て量は1度だけ宣言して処理のAdmissionを担う場所で適用します。</strong> 学習と推論のAdmissionは異なるエンジンが担当します。1つの共通カウンタを使用するとGPUを二重に計上することになります。</li>
-          <li><strong>Admissionレイテンシだけでキューポリシーを比較すると常にreclaimを行うポリシーが選ばれます。</strong> そのコストは同じ台帳の別の列に記録されています。</li>
-          <li>無駄になった処理時間は決定時点ではなく実際の停止時点まで測定します。
-          猶予期間内にも処理は行われています。</li>
-          <li>Admissionは予約です。
-          別の利用者がデバイスを保持している間にもワークロードのAdmissionは行われることがあります。その間は予約に基づくすべての測定値が変わりません。</li>
-        </ul>
-
-        <p>訂正後も測定値は正しいままでしたが説明は誤っていました。これは誤った理由付けによって正しい測定値が説明されていた典型的な事例です。初版と訂正内容を併せて残すことが次の読者にどの部分が結論の根拠となっていたのかを判断してもらう唯一の方法です。</p>
-
-        <p>最後までお読みいただきありがとうございます。</p>
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption class="sr-only">2026-08-02 に同じ台帳を使用して行った 2 つの Reclaim Policy の比較。</caption>
+          <thead><tr><th scope="col">実験群</th><th scope="col">当初は破棄されたと記録した GPU 秒</th><th scope="col">所有者の Admission 所要時間</th></tr></thead>
+          <tbody>
+            <tr><td><code>Never</code></td><td>0.0</td><td>10.1s</td></tr>
+            <tr><td><code>Any</code></td><td class="pt">2 回の実行で 39.3 と 39.6</td><td class="pt">約 120ms</td></tr>
+          </tbody>
+        </table>
         </div>
+        </div>
+
+        <p>この比較では Admission Latency だけで判断すると <code>Any</code> が選ばれます。
+        同じ表には当初の無駄の推定値も示しています。
+        この推定では Preemption の決定時点までではなく借り手の Pod が実際に終了するまでの予約時間を測定しました。
+        借り手が処理完了前に終了させられた場合は猶予期間中に行った処理も失われる可能性があります。
+        測定を決定時点で終了すると猶予期間中の占有時間が除外されてしまいます。</p>
+
+        <h2 id="the-correction">公開当日の訂正<a class="anchor" href="#the-correction" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>2026-08-02 にこの結果を「<code>Any</code> は約 120ms で所有者を Admission し借り手の約 40 GPU 秒分の処理を破棄する」として公開しました。
+        3 回目の批判的レビューでその仕組みに疑問が呈されました。
+        台帳を保存して実験を再現しその後に対照 Test を実行しました。</p>
+
+        <p>借り手の Container は <code>sh -c "sleep N"</code> を実行していました。
+        その結果 <code>sleep</code> が PID 1 になりました。
+        <span class="em-hot hl-key">Container の PID 1 として動作する Process は Handler を登録しない限り SIGTERM を無視します</span>。
+        <code>sleep</code> は Handler を登録しません。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption class="sr-only">実際に稼働する Cluster での対照 Test。</caption>
+          <thead><tr><th scope="col">Workload の Command</th><th scope="col">削除後の結果</th></tr></thead>
+          <tbody>
+            <tr><td><code>trap 'exit 143' TERM; sleep N &amp; wait</code></td><td>1 秒で停止し <code>phase=Failed</code> と Exit Code 143 を記録</td></tr>
+            <tr><td><code>sleep N</code></td><td class="up">30 秒の猶予期間を経ても動作を続け 34 秒時点で SIGKILL により終了</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>再現実験では次の Event が記録されました。
+        借り手には 34.076 秒時点で <code>Preempted</code> が記録されましたが <span class="em-hot hl-bad">42.638 秒時点で exit 0 により自力で処理を完了しました</span>。
+        その Job は Suspend されていたため正常終了は実行成功として計上されませんでした。
+        Kueue は借り手を再び Admission しました。
+        借り手は 45.556 秒から 86.667 秒まで Workload の全処理時間にわたって再実行されました。
+        40 秒の処理が 2 回実行されました。</p>
+
+        <p>所有者の Workload は作成から 112ms 後に Admission されました。
+        所有者の Pod が Ready になったのは <span class="em-hot hl-bad">Workload の Admission から 9.394 秒後</span> でした。
+        Admission は Quota の予約であり GPU カードへのアクセスを意味するものではありません。
+        同居 Tenant の <code>a1</code> も 42.607 秒時点で自力で処理を完了していました。
+        したがってこの実験では Preemption によって所有者が GPU を利用できるようになったかどうかを確かめられませんでした。</p>
+
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="-2 -2 788 312" role="img" aria-labelledby="gq2-t gq2-d" class="figure-svg"><title id="gq2-t">Reclaim 実験の当初の解釈と対照 Test の比較</title><desc id="gq2-d">kind Cluster 内の AS-IS と TO-BE と記された 2 つの破線で囲まれた行です。AS-IS は 2026-08-02 に公開した当初の解釈です。借り手は Preempt されて停止し所有者は約 120 ms で Admission されました。約 40 GPU 秒分の処理が途中で打ち切られたと判断していました。TO-BE は台帳を保存した再現実験です。PID 1 として動作する sleep に送られた SIGTERM は無視されていました。借り手は 42.638 秒時点で exit 0 により処理を完了しました。所有者の Pod は Admission から 9.394 秒後に Ready になりましたがその原因は確定していません。借り手は 45.556 秒から 86.667 秒まで最初から再実行されました。</desc><defs><marker id="gq2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="gq2-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="gq2-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="gq2-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a8a8a"/></marker><symbol id="gq2-i0" viewBox="0 0 16 16"><path fill="#3a3340" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="gq2-i1" viewBox="0 0 16 16"><path fill="#d62976" d="M4 4h8v8H4Zm1 1v6h6V5Z"/></symbol><symbol id="gq2-i2" viewBox="0 0 16 16"><path fill="#d62976" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#d62976" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="gq2-i3" viewBox="0 0 16 16"><path fill="#d62976" d="m2.354 1.646 12 12-.708.708L10.293 11H9v1H4v-1H3v1H2V5H1V4h2v1h1.293L1.646 2.354ZM5.293 6H3v4h2v1h3v-1h1.293ZM14 11h-.172l-1-1H13V6H8.828l-1-1H14z"/><path fill="#d62976" d="M12.5 8c0 .458-.205.868-.529 1.143l-.714-.714a.5.5 0 1 0-.686-.686l-.714-.714A1.5 1.5 0 0 1 12.5 8"/></symbol><symbol id="gq2-i4" viewBox="0 0 16 16"><path fill="#3a3340" d="M6.116 2h4.035L9.079 6h3.283L7 15.383V10H3.972Zm.767 1L5.276 9H8v2.617L10.638 7H7.776l1.072-4Z"/></symbol><symbol id="gq2-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M14.354 4.354 6 12.707 1.646 8.354l.708-.708L6 11.293l7.646-7.647Z"/></symbol><symbol id="gq2-i6" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="gq2-i6-defs13820" />
+  <sodipodi:namedview
+     id="gq2-i6-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="gq2-i6-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="gq2-i6-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="gq2-i6-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="gq2-i6-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="gq2-i6-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="gq2-i6-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="gq2-i6-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="gq2-i6-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="gq2-i6-path914" />
+    </g>
+  </g>
+</symbol><symbol id="gq2-i7" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7.354 1.646 9.707 4H8a4 4 0 0 0-2.116 7.395l-.53.848a5 5 0 0 1 1.983-9.199l-.691-.69ZM12 8a4 4 0 0 0-1.884-3.395l.53-.848a5 5 0 0 1-1.983 9.199l.691.69-.708.708L6.293 12H8a4 4 0 0 0 4-4M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="gq2-i8" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.gq2-i8-cls-1{fill:#fff}.gq2-i8-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="gq2-i8-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="gq2-i8-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="gq2-i8-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="gq2-i8-cls-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="306" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#gq2-i8" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">kind クラスタ</tspan></text><rect x="14" y="36" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="36" width="26" height="26" fill="#e0313f"/><circle cx="27" cy="49" r="7.5" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.4"/><circle cx="27" cy="49" r="4.5" fill="#ffffff"/><text x="48" y="54" font-size="13" fill="#3a3340"><tspan font-weight="600">AS-IS</tspan></text><rect x="14" y="176" width="756" height="120" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="14" y="176" width="26" height="26" fill="#1fbf5b"/><circle cx="27" cy="189" r="7.5" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.4"/><circle cx="27" cy="189" r="4.5" fill="#ffffff"/><text x="48" y="194" font-size="13" fill="#3a3340"><tspan font-weight="600">TO-BE</tspan></text><g data-s="1"><g><use href="#gq2-i0" x="86.0" y="72" width="36" height="36" data-pulse="1:400"/><text x="104" y="126" font-size="13" fill="#3a3340" text-anchor="middle">Preempted</text><text x="104" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">InCohortReclamation</text></g><g data-badge="1"><circle cx="126" cy="70" r="9" fill="#5b2a86"/><text x="126" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M134 90 H 266" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq2-p)" data-draw="1:600"/><g><use href="#gq2-i1" x="278.0" y="72" width="36" height="36" data-pulse="1:1000"/><text x="296" y="126" font-size="13" fill="#3a3340" text-anchor="middle">借り手の実行中断</text><text x="296" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">推定</text></g><path d="M326 90 H 458" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq2-p)" data-draw="1:1200"/><g><use href="#gq2-i2" x="470.0" y="72" width="36" height="36" data-pulse="1:1600"/><text x="488" y="126" font-size="13" fill="#3a3340" text-anchor="middle">所有者の受け入れ</text><text x="488" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">約 120ms</text></g><path d="M518 90 H 650" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#gq2-p)" data-draw="1:1800"/><g><use href="#gq2-i3" x="662.0" y="72" width="36" height="36" data-pulse="1:2200"/><text x="680" y="126" font-size="13" fill="#3a3340" text-anchor="middle">約 40 GPU 秒</text><text x="680" y="142" font-size="11.5" fill="#8a8a8a" text-anchor="middle">浪費として集計</text></g></g><g data-s="2"><g><use href="#gq2-i4" x="86.0" y="212" width="36" height="36" data-pulse="2:400"/><text x="104" y="266" font-size="13" fill="#3a3340" text-anchor="middle">SIGTERM</text><text x="104" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">PID 1 の sleep</text></g><g data-badge="2"><circle cx="126" cy="210" r="9" fill="#5b2a86"/><text x="126" y="214" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M134 230 H 266" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#gq2-b)" data-draw="2:600"/><g><use href="#gq2-i5" x="278.0" y="212" width="36" height="36" data-pulse="2:1000"/><text x="296" y="266" font-size="13" fill="#3a3340" text-anchor="middle">exit 0</text><text x="296" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">42.638 秒</text></g></g><g data-s="3"><path d="M326 230 H 458" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#gq2-g)" data-draw="3:0"/><g><use href="#gq2-i6" x="470.0" y="212" width="36" height="36" data-pulse="3:400"/><text x="488" y="266" font-size="13" fill="#3a3340" text-anchor="middle">所有者の Pod Ready</text><text x="488" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">+9.394 秒</text></g><g data-badge="3"><circle cx="510" cy="210" r="9" fill="#5b2a86"/><text x="510" y="214" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M518 230 H 650" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#gq2-g)" data-draw="3:600"/><g><use href="#gq2-i7" x="662.0" y="212" width="36" height="36" data-pulse="3:1000"/><text x="680" y="266" font-size="13" fill="#3a3340" text-anchor="middle">最初から再実行</text><text x="680" y="282" font-size="11.5" fill="#8a8a8a" text-anchor="middle">45.556 秒から 86.667 秒</text></g></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>AS-IS は当初の解釈です。<br>借り手には Preempted が記録されました。<br>所有者は約 120ms で Admission され約 40 GPU 秒が途中で打ち切られた処理として計上されました。</span></li><li><span>TO-BE は台帳を保存した再現実験です。<br>PID 1 として動作する <code>sleep</code> に送られた SIGTERM は無視されました。<br>借り手は 42.638 秒時点で exit 0 により処理を完了しました。</span></li><li><span>所有者の Pod は Admission から 9.394 秒後に Ready になりました。<br>この実験では Preemption によって GPU が利用可能になったかどうかを確かめられませんでした。<br>借り手は処理の完了が実行成功として計上されなかったため最初から再実行されました。</span></li></ol>
+          <figcaption>記録された占有時間は正しかったものの Preemption による無駄とした解釈は正しくありませんでした。<br>借り手は処理を完了し実行成功として計上されなかった処理が再実行されました。</figcaption>
+        </figure>
+
+        <p>記録された占有時間はその仕組みに依存しない Timestamp に基づくため有効でした。
+        しかし Preemption による無駄とした解釈は正しくありませんでした。
+        借り手は正常に処理を完了しましたが Suspend された Job はその完了を実行成功として計上しなかったため処理は再実行されました。
+        私の台帳は借り手の終了理由として <code>Succeeded</code> を記録していましたがその Field を参照する判定規則がありませんでした。</p>
+
+        <div class="cf-panel cf-panel--decision" aria-label="設計判断"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">公開済みの実験結果への対応</p><dl><dt>採用</dt><dd><ul><li>公開済みの記事への当日中の訂正セクションの追加</li></ul></dd><dt>採用理由</dt><dd><ul><li>当初の解釈における仕組みの誤認</li><li>どの部分が有効だったかを訂正自体によって明示</li></ul></dd><dt>不採用</dt><dd><ul><li>訂正の事実を明示しない原文の修正</li></ul></dd></dl></div>
+
+        <p>台帳が保存されていない実行結果を判定の根拠にできないよう合格基準を変更しました。
+        正常終了を示す最終 Phase も Preemption による無駄の根拠にはできないようにしました。
+        変更した規則は 4 つです。</p>
+        <ul>
+          <li>失敗を示す最終 Phase を観測した場合に限った無駄の計上<ul><li><code>Succeeded</code> は原因を帰属できない占有時間として Flag 付きで報告</li><li>最終 Phase を観測できなかった場合は無駄を 0 とせず <code>AttributionUnknown</code> として報告</li></ul></li>
+          <li>終了時の動作仕様による実験群の区分<ul><li>SIGTERM に従う実験群と無視する実験群</li></ul></li>
+          <li>所有者の復旧期間全体にわたる同居 Tenant <code>a1</code> の実行継続</li>
+          <li>合格条件としての台帳保存<ul><li>実際の Cluster での最初の 2 回の実行では <code>-out</code> が未指定</li><li>当初の台帳ではなく再実行の結果に基づく判定</li></ul></li>
+        </ul>
+
+        <h2 id="the-same-question-on-hardware">A10G での実 Device 観測による再実験<a class="anchor" href="#the-same-question-on-hardware" aria-label="このセクションへのリンク">#</a></h2>
+
+        <p>実機での再実験より前に実験環境で行ったすべての比較には共通の Banner が表示されていました。
+        <code>device: NOT OBSERVED</code> はすべての GPU 秒が予約時間の秒数であることを意味していました。
+        kind での実験記録 12 件にこの表示がありました。
+        それは Repository 内で最も大規模な一連の取り組みにおける最大の留保事項でした。
+        そのため Scheduling の問題に見える問いを検証するために実機を借りました。</p>
+
+        <p>2026-09-06 に A10G を 4 基搭載した g5.12xlarge Spot Instance で各実験群を 4 回ずつ交互に実行し合計 8 回の実験を行いました。
+        <span class="em-hot hl-good">8 回すべてが <code>-require-device</code> の条件を満たしました</span>。
+        DCGM Exporter は各 GPU カードを占有している Pod の UID を示していました。
+        Workload はその情報源に書き込むことができませんでした。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロールできる表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption class="sr-only">kind と 4 基の A10G における SIGTERM を無視する実験群と従う実験群の比較。</caption>
+          <thead><tr><th scope="col">指標</th><th scope="col">偽の Plugin を使用した kind</th><th scope="col">4 基の A10G</th></tr></thead>
+          <tbody>
+            <tr><td>所有者の待機時間の差 (無視する実験群から従う実験群を引いた値)</td><td>29.0s</td><td class="pt">28.8s</td></tr>
+            <tr><td>予約時間に基づく無駄の差 (GPU 秒)</td><td>30.0</td><td class="pt">30.0</td></tr>
+            <tr><td>所有者の待機時間の測定分解能による下限値の合計</td><td>5.906s</td><td>6.546s</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>所有者の待機時間とは Kueue が所有者の Workload を Admission してからその Pod が実行されるまでの時間です。
+        両方の環境で所有者の待機時間の差は 2 つの実験群の測定分解能による下限値の合計を上回りました。
+        両方の環境で測定された差は同程度でした。
+        Kueue は Quota と Workload の Request に基づいて Admission と Reclaim を判断します。
+        Kubernetes Scheduler は公開された Node の Resource 情報と Pod の Request に基づいて Pod を配置します。
+        偽の Device Plugin は物理 GPU なしでそれらの Resource を公開します。
+        したがって今回 Test した Admission、配置、Preemption の動作は実機を借りなくても kind で検証できます。
+        配置後の動作には別途検証が必要です。</p>
+
+        <p>同日に行った追加実験では予約と使用を直接区別して測定しました。
+        2 つの実験群はほぼ同じ時間だけカードを予約しました。
+        D-full は 100% の Duty Cycle で処理を実行し D-quarter はその 4 分の 1 の Duty Cycle で処理を実行しました。
+        予約された時間はそれぞれ 51.084 GPU 秒と 50.802 GPU 秒でした。
+        <span class="em-hot">対応する実 Device での観測時間はそれぞれ 48.115 Device 秒と 12.193 Device 秒でした</span>。
+        予約時間はほぼ同じでしたが実 Device での観測時間には約 4 倍の差がありました。</p>
+
+        <figure class="diagram">
+          <svg viewBox="0 0 660 285" role="img" aria-labelledby="gq3-t gq3-d" class="figure-svg"><title id="gq3-t">予約 GPU 秒と観測 Device 秒</title><desc id="gq3-d">4 基の A10G で 2 つの実験群を並べた棒グラフ。D-full は 51.084 GPU 秒を予約しカードの稼働は 48.115 Device 秒と観測されました。D-quarter は 50.802 GPU 秒を予約し 12.193 Device 秒と観測されました。</desc><g font-family="Inter, sans-serif"><line x1="70" y1="250.0" x2="640" y2="250.0" stroke="#ece3f7"/><text x="62" y="254.0" font-size="12" fill="#7d5fa3" text-anchor="end">0</text><line x1="70" y1="183.3" x2="640" y2="183.3" stroke="#ece3f7"/><text x="62" y="187.3" font-size="12" fill="#7d5fa3" text-anchor="end">20</text><line x1="70" y1="116.7" x2="640" y2="116.7" stroke="#ece3f7"/><text x="62" y="120.7" font-size="12" fill="#7d5fa3" text-anchor="end">40</text><line x1="70" y1="50.0" x2="640" y2="50.0" stroke="#ece3f7"/><text x="62" y="54.0" font-size="12" fill="#7d5fa3" text-anchor="end">60</text><line x1="70" y1="250" x2="640" y2="250" stroke="#6b4a94" stroke-width="1.2"/><rect x="148" y="79.7" width="58" height="170.3" fill="#ef99ad"/><text x="177" y="73.7" font-size="12.5" fill="#3a3340" text-anchor="middle">51.084</text><rect x="214" y="89.6" width="58" height="160.4" fill="#7266bc"/><text x="243" y="83.6" font-size="12.5" fill="#3a3340" text-anchor="middle">48.115</text><text x="214" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D-full</text><rect x="428" y="80.7" width="58" height="169.3" fill="#ef99ad"/><text x="457" y="74.7" font-size="12.5" fill="#3a3340" text-anchor="middle">50.802</text><rect x="494" y="209.4" width="58" height="40.6" fill="#7266bc"/><text x="523" y="203.4" font-size="12.5" fill="#3a3340" text-anchor="middle">12.193</text><text x="494" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D-quarter</text><rect x="420" y="6" width="12" height="12" fill="#ef99ad"/><text x="438" y="17" font-size="12.5" fill="#3a3340">予約 GPU 秒</text><rect x="420" y="26" width="12" height="12" fill="#7266bc"/><text x="438" y="37" font-size="12.5" fill="#3a3340">観測 Device 秒</text></g></svg>
+          <figcaption>予約時間はほぼ同じで観測された Device 秒は処理の Duty Cycle に従いました。<br>予約時間に基づく指標では 2 つの実験群の差はほとんどありません。</figcaption>
+        </figure>
+
+        <h2 id="what-this-does-not-claim">実験結果の限界<a class="anchor" href="#what-this-does-not-claim" aria-label="このセクションへのリンク">#</a></h2>
+
+        <div class="cf-panel cf-panel--warning" aria-label="限界"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">これらの数値からは判断できない事項</p><dl><dt>環境</dt><dd><ul><li>偽の Device Plugin を使用した kind Cluster での Reclaim 実験</li><li>終了時の動作の検証に使用した 4 基の A10G による有料セッション 1 回</li></ul></dd><dt>標本</dt><dd><ul><li>実行回数が少ない 2 つの Reclaim 実験群</li></ul></dd><dt>解釈</dt><dd><ul><li>約 120ms は Quota の Admission 所要時間であり Device へのアクセス所要時間ではないという点</li><li>Scheduler の実装ではなく Quota の同期<ul><li>Admission は Kueue が担当しプロジェクトが追加するのは <code>MLTrainingJob</code> と状態の変換</li></ul></li></ul></dd><dt>運用</dt><dd><ul><li>継続運用の証拠なし<ul><li>2 回の EKS Deploy を実施し毎回環境を撤去</li></ul></li></ul></dd></dl></div>
+
+        <p>制限を適用できることはその制限を突破できないことと同義ではありません。
+        この Quota に基づいて構築した Guard はその後の攻撃 Test で 4 回突破されました。
+        詳細は <a href="every-guarantee-ends-at-a-writable-field.html">Tenant が書き込めるフィールドを利用した GPU Quota の 4 つの迂回経路</a>に記載しています。</p>
+
+        <h2 id="まとめ">まとめ<a class="anchor" href="#まとめ" aria-label="このセクションへのリンク">#</a></h2>
+
+        <ul>
+          <li>既定で 1 つの予算と 1 つの Quota 台帳<ul><li>学習 Quota が無効な場合は ResourceQuota を使用し有効な場合は Kueue を使用</li><li>作成時にモードを固定することで既存 Object の設定変更による上限の移動を防止</li></ul></li>
+          <li>無駄と待機時間の両方に基づく Reclaim の評価<ul><li>今回の比較では Admission Latency だけで判断すると Reclaim を行う Policy を選択</li></ul></li>
+          <li>Pod が実際に終了するまでの占有時間の測定<ul><li>借り手が処理完了前に終了させられた場合に猶予期間中の処理が失われる可能性</li></ul></li>
+          <li>予約としての Admission の解釈<ul><li>GPU がまだ他の Pod に割り当てられている可能性</li></ul></li>
+        </ul>
+
+        <p>訂正後も記録された占有時間は有効でしたがその原因の帰属は正しくありませんでした。
+        次の読者がどの部分が有効だったかを確認できるように当初の版を訂正と併せて残しています。</p>
+
       </article>
     </main>
     <footer class="notranslate">
@@ -216,7 +599,7 @@ ClusterQueueはAdmissionを担当するエンジンです。</span></li><li><spa
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../../assets/content.js?v=15d2161e44"></script>
+  <script src="../../assets/content.js?v=b42d58a1c8"></script>
   <script src="../../assets/figplay.js?v=c7e0f46a64"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

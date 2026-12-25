@@ -1500,16 +1500,16 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "LLM Serving", "AWS", "Performance", "Design"]
         },
         {
-          title: "Reclaim Admitted the Owner in 120 ms. The Device Came 10 Seconds Later.",
-          title_ko: "Reclaim으로 소유자가 120ms 만에 입장했습니다. 장치는 10s 뒤에 할당되었습니다.",
-          title_ja: "Reclaimで所有者のAdmissionは120 ms、デバイスの取得はその10秒後",
+          title: "Kueue Admitted the Owner's Workload in 112ms but Its Pod Was Ready 9.4 Seconds Later",
+          title_ko: "Kueue는 소유자의 Workload를 112ms 만에 Admission했지만 Pod는 9.4초 뒤에 Ready가 되었습니다",
+          title_ja: "Kueue は所有者の Workload を 112ms で Admission したが Pod が Ready になったのは 9.4 秒後",
           url: "writing/gpu-quota-control-plane.html",
           homeRank: 1,
           source: "side", sourceLabel: "Personal Project",
-          desc_ko: "테넌트 예산을 한 번 선언하고 일의 종류마다 다른 엔진이 집행합니다. Kueue의 회수 손잡이를 같은 원장에서 양방향으로 쟀더니 끄면 낭비 0에 소유자 10.1s 대기였고 켜면 120 ms 입장에 39.3 GPU-초 폐기였습니다. 그 두 번째 숫자에 대한 첫 발표가 「왜」를 틀렸고 적대적 리뷰가 만든 대조 실험이 그것을 고쳤습니다. 숫자는 살아남고 메커니즘은 죽었습니다.",
-          desc_ja: "テナントのGPU割り当て量を1か所で宣言して処理のAdmissionを担う場所で適用する設計です。同じ台帳を使ってKueueのreclaimの有効時と無効時を測定して0 GPU秒と39.3 GPU秒の無駄を比較します。さらにAdmissionの測定値が何を意味していなかったのかを明らかにします。",
+          desc_ko: "하나의 GPU 할당량을 모드마다 하나의 Quota 원장에서 관리한 설계와 당일 정정한 Kueue 회수 실험 결과입니다. Admission은 Quota 예약이었고 선점된 줄 알았던 차용자의 작업은 스스로 완료된 뒤 다시 실행되었습니다.",
+          desc_ja: "1 つの GPU 予算にモードごとに 1 つの Quota 台帳を使う設計と当日に訂正した Kueue の Reclaim 実験結果。Admission は Quota の予約で Preempt されたように見えた借り手は自力で完了した後に再実行されました。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "A tenant GPU budget declared once and enforced where the work is admitted. Kueue reclaim measured both ways on one ledger: 0 wasted GPU-seconds against 39.3 and what the admission figure turned out not to mean.",
+          desc: "One GPU budget with one quota ledger per mode and a Kueue reclaim result corrected the same day. Admission was a quota reservation and the borrower that seemed preempted had finished on its own and run again.",
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "GPU", "Design"]
         },
         {

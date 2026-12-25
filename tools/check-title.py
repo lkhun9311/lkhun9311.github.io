@@ -48,8 +48,6 @@ SUBTITLE_GRANDFATHERED = {
     "four-fixes-that-were-not-there.ko.html",
     "gpu-node-readiness.html",
     "gpu-node-readiness.ko.html",
-    "gpu-quota-control-plane.html",
-    "gpu-quota-control-plane.ko.html",
     "iaas-backend-performance.html",
     "instance-ha-2-what-each-signal-can-say.html",
     "instance-ha-2-what-each-signal-can-say.ja.html",
