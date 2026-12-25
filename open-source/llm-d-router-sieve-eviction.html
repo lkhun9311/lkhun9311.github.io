@@ -17,7 +17,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Why did LRU promotion serialize reads of llm-d's KV block index? | Kwanghun Lee" />
-  <meta property="og:description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I replaced the LRU list with SIEVE eviction so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
+  <meta property="og:description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I implemented the SIEVE eviction the reviewer proposed so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
   <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -25,9 +25,9 @@
   <meta property="og:locale" content="en_US" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Why did LRU promotion serialize reads of llm-d's KV block index? | Kwanghun Lee" />
-  <meta name="twitter:description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I replaced the LRU list with SIEVE eviction so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
+  <meta name="twitter:description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I implemented the SIEVE eviction the reviewer proposed so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
   <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
-  <meta name="description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I replaced the LRU list with SIEVE eviction so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
+  <meta name="description" content="llm-d/llm-d-router #5632. Every read of the router's KV block index ended by promoting the keys it visited under the exclusive lock. I implemented the SIEVE eviction the reviewer proposed so a read only sets an atomic visited bit. A concurrent walk benchmark with 8 readers went from 75,952 to 4,464 ns/op and memory per key from 217.1 to 185.1 B. The hot-key hit ratio stayed 1.3 to 2.2 percentage points below exact LRU on the replay trace." />
   <!-- og:end -->
   <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
 </head>
@@ -87,7 +87,7 @@
 
         <details class="summary-panel" aria-label="Summary">
           <summary class="sp-head"><span class="sp-title">Summary</span></summary>
-          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>The in-memory KV block index of the llm-d router<ul><li><code>InMemoryIndex</code> and its store <code>lruStore</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Concurrent index reads serialized at the LRU update after each read<ul><li>Concurrent walk benchmark with 8 readers at <span class="em-hot hl-bad">75,952 ns/op</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">LRU promotion of every visited key under the exclusive lock</span><ul><li><code>defer Promote</code> at the end of each <code>Lookup</code> and <code>WalkKeys</code></li><li>A second map lookup for every visited key</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>SIEVE eviction in place of the LRU list<ul><li>An atomic visited bit set by readers without the exclusive lock</li><li>An eviction hand that clears bits and drops the first unvisited key</li></ul></li><li>Protection for the keys one <code>Add</code> inserts</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Walk with 8 readers and no writers<ul><li>75,952 → <span class="em-hot hl-good">4,464 ns/op decrease</span></li></ul></li><li>Memory per key<ul><li>217.1 → 185.1 B decrease</li></ul></li><li>Hot-key hit ratio<ul><li>1.3 to 2.2 percentage points below exact LRU</li></ul></li></ul></dd></div></dl>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>The in-memory KV block index of the llm-d router<ul><li><code>InMemoryIndex</code> and its store <code>lruStore</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Concurrent index reads serialized at the LRU update after each read<ul><li>Concurrent walk benchmark with 8 readers at <span class="em-hot hl-bad">75,952 ns/op</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">LRU promotion of every visited key under the exclusive lock</span><ul><li><code>defer Promote</code> at the end of each <code>Lookup</code> and <code>WalkKeys</code></li><li>A second map lookup for every visited key</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>SIEVE eviction in place of the LRU list<ul><li>Design proposed by the reviewer ahg-g</li><li>An atomic visited bit set by readers without the exclusive lock</li><li>An eviction hand that clears bits and drops the first unvisited key</li></ul></li><li>Protection for the keys one <code>Add</code> inserts</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Walk with 8 readers and no writers<ul><li>75,952 → <span class="em-hot hl-good">4,464 ns/op decrease</span></li></ul></li><li>Memory per key<ul><li>217.1 → 185.1 B decrease</li></ul></li><li>Hot-key hit ratio<ul><li>1.3 to 2.2 percentage points below exact LRU</li></ul></li></ul></dd></div></dl>
         </details>
 
         <p>The llm-d router decides which model server gets a request.
@@ -98,12 +98,15 @@
         <p>Each read ended by moving every key it had visited to the front of an LRU list.
         Moving list elements needs the store's exclusive lock.
         So reads that ran in parallel under the shared lock waited for each other at that last step.
-        In PR #5632 I replaced the LRU list with SIEVE eviction and measured it against exact LRU.
+        My first version in PR #5632 was a clock pass on the existing list.
+        The reviewer ahg-g proposed switching to SIEVE eviction.
+        I implemented it, added an eviction bound and protection for the chain an Add inserts, and measured it against exact LRU.
         A read now only sets a bit on the keys it visits and takes no exclusive lock.</p>
 
 <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p>Issue <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a> lists hot-path costs in the router.
+        <p>The maintainer ahg-g filed issue <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a>.
+        It lists hot-path costs in the router.
         Its first item is that <code>InMemoryIndex</code> takes an exclusive lock in <code>defer Promote(...)</code> on every cache hit.</p>
 
         <p><code>Lookup</code> and <code>WalkKeys</code> read the index under the shared lock.
@@ -284,7 +287,7 @@
 
   <script>window.CONTENT_BASE = "../";</script>
   <script src="../assets/i18n.js?v=8f5e187197"></script>
-  <script src="../assets/content.js?v=ccf7b10bb7"></script>
+  <script src="../assets/content.js?v=b357b81386"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script defer src="../assets/highlight.js?v=d4af83b541"></script>
