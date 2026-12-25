@@ -75,7 +75,7 @@
         </section>
     <details class="summary-panel" aria-label="Summary">
       <summary class="sp-head"><span class="sp-title">Summary</span></summary>
-      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>LLM serving with one GPU shared by multiple Tenants on EKS</li><li>One vLLM Engine running on one A10G shared by premium and contender</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>2026-10-01 sharing diagnostic<ul><li>premium TTFT p99 <span class="em-hot hl-bad">increase from 174ms to 3,998ms</span></li><li>23.0 times the value with premium requests alone</li><li>Median of 5 p99 values per condition</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">Engine contention between long prompt requests and premium requests</span> (estimated)<ul><li>Latency sources not measured separately in the 2026-10-01 sharing diagnostic</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>HoldCap: combination of Gateway hold and Engine cap<ul><li>Gateway allocation of one prefill turn at a time to standard requests per Service URL</li><li>Engine prefill limit of 384 tokens per long request per scheduling step<ul><li>Limit within the batch budget of 512 tokens per step</li></ul></li><li>Disabled fallback for HoldCap Backend requests</li><li>Restriction to at most one Engine replica and one GPU</li></ul></li><li>Migration to the admission field of InferenceDeployment<ul><li>vLLM Deployment creation by the Operator</li><li>Git declaration synchronization by Argo CD</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Comparison against Off with tier priorities on EKS<ul><li>premium TTFT p99 <span class="em-hot hl-good">reduction to 0.280~0.313 times the Off value</span></li><li>Median contender completion latency <span class="em-hot hl-bad">increase of 0.76~1.92s</span></li><li>100% contender completion rate in both sessions</li><li>Combined effect of hold and cap<ul><li>No separation of their individual contributions</li></ul></li></ul></li><li>Evaluation scope<ul><li>6 blocks across 2 sessions with all three blocks meeting the criteria in each session</li><li>Inconclusive results for the remaining 3 sessions</li></ul></li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>LLM serving with one GPU shared by multiple Tenants on EKS</li><li>One vLLM Engine running on one A10G shared by premium and contender</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>2026-10-01 sharing diagnostic<ul><li>premium TTFT p99 <span class="em-hot hl-bad">increase from 174ms to 3,998ms</span></li><li>23.0 times the value with premium requests alone</li><li>Median of 5 p99 values per condition</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">Engine contention between long prompt requests and premium requests</span> (estimated)<ul><li>Latency sources not measured separately in the 2026-10-01 sharing diagnostic</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>HoldCap: combination of Gateway hold and Engine cap<ul><li>Gateway allocation of one prefill turn at a time to standard requests per Service URL</li><li>Engine prefill limit of 384 tokens per long request per scheduling step<ul><li>Limit within the batch budget of 512 tokens per step</li></ul></li><li>Disabled fallback for HoldCap Backend requests</li><li>Restriction to at most one Engine replica and one GPU</li></ul></li><li>Migration to the admission field of InferenceDeployment<ul><li>vLLM Deployment creation by the Operator</li><li>Git declaration synchronization by Argo CD</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Comparison against Off with tier priorities on EKS<ul><li>premium TTFT p99 <span class="em-hot hl-good">reduction to 0.280~0.313 times the Off value</span></li><li>Median contender completion latency <span class="em-hot hl-bad">increase of 0.76~1.92s</span></li><li>100% contender completion rate in both sessions</li><li>Combined effect of hold and cap<ul><li>No separation of their individual contributions</li></ul></li></ul></li><li>Evaluation scope<ul><li>6 blocks across 2 sessions with all three blocks meeting the criteria in each session</li><li>Inconclusive results for the remaining 3 sessions</li></ul></li><li>Experiment history<ul><li>October runs 1 and 2 not met<ul><li>Run 1: one refusal in block 853</li><li>Run 2: contender median 1.505 times Off in block 852 against a limit of 1.5</li></ul></li><li>Comparator changed from run 3<ul><li>Off in runs 1 and 2 assigned no priority and premium TTFT p99 under it was 6.2~10.0s</li><li>Off with tier priority from run 3</li></ul></li></ul></li><li>Gap to solo<ul><li>premium TTFT p99 <span class="em-hot hl-bad">415.2~446.0ms against 59.1~64.8ms solo</span></li><li>About 7 times the solo value in one session without repetition</li></ul></li></ul></dd></div></dl>
     </details>
 
         <aside class="article-aside" data-aside="writing" data-slug="shared-gpu-holdcap-admission"></aside>
@@ -102,6 +102,7 @@
               </ul></li>
             <li><a href="#results" title="Results: premium TTFT p99 at 0.280~0.313 times Off in two sessions">Results</a>
               <ul>
+                <li><a href="#gap-to-solo" title="Gap to solo: HoldCap premium TTFT p99 at about 7 times the solo value">Gap to solo</a></li>
                 <li><a href="#trade-off" title="Trade-off: a 0.76~1.92s increase in median contender completion latency at a 100% completion rate">Trade-off: contender latency</a></li>
                 <li><a href="#three-inconclusive-sessions-and" title="Three inconclusive sessions and their causes">Inconclusive sessions</a></li>
               </ul></li>
@@ -119,7 +120,7 @@
         <p>On 2026-10-01 I had two Tenants share one vLLM Engine running on one A10G and measured the TTFT of the premium Tenant.
         TTFT is the time from sending a request to receiving the first token of the response.
         When the Tenant sending long prompts (contender) also sent requests the premium TTFT p99 <span class="em-hot hl-bad">increased by a factor of 23.0 to 3,998ms</span> from 174ms when only premium sent requests.
-        Total output throughput across the card was similar in the same diagnostic at 589.2tokens/s alone and 589.3tokens/s shared.</p>
+        Total output throughput across the card was similar at the offered load of the same diagnostic at 589.2tokens/s alone and 589.3tokens/s shared.</p>
 
         <p>I implemented a mode (HoldCap) that combines Gateway holding and an Engine prefill cap without partitioning the card.
         The Gateway grants standard requests one prefill slot at a time per Service URL and standard is the contender in this experiment.
@@ -131,7 +132,8 @@
         <p>The goal was to retain one GPU while reducing premium first-response latency and limiting contender completion latency.
         The acceptance criteria were defined before launching the Spot Instance.
         Across 6 blocks from two sessions in which all three blocks met the criteria premium TTFT p99 was <span class="em-hot hl-good">0.280~0.313 times Off</span> and median contender completion latency <span class="em-hot hl-bad">increased by 0.76~1.92s</span>.
-        The remaining three of the five sessions were inconclusive.</p>
+        The remaining three of the five sessions were inconclusive.
+        October runs 1 and 2 did not meet the criteria against an Off that assigned no priority and are described in the experiment history.</p>
 
         <h2 id="observed-behavior">Observed behavior: premium TTFT p99 on a shared A10G from 174ms to 3,998ms<a class="anchor" href="#observed-behavior" aria-label="Link to this section">#</a></h2>
 
@@ -146,6 +148,9 @@
 
         <p>Sharing the Engine increased premium TTFT p99 from 174ms to 3,998ms.
         Total output throughput across the card was 589.2tokens/s with premium alone and 589.3tokens/s shared.
+        These are figures at one offered load and not capacity measurements because the same fixed workload was sent in both conditions.
+        The run measured no capacity.
+        <a href="the-ladder-that-could-not-be-climbed.html">The time-slicing article</a> explains why a fixed workload cannot establish capacity.
         All 23,275 premium requests completed in the isolated condition and 23,274 of 23,275 completed in the shared condition.
         The increase was in the time premium requests waited for their first response.
         This diagnostic did not measure individual sources of latency separately.
@@ -221,7 +226,12 @@
         <p><span class="step-badge">3</span> The batch token budget per step (<code>max_num_batched_tokens</code>) in the Engine profile is 512.
         <code>long_prefill_token_threshold: 384</code> limits the prefill processed for each long request to 384 tokens per scheduling step.
         This setting reduces the portion of the batch budget consumed by one long request in that step without truncating the full prompt.
-        Since 384 was the only value measured it was fixed in the Engine profile.</p>
+        Since 384 was the only value measured it was fixed in the Engine profile.
+        The only evidence in the record for the choice of 512 is an earlier microtest on 2026-09-04 with two requests and ten repetitions per cell.
+        With priority scheduling the short request took 1.57 times its uncontended time at a budget of 512 and 4.85 times at 2048 and 11.83 times at 8192.
+        That microtest did not establish why the ratio rose across the tested budgets.
+        The record shows no HoldCap session that used another budget.
+        Whether 512 is best under HoldCap is therefore not known.</p>
 
         <h3 id="deployment-contract-for-enabling">Deployment contract for enabling and disabling HoldCap through a single InferenceDeployment</h3>
 
@@ -331,9 +341,15 @@
 
         <h3 id="experiment-history">Experiment history</h3>
 
-        <p>October runs 1 and 2 used Off without priority assignments for comparison and did not meet the registered criteria.
-        Off also used tier priority starting with October run 3.
-        All five sessions in this article follow that configuration.
+        <p>October runs 1 and 2 used an Off that assigned no priority and neither met the registered criteria.
+        Run 1 recorded one refusal under the registered rule.
+        It was a premium request in block 853 that received HTTP 502 following an Engine connection reset.
+        The record does not establish why the connection was reset.
+        Run 2 had no refusal and the contender median completion latency in block 852 was 1.505 times Off against a limit of 1.5.
+        Without priorities the premium TTFT p99 under Off was 6.2~10.0s and the record attributes this to premium requests waiting behind the long contender prefills.
+        The HoldCap / Off ratios in those runs were 0.040~0.076 and the record says they are not comparable with the 0.30 of the lab diagnostic.
+        I therefore changed the comparator for run 3 so that Off also assigns priority by tier.
+        Both runs stay in the records beside run 3 and are not pooled with it.
         The execution plan was revised twice in December.
         The 2026-12-07 revision divided the repetitions into three sessions.
         The 2026-12-09 revision specified that session 3 would be replaced by session 4 because session 3 was inconclusive solely due to a defect in the measurement tool. Session 3 remains in the records.
@@ -385,6 +401,32 @@
           <figcaption>The premium TTFT p99 ratios in all six blocks were below the TTFT acceptance threshold of 0.85.</figcaption>
         </figure>
 
+        <h3 id="gap-to-solo">Gap to solo: HoldCap premium TTFT p99 at about 7 times the solo value</h3>
+        <p>The ratios above compare HoldCap with Off.
+        The 2026-12-11 session also ran the premium Tenant alone on a fresh Engine on the same card and compared it with HoldCap on the same three traces.
+        The values below come from the repository record that prints them with the registered scorer.
+        That scorer determines whether a request was served based on the Engine's own token count.
+        Block 853 therefore differs from the table above where 14 requests with a short event count are failures.</p>
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways for the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways for the rest">
+        <table class="data-table sticky-first">
+          <caption class="sr-only">Premium TTFT p99 in ms by block for the premium Tenant alone, for Off and for HoldCap.<br>Off and the first HoldCap column come from the 2026-12-09 session and the second HoldCap column and solo from the 2026-12-11 session.</caption>
+          <thead><tr><th>Block</th><th class="n">Solo (12-11)</th><th class="n">Off (12-09)</th><th class="n">HoldCap (12-09)</th><th class="n">HoldCap (12-11)</th><th class="n">HoldCap / solo (12-11)</th></tr></thead>
+          <tbody>
+            <tr><td>851</td><td class="n">59.1ms</td><td class="n">1,461.7ms</td><td class="n">418.9ms</td><td class="n">415.2ms</td><td class="n"><span class="pt">7.03</span></td></tr>
+            <tr><td>852</td><td class="n">64.8ms</td><td class="n">1,515.9ms</td><td class="n">449.3ms</td><td class="n">446.0ms</td><td class="n"><span class="pt">6.88</span></td></tr>
+            <tr><td>853</td><td class="n">60.6ms</td><td class="n">1,498.5ms</td><td class="n">443.4ms</td><td class="n">434.7ms</td><td class="n"><span class="pt em-hot hl-bad">7.17</span></td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+        <p>Under HoldCap the premium TTFT p99 stayed <span class="em-hot hl-bad">356.1~381.2ms above solo</span> and about 7 times the solo value.
+        This is the measured latency gap that remains between HoldCap and solo.
+        All three values were under the 600ms limit registered for that session.
+        The solo cells ran one after the other with the shared cell on the same card and each session ran once without repetition.
+        Off and solo come from different sessions on different days.
+        The solo cells therefore stand in for a dedicated card and do not measure one.</p>
         <h2 id="trade-off">Trade-off: a 0.76~1.92s increase in median contender completion latency at a 100% completion rate<a class="anchor" href="#trade-off" aria-label="Link to this section">#</a></h2>
 
         <p>Contender requests account for approximately 5% of all requests.
@@ -446,6 +488,9 @@
         The Engine reported an output of 64 tokens for each request and the Client counted 63 content events.
         Scoring based on Client observations classified the 63 requests as failures and premium TTFT p99 for Off was calculated as infinite.
         The block could not be evaluated because it did not satisfy the requirement for finite comparison denominators.
+        The archive suggests that the missing events resulted from one pause of about 100ms on the serving path about 41.4s into the replay.
+        All 64 affected rows (63 premium and one contender) carried two tokens in one event arriving within a 3ms window.
+        Which component paused is not recorded.
         In every session that ran block 853 the same event count mismatch occurred in 14 premium requests in each Arm and the loss rate was below 0.5%.
         This risk was recorded in the plan registered before session 4 and the rules were not changed.</p>
 
