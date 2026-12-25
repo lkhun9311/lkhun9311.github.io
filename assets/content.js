@@ -812,7 +812,7 @@
         },
         */
         {
-          title: "GPUaaS Input Length: One Character Still Cost 30 Tokens",
+          title: "GPUaaS Input Length: 1 Character Still Cost 30 Tokens",
           title_ko: "GPUaaS 입력 길이: 문자 1개에도 30 Token이 들었습니다",
           title_ja: "GPUaaS の入力長: 1文字でも30 Token かかった",
           url: "writing/gpu-input-length-in-characters.html",
