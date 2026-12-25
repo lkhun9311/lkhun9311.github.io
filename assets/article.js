@@ -294,4 +294,16 @@
       characterData: true,
     });
   }
+  // A panel opens and closes on a click anywhere inside it, not only on its heading.
+  // Links, buttons, form fields and text selection keep their own behaviour.
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var panel = t.closest("details.summary-panel, details.cf-panel");
+    if (!panel || t.closest("summary")) return;
+    if (t.closest("a, button, input, select, textarea, label")) return;
+    var sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed && panel.contains(sel.anchorNode)) return;
+    panel.open = !panel.open;
+  });
 })();
