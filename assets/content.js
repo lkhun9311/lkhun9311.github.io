@@ -682,9 +682,9 @@
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
-          title: "Cloud Platform Engineering: IaaS & PaaS Backend and Operations",
-          title_ja: "Cloud Platform Engineering: IaaS & PaaS Backend and Operations",
-          title_ko: "Cloud Platform Engineering: IaaS & PaaS Backend and Operations",
+          title: "Cloud Platform Engineering: IaaS & PaaS",
+          title_ja: "Cloud Platform Engineering: IaaS & PaaS",
+          title_ko: "Cloud Platform Engineering: IaaS & PaaS",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
