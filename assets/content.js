@@ -668,8 +668,8 @@
       items: [
         {
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
-          title_ja: "GPUaaSプラットフォームのコントロールプレーン：KubernetesネイティブなAIインフラストラクチャ",
-          title_ko: "GPUaaS Platform Control Plane: Kubernetes 기반 AI 인프라",
+          title_ja: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
+          title_ko: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
           authors: "Personal Project",
           date: "2026-02-06",
           dateLabel: "Feb 6, 2026",
@@ -683,8 +683,8 @@
         },
         {
           title: "Private Cloud Platform Engineering: OpenStack-based Backend and Operations",
-          title_ja: "Private Cloud Platform Engineering：OpenStackベースのバックエンド開発と運用",
-          title_ko: "Private Cloud Platform Engineering: OpenStack 기반 백엔드 개발과 운영",
+          title_ja: "Private Cloud Platform Engineering: OpenStack-based Backend and Operations",
+          title_ko: "Private Cloud Platform Engineering: OpenStack-based Backend and Operations",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
