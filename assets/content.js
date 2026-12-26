@@ -669,7 +669,7 @@
         {
           title: "GPUaaS Platform Control Plane: Kubernetes-native AI Infrastructure",
           title_ja: "GPUaaSプラットフォームのコントロールプレーン：KubernetesネイティブなAIインフラストラクチャ",
-          title_ko: "GPUaaS Platform Control Plane",
+          title_ko: "GPUaaS Platform Control Plane: Kubernetes 기반 AI 인프라",
           authors: "Personal Project",
           date: "2026-02-06",
           dateLabel: "Feb 6, 2026",
@@ -682,18 +682,18 @@
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
-          title: "Cloud Platform Software Engineering: Control Plane and Operations",
-          title_ja: "クラウドプラットフォームのソフトウェア開発：コントロールプレーンと運用",
-          title_ko: "Cloud Platform 백엔드 개발과 운영",
+          title: "OpenStack Private Cloud Platform: Backend Development and Operations",
+          title_ja: "OpenStackプライベートクラウドプラットフォーム：バックエンド開発と運用",
+          title_ko: "OpenStack 사설 Cloud Platform: 백엔드 개발과 운영",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
           url: "projects/iaas-backend.html",
           github: "https://github.com/lkhun9311",
-          desc: "Software engineering experience across IaaS infrastructure systems, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
-          desc_ko: "IaaS 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
-          desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むIaaS基盤システム全般のソフトウェア開発経験。",
-          tags: ["IaaS", "Backend", "Control Plane", "Operations", "Observability"],
+          desc: "Software engineering experience across an OpenStack-based private cloud (IaaS), including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
+          desc_ko: "OpenStack 기반 사설 Cloud(IaaS) 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
+          desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むOpenStackベースのプライベートクラウド（IaaS）基盤システム全般のソフトウェア開発経験。",
+          tags: ["OpenStack", "IaaS", "Backend", "Control Plane", "Operations", "Observability"],
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["IaaS", "iaas"], ["OpenStack", "openstack"], ["Linux", "linux"], ["Monitoring", "monitoring"], ["Operations", "operations"]]
         }
       ]
