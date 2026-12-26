@@ -1,0 +1,70 @@
+from lib import *
+
+def spread(x, w, n, pad=10):
+    inner = w - 2 * pad
+    return [x + pad + inner / n * (i + 0.5) for i in range(n)]
+
+def build(tr=lambda s: s, title='', desc='', P='ga6'):
+    F = Fig(P, tr)
+    A, B, Cc = 1, 125, 333
+    base = ''
+    base += F.box(1, A, 786, 116, 'Model release through the Control API', 'commit', badge='LOCAL')
+    base += F.box(1, B, 786, 200, 'Delegated routing through an endpoint picker', 'route', badge='LOCAL')
+    base += F.box(1, Cc, 520, 116, 'Model download with a store credential', 's3')
+    base += F.box(529, Cc, 258, 116, 'Triton declaration', 'cube', badge='DESIGN')
+    N = F.node
+    a = spread(1, 786, 8)
+    ya = A + 36
+    nodes = N('cl', a[0], ya, 'client', 'Caller', fx=fx_pulse(1, 0))
+    nodes += N('tok', a[1], ya, 'key', 'Signed token', fx=fx_pulse(1, 300))
+    nodes += N('rapi', a[2], ya, 'grpc', 'Release API', fx=fx_pulse(1, 600))
+    nodes += N('chk', a[3], ya, 'checklist', 'Expected object\nand owner', fx=fx_pulse(2, 0))
+    nodes += N('int', a[4], ya, 'ledger', 'Intent\nrecord', fx=fx_pulse(2, 400))
+    nodes += N('idp', a[5], ya, 'crd', 'Inference\nDeployment', fx=fx_pulse(2, 800))
+    nodes += N('adm', a[6], ya, 'shield', 'Admission\npolicy', fx=fx_pulse(2, 1200))
+    nodes += N('out', a[7], ya, 'ledger', 'Outcome\nrecord', fx=fx_pulse(3, 0))
+    r1, r2 = B + 46, B + 128
+    d = spread(1, 786, 6)
+    nodes += N('ten', d[0], r1, 'client', 'Tenant', fx=fx_pulse(4, 0))
+    nodes += N('gw', d[1], r1, 'deploy', 'Gateway', fx=fx_pulse(4, 300))
+    nodes += N('epp', d[3], r1, 'ep', 'Endpoint picker', fx=fx_pulse(4, 600))
+    nodes += N('pod', d[5], r1, 'pod', 'Engine Pod', fx=fx_pulse(4, 1200))
+    nodes += N('op', d[0], r2, 'deploy', 'Operator', fx=fx_pulse(5, 0))
+    nodes += N('pool', d[2], r2, 'svc', 'InferencePool', fx=fx_pulse(5, 400))
+    nodes += N('pol', d[4], r2, 'shield', 'Pool ownership\npolicy', fx=fx_pulse(5, 800))
+    m = spread(1, 520, 5)
+    yc = Cc + 36
+    nodes += N('mop', m[0], yc, 'deploy', 'Operator', fx=fx_pulse(6, 0))
+    nodes += N('mf', m[1], yc, 'job', 'model-fetch', mono=True, fx=fx_pulse(6, 300))
+    nodes += N('cred', m[2], yc, 'secret', 'Tenant store\ncredential', fx=fx_pulse(6, 600))
+    nodes += N('s3', m[3], yc, 's3', 'Object store', fx=fx_pulse(6, 900))
+    nodes += N('eng', m[4], yc, 'vllm', 'vLLM\nread-only files', fx=fx_pulse(6, 1500))
+    t = spread(529, 258, 3)
+    nodes += N('spec', t[0], yc, 'crd', 'engine:\ntriton', fx=fx_pulse(7, 0))
+    nodes += N('pin', t[1], yc, 'tag', 'Pinned profile', fx=fx_pulse(7, 300))
+    nodes += N('deg', t[2], yc, 'warning', 'Degraded', fx=fx_pulse(7, 700))
+    base += nodes
+    P_ = F.pos
+    C = F.conn
+    def mid(a_, b_, dy=-14, dx=0):
+        return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
+    s1 = C('cl', 'tok', color=CTRL, fx=fx_draw(1, 0)) + C('tok', 'rapi', color=CTRL, fx=fx_draw(1, 300)) + F.num(*mid('cl', 'tok'), 1)
+    s2 = (C('rapi', 'chk', color=CTRL, fx=fx_draw(2, 0)) + C('chk', 'int', color=CTRL, fx=fx_draw(2, 300)) + C('int', 'idp', color=CTRL, fx=fx_draw(2, 600))
+          + C('idp', 'adm', color=STATE, fx=fx_draw(2, 900)) + F.num(*mid('chk', 'int'), 2))
+    s3 = C('adm', 'out', color=STATE, fx=fx_draw(3, 0)) + F.num(*mid('adm', 'out'), 3)
+    yy = P_['gw'][1] - 38
+    s4 = (C('ten', 'gw', color=REQ, fx=fx_draw(4, 0)) + C('gw', 'epp', color=CTRL, fx=fx_draw(4, 300))
+          + C('epp', 'pod', color=CTRL, fx=fx_draw(4, 600))
+          + C('gw', 'pod', 't', 't', color=REQ, fx=fx_draw(4, 900), via=[(P_['gw'][0], yy), (P_['pod'][0], yy)])
+          + F.num(*mid('ten', 'gw'), 4))
+    s5 = (C('op', 'pool', color=CTRL, fx=fx_draw(5, 0)) + C('op', 'epp', 'r', 'b', color=CTRL, fx=fx_draw(5, 300), via=[(P_['epp'][0], P_['op'][1])])
+          + C('pol', 'pool', 'l', 'r', color=BLOCK, fx=fx_draw(5, 700)) + F.num(*mid('op', 'pool'), 5))
+    s6 = (C('mop', 'mf', color=CTRL, fx=fx_draw(6, 0)) + C('cred', 'mf', 'l', 'r', color=STATE, fx=fx_draw(6, 300))
+          + C('s3', 'mf', 'b', 'b', color=USAGE, fx=fx_draw(6, 600), via=[(P_['s3'][0], yc + 72), (P_['mf'][0], yc + 72)])
+          + C('mf', 'eng', 't', 't', color=STATE, fx=fx_draw(6, 1000), via=[(P_['mf'][0], yc - 6), (P_['eng'][0], yc - 6)])
+          + F.num(*mid('mop', 'mf'), 6))
+    s7 = C('spec', 'pin', color=CTRL, fx=fx_draw(7, 0)) + C('pin', 'deg', color=BLOCK, fx=fx_draw(7, 300)) + F.num(*mid('spec', 'pin'), 7)
+    return F.svg('-8 -8 800 466', title, desc, [s1, s2, s3, s4, s5, s6, s7], F.allmarkers(), base=base)
+
+if __name__ == '__main__':
+    print(build(title='t', desc='d'))

@@ -51,7 +51,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga5'):
     nodes += N('evb', i[0], iy, 'evrule', 'EventBridge', fx=fx_pulse(6, 0))
     nodes += N('rea', i[1], iy, 'lambda', 'Session reaper', fx=fx_pulse(6, 400))
     nodes += N('lea', i[2], iy, 'leases', 'Leases expired', fx=fx_pulse(6, 800))
-    nodes += N('bud', i[3], iy, 'budgets', 'AWS Budgets', fade=True)
+    nodes += N('bud', i[3], iy, 'budgets', 'AWS Budgets', fx=fx_pulse(6, 1200))
     nodes += N('sch', i[4], iy, 'scheduler', 'Scheduler', fx=fx_pulse(6, 0))
     nodes += N('iam', i[5], iy, 'iamrole', 'IAM role', fx=fx_pulse(6, 400))
     nodes += N('ngz', i[6], iy, 'ng', 'GPU group to zero', fx=fx_pulse(6, 800))
@@ -71,12 +71,12 @@ def build(tr=lambda s: s, title='', desc='', P='ga5'):
           + F.num(*mid('ls', 'ks'), 4))
     s5 = (C('gw', 'des', color=D, fx=fx_draw(5, 0)) + C('des', 'cen', color=D, fx=fx_draw(5, 400)) + C('cen', 'dis', color=D, fx=fx_draw(5, 800))
           + C('cen', 'arm', 'r', 'r', color=BLOCK, fx=fx_draw(5, 1200), via=[(P_['cen'][0] + 58, P_['cen'][1]), (P_['cen'][0] + 58, P_['arm'][1])]) if False else
-          C('gw', 'des', color=D, fx=fx_draw(5, 0)) + C('des', 'cen', color=D, fx=fx_draw(5, 400)) + C('cen', 'dis', color=D, fx=fx_draw(5, 800))
-          + C('cen', 'arm', 'r', 'l', color=BLOCK, fx=fx_draw(5, 1200), via=[(P_['cen'][0] + 52, P_['cen'][1]), (P_['cen'][0] + 52, P_['arm'][1])])
+          C('cen', 'arm', 'r', 'l', color=BLOCK, fx=fx_draw(5, 1200), via=[(P_['cen'][0] + 52, P_['cen'][1]), (P_['cen'][0] + 52, P_['arm'][1])])
+          + C('gw', 'des', color=D, fx=fx_draw(5, 0)) + C('des', 'cen', color=D, fx=fx_draw(5, 400)) + C('cen', 'dis', color=D, fx=fx_draw(5, 800))
           + F.num(*mid('gw', 'des'), 5))
     s6 = (C('evb', 'rea', color=D, fx=fx_draw(6, 0)) + C('rea', 'lea', color=D, fx=fx_draw(6, 400)) + C('sch', 'iam', color=D, fx=fx_draw(6, 800))
           + C('iam', 'ngz', color=D, fx=fx_draw(6, 1200)) + F.num(*mid('evb', 'rea'), 6))
-    return F.svg('-2 -2 792 504', title, desc, [s1, s2, s3, s4, s5, s6], F.allmarkers(), base=base)
+    return F.svg('-8 -8 800 520', title, desc, [s1, s2, s3, s4, s5, s6], F.allmarkers(), base=base)
 
 if __name__ == '__main__':
     print(build(title='t', desc='d'))

@@ -20,7 +20,7 @@ ICONS['kotlin'] = os.path.join(STORAGE, 'gpuaas/architecture/2026-12-13-v9/src/k
 
 REQ, USAGE, CTRL, BLOCK, STATE = '#1A73E8', '#ED7100', '#8C4FFF', '#D13212', '#01A88D'
 SITE = '#1f5fa8'
-FADE_INK = '#a59fb0'
+FADE_INK = '#7d7589'
 BADGES = {'EKS·GPU': ('#3F8624', '#FFFFFF', None), 'EKS·CPU': ('#ED7100', '#FFFFFF', None),
           'LOCAL': ('#1A73E8', '#FFFFFF', None), 'DESIGN': ('#FFFFFF', '#545B64', '3 2')}
 
@@ -59,13 +59,13 @@ class Fig(_Fig):
         for i, ln in enumerate(lines):
             txt += f'<text x="{cx}" y="{y+size+15+i*14}"{fam} fill="{tcol}" text-anchor="middle">{html.escape(ln, quote=False)}</text>'
         g = f'<g>{use}{txt}</g>'
-        return f'<g opacity="0.3">{g}</g>' if fade else g
+        return f'<g opacity="0.5">{g}</g>' if fade else g
 
     def box(self, x, y, w, h, title, icon, color=SITE, fade=False, dash=False, logo=False, badge=None):
         out = self.frame(x, y, w, h, color, self.ic(icon), self.tr(title), dash=dash, logo=logo)
         if badge:
             out += self.pill(x + w - 8, y + 5, badge)
-        return f'<g opacity="0.35">{out}</g>' if fade else out
+        return f'<g opacity="0.5">{out}</g>' if fade else out
 
     def pill(self, xr, y, kind):
         fill, ink, dash = BADGES[kind]

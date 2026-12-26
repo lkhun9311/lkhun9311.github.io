@@ -48,3 +48,15 @@ Each `fN.build` takes `tr`, a function that maps an English label to its transla
 Pass `tr=lambda s: MAP.get(s, s)` with a `MAP` dictionary of the node and frame labels per language, and keep a `content_ko.py` or `content_ja.py` with the same names as `content_en.py`.
 Call `lib.reset_shared()` before building a language so the icon sprite is rebuilt, and use a distinct prefix `P` per language page.
 `build.py` currently builds English only, so a language build needs a small `build_ko` or `build_ja` that reuses `build_en` with the translated content module.
+
+## Figures added after the first five
+
+`f6.py` draws model release, delegated routing, model download and the Triton declaration.
+`f7.py` draws the stream outcome objectives and the trace export counters.
+Neither has a repository drawing, so their sources are the pull requests and documents linked in each section.
+
+## Korean and Japanese editions
+
+`langs.py` builds `ko/writing/` and `ja/writing/` from `content_en.py` and the translation memories `tm_ko.json` and `tm_ja.json`.
+`python3 tools/gpuaas-arch/langs.py missing ko` lists the strings with no translation yet.
+Translate those through ChatGPT, merge them into the memory and run `langs.py build ko`.

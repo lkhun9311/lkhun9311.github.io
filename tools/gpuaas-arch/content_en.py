@@ -1,28 +1,31 @@
 # English source text of the article. Figures are inserted by build.py.
 SLUG = 'gpuaas-platform-architecture'
 REPO = 'https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/'
+PIN = 'https://github.com/lkhun9311/gpu-platform-control-plane/blob/298c451fdbe8afa9a7e24e69f838b3c683b52067/'
 
-TITLE = 'How Is the GPUaaS Control Plane Put Together? 5 Views, Each Marked by Where It Ran'
+TITLE = 'How Is the GPUaaS Control Plane Put Together? 7 Views, Each Marked by Where It Ran'
 DESC = ('GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources. '
-        'Five architecture drawings from its repository cover the overall layout, inference and tenancy, GPU workload recovery, usage and invoice integrity, and GitOps delivery with cost safety. '
+        'Seven figures follow its repository: the overall layout, inference and tenancy, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. '
         'The drawings are a composite of separately tested paths, and a badge on each path says where it ran.')
 H2 = {
  'badges': 'Badges and scope',
  'overview': 'Platform overview',
  'inference': 'Inference and tenancy',
+ 'delivery': 'Model release and delegated routing',
  'recovery': 'GPU workload recovery',
  'usage': 'Usage and invoice integrity',
  'gitops': 'GitOps delivery and cost safety',
+ 'observability': 'Stream objectives and trace export',
  'results': 'Test setup of the cited results',
  'wrapping-up': 'Remaining issues and limitations',
 }
 TOC_TITLE = {k: v for k, v in H2.items()}
 
 SUMMARY = [
- ('Target', ['GPUaaS Platform Control Plane on Amazon EKS', 'Five architecture drawings of one platform']),
+ ('Target', ['GPUaaS Platform Control Plane on Amazon EKS', 'Seven figures of one platform: five redrawn repository drawings and two for changes on main since']),
  ('Symptom', ['One composite picture that can be read as a single configuration tested end to end', 'Paths with different evidence levels drawn side by side']),
- ('Cause analysis', ['Paths were tested separately on EKS with a GPU, on EKS with CPU nodes only or on kind on one machine, while some were only designed']),
- ('Fix', [('Five drawings, one per concern', ['Overview', 'Inference and tenancy', 'GPU workload recovery', 'Usage and invoice integrity', 'GitOps delivery and cost safety']),
+ ('Cause analysis', ['Paths were tested separately on EKS with a GPU, on EKS with CPU nodes only or on kind on one machine', 'Other paths designed only']),
+ ('Fix', [('Seven figures, one per concern', ['Overview', 'Inference and tenancy', 'Model release and delegated routing', 'GPU workload recovery', 'Usage and invoice integrity', 'GitOps delivery and cost safety', 'Stream objectives and trace export']),
           'A badge on each path lane that indicates its test environment or design-only status']),
  ('Result', [('Each concern readable on its own', ['Decisions, rejected alternatives and costs recorded per section']),
              ('Billing and the invoice gate marked <code>LOCAL</code>', ['No claim that they ran on EKS'])]),
@@ -31,49 +34,50 @@ SUMMARY = [
 LEAD = [
  '''GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources.
         A Tenant gets a GPU ceiling from a <code>GPUQuotaPolicy</code>, serves models through <code>InferenceDeployment</code> objects and runs training as <code>MLTrainingJob</code> objects admitted through Kueue.''',
- '''The repository describes the platform in five architecture drawings, A to E.
+ '''The repository describes the platform in five architecture drawings (A to E) as of 2026-12-13.
         This article takes them one concern at a time and redraws each as a figure with numbered steps.
-        One decision shapes all five: no drawing presents the entire platform as a configuration tested end to end.
+        Two more figures cover changes on main since then and link to the corresponding pull requests.
+        One decision shapes all of them: no figure presents the entire platform as a configuration tested end to end.
         The overview combines separately tested and design-only paths.
         Each badge indicates the test environment or design-only status of the marked path.''',
- '''The drawings carry components and their roles only.
+ '''The drawings show components, roles and interactions without measured results.
         Measured results live in the pages linked from each section and in the <a href="{R}results/INDEX.md" target="_blank" rel="noopener noreferrer">results index</a> of the repository.''',
 ]
 
-BADGE_TABLE_CAPTION = 'The four architecture badges and the paths in this article that carry each.'
+BADGE_TABLE_CAPTION = 'The four architecture badges and the paths marked with each badge in this article.'
 BADGE_ROWS = [
- ('<code>EKS·GPU</code>', 'The path was exercised on EKS with a physical GPU', 'Gateway request path with HoldCap or routing, fault signal, training recovery, delivery from main, session guards'),
+ ('<code>EKS·GPU</code>', 'The path was exercised on EKS with a physical GPU', 'Gateway request path with HoldCap or routing, training recovery, delivery from main, session guards'),
  ('<code>EKS·CPU</code>', 'The path ran on EKS with CPU nodes only', 'Gateway usage ledger and its ingest, Tenant boundary'),
- ('<code>LOCAL</code>', 'The path ran on kind on one machine', 'Billing and the invoice gate, Gateway HA profile, release through Git, rollback by revert'),
- ('<code>DESIGN</code>', 'The path is implemented or registered and has not run end to end', 'Serving replacement on a healthy card, co-hosting two engines, the failure cases of the ledger'),
+ ('<code>LOCAL</code>', 'The path ran on kind on one machine', 'Billing and the invoice gate, Gateway HA profile, release through Git, rollback by revert, the fault-reaction run on a real A10G (kind on EC2), the model release through the Control API, delegated routing, gRPC TLS and tokens'),
+ ('<code>DESIGN</code>', 'The path is implemented or registered and has not run end to end', 'Serving replacement on a healthy card, co-hosting two engines, the failure cases of the ledger, the lost-stream budget alert, the Triton declaration'),
 ]
 BADGE_P = [
- '''A badge sits on a path lane, never on a single component.
-        HoldCap and the Redis HA profile are alternative Gateway profiles with separate badges, because the Gateway refuses to run them together (<a href="{R}cmd/gateway/main.go" target="_blank" rel="noopener noreferrer"><code>cmd/gateway/main.go</code></a>).''',
+ '''A badge sits on a path lane and never on a single component.
+        HoldCap and the Redis HA profile are alternative Gateway profiles with separate badges because the Gateway refuses to run them together (<a href="{R}cmd/gateway/main.go" target="_blank" rel="noopener noreferrer"><code>cmd/gateway/main.go</code></a>).''',
  '''The sections below follow the drawings: <a href="{R}docs/architecture/A-platform-overview.svg" target="_blank" rel="noopener noreferrer">A</a> platform overview, <a href="{R}docs/architecture/B-inference-tenancy-release.svg" target="_blank" rel="noopener noreferrer">B</a> inference and tenancy, <a href="{R}docs/architecture/C-gpu-workload-recovery.svg" target="_blank" rel="noopener noreferrer">C</a> GPU workload recovery, <a href="{R}docs/architecture/D-usage-and-invoice-integrity.svg" target="_blank" rel="noopener noreferrer">D</a> usage and invoice integrity and <a href="{R}docs/architecture/E-gitops-delivery-and-cost-safety.svg" target="_blank" rel="noopener noreferrer">E</a> GitOps delivery and cost safety.
-        In each figure here the parts that take no part in the section are faded, and the numbers are the steps of the animation, not the numbers printed on the original drawings.''',
+        In each figure here the parts unrelated to the section are faded. The numbers indicate the animation steps rather than the numbers printed on the original drawings.''',
 ]
 
 # Section 1 overview
 OV_P = [
  '''Drawing A places the platform in one AWS account.
         Tenants and GitHub are outside it.
-        Inside, an EKS cluster holds a Gateway, an Operator with its custom resources, Kueue, a serving Engine, a training job, the Control API and Billing.
+        Inside the account an EKS cluster holds a Gateway, an Operator with its custom resources, Kueue, a serving Engine, a training job, the Control API and Billing.
         Managed services and cost guards sit around the cluster.
         The platform defines six kinds of custom resources.''',
  '''The platform is built around vLLM and Kueue and does not replace them.
-        The reference architecture lists a custom LLM serving Engine, a replacement for the Kubernetes scheduler, fractional-GPU virtualization of the Backend.AI kind and multi-cluster GPU federation as non-goals, because vLLM is the engine and this project is the control plane around it.
+        The reference architecture lists a custom LLM serving Engine, a replacement for the Kubernetes scheduler, fractional-GPU virtualization of the Backend.AI kind and multi-cluster GPU federation as non-goals because vLLM is the engine and this project is the control plane around it.
         It says that cutting these deliberately keeps the GPUaaS message sharp.''',
 ]
 OV_STEPS = [
- 'A Tenant request enters the Gateway.<br>The API key resolves to a Tenant against the hashed Secret, the Tenant\'s token bucket and the HoldCap prefill gate admit it and the shared vLLM Engine streams the answer back over SSE (drawing steps 1 to 4, <code>EKS·GPU</code>).<br>In the lab profile a Tenant reaches the Gateway by port-forward, drawn as a dashed line, because the platform has no load balancer.',
- 'The Gateway writes one usage record per request to its ledger, priced from the <code>usage-prices</code> ConfigMap at the moment of writing.<br>The Control API pulls the records into its own database (drawing steps 5 and 6, <code>EKS·CPU</code>).',
- 'The Control API serves totals to Billing over gRPC.<br>Billing rates the window and the invoice gate decides whether the invoice can be finalized (drawing steps 7 and 8, <code>LOCAL</code>).',
- 'The Operator reconciles the Engine from its custom resource.<br>Kueue admits a training job whose ranks keep checkpoints on EFS (drawing steps 9 to 11, <code>EKS·GPU</code> for admission and checkpoints, no badge on the reconcile step).',
- 'GitHub Actions builds an image and pushes it to ECR, and Argo CD pulls from the repository to sync the cluster, so that arrow points from Argo CD to the repository (drawing steps 12 and 13, <code>EKS·GPU</code> for the sync, no badge on the image publish).',
- 'A Scheduler deadline scales the GPU node group down.<br>An EventBridge schedule runs a Lambda reaper over session leases (drawing step 14, <code>EKS·GPU</code>).',
+ 'A Tenant request enters the Gateway.<br>The API key resolves to a Tenant, the Tenant\'s token bucket and the HoldCap prefill gate admit it and the shared vLLM Engine streams the answer back over SSE (drawing steps 1 to 4; <code>EKS·GPU</code>).',
+ 'The Gateway writes one usage record per request of an identified Tenant to its ledger.<br>The Control API pulls the records into its own database (drawing steps 5 and 6; <code>EKS·CPU</code>).',
+ 'The Control API serves totals to Billing over gRPC through its UsageService.<br>The service accepts only TLS connections and signed tokens.<br>Billing rates the window and the invoice gate decides whether the invoice can be finalized (drawing steps 7 and 8; <code>LOCAL</code>).',
+ 'The Operator reconciles the Engine from its custom resource.<br>Kueue admits a training job whose ranks keep checkpoints on EFS (drawing steps 9 to 11; <code>EKS·GPU</code> for admission and checkpoints; no badge on the reconcile step).',
+ 'GitHub Actions builds an image and pushes it to ECR.<br>Argo CD syncs the cluster from the digests recorded on the deploy branch (drawing steps 12 and 13; <code>EKS·GPU</code> for the sync; no badge on the image publish).',
+ 'A Scheduler deadline scales the GPU node group down.<br>An EventBridge schedule runs a Lambda reaper over session leases (drawing step 14; no badge).',
 ]
-OV_CAP = 'Drawing A as one figure. Frames carry the badge of the path that ran there. The CPU nodes are faded because no numbered path touches them.'
+OV_CAP = 'Drawing A as one figure. Badged frames show the test environment or design-only status of their path. The Gateway badge applies to the serving path while the usage ledger inside it is marked <code>EKS·CPU</code> in the usage steps. Faded parts belong to no numbered path.'
 # Section 2 inference and tenancy
 IN_P = [
  '''A request reaches the Gateway with an API key.
@@ -83,159 +87,243 @@ IN_P = [
 ]
 IN_STEPS = [
  'A request passes the API key lookup, the Tenant\'s token bucket and the per-Tenant in-flight cap (drawing steps 1 to 3).',
- 'Shared Engine profile: HoldCap holds a Standard-tier request until no other Standard request on that Engine is in prefill (drawing step 4, <code>EKS·GPU</code>).',
- 'Multi-engine profile: a routing policy picks one of several Engines, each on its own A10G (drawing step 5, <code>EKS·GPU</code>).',
+ 'Shared Engine profile: HoldCap holds a Standard-tier request while another Standard request on that Engine is in prefill and refuses it if the hold exceeds <code>maxHold</code> (drawing step 4; <code>EKS·GPU</code>).',
+ 'Multi-engine profile: a routing policy picks one of several Engines, each on its own A10G (drawing step 5; <code>EKS·GPU</code>).',
  'Tenant boundary: every Tenant gets a Namespace, a default-deny NetworkPolicy, the Pod Security baseline standard, a ResourceQuota, an RBAC Role scoped to the Tenant and an admission policy (<code>EKS·CPU</code>).',
- 'Gateway HA profile: three Gateway replicas share the Tenant buckets through one Redis instance (drawing step 6, <code>LOCAL</code>).',
- 'Release through Git: a release commit reaches Argo CD, a canary split and an SLO gate, and the gate promotes it by commit or rejects it with a git revert (drawing steps 7 to 9, <code>LOCAL</code>).',
+ 'Release through Git: a release commit reaches Argo CD, a canary split and an SLO gate.<br>The gate promotes it by commit or rejects it with a git revert (drawing steps 7 to 9; <code>LOCAL</code>).',
+ 'Gateway HA profile: three Gateway replicas share the Tenant buckets through one Redis instance (drawing step 6; <code>LOCAL</code>).',
 ]
 IN_CAP = 'Drawing B. The co-host lane is faded because its path is marked DESIGN and this article does not follow it.'
 IN_DECISION1 = ('Two serving profiles instead of one', [
- ('Chosen', ['HoldCap on one shared Engine and a routing policy over several Engines, as alternatives per backend']),
+ ('Chosen', ['HoldCap on one shared Engine and a routing policy over several Engines as alternatives per backend']),
  ('Why', ['HoldCap is designed to protect the Premium tail without an admission spacing tuned to the load', 'A routing policy chooses among the Engines that serve one model: <code>RoundRobin</code>, <code>LeastQueue</code> or <code>PrefixAffinity</code>']),
  ('Cost', ['HoldCap can raise Standard-tier latency and refuses a Standard request held longer than <code>maxHold</code>', 'A routing policy applies only when none of the deployments for the model is HoldCap']),
- ('Evidence', ['HoldCap on one g5.xlarge Spot A10G in EKS: Premium TTFT p99 was 0.280, 0.283 and 0.305 of Off\'s in three blocks, against a limit of 0.85', 'PrefixAffinity routing: verdict NOT MET, because in one block its TTFT p99 was not below both other arms']),
+ ('Evidence', ['HoldCap on one g5.xlarge Spot A10G in EKS: Premium TTFT p99 was 0.280, 0.283 and 0.305 of Off\'s in three blocks (limit 0.85)', 'PrefixAffinity routing: verdict NOT MET because in one block its TTFT p99 was not below both other arms']),
 ])
 IN_P2 = [
  '''HoldCap was measured on one A10G, one Engine version, one model and one streaming load.
-        Compared with the Off arm, which binds priority by tier, switching one <code>InferenceDeployment</code> from Off to HoldCap cut the Premium Tenant\'s TTFT p99 to <span class="em-hot hl-good">0.280, 0.283 and 0.305</span> of Off\'s in the three registered blocks (limit 0.85).
-        The run recorded 0 refusals and 0 preemptions.
-        <a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">The project record</a> calls this one observation, not a rate: 0 refusals and 0 preemptions are counts from this run only.
+        The Off arm binds priority by tier. Switching one <code>InferenceDeployment</code> from Off to HoldCap cut the Premium Tenant\'s TTFT p99 to <span class="em-hot hl-good">0.280, 0.283 and 0.305</span> of Off\'s in the three registered blocks (limit 0.85).
+        <a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">The project record</a> calls this one observation rather than a rate: 0 refusals and 0 preemptions are counts from this run only.
         The write-up is in <a href="../writing/shared-gpu-holdcap-admission.html">the HoldCap article</a>.''',
  '''Routing gave a mixed result.
-        <code>PrefixAffinity</code> reached prefix-cache hit ratios of 0.819 to 0.831 against at most 0.554 in the other arms, and its TTFT p50 fell to about 80ms against 104.7 to 504.2ms.
+        <code>PrefixAffinity</code> reached prefix-cache hit ratios of 0.819 to 0.831 against at most 0.554 in the other arms. Its TTFT p50 fell to about 80ms against 104.7 to 504.2ms.
         In the <code>shared-942</code> block its TTFT p99 was not below both other arms\', and one failed block decides the registered verdict.
         The verdict is <span class="em-hot hl-bad">NOT MET</span>, so the claim of a lower p99 without a hot backend is not made.''',
  '''The Tenant boundary is a bundle rendered from one template for each Tenant and committed to Git.
-        <a href="{R}docs/superpowers/specs/2026-11-07-tenant-boundary-design.md" target="_blank" rel="noopener noreferrer">The design page</a> records the choice that a GitOps bundle is enough while Tenants are few and onboarding is a reviewed change, so a Tenant operator was not added.
+        <a href="{R}docs/superpowers/specs/2026-11-07-tenant-boundary-design.md" target="_blank" rel="noopener noreferrer">The design page</a> records the choice that a GitOps bundle is enough while Tenants are few and onboarding is a reviewed change. A Tenant operator was therefore not added.
         A tenant user may not write the fenced-nodes annotation on an <code>MLTrainingJob</code>, because the restart barrier trusts it as an operator\'s statement that a machine is off.
         An EKS run of this boundary is described in <a href="../writing/tenant-isolation-contract-eks.html">the isolation contract article</a>.''',
  '''Several Gateway replicas need shared bucket state for each Tenant to enforce one Tenant-wide limit.
-        With a shared Redis store three replicas admitted 64 requests in each of three repetitions where per-Pod memory buckets admitted 192, against a one-bucket bound of 64.90.
+        With a shared Redis store three replicas admitted 64 requests in each of three repetitions.
+        With per-Pod memory buckets they admitted 192 requests.
+        The single-bucket bound was 64.90.
         That run used a CPU stub on one kind node.
-        The profile supports neither HoldCap nor <code>PrefixAffinity</code>: the Gateway answers 503 <code>single_gateway_required</code> for a HoldCap or <code>PrefixAffinity</code> backend, because that state lives in one Gateway process.
-        The default profile therefore stays at one replica with <code>strategy: Recreate</code>, which avoids overlapping Gateway replicas during a rollout at the cost of a short period with no Gateway.''',
+        The profile supports neither HoldCap nor <code>PrefixAffinity</code>: the Gateway answers 503 <code>single_gateway_required</code> for a HoldCap or <code>PrefixAffinity</code> backend because that state lives in one Gateway process.
+        The default profile therefore stays at one replica with <code>strategy: Recreate</code>.
+        This avoids overlapping Gateway replicas during a rollout at the cost of a period with no available Gateway replica.''',
 ]
 IN_P3 = [
- '''The serving capacity of one vLLM configuration on one A10G was measured separately, with vLLM v0.27.1, Qwen2.5-3B-Instruct, 512 tokens in and 128 out and prefix caching off, in two included sessions that are reported side by side.
-        Both sessions sustained 8req/s in the pilot stage, and neither held that rate through the 150s saturation stage.
-        The repository does not claim a maximum capacity of the A10G, and it makes no claim of high availability or zero downtime, because every warm restart window is an outage.''',
+ '''The serving capacity of one vLLM configuration on one A10G was measured separately in two sessions reported side by side. The configuration used vLLM v0.27.1, Qwen2.5-3B-Instruct, 512 input tokens and 128 output tokens with prefix caching disabled.
+        Both sessions sustained 8req/s in the pilot stage but neither held that rate through the 150s saturation stage.
+        The repository does not claim a maximum capacity of the A10G. It also makes no claim of high availability or zero downtime because restarting the single serving Engine interrupts service until it is ready again.''',
 ]
 
 # Section 3 recovery
 RC_P = [
  '''Drawing C starts from one fault signal and follows two lanes.
         The NodeHealth controller reads the DCGM exporter of each GPU node.
-        With the opt-in flag <code>--gpu-fault-source=dcgm</code> it latches a qualifying Xid or double-bit ECC fault into <code>GPUHealthy=False</code> and a taint, and it reports a failed or absent scrape as <code>GPUSignal=False</code> rather than treating missing telemetry as health.
-        In the run on a real A10G card, which the project record lists as kind on EC2, the Xid 79 and ECC double-bit arms each reacted in 5 of 5 repetitions and the controls stayed quiet in 5 of 5.
-        The faults were values injected into the DCGM cache of that card, not hardware failures.''',
+        With the opt-in flag <code>--gpu-fault-source=dcgm</code> it latches a qualifying Xid or double-bit ECC fault into <code>GPUHealthy=False</code> and a taint. It reports a failed or absent scrape as <code>GPUSignal=False</code> rather than treating missing telemetry as health.
+        In the run recorded as kind on EC2 with a real A10G card the Xid 79 and ECC double-bit arms each reacted in 5 of 5 repetitions and the controls stayed quiet in 5 of 5.
+        The faults were values injected into the DCGM cache of that card rather than actual hardware failures.''',
 ]
 RC_STEPS = [
- 'The DCGM exporter reports a fatal signal such as Xid 79 or a double-bit ECC count.<br>NodeHealth latches it (drawing step 1, marked <code>EKS·GPU</code> in the drawing, while the 5 of 5 reaction run used kind on EC2).',
- 'NodeHealth taints the node, so Pods without a matching toleration are no longer scheduled there (drawing step 2).',
- 'Serving lane: the controller is designed to start a new Engine on a healthy A10G before it displaces the serving Pods (drawing step 3, the whole serving lane is <code>DESIGN</code>).',
- 'Once the new Engine is ready, the intended path sends traffic to it through the Engine Service and the Gateway (drawing step 4).',
- 'Training lane: a rank fault retires the attempt.<br>A stop barrier waits until every rank has stopped (drawing steps 5 to 7, <code>EKS·GPU</code>).',
+ 'The DCGM exporter reports a qualifying fault signal such as Xid 79 or a nonzero double-bit ECC count.<br>NodeHealth latches it (drawing step 1; the repository drawing marks it <code>EKS·GPU</code> and this figure marks it <code>LOCAL</code> because the run that recorded 5 of 5 reactions used kind on EC2).',
+ 'NodeHealth taints the node so that Pods without a matching toleration are no longer scheduled there (drawing step 2).',
+ 'Serving lane: behind the opt-in <code>--gpu-fault-evict-serving</code> flag NodeHealth moves a Deployment-owned serving Engine off the node.<br>A single-replica Deployment that adds a Pod before removing one is rolled so that it creates an additional replacement Pod.<br>Any other Deployment has the faulted Pod evicted through the Eviction API (drawing step 3; the whole serving lane is <code>DESIGN</code>).<br>The pull request adds a failover study and states no result of a run.<br>The execution environment is therefore unconfirmed.',
+ 'Once the new Engine is ready the intended path sends traffic to it through the Engine Service and the Gateway (drawing step 4).',
+ 'Training lane: a rank fault retires the attempt.<br>A stop barrier waits until every rank has stopped (drawing steps 5 to 7; <code>EKS·GPU</code>).',
  'External fencing records that the machine is off.<br>Kueue re-admits the job and the new attempt resumes from the latest checkpoint on EFS (drawing steps 8 to 10).',
 ]
-RC_CAP = 'Drawing C. The GPUSignal and taint-cleared nodes are faded: they belong to signal freshness and node recovery, not to the two recovery lanes.'
+RC_CAP = 'Drawing C. The serving and training lanes are independent recovery paths rather than consecutive steps. The arrows of the serving lane show how recovery propagates rather than the direction of request traffic. The GPUSignal and taint-cleared nodes are faded: they belong to signal freshness and node recovery rather than to the two lanes.'
 RC_P2 = [
  '''The training lane has the stronger evidence.
-        A 2-rank NCCL job on three g5.xlarge Instances with EFS resumed from its checkpoint in all eight fault cases, and every run ended with the final parameters of the reference run within the reported tolerance.
+        A 2-rank NCCL job on three g5.xlarge Instances with EFS resumed from its checkpoint in all eight fault cases. Every run ended with the final parameters of the reference run within the reported tolerance.
         The recovery medians were <span class="em-hot">47.2s</span> for a rank kill, <span class="em-hot">37.7s</span> for a DCGM fault, <span class="em-hot">346.3s</span> with a spare node and <span class="em-hot">411.2s</span> when the job waited for a replacement node.
         The write-up is in <a href="../writing/eks-distributed-training-restart.html">the training restart article</a>.''',
  '''External fencing is a prerequisite for starting a new attempt safely.
-        The restart barrier waits for an external record that a machine is off, and a Tenant identity may not write that record.''',
+        The restart barrier waits for an external record that a machine is off. A Tenant identity may not write that record.''',
  '''Two alternatives for a faulty node were rejected.
-        A cordon would make the whole node unschedulable for every new Pod, which is a larger act than a GPU fault calls for, so NodeHealth applies a GPU-fault <code>NoSchedule</code> taint that keeps off only the new Pods that do not tolerate it.
-        An automatic drain was deferred because of its operational risk: the platform identifies the affected workloads and reports them, and it deactivates the Kueue Workloads of GPU Pods only behind the opt-in <code>--gpu-fault-evict-workloads</code> flag.''',
+        A cordon would mark the whole node unschedulable. That is broader than the chosen quarantine policy. NodeHealth therefore applies a GPU-fault <code>NoSchedule</code> taint that keeps off only the new Pods that do not tolerate it.
+        An automatic drain was deferred because of its operational risk: the platform identifies the affected workloads and reports them. It deactivates the Kueue Workloads of GPU Pods only behind the opt-in <code>--gpu-fault-evict-workloads</code> flag.''',
 ]
 # Section 4 usage
 US_P = [
  '''Drawing D follows request-level usage records through metering and invoice generation.
-        The Gateway writes a record for each request of an identified Tenant, with a request outcome of <code>completed</code>, <code>cut_short</code>, <code>incomplete</code>, <code>refused</code> or <code>failed</code>, along with any token counts the Engine reported.
-        With the opt-in spool on, a durable spool takes the record first, and a SQLite ledger holds it for export.
+        The Gateway writes a record for each request of an identified Tenant. The record contains a request outcome of <code>completed</code>, <code>cut_short</code>, <code>incomplete</code>, <code>refused</code> or <code>failed</code>, along with any token counts the Engine reported.
+        With the opt-in spool enabled the durable spool receives the record first. A SQLite ledger holds it for export.
         The Control API pulls the export with a watermark and keeps its own copy in PostgreSQL.
         Billing reads that copy only over gRPC and rates one closed window at a time with versioned prices.''',
- '''The ledger is metering, not a billing record, and a record can still be lost.
+ '''The ledger is a metering record rather than a billing record. A record can still be lost.
         The invoice gate exists for that reason.
-        Matching totals are necessary but not sufficient: an invoice is finalized only when the Control API vouches that its ledger is complete through the end of the window, because both sides of the comparison read the same ledger and a match alone cannot show it was whole.''',
+        Matching totals are necessary but not sufficient: an invoice is finalized only when the ledger completeness checks pass through the end of the window.
+        Both sides of the comparison read the same ledger. Matching totals alone cannot establish completeness.''',
 ]
 US_STEPS = [
- 'Usage record: the Gateway writes one record per request with its outcome and tokens, through a disk spool and into a SQLite ledger (drawing steps 1 and 2, <code>EKS·CPU</code>).',
+ 'Usage record: the Gateway writes one record per request of an identified Tenant with its outcome and any reported token counts through an optional disk spool and into a SQLite ledger (drawing steps 1 and 2; <code>EKS·CPU</code>).',
  'The ledger is exported with a watermark.<br>The Control API pulls it, stores the records in PostgreSQL and keeps a cursor per source (drawing steps 3 and 4).',
- 'The Control API serves totals over gRPC.<br>The billing job rates one closed window at a versioned price and writes invoice lines and an invoice (drawing steps 5 and 6, rating is <code>LOCAL</code>).',
- 'The invoice gate checks in order: window closed, caught up to the watermark, engine counts present, billed equals metered and a fresh FX rate (drawing step 7, <code>LOCAL</code>).',
- 'A failed check leaves the invoice OPEN, fails the run with a MISMATCH or leaves it reconciled but not final.<br>Only a reconciled invoice with every figure pinned becomes final, and a final invoice is immutable (drawing step 8).',
+ 'The Control API serves totals over gRPC using TLS and signed tokens only (<a href="{P}1098" target="_blank" rel="noopener noreferrer">#1098</a> and <a href="{P}1104" target="_blank" rel="noopener noreferrer">#1104</a>).<br>The billing job rates one closed window at a versioned price and writes invoice lines and an invoice (drawing steps 5 and 6; rating is <code>LOCAL</code>).',
+ 'The invoice gate checks the following in order: window closure, ingest completion through the watermark, the presence of engine token counts for served requests, agreement between billed and metered totals and the freshness of the FX rate (drawing step 7; <code>LOCAL</code>).',
+ 'A failed check leaves the invoice OPEN, fails the run with a MISMATCH or leaves it reconciled but not final.<br>Only a reconciled invoice with every figure pinned becomes final.<br>A final invoice is immutable (drawing step 8).',
  'The design keeps three failure cases apart: a cut-short request keeps its outcome and engine count, a detected record loss is counted in <code>ledger_losses</code> and a replaced ledger opens an ingest gap (all <code>DESIGN</code>).',
+ 'A job instance with a FAILED execution can be restarted: launching it again with the same parameters re-rates the whole window and reconciles again.<br>Every attempt is recorded in <code>invoice_reconciliations</code> with both totals in its own transaction.<br>This ensures that a MISMATCH survives the failure of the job (not in the repository drawing; run not confirmed).',
+ 'A Tenant reads its own invoice through the read-only REST endpoint <code>GET /invoices/{tenant}</code>.<br>An administrator can read invoices for every Tenant.<br>A request by a Tenant for another Tenant\'s invoice returns 403 rather than an empty list (not in the repository drawing; run not confirmed).',
 ]
-US_CAP = 'Drawing D. The Trace link lane of the original is left out of this figure. The token_prices and fx_rates inputs are faded because the drawing draws no line from them to the rating job.'
+US_CAP = 'Drawing D with two lanes added from main. The Trace link lane of the original is left out of this figure. The rating inputs are the versioned prices and rates that the rating job reads. The two added lanes carry no badge because their pull requests and documents do not say where they ran.'
 US_DECISION = ('Where rating runs', [
  ('Chosen', ['A separate Billing service: Spring Batch with a gRPC reader of the Control API']),
- ('Why', ['The gRPC port already exists and its stream is paged by a keyset cursor', 'The Spring Batch job repository supplies restart from the last committed chunk, protection against rerunning a completed job instance and a record of every attempt', 'Money lives in its own database, which decouples Control API schema migrations from stored invoices']),
- ('Cost', ['A second service and a second PostgreSQL', 'A gRPC client to keep compatible with the Control API contract', 'Network overhead on every paged read over gRPC']),
- ('Rejected', ['A Go CronJob that exports a priced CSV', 'Spring Batch inside the Control API reading its own database', 'A <code>@Scheduled</code> method in the Control API']),
- ('Why rejected', ['The CronJob would hand-write restart, run records and rerun refusal, and a CSV is not a queryable invoice', 'The two Control API options put money into the database that holds keys and the ledger, and a rating step could draw on the database connection pool of a service on the control path']),
+ ('Why', ['The gRPC port already exists and its stream is paged by a keyset cursor', 'The Spring Batch job repository supplies restart from the last committed chunk, protection against rerunning a completed job instance and a record of every attempt', 'Monetary records live in a separate database. This decouples Control API schema migrations from stored invoices']),
+ ('Cost', ['A second service and a separate PostgreSQL database', 'A gRPC client to keep compatible with the Control API contract', 'Network overhead on every paged read over gRPC']),
+ ('Rejected', ['A Go CronJob that exports a priced CSV', 'Spring Batch inside the Control API reading its own database', 'An <code>@Scheduled</code> method in the Control API']),
+ ('Why rejected', ['The CronJob would require custom restart handling, run records and prevention of completed-job reruns. A CSV alone keeps no persistent invoice state', 'The two Control API options put money into the database that holds keys and the ledger. A rating step could draw on the database connection pool of a service on the control path']),
 ])
 US_P2 = [
  '''The gate is deliberately strict about what it calls final.
-        A line with no engine token count on a served request keeps the invoice OPEN, and an <code>engine_partial</code> line is priced as the lower bound it is.
-        Once an invoice is final, database triggers reject changes to it and its lines.
+        A line with no engine token count on a served request keeps the invoice OPEN. An <code>engine_partial</code> line is priced as the lower bound it is.
+        Once an invoice is final database triggers reject changes to it and its lines.
         The design and the alternatives are in <a href="{R}docs/superpowers/specs/2026-12-12-billing-service-design.md" target="_blank" rel="noopener noreferrer">the billing design page</a>, and the services are described in the <a href="{R}services/billing/README.md" target="_blank" rel="noopener noreferrer">Billing</a> and <a href="{R}services/control-api/README.md" target="_blank" rel="noopener noreferrer">Control API</a> pages.''',
 ]
 
 # Section 5 gitops
 GO_P = [
- '''Drawing E treats Git as the source of truth and adds safeguards that limit how long a paid GPU runs.
-        A merge to main builds and scans an image, and CI pushes it to ECR through a GitHub OIDC role, so the image workflow needs no long-lived AWS access key.
-        CI then records the image digests in one commit on the <code>deploy</code> branch, and Argo CD deploys what that branch says.
-        The repository is public, so Argo CD reads it anonymously and Argo CD needs no repository credential for read access.''',
+ '''Drawing E treats Git as the source of truth and adds safeguards designed to limit how long a paid GPU runs.
+        A merge to main triggers an image build and scan. CI pushes the image to ECR through a GitHub OIDC role. The image workflow therefore needs no long-lived AWS access key.
+        CI then records the image digests in one commit on the <code>deploy</code> branch. Argo CD deploys what that branch says.
+        Argo CD reads the public repository anonymously without requiring repository credentials for read access.''',
  '''The cost side has two layers.
-        A session script writes a lease, arms a TTL kill switch and sets a GPU deadline before any GPU work, and a residue census after the destroy decides whether the guards disarm.
-        Independent stops in AWS back it up: an EventBridge schedule runs a Lambda reaper over expired leases, and a Scheduler deadline assumes an IAM role that scales the GPU group to zero.
-        An AWS Budget alerts at 10, 80 and 100 percent of $30 a month, which is a notification and not enforcement.''',
+        A session script writes a lease, arms a TTL kill switch and sets a GPU deadline before any GPU work. A residue census after the destroy decides whether the guards disarm.
+        Independent stops in AWS back it up: an EventBridge schedule runs a Lambda reaper over expired leases. A Scheduler deadline assumes an IAM role that scales the GPU group to zero.
+        An AWS Budget alerts at 10, 80 and 100 percent of $30 a month. These alerts provide notification rather than enforcement.''',
 ]
 GO_STEPS = [
- 'A merge to main starts GitHub Actions.<br>The build and scan push an image to ECR through the GitHub OIDC push role (drawing steps 1 and 2, <code>EKS·GPU</code>).',
- 'CI records the image digests as one commit on the <code>deploy</code> branch.<br>Argo CD syncs the cluster from that digest pin (drawing steps 3 and 4).',
- 'Rollback is a git revert of the deployment commit.<br>Reverting commit B returns the digest to X, and Argo CD syncs it back (drawing step 5, <code>LOCAL</code>), and the revert does not roll back persistent state or database migrations.',
- 'Before any GPU work the session writes a lease, arms a TTL kill switch and sets a GPU deadline (drawing step 7, <code>EKS·GPU</code>).',
- 'After GPU work the cluster root is destroyed and a residue census queries every resource kind.<br>If all are empty the guards disarm, and if anything is unasked or found they stay armed (drawing steps 8 and 9).',
+ 'A merge to main starts GitHub Actions.<br>CI builds and scans the image and pushes it to ECR through the GitHub OIDC push role (drawing steps 1 and 2; <code>EKS·GPU</code>).',
+ 'CI records the image digests as one commit on the <code>deploy</code> branch because <code>main</code> now requires a pull request (<a href="{P}1003" target="_blank" rel="noopener noreferrer">#1003</a>).<br>Argo CD syncs the cluster from that digest pin (drawing steps 3 and 4).<br>The pull request states that the push from GitHub Actions was not run.',
+ 'Rollback is a git revert of the deployment commit.<br>Reverting commit B returns the digest to X.<br>Argo CD syncs it back (drawing step 5; <code>LOCAL</code>).<br>The revert does not roll back persistent state or database migrations.',
+ 'Before any GPU work the session writes a lease, arms a TTL kill switch and sets a GPU deadline (drawing step 7; <code>EKS·GPU</code>).',
+ 'After GPU work the cluster root is destroyed and a residue census queries every resource kind it covers.<br>The guards disarm only when every required check completes and finds nothing left.<br>Otherwise they stay armed (drawing steps 8 and 9).',
  'Independent stops sit in AWS apart from the session script.<br>A reaper handles expired leases and a Scheduler deadline scales the GPU group to zero (drawing step 10).',
 ]
-GO_CAP = 'Drawing E. The Terraform roots are faded: they define the infrastructure rather than the application delivery path. The independent stops carry no badge in the drawing. Lease removal, destroy at TTL and AWS Budgets are faded because the drawing draws no line to or from them.'
+GO_CAP = 'Drawing E. The Terraform roots are faded: they define the infrastructure rather than the application delivery path. The independent stops carry no badge in the drawing.'
 GO_DECISION1 = ('No required reviewer on the apply environment', [
- ('Chosen', ['A branch policy of main only on the <code>infra-apply</code> environment, with no required reviewer']),
- ('Why', ['The nightly <code>destroy.yml</code> deploys to the same environment, and a reviewer would hold the unattended teardown while a GPU node bills by the hour', 'With one contributor a required reviewer cannot give an independent approval, so it would slow the apply without separating duties']),
+ ('Chosen', ['A branch policy of main only on the <code>infra-apply</code> environment without a required reviewer']),
+ ('Why', ['The nightly <code>destroy.yml</code> workflow uses the same environment. A required reviewer would block the unattended teardown while a GPU node keeps incurring charges', 'With one contributor a required reviewer cannot provide independent approval and would therefore slow the apply without separating duties']),
  ('Rejected', ['A required reviewer on <code>infra-apply</code>']),
- ('Change when', ['A second contributor exists: add a separate <code>infra-destroy</code> environment with its own role, and put the reviewer back on <code>infra-apply</code>']),
+ ('Change when', ['A second contributor exists: add a separate <code>infra-destroy</code> environment with its own role and put the reviewer back on <code>infra-apply</code>']),
 ])
 GO_P2 = [
  '''The estimated idle cost of a cluster that stays up is $0.263 an hour before other charges: the EKS control plane at $0.100, a <code>t3.large</code> at $0.104 and a NAT gateway at $0.059.
         Those are the ap-northeast-2 prices the repository recorded on 2026-08-27.
-        A nightly destroy at 03:00 Asia/Seoul attempts to remove what a session left behind, and its residue check fails the job on any surviving EC2 Instance, EBS volume, NAT gateway, unassociated address, load balancer or network interface.
+        A nightly destroy at 03:00 Asia/Seoul attempts to remove what a session left behind. Its residue check fails the job on any surviving EC2 Instance, EBS volume, NAT gateway, unassociated address, load balancer or network interface.
         It does not look at ECR, CloudWatch or orphaned Terraform state.''',
  '''The GPU groups use Spot for two experiments and On-Demand for the third.
-        A <code>g5.xlarge</code> costs $0.357 to $0.424 an hour on Spot against $1.237 On-Demand, and at these prices the same instance budget buys about three times the hours.
-        The queuelab group stays On-Demand because it measures preemption: a Spot reclaim drains the node and shortens the window the held time is computed over, so a run could read better than it was.''',
+        A <code>g5.xlarge</code> costs $0.357 to $0.424 an hour on Spot against $1.237 On-Demand. At these prices the same instance budget buys about three times the hours.
+        The queuelab group stays On-Demand because it measures preemption: a Spot interruption could terminate the node and shorten the measurement window and potentially understate the hold time.''',
 ]
 
 # Wrap-up
-WRAP = ('What the five drawings do not establish', [
- ('One configuration', ['The overview is a composite of separately tested paths, not one cluster run with every part together']),
- ('Designed only', ['Serving replacement on a healthy card, co-hosting two Engines and the three ledger failure cases carry the <code>DESIGN</code> badge', 'The independent stops of the cost guards carry no badge in the drawing']),
- ('Billing', ['Rating and the invoice gate ran on kind, not on EKS']),
+WRAP = ('What these figures do not establish', [
+ ('One configuration', ['The overview is a composite of separately tested and design-only paths rather than one cluster run with every part together']),
+ ('Designed only', ['Serving replacement on a healthy card, co-hosting two Engines, the three ledger failure cases, the lost-stream budget alert and the Triton declaration carry the <code>DESIGN</code> badge', 'The model download, the relaunch of a failed invoice job, the invoice read endpoint and the trace export alerts have no run stated in their pull requests or documents', 'The independent stops of the cost guards carry no badge in the drawing']),
+ ('Billing', ['Rating and the invoice gate ran on kind rather than EKS']),
  ('High availability', ['The default Gateway profile is one replica', 'HoldCap and <code>PrefixAffinity</code> do not run with several replicas', 'High availability of the Redis behind the shared bucket is not verified']),
- ('Measured results', ['The drawings show components and roles only', 'Every number in this article comes from a linked repository page and carries that page\'s limits']),
+ ('Measured results', ['The drawings show components, roles and interactions without measured results', 'All cited numbers come from linked repository pages and remain subject to the limits documented there']),
 ])
 
-RES_CAPTION = 'Measured results cited in this article, each with its test setup and the repository page that holds its limits.'
+RES_CAPTION = 'Measured results cited in this article with their respective test setups and repository pages documenting their limitations.'
 RES_HEAD = ['Result', 'Test setup', 'Record']
 RES_ROWS = [
  ('HoldCap cut the Premium TTFT p99 to <span class="em-hot hl-good">0.280, 0.283 and 0.305</span> of Off\'s', 'EKS, one g5.xlarge Spot A10G', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
  ('PrefixAffinity routing: verdict <span class="em-hot hl-bad">NOT MET</span>', 'Two A10Gs', '<a href="{R}docs/05_LLM_SERVING_GATEWAY.md" target="_blank" rel="noopener noreferrer">Serving Gateway</a>'),
  ('Shared Redis bucket admitted 64 requests where memory buckets admitted 192', 'kind, CPU stub', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
  ('Injected Xid 79 and ECC double-bit signals detected in <span class="em-hot hl-good">5 of 5</span> repetitions each', 'A real A10G card (kind on EC2)', '<a href="{R}docs/03_GPU_NODE_LIFECYCLE.md" target="_blank" rel="noopener noreferrer">GPU node lifecycle</a>'),
- ('Training resumed from the same checkpoint in <span class="em-hot hl-good">8 of 8</span> fault cases', 'EKS, three g5.xlarge with EFS', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
- ('Highest stable pilot rate of 8req/s, and the 150s saturation stage <span class="em-hot hl-bad">did not hold</span>', 'EKS, one g5.xlarge Spot A10G', '<a href="{R}docs/17_SERVING_RELEASE_AND_CAPACITY.md" target="_blank" rel="noopener noreferrer">Serving release and capacity</a>'),
+ ('Training resumed from its checkpoint in <span class="em-hot hl-good">8 of 8</span> fault cases', 'EKS, three g5.xlarge with EFS', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
+ ('Highest stable pilot rate of 8req/s, which neither session <span class="em-hot hl-bad">sustained</span> through the 150s saturation stage', 'EKS, one g5.xlarge Spot A10G', '<a href="{R}docs/17_SERVING_RELEASE_AND_CAPACITY.md" target="_blank" rel="noopener noreferrer">Serving release and capacity</a>'),
 ]
+
+# Repository sources of each architecture section: drawing letter, drawing file and explanation page.
+SRC_TPL = 'Repository drawing {L} (as of 2026-12-13): {D}.\n        Explanation: {E}.'
+SRC = {
+ 'overview': ('A', 'docs/architecture/A-platform-overview.svg', 'docs/architecture/README.md'),
+ 'inference': ('B', 'docs/architecture/B-inference-tenancy-release.svg', 'docs/05_LLM_SERVING_GATEWAY.md'),
+ 'recovery': ('C', 'docs/architecture/C-gpu-workload-recovery.svg', 'docs/03_GPU_NODE_LIFECYCLE.md'),
+ 'usage': ('D', 'docs/architecture/D-usage-and-invoice-integrity.svg', 'docs/superpowers/specs/2026-12-12-billing-service-design.md'),
+ 'gitops': ('E', 'docs/architecture/E-gitops-delivery-and-cost-safety.svg', 'docs/09_AWS_INFRA_ARCHITECTURE.md'),
+}
+
+LKA = '<a href="{P}1098" target="_blank" rel="noopener noreferrer">#1098</a> and <a href="{P}1104" target="_blank" rel="noopener noreferrer">#1104</a>'
+LKB = '<a href="{P}999" target="_blank" rel="noopener noreferrer">#999</a>, <a href="{P}1005" target="_blank" rel="noopener noreferrer">#1005</a> and <a href="{P}1006" target="_blank" rel="noopener noreferrer">#1006</a>'
+LKC = '<a href="{P}1099" target="_blank" rel="noopener noreferrer">#1099</a>'
+LKD = '<a href="{P}1004" target="_blank" rel="noopener noreferrer">#1004</a>'
+LKE = '<a href="{P}1000" target="_blank" rel="noopener noreferrer">#1000</a>'
+LKF = '<a href="{P}1002" target="_blank" rel="noopener noreferrer">#1002</a>'
+LKG = '<a href="{P}1103" target="_blank" rel="noopener noreferrer">#1103</a>'
+LKH = '<a href="{P}1101" target="_blank" rel="noopener noreferrer">#1101</a>'
+LKI = '<a href="{P}1102" target="_blank" rel="noopener noreferrer">#1102</a>'
+LKJ = '<a href="{P}982" target="_blank" rel="noopener noreferrer">#982</a>'
+
+PRURL = 'https://github.com/lkhun9311/gpu-platform-control-plane/pull/'
+# Section 3 model release and delegated routing (changes on main since the drawings of 2026-12-13)
+DL_P = [
+ '''Three paths reached main after the drawings of 2026-12-13.
+        A model release goes through the Control API. The Control API writes an <code>InferenceDeployment</code> only for a caller it can name and only when the object's current UID and generation match those expected by the caller.
+        A request can go to the Engine Pod that an endpoint picker names instead of the Engine Service.
+        A Tenant's model files are downloaded by a container that alone holds the Tenant's store credential.''',
+]
+DL_STEPS = [
+ 'A caller presents a signed token.<br>The gRPC port serves TLS with no plaintext fallback and takes only signed tokens that are individually bound to a known caller (<code>LOCAL</code>: ' + LKA + ').',
+ 'The Release API refuses a stale release: the request carries the expected UID and generation.<br>A mismatch results in <code>ABORTED</code> with nothing written.<br>It writes only an object labelled <code>release-owner=control-api</code> and records <code>release.intent</code> before the update is sent.<br>An operation ID makes a retry write nothing (' + LKB + ', <code>LOCAL</code> on kind; the crash between intent and update is tested with Testcontainers and not on kind).',
+ 'An admission policy lets only the release API change the release fields of a marked deployment (' + LKC + ').<br><code>release.outcome</code> completes the record.<br>A reconciler settles a call whose answer was lost as <code>APPLIED</code>, <code>NOT_APPLIED</code> or <code>UNDECIDABLE</code>.',
+ 'With <code>endpointSelection: Delegated</code> the Gateway asks the endpoint picker for each request and dials the Pod it names.<br>A request with no usable pick is refused with a 400 or 503 and does not fall back to the Service (' + LKD + ', <code>LOCAL</code>: kind with CPU stub engines).',
+ 'The Operator renders an <code>InferencePool</code> that selects the deployment\'s serving Pods and one llm-d endpoint picker bound to it (' + LKE + ').<br>An admission policy admits an <code>InferencePool</code> only as the pool of the deployment it is named after (' + LKF + ', <code>LOCAL</code>: kind with CPU stub engines).',
+ 'Setting <code>spec.model.manifestSHA256</code> on an <code>s3://</code> model address makes the Operator add an init container named model-fetch from an image the platform chooses.<br>Only that container holds the Tenant\'s store credential.<br>The Engine gets the files read-only (' + LKG + '; a run on a cluster is not confirmed).',
+ 'A Triton engine declaration is accepted and not yet rendered: the deployment turns <code>Degraded</code> with the reason <code>EngineNotRendered</code> (' + LKH + ', <code>DESIGN</code>).',
+]
+DL_CAP = 'Model release, delegated routing, model download and the Triton declaration. The figure is drawn from pull requests and documents on main and not from a repository drawing. Red lines are refusals. The Pool ownership policy refuses a pool that crosses Tenants.'
+DL_P2 = [
+ '''The release path and the delegated routing ran on kind. The routing runs used CPU stub engines that say nothing about latency, cache locality or GPUs.
+        The delegated mode is refused with <code>admission.mode: HoldCap</code> and with a KServe backend. A deployment without it is served exactly as before.
+        The model download and the Triton declaration state no cluster run in their pull requests. A Triton engine renders nothing yet.''',
+]
+# Section 7 observability
+OB_P = [
+ '''The Gateway reports two signals about itself that the drawings of 2026-12-13 do not show.
+        A streamed answer cut after its first token used to count as a success because its 200 had already been sent. It now counts as a lost stream.
+        Two objectives over 30 days and a burn alert follow from that count.
+        The Gateway also counts the trace spans it exports and defines alert rules for failed or missing exports.''',
+]
+OB_STEPS = [
+ 'The Gateway counts every stream by outcome in <code>gpuaas_gateway_stream_outcomes_total</code>, so a stream cut after its first token is a lost stream (' + LKI + ').',
+ 'Two objectives apply over 30 days: completion and first content within 1.5s.<br>An alert rule is configured to fire when lost streams spend the month\'s budget too fast (' + LKI + ', <code>DESIGN</code>: the rules ran under promtool against stub engines and not on a cluster).',
+ 'The Gateway counts the trace spans it ends, exports and fails to export.<br>It sends them to an OpenTelemetry collector (' + LKJ + ').',
+ 'One alert rule is configured to fire on any failed span export over five minutes.<br>Another is configured for cases when the number of ended spans exceeds the sum of successfully exported spans and spans that failed to export by more than 2,560 over ten minutes (' + LKJ + '; a run on a cluster is not confirmed).',
+]
+OB_CAP = 'Stream outcomes and trace export of the Gateway. The figure is drawn from pull requests on main and not from a repository drawing. The collector fault cell of the observe study is registered but its run is not stated.'
+OB_P2 = [
+ '''The 99% completion objective is a choice with no measurement behind it. The 1.5s first-content bar is the figure the Control API page has advertised since August.
+        The rules were not evaluated in a live Prometheus deployment and no notification was delivered. The budget alert is designed and not shown to fire.
+        The span counters show that the Gateway exported or failed to export spans, and they do not establish that a trace reached the collector end to end.''',
+]
+
+# Pull requests and documents added to the repository sources of each section.
+PR_TPL = 'Added on main since then: {P}.'
+SRC_PR = {
+ 'overview': [1003, 1098, 1104],
+ 'recovery': [980],
+ 'usage': [1098, 1104],
+ 'gitops': [1003],
+}
+NEW_TPL = 'Drawn from main as of 2026-12-26 and not from a repository drawing.\n        Pull requests: {P}.\n        Documents: {E}.'
+SRC_NEW = {
+ 'delivery': ([1000, 1004, 1002, 999, 1005, 1006, 1099, 1098, 1104, 1103, 1101],
+              ['docs/superpowers/specs/2026-12-22-delegated-routing-design.md', 'docs/superpowers/specs/2026-12-16-grpc-model-release-design.md', 'docs/22_MODEL_ARTIFACT_ACCESS.md']),
+ 'observability': ([1102, 982], ['docs/superpowers/specs/2026-12-25-streaming-objectives-design.md']),
+}
