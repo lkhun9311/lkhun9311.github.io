@@ -46,8 +46,6 @@ SUBTITLE_GRANDFATHERED = {
     "four-fixes-that-were-not-there.html",
     "four-fixes-that-were-not-there.ja.html",
     "four-fixes-that-were-not-there.ko.html",
-    "gpu-node-readiness.html",
-    "gpu-node-readiness.ko.html",
     "instance-ha-2-what-each-signal-can-say.html",
     "instance-ha-2-what-each-signal-can-say.ja.html",
     "instance-ha-4-no-fencing-no-recovery.html",
