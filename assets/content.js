@@ -682,9 +682,9 @@
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
-          title: "Private Cloud Platform Engineering: OpenStack-Based Backend and Operations",
-          title_ja: "Private Cloud Platform Engineering: OpenStack-Based Backend and Operations",
-          title_ko: "Private Cloud Platform Engineering: OpenStack-Based Backend and Operations",
+          title: "Private Cloud Platform Engineering: OpenStack Backend and Operations",
+          title_ja: "Private Cloud Platform Engineering: OpenStack Backend and Operations",
+          title_ko: "Private Cloud Platform Engineering: OpenStack Backend and Operations",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
