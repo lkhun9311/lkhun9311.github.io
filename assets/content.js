@@ -2870,9 +2870,9 @@
        한국어판이 없는 영문 글을 볼 때 메뉴는 한국어인데 이 레일만 영어로 남는다. */
     var lang = LANG || (document.documentElement.lang || "en").slice(0, 2);
     var L = ({
-      ko: { tags: "태그", more: "관련 글" },
-      ja: { tags: "タグ", more: "関連記事" }
-    })[lang] || { tags: "Tags", more: "Related" };
+      ko: { tags: "태그", more: "관련 글", stack: "기술 스택" },
+      ja: { tags: "タグ", more: "関連記事", stack: "技術スタック" }
+    })[lang] || { tags: "Tags", more: "Related", stack: "Stack" };
 
     var html = "";
 
@@ -2969,6 +2969,15 @@
         tags.map(function (t) {
           return '<li><a class="notranslate" href="' + BASE + esc(loc(key + "/index.html")) + "?tag=" +
             encodeURIComponent(t) + '">#' + esc(t) + "</a></li>";
+        }).join("") + "</ul></div>";
+    }
+    /* Work pages list their tech stack under the tags (user request, 2026-12-26).
+       The chips moved off the cards on 2026-11-26 and were never drawn on the project pages until now.
+       They are plain labels, not filters, because the Work list does not filter by stack. */
+    if (key === "projects" && me && me.stacks && me.stacks.length) {
+      html += '<div class="aside-group aside-stack"><p class="aside-label notranslate">' + esc(L.stack) + "</p><ul>" +
+        me.stacks.map(function (s) {
+          return '<li><span class="notranslate">' + esc(s[0]) + "</span></li>";
         }).join("") + "</ul></div>";
     }
 
