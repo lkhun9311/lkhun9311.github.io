@@ -972,27 +972,27 @@
           tags: ["IaaS", "Backend", "Reliability", "GPU", "Control Plane"]
         },
         {
-          title: "All Twenty-Three Recorded Runs Used the Same Condition",
-          title_ko: "기록된 실행 23건은 모두 같은 조건이었습니다",
-          title_ja: "記録された23回の実行はすべて同じ条件だった",
+          title: "Preemption Cut Mean Owner Wait from 23.40s to 2.79s but Only to 19.42s When the Borrower Ignored the Termination Signal",
+          title_ko: "선점은 소유자의 평균 대기를 줄일까: 차용자가 종료 신호를 존중하면 23.40초에서 2.79초 무시하면 19.42초",
+          title_ja: "先取りは所有者の平均待ちを減らすか: 借り手が終了信号を尊重すると23.40秒から2.79秒に無視すると19.42秒に",
           url: "writing/twenty-three-runs-one-condition.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "This harness exists to compare a workload that honours the termination signal against one that ignores it. Twenty-three recorded runs had piled up and every one was the no-preemption condition. After firing the refusal paths for real I ran all three side by side and then five times each. Owner wait separated into 23.40, 2.79 and 19.42 seconds and the 19 turned out to be computed rather than measured.",
-          desc_ko: "선점을 존중하는 작업과 무시하는 작업을 비교하려고 만든 도구인데 쌓인 실측 23건이 전부 선점 없는 조건이었습니다. 거부 경로를 실물로 행사한 뒤 세 조건을 처음 나란히 돌리고 다섯 번씩 반복했습니다. 소유자 대기가 23.40초와 2.79초와 19.42초로 갈렸고 그 19초는 재는 값이 아니라 계산되는 값이었습니다.",
-          desc_ja: "終了信号を尊重する作業と無視する作業を比べるために作った道具なのに溜まった実測23件はすべて先取りのない条件でした。拒否経路を実物で行使したあと三つの条件を初めて並べて五回ずつ繰り返しました。所有者の待ちは23.40秒と2.79秒と19.42秒に分かれました。その19秒は測る値ではなく計算される値でした。",
+          desc: "A harness built to compare a workload that honours the termination signal with one that ignores it had 23 recorded runs and all were in the no-preemption condition. After exercising the refusal paths of its gates I ran each of the three conditions 5 times on a kind cluster with a fake device plugin. Mean owner wait was 23.40s without preemption, 2.79s with an honouring borrower and 19.42s with an ignoring one.",
+          desc_ko: "종료 신호를 존중하는 작업과 무시하는 작업을 비교하려고 만든 실험 Harness인데 기록된 실행 23건이 전부 선점 없는 조건이었습니다. Gate의 거부 경로를 실제로 실행한 뒤 가짜 장치 플러그인을 쓰는 kind 클러스터에서 세 조건을 각각 5회씩 실행했습니다. 소유자의 평균 대기는 선점이 없을 때 23.40초였고 존중하는 차용자에서 2.79초였으며 무시하는 차용자에서 19.42초였습니다.",
+          desc_ja: "終了信号を尊重する作業と無視する作業を比べるために作った実験 Harness なのに記録された実行23件はすべて先取りのない条件でした。Gate の拒否経路を実際に実行したあと偽のデバイスプラグインを使う kind クラスタで三つの条件を五回ずつ実行しました。所有者の平均待ちは先取りなしで23.40秒、尊重する借り手で2.79秒、無視する借り手で19.42秒でした。",
           tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
           title: "4 Validity Gates and a Termination Canary for a GPU Experiment Harness",
-          title_ko: "GPU 실험 Harness를 위한 4개의 유효성 Gate와 종료 Canary",
-          title_ja: "GPU 実験 Harness のための 4 つの妥当性 Gate と終了 Canary",
+          title_ko: "GPU 실험 Harness의 유효성 Gate 4개와 종료 Canary",
+          title_ja: "GPU 実験 Harness の 4 つの妥当性 Gate と終了 Canary",
           url: "writing/refusal-paths-exercised-for-real.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "An experiment harness refused every run because four validity gates were missing. I implemented observation continuity, entry qualification, ownership persistence and artifact evidence plus a termination canary. On the same trace the first row went from 4.846s with the old collector to 0.524s with the new one.",
-          desc_ko: "실험 Harness는 유효성 Gate 4개가 빠져 있어 모든 실행을 거절했습니다. 관측 연속성, 실행 시작 조건 검증, 소유권 유지, 산출물 증거를 확인하는 Gate와 종료 Canary를 구현했습니다. 같은 Trace에서 첫 번째 행의 재구성된 지연 시간은 기존 Collector의 4.846s에서 새 Collector의 0.524s로 감소했습니다.",
-          desc_ja: "実験 Harness は 4 つの妥当性 Gate が未実装だったためすべての実行を拒否していました。観測の連続性、開始条件の適格性確認、所有権の維持、成果物の証拠を確認する Gate と終了 Canary を実装しました。同じトレースの 1 行目の値は旧 Collector の 4.846s から新 Collector の 0.524s になりました。",
+          desc: "An experiment harness refused every non-preview run because four validity gates were missing. I diagnosed the gaps and wrote the briefs. An implementer subagent wrote the code for four gates and a termination canary. A reviewer subagent tested each claim and applied the mutations itself. The same trace on a kind cluster showed the first row's reconstructed latency falling from 4.846s with the old collector to 0.524s with the new one.",
+          desc_ko: "실험 Harness는 유효성 Gate 4개가 빠져 있어 Preview가 아닌 모든 실행을 거절했습니다. 저는 어떤 검사가 누락되었는지 파악하고 작업 지시서를 작성했습니다. 구현 Subagent가 유효성 Gate 4개와 종료 Canary의 코드를 작성했습니다. 리뷰 Subagent가 각 주장을 검증하고 Mutation도 직접 적용했습니다. kind Cluster의 같은 Trace에서 첫 번째 행의 재구성된 지연 시간은 기존 Collector의 4.846s에서 새 Collector의 0.524s로 감소했습니다.",
+          desc_ja: "実験 Harness は 4 つの妥当性 Gate が未実装だったためプレビュー以外のすべての実行を拒否していました。私がどの検査が不足していたかを特定して指示書を書きました。実装担当のサブエージェントが 4 つの Gate と終了 Canary のコードを書きました。レビュー担当のサブエージェントが各主張を自ら検証し Mutation も自ら適用しました。kind クラスタの同じトレースで 1 行目の遅延を再構成したところ旧 Collector では 4.846s だった値が新 Collector では 0.524s になりました。",
           tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
