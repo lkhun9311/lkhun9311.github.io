@@ -2100,7 +2100,6 @@
      The words live here, so each project entry carries only the key. */
   var PHASE_L = {
     design: { ko: "설계 중", ja: "設計中", en: "Designing" },
-    build: { ko: "구현 중", ja: "実装中", en: "Building" },
     advancing: { ko: "고도화 중", ja: "高度化中", en: "Advancing" },
     ongoing: { ko: "진행 중", ja: "進行中", en: "In progress" },
     done: { ko: "완료", ja: "完了", en: "Completed" }
