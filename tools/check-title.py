@@ -70,8 +70,6 @@ SUBTITLE_GRANDFATHERED = {
     "seven-of-eight-should-not-recover.ja.html",
     "slow-screens-4-client-per-loop.html",
     "slow-screens-4-client-per-loop.ja.html",
-    "slow-screens-7-nothing-to-fix.html",
-    "slow-screens-7-nothing-to-fix.ja.html",
     "slow-screens-8-load-test-harness.html",
     "slow-screens-8-load-test-harness.ja.html",
     "the-40-gib-that-did-not-move.html",
