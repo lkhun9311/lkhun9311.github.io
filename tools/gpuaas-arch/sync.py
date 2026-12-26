@@ -4,6 +4,7 @@
 Prints which drawings changed (blob SHA differs), then every other file under docs/ that changed since that commit.
 Only the figures of changed drawings need redrawing or review.
 Exit status: 0 when the comparison ran, 1 when the GitHub API failed or returned unusable data.
+GPUAAS_ARCH_REPO overrides the repository name from source.json, which is how a failure is forced in a test.
 With --check the exit status is 10 when anything under docs/ changed, so a script can branch on it.
 """
 import json
@@ -58,7 +59,7 @@ def main():
     check = '--check' in sys.argv[1:]
     with open(os.path.join(HERE, 'source.json'), encoding='utf-8') as f:
         src = json.load(f)
-    repo, base = src['repo'], src['commit']
+    repo, base = os.environ.get('GPUAAS_ARCH_REPO', src['repo']), src['commit']
     head = gh(f'repos/{repo}/commits/main').get('sha')
     if not head:
         fail('no commit SHA in the main branch answer')

@@ -60,3 +60,18 @@ Neither has a repository drawing, so their sources are the pull requests and doc
 `langs.py` builds `ko/writing/` and `ja/writing/` from `content_en.py` and the translation memories `tm_ko.json` and `tm_ja.json`.
 `python3 tools/gpuaas-arch/langs.py missing ko` lists the strings with no translation yet.
 Translate those through ChatGPT, merge them into the memory and run `langs.py build ko`.
+
+## Update flow when the repository changes
+
+1. Run `python3 tools/gpuaas-arch/update.py`.
+   It runs `sync.py`, lists every changed file under `docs/` (including `docs/architecture/walkthrough`) and maps each one through `manifest.json` to figures, article sections and project-page slots.
+   A mapping with `"guess": true` is inferred and needs a look at the drawing; a changed file with no entry is listed so that one can be added.
+2. Redraw only the affected `fN.py` and edit the matching text in `content_en.py`.
+   The same run prints the paragraphs and labels that changed since `parahash_cache.json`, so only those go to ChatGPT for translation and review.
+   `parahash.py --strict` exits 3 while a figure label is missing from `tm_ko.json` or `tm_ja.json`.
+3. Merge the translations into `tm_ko.json` and `tm_ja.json`, then run `update.py --build` (use `--dry-run` to build the figures and write no page).
+   `--shots` takes one screenshot per affected section through `shot.py` and needs the preview server and Chrome.
+4. Copy the new commit and blob SHAs into `source.json`, and run `update.py --update-cache` to record the hashes.
+
+`update.py` exits non-zero when `sync.py` or any child step fails, and prints the cause on stderr.
+`GPUAAS_ARCH_REPO=owner/bad-name python3 tools/gpuaas-arch/update.py` forces a failure to confirm that.
