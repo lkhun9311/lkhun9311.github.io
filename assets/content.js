@@ -682,9 +682,9 @@
           stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
         },
         {
-          title: "Private Cloud Platform on OpenStack: Backend Development and Operations",
-          title_ja: "OpenStackベースのプライベートクラウドプラットフォーム：バックエンド開発と運用",
-          title_ko: "OpenStack 기반 Private Cloud Platform: 백엔드 개발과 운영",
+          title: "Private Cloud Platform Engineering: OpenStack-based Backend and Operations",
+          title_ja: "Private Cloud Platform Engineering：OpenStackベースのバックエンド開発と運用",
+          title_ko: "Private Cloud Platform Engineering: OpenStack 기반 백엔드 개발과 운영",
           authors: "Company Work",
           date: "2026-01-28",
           dateLabel: "Jan 28, 2026",
