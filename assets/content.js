@@ -673,6 +673,7 @@
           authors: "Personal Project",
           date: "2026-02-06",
           dateLabel: "Feb 6, 2026",
+          phase: "advancing",
           url: "projects/gpuaas-control-plane.html",
             github: "https://github.com/lkhun9311/gpu-platform-control-plane",
           desc: "A control-plane project for GPU-based AI workloads, focused on node readiness, tenant-level GPU governance, admission control, inference workload management, and operational observability.",
@@ -688,6 +689,7 @@
           authors: "Company Work",
           date: "2024-05",
           dateLabel: "May 2024",
+          phase: "ongoing",
           url: "projects/iaas-backend.html",
           github: "https://github.com/lkhun9311",
           desc: "Software engineering experience across an OpenStack-based private cloud, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
@@ -2030,7 +2032,7 @@
       (badge ? '<div class="entry-meta">' + badge + "</div>" : "") +
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
-      (it.date ? '<span class="entry-date notranslate">' + esc(dateLabel(it, true)) + "</span>" : "") +
+      (it.date ? '<span class="entry-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" : "") +
       '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + prLink(it) + "</div>"
     );
   }
@@ -2094,6 +2096,19 @@
     ongoing: { ko: "진행 중", ja: "進行中", en: "In progress" },
     cert: { ko: "취득", ja: "取得", en: "Earned" }
   };
+  /* A Work card shows its stage beside the date, such as designing, advancing or completed (user request, 2026-12-26).
+     The words live here, so each project entry carries only the key. */
+  var PHASE_L = {
+    design: { ko: "설계 중", ja: "設計中", en: "Designing" },
+    build: { ko: "구현 중", ja: "実装中", en: "Building" },
+    advancing: { ko: "고도화 중", ja: "高度化中", en: "Advancing" },
+    ongoing: { ko: "진행 중", ja: "進行中", en: "In progress" },
+    done: { ko: "완료", ja: "完了", en: "Completed" }
+  };
+  function phaseTag(k) {
+    var l = PHASE_L[k];
+    return l ? '<span class="work-phase work-phase-' + k + ' notranslate">' + esc(l[LANG] || l.en) + "</span>" : "";
+  }
   function statusTags(list) {
     if (!list) return "";
     return list.map(function (k) {
@@ -2195,7 +2210,7 @@
       /* The source is also the first tag, so it is skipped here to keep it from showing twice. */
       (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
-      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + "</span>" +
+      '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" +
       "</div></div>" +
       /* The stack chips moved to each project's own page (user request, 2026-11-26). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
