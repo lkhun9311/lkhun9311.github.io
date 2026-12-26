@@ -1264,7 +1264,7 @@
         },
         /* unlisted 2026-11-23: four-fixes-that-were-not-there
         {
-          title: "Four GPU Guard Fixes I Reported Were Not in the Commits",
+          title: "4 GPU Guard Fixes I Reported Were Not in the Commits",
           url: "writing/four-fixes-that-were-not-there.html",
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "처음으로 돈을 내고 GPU를 빌리기 직전에 완료로 보고한 가드 4건이 코드에서는 그 모습이 아니었습니다. 셋은 과금이 계속되는 것을 막는 장치입니다. 저장소에 물어보니 넷 다 제 Commit에서 처음 들어왔는데 git은 잃어버린 편집과 하지 않은 편집을 가르지 못합니다. 나머지를 세는 스크립트를 짰더니 이번엔 판정식이 틀렸습니다.",
