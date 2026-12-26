@@ -85,6 +85,7 @@
             <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul class="toc-tree">
+            <li><a href="#architecture" title="アーキテクチャ">アーキテクチャ</a></li>
             <li><a href="#serving" title="推論サービングとGPU共有">推論サービングとGPU共有</a></li>
             <li><a href="#isolation" title="テナント分離とクォータ">テナント分離とクォータ</a></li>
             <li><a href="#training-and-nodes" title="学習とノードの状態">学習とノードの状態</a></li>
@@ -94,6 +95,27 @@
 
         <article class="article-body">
         <p>複数のテナントがGPUを共有してLLMの推論サービングとモデルの学習を行うKubernetesコントロールプレーンを個人プロジェクトとして構築しました。</p>
+
+        <h2 id="architecture">アーキテクチャ<a class="anchor" href="#architecture" aria-label="このセクションへのリンク">#</a></h2>
+        <figure class="diagram">
+          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/A-platform-overview.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/A-platform-overview.svg" alt="プラットフォーム概要図: CRDとOperator、vLLMの前段のGateway、学習ジョブのKueue承認、課金、Argo CD、EKS上のTerraform、可観測性の構成" loading="lazy" style="width:100%;height:auto" /></a>
+          <figcaption>プラットフォームの概要です。この図は別々の実験で検証した経路を1枚にまとめたものです。単一の構成で全経路を同時に実行したわけではありません。EKS GPU、EKS CPU、LOCALの表記は各経路を実行した場所を示します。課金の経路はLOCALです。</figcaption>
+        </figure>
+        <ul>
+          <li>CRD(Go): Kubernetesリソースとして宣言する推論デプロイと学習ジョブ</li>
+          <li>Operator(Go): Engineとジョブの作成と状態のReconcile</li>
+          <li>Gateway(Go): APIキーによるチームの識別、使用量の制限、vLLMへのリクエスト転送</li>
+          <li>HoldCap: 優先チームの最初のTokenが遅れないよう、他チームの長い入力を短時間保留</li>
+          <li>Kueue: チームごとのGPUクォータに基づく学習ジョブの承認と待機の判定</li>
+          <li>学習ジョブ: 複数のPodにまたがる学習、EFSへのCheckpoint保存、Checkpointからの再開</li>
+          <li>Control API(Java/Kotlin)とBilling(Spring Batch): 使用量記録の収集と請求書の計算</li>
+          <li>請求書の確定: 使用量の記録がそろうまでの保留</li>
+          <li>Argo CD: Gitの宣言とイメージDigestのクラスタへのReconcile</li>
+          <li>TerraformとEKS: 実験のときだけ作成し終了後に削除するクラスタ</li>
+          <li>コスト安全策: GPUが起動したまま残らないための時間制限、残存リソースの確認、予算アラート</li>
+          <li>OpenTelemetry、Jaeger、Prometheus、DCGM: リクエストのトレース、メトリクス、GPUの状態</li>
+        </ul>
+        <p><a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/README.md" target="_blank" rel="noopener">README</a>で図5枚すべてを説明しています。詳細図4枚は<a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/B-inference-tenancy-release.svg" target="_blank" rel="noopener">B 推論のテナント分離とリリース</a>、<a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/C-gpu-workload-recovery.svg" target="_blank" rel="noopener">C GPUワークロードの復旧</a>、<a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/D-usage-and-invoice-integrity.svg" target="_blank" rel="noopener">D 使用量と請求書の整合性</a>、<a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/E-gitops-delivery-and-cost-safety.svg" target="_blank" rel="noopener">E GitOpsによるデリバリーとコスト安全</a>です。</p>
 
         <h2 id="serving">推論サービングとGPU共有<a class="anchor" href="#serving" aria-label="このセクションへのリンク">#</a></h2>
         <ul>
