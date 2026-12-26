@@ -6,9 +6,9 @@ def spread(x, w, n, pad=10):
 
 def build(tr=lambda s: s, title='', desc='', P='ga6'):
     F = Fig(P, tr)
-    A, B, Cc = 1, 125, 333
+    A, B, Cc = 1, 223, 431
     base = ''
-    base += F.box(1, A, 786, 116, 'Model release through the Control API', 'commit', badge='LOCAL')
+    base += F.box(1, A, 786, 214, 'Model release through the Control API', 'commit', badge='LOCAL')
     base += F.box(1, B, 786, 200, 'Delegated routing through an endpoint picker', 'route', badge='LOCAL')
     base += F.box(1, Cc, 520, 116, 'Model download with a store credential', 's3')
     base += F.box(529, Cc, 258, 116, 'Triton declaration', 'cube', badge='DESIGN')
@@ -23,6 +23,10 @@ def build(tr=lambda s: s, title='', desc='', P='ga6'):
     nodes += N('idp', a[5], ya, 'crd', 'Inference\nDeployment', fx=fx_pulse(2, 800))
     nodes += N('adm', a[6], ya, 'shield', 'Admission\npolicy', fx=fx_pulse(2, 1200))
     nodes += N('out', a[7], ya, 'ledger', 'Outcome\nrecord', fx=fx_pulse(3, 0))
+    yd = ya + 96
+    nodes += N('d1', a[1], yd, 'warning', 'Plaintext or\ninvalid token', fx=fx_pulse(3, 300))
+    nodes += N('d2', a[3], yd, 'warning', 'Stale or\nrefused release', fx=fx_pulse(3, 600))
+    nodes += N('d3', a[6], yd, 'warning', 'Admission\ndenied', fx=fx_pulse(3, 900))
     r1, r2 = B + 46, B + 128
     d = spread(1, 786, 6)
     nodes += N('ten', d[0], r1, 'client', 'Tenant', fx=fx_pulse(4, 0))
@@ -48,10 +52,16 @@ def build(tr=lambda s: s, title='', desc='', P='ga6'):
     C = F.conn
     def mid(a_, b_, dy=-14, dx=0):
         return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
+    def drop(a_, b_, lines, k, d):
+        x = P_[a_][0]
+        y1 = P_[a_][1] + 17 + 15 + 14 * (lines - 1) + 3
+        y2 = P_[b_][1] - 17 - 3
+        return (f'<path d="M{x:.1f} {y1:.1f} L{x:.1f} {y2:.1f}" fill="none" stroke="{BLOCK}" stroke-width="1.6" marker-end="url(#{F.P}-blk)"' + fx_draw(k, d) + '/>')
     s1 = C('cl', 'tok', color=CTRL, fx=fx_draw(1, 0)) + C('tok', 'rapi', color=CTRL, fx=fx_draw(1, 300)) + F.num(*mid('cl', 'tok'), 1)
     s2 = (C('rapi', 'chk', color=CTRL, fx=fx_draw(2, 0)) + C('chk', 'int', color=CTRL, fx=fx_draw(2, 300)) + C('int', 'idp', color=CTRL, fx=fx_draw(2, 600))
           + C('idp', 'adm', color=STATE, fx=fx_draw(2, 900)) + F.num(*mid('chk', 'int'), 2))
-    s3 = C('adm', 'out', color=STATE, fx=fx_draw(3, 0)) + F.num(*mid('adm', 'out'), 3)
+    s3 = (C('adm', 'out', color=STATE, fx=fx_draw(3, 0)) + F.num(*mid('adm', 'out'), 3)
+          + drop('tok', 'd1', 1, 3, 300) + drop('chk', 'd2', 2, 3, 600) + drop('adm', 'd3', 2, 3, 900))
     yy = P_['gw'][1] - 38
     s4 = (C('ten', 'gw', color=REQ, fx=fx_draw(4, 0)) + C('gw', 'epp', color=CTRL, fx=fx_draw(4, 300))
           + C('epp', 'pod', color=CTRL, fx=fx_draw(4, 600))
@@ -64,7 +74,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga6'):
           + C('mf', 'eng', 't', 't', color=STATE, fx=fx_draw(6, 1000), via=[(P_['mf'][0], yc - 6), (P_['eng'][0], yc - 6)])
           + F.num(*mid('mop', 'mf'), 6))
     s7 = C('spec', 'pin', color=CTRL, fx=fx_draw(7, 0)) + C('pin', 'deg', color=BLOCK, fx=fx_draw(7, 300)) + F.num(*mid('spec', 'pin'), 7)
-    return F.svg('-8 -8 800 466', title, desc, [s1, s2, s3, s4, s5, s6, s7], F.allmarkers(), base=base)
+    return F.svg('-8 -8 800 564', title, desc, [s1, s2, s3, s4, s5, s6, s7], F.allmarkers(), base=base)
 
 if __name__ == '__main__':
     print(build(title='t', desc='d'))

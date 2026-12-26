@@ -46,8 +46,8 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
     base += F.box(1, R4, 257, 104, 'Cut short', 'scissors', badge='DESIGN')
     base += F.box(265, R4, 257, 104, 'Lost record', 'warning', badge='DESIGN')
     base += F.box(529, R4, 258, 104, 'Ingest gap', 'watermark', badge='DESIGN')
-    base += F.box(1, R5, 520, 104, 'Relaunch and record', 'refresh')
-    base += F.box(529, R5, 258, 104, 'Invoice read', 'api')
+    base += F.box(1, R5, 440, 186, 'Relaunch and record', 'refresh')
+    base += F.box(449, R5, 338, 186, 'Invoice read', 'api')
     f1 = spread(1, 257, 2); f2 = spread(265, 257, 2); f3 = spread(529, 258, 2)
     y4 = ny(R4)
     nodes += N('f1a', f1[0], y4, 'scissors', 'Cut short', fx=fx_pulse(6, 0))
@@ -57,16 +57,17 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
     nodes += N('f3a', f3[0], y4, 'db', 'Ledger replaced', fx=fx_pulse(6, 0))
     nodes += N('f3b', f3[1], y4, 'warning', 'ingest_gaps', mono=True, fx=fx_pulse(6, 500))
     y5 = ny(R5)
-    r5 = spread(1, 520, 5)
+    r5 = spread(1, 440, 5)
     nodes += N('ro', r5[0], y5, 'warning', 'OPEN or\nMISMATCH', fx=fx_pulse(7, 0))
     nodes += N('rl', r5[1], y5, 'refresh', 'Relaunch', fx=fx_pulse(7, 400))
     nodes += N('rr', r5[2], y5, 'calc', 'Re-rate\nthe window', fx=fx_pulse(7, 800))
     nodes += N('rc2', r5[3], y5, 'reconcile', 'Reconcile\nagain', fx=fx_pulse(7, 1200))
     nodes += N('irc', r5[4], y5, 'ledger', 'invoice_\nreconciliations', mono=True, fx=fx_pulse(7, 1600))
-    v5 = spread(529, 258, 3)
+    v5 = spread(449, 338, 3)
     nodes += N('tn', v5[0], y5, 'client', 'Tenant', fx=fx_pulse(8, 0))
     nodes += N('iap', v5[1], y5, 'api', 'Invoice API', fx=fx_pulse(8, 400))
     nodes += N('tiv', v5[2], y5, 'invoice', 'Own invoice', fx=fx_pulse(8, 800))
+    nodes += N('dn', v5[2], y5 + 78, 'warning', 'Other Tenant\n403', fx=fx_pulse(8, 1200))
     base += nodes
     P_ = F.pos
     C = F.conn
@@ -95,8 +96,10 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
           + F.num(*mid('f1a', 'f1b'), 6))
     s7 = (C('ro', 'rl', color=BLOCK, fx=fx_draw(7, 0)) + C('rl', 'rr', color=CTRL, fx=fx_draw(7, 400)) + C('rr', 'rc2', color=CTRL, fx=fx_draw(7, 800))
           + C('rc2', 'irc', color=STATE, fx=fx_draw(7, 1200)) + F.num(*mid('rl', 'rr'), 7))
-    s8 = (C('tn', 'iap', color=REQ, fx=fx_draw(8, 0)) + C('iap', 'tiv', color=REQ, fx=fx_draw(8, 400)) + F.num(*mid('tn', 'iap'), 8))
-    return F.svg('-8 -8 800 662', title, desc, [s1, s2, s3, s4, s5, s6, s7, s8], F.allmarkers(), base=base)
+    s8 = (C('tn', 'iap', color=REQ, fx=fx_draw(8, 0)) + C('iap', 'tiv', color=REQ, fx=fx_draw(8, 400)) + C('iap', 'dn', 'r', 'l', color=BLOCK, fx=fx_draw(8, 800),
+                via=[((P_['iap'][0] + P_['tiv'][0]) / 2, P_['iap'][1]), ((P_['iap'][0] + P_['tiv'][0]) / 2, P_['dn'][1])])
+          + F.num(*mid('tn', 'iap'), 8))
+    return F.svg('-8 -8 800 744', title, desc, [s1, s2, s3, s4, s5, s6, s7, s8], F.allmarkers(), base=base)
 
 if __name__ == '__main__':
     print(build(title='t', desc='d'))

@@ -104,8 +104,28 @@ def fx_draw(k, d=0):
 def fx_pulse(k, d=0):
     return f' data-pulse="{k}:{d}"'
 
+LEGEND = [(REQ, 'Request'), (USAGE, 'Data or usage record'), (CTRL, 'Control or recovery action'),
+          (BLOCK, 'Fault or refusal'), (STATE, 'Recorded state')]
+
+def _legend(self, vb, body):
+    """A one-row legend of the connector colours the figure uses, drawn below it."""
+    used = [(c, t) for c, t in LEGEND if f'stroke="{c}"' in body]
+    x0, y0, w, h = [float(v) for v in vb.split()]
+    y = y0 + h + 4
+    out = f'<g font-size="11" fill="{INK}" opacity="0.9">'
+    x = 4
+    for c, t in used:
+        lab = self.tr(t)
+        out += f'<path d="M{x} {y+6} L{x+22} {y+6}" stroke="{c}" stroke-width="1.8" fill="none" marker-end="url(#{self.P}-{ {REQ:"req",USAGE:"use",CTRL:"ctl",BLOCK:"blk",STATE:"sta"}[c] })"/>'
+        out += f'<text x="{x+28}" y="{y+10}">{html.escape(lab, quote=False)}</text>'
+        x += 28 + 6.2 * len(lab) + 16
+    out += '</g>'
+    return out, f'{x0:g} {y0:g} {w:g} {h+26:g}'
+
 def _svg(self, vb, title, desc, steps, extra_defs='', base=''):
     body = base + ''.join(f'<g data-s="{i+1}">{g}</g>' for i, g in enumerate(steps))
+    leg, vb = _legend(self, vb, body)
+    body += leg
     return (f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'
             f'<defs>{extra_defs}</defs><g font-family="Inter, sans-serif">{body}</g></svg>')
 Fig.svg = _svg

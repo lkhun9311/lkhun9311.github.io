@@ -8,10 +8,13 @@ def build(tr=lambda s: s, title='', desc='', P='ga5'):
     F = Fig(P, tr)
     base = ''
     R1, R2, R3, R4 = 1, 113, 225, 397
-    base += F.box(1, R1, 786, 104, 'Delivery from main', 'scm-branch', badge='EKS·GPU')
-    base += F.box(1, R2, 482, 104, 'Release and rollback', 'undo', badge='LOCAL')
+    base += F.box(1, R1, 490, 104, 'Build and publish from main', 'scm-branch')
+    base += F.box(498, R1, 289, 104, 'Digest record and sync', 'argo', badge='DESIGN')
+    base += F.box(1, R2, 296, 104, 'Rollback commit', 'undo', badge='LOCAL')
+    base += F.box(303, R2, 180, 104, 'Sync back', 'argo', badge='DESIGN')
     base += F.box(491, R2, 296, 104, 'Terraform roots', 'layers', fade=True)
-    base += F.box(1, R3, 786, 164, 'Session guards', 'timer', badge='EKS·GPU')
+    base += F.box(1, R3, 445, 164, 'Session guards: before GPU work', 'timer', badge='EKS·GPU')
+    base += F.box(454, R3, 333, 164, 'Session guards: after GPU work', 'timer')
     base += F.box(1, R4, 786, 104, 'Independent stops in AWS', 'power')
     N = F.node
     ny = lambda r: r + 34
@@ -51,7 +54,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga5'):
     nodes += N('evb', i[0], iy, 'evrule', 'EventBridge', fx=fx_pulse(6, 0))
     nodes += N('rea', i[1], iy, 'lambda', 'Session reaper', fx=fx_pulse(6, 400))
     nodes += N('lea', i[2], iy, 'leases', 'Leases expired', fx=fx_pulse(6, 800))
-    nodes += N('bud', i[3], iy, 'budgets', 'AWS Budgets', fx=fx_pulse(6, 1200))
+    nodes += N('bud', i[3], iy, 'budgets', 'AWS Budgets\n(notify only)', fx=fx_pulse(6, 1200))
     nodes += N('sch', i[4], iy, 'scheduler', 'Scheduler', fx=fx_pulse(6, 0))
     nodes += N('iam', i[5], iy, 'iamrole', 'IAM role', fx=fx_pulse(6, 400))
     nodes += N('ngz', i[6], iy, 'ng', 'GPU group to zero', fx=fx_pulse(6, 800))
