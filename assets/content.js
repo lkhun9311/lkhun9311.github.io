@@ -1068,9 +1068,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
-          title: "I Thought 40 GiB Was Moving. The Real Data Was 1.8 GiB.",
-          title_ko: "40GiB가 이동한다고 생각했습니다. 실제 데이터는 1.8GiB였습니다.",
-          title_ja: "40GiB が転送されると思っていた。実データは 1.8GiB だった。",
+          title: "I Thought 40GiB Was Moving. The Real Data Was 1.8GiB.",
+          title_ko: "스냅샷에 40GiB가 모두 흐를까: 실제 데이터는 1.8GiB뿐",
+          title_ja: "スナップショットに 40GiB はすべて流れるのか: 実データは 1.8GiB だけ",
           url: "writing/the-40-gib-that-did-not-move.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-18", dateLabel: "Sep 18, 2026",
@@ -1237,9 +1237,9 @@
         },
         */
         {
-          title: "A 2,255-Commit Migration Made Three Runbooks Wrong",
-          title_ko: "2,255 Commit을 건너뛴 이관으로 Runbook 3편이 틀렸음이 드러났습니다",
-          title_ja: "2,255 Commit をまたぐ移行で Runbook 3本が誤っていたと分かった",
+          title: "A 2,255-Commit Migration Made 3 Runbooks Wrong",
+          title_ko: "2,255 Commit 이관은 패치 순서 적용일까: 답은 재구축과 이관",
+          title_ja: "2,255 コミットをまたぐ移行はパッチの順次適用か: 答えは再構築と移行",
           url: "writing/three-documents-on-a-false-premise.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "2,255 Commit을 건너뛰는 버전 이관. 문서 추론으로는 어디서 깨질지 알 수 없어 격리 환경에 옛 버전을 세우고 한 번 깨뜨려 봤습니다. 그러자 제 앞선 문서 세 편의 전제가 틀렸다는 게 나왔습니다.",

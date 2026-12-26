@@ -35,7 +35,7 @@ BASELINE = {
     "writing/slow-screens-7-nothing-to-fix.ja.html": 1,
     "writing/slow-screens-8-load-test-harness.ja.html": 3,
     "writing/the-only-control-that-caught-something.ja.html": 6,
-    "writing/three-documents-on-a-false-premise.ja.html": 4,
+    "writing/three-documents-on-a-false-premise.ja.html": 2,
 }
 
 MASK = [re.compile(p, re.S) for p in (
