@@ -54,8 +54,6 @@ SUBTITLE_GRANDFATHERED = {
     "instance-ha-5-quorum-does-not-cut-power.ja.html",
     "instance-ha-6-100-seconds-is-a-service-decision.html",
     "instance-ha-6-100-seconds-is-a-service-decision.ja.html",
-    "monitoring-two-gates-one-screen.html",
-    "monitoring-two-gates-one-screen.ja.html",
     "recovery-host-must-have-the-device.html",
     "recovery-host-must-have-the-device.ja.html",
     "seven-of-eight-should-not-recover.html",
