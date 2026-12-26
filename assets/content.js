@@ -1203,7 +1203,7 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Performance"]
         },
         {
-          title: "Four GPU Quota Bypasses Built on Tenant-Written Fields",
+          title: "4 GPU Quota Bypasses Built on Tenant-Written Fields",
           title_ko: "Tenant가 직접 쓰는 값에서 시작된 GPU Quota 우회 4건",
           title_ja: "テナントが書く値から始まった GPU Quota の回避 4 件",
           url: "writing/every-guarantee-ends-at-a-writable-field.html",
