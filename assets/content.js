@@ -1273,7 +1273,7 @@
         },
         */
         {
-          title: "Merging Three Monitoring Caches Made Them Erase Each Other",
+          title: "Merging 3 Monitoring Caches Made Them Erase Each Other",
           title_ko: "모니터링 Cache 3개를 합치자 서로의 값이 지워졌습니다",
           title_ja: "モニタリング用の Cache 3つをまとめたら互いの値を消すようになった",
           url: "writing/monitoring-one-shared-cache.html",
@@ -1309,12 +1309,12 @@
           tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
-          title: "Adding One Cache to a Monitoring Screen Created Three Kinds of Race",
+          title: "Adding a Cache to a Monitoring Screen Created 3 Kinds of Race",
           title_ko: "모니터링 화면에 Cache 1개를 추가하자 경합이 3가지 생겼습니다",
           title_ja: "モニタリング画面に Cache を1つ加えたら3種類の競合が起きた",
           url: "writing/monitoring-three-races-in-one-cache.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "대시보드의 첫 데이터가 6.8s였던 이유는 접속이 곧 계산이었기 때문입니다. 요청 경로에서 계산을 떼어 내 10ms가 됐습니다. 그 과정에서 경합 셋이 나왔습니다. 갱신이 취소되는 것, 같은 값을 전체에 여러 번 뿌리는 것, Timeout 하나가 남의 Query를 끊는 것입니다. 연작 ‘통합 모니터링’ ②.",
+          desc_ko: "대시보드의 첫 데이터가 6.8s였던 이유는 접속이 곧 계산이었기 때문입니다. 요청 경로에서 계산을 떼어 내 10ms가 되었습니다. 그 과정에서 경합 셋이 나왔습니다. 갱신이 취소되는 것, 같은 값을 전체에 여러 번 뿌리는 것, Timeout 하나가 남의 Query를 끊는 것입니다. 연작 ‘통합 모니터링’ ②.",
           desc_ja: "ダッシュボードの最初のデータが 6.8 秒だった理由は接続がそのまま計算だったからです。リクエスト経路から計算を外して 10ms になりました。その過程で更新の取消、同じ値の全体への多重配信、Timeout 一つによる他人のクエリの切断という競合が三つ出てきました。連載「統合モニタリング」②。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "First data on the dashboard took 6.8 seconds because connecting was computing. Moving the computation off the request path brought it to 10 ms and along the way three races appeared: a cancelled refresh, the same value broadcast many times, and one timeout cutting somebody else's query. Part two of Unified Monitoring. Also in Korean and Japanese.",
@@ -1326,7 +1326,7 @@
           title_ja: "直す根拠が見つからなかった画面に 6.8s かかった",
           url: "writing/monitoring-the-screen-i-said-not-to-fix.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "모니터링 화면 3개를 검토하고 ‘고칠 근거를 못 찾았다’고 발행했는데 같은 화면의 첫 데이터가 6.8s였습니다. 저는 REST 응답을 쟀고 사용자는 SSE의 첫 data를 기다리고 있었습니다. 요청 경로에서 계산을 떼어 내자 세 화면 모두 약 23ms가 됐습니다. 연작 ‘통합 모니터링’ ①.",
+          desc_ko: "모니터링 화면 3개를 검토하고 ‘고칠 근거를 못 찾았다’고 발행했는데 같은 화면의 첫 데이터가 6.8s였습니다. 저는 REST 응답을 쟀고 사용자는 SSE의 첫 data를 기다리고 있었습니다. 요청 경로에서 계산을 떼어 내자 세 화면 모두 약 23ms가 되었습니다. 연작 ‘통합 모니터링’ ①.",
           desc_ja: "モニタリング画面 3 つをレビューして「直す根拠が見つからなかった」と公開したのに同じ画面の最初のデータが 6.8 秒でした。私は REST の応答を測って利用者は SSE の最初の data を待っていました。リクエスト経路から計算を外すと三画面とも約 23ms になりました。連載「統合モニタリング」①。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "I reviewed three monitoring screens and published that there was no case for a change. First data on the same screen took 6.8 seconds. I had measured the REST response while users waited for the first SSE data event. Taking the computation off the request path brought all three screens to about 23 ms. Part one of Unified Monitoring. Also in Korean and Japanese.",
