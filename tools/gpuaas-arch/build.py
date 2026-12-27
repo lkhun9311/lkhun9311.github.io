@@ -1,7 +1,7 @@
 import re, sys, html, importlib
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import f1, f2, f3, f4, f5, f6, f7
+import f1, f2, f2b, f3, f3b, f4, f4b, f4c, f5, f5b, f6, f6b, f7, f7b
 
 WT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'
 ICON = {k: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'icon_{k}.svg')).read() for k in ('note', 'warning', 'decision')}
@@ -76,7 +76,7 @@ def build_en(figs, C=None, U=None):
     b.append(paras(C.LEAD, R))
     b.append(sec('badges', C.H2['badges']))
     b.append(paras(C.BADGE_P[:1], R))
-    b.append(table(C.BADGE_TABLE_CAPTION, ['Badge', 'Meaning', 'Paths in this article'], C.BADGE_ROWS).replace('{hint}', hint).replace('{aria}', aria))
+    b.append(table(C.BADGE_TABLE_CAPTION, C.BADGE_HEAD, C.BADGE_ROWS).replace('{hint}', hint).replace('{aria}', aria))
     b.append(paras(C.BADGE_P[1:], R))
     b.append(sec('overview', C.H2['overview']))
     b.append(src('overview'))
@@ -85,36 +85,45 @@ def build_en(figs, C=None, U=None):
     b.append(sec('inference', C.H2['inference']))
     b.append(src('inference'))
     b.append(paras(C.IN_P, R))
-    b.append(figure(figs[1], C.IN_STEPS, C.IN_CAP, L))
+    b.append(figure(figs[1], C.IN_STEPS_A, C.IN_CAP_A, L))
+    b.append(figure(figs[10], C.IN_STEPS_B, C.IN_CAP_B, L))
     b.append('        ' + panel('decision', U['decision'], *C.IN_DECISION1))
     b.append(paras(C.IN_P2, R))
     b.append(paras(C.IN_P3, R))
     b.append(sec('delivery', C.H2['delivery']))
     b.append(src('delivery'))
     b.append(paras(C.DL_P, R))
-    b.append(figure(figs[5], C.DL_STEPS, C.DL_CAP, L))
+    b.append(figure(figs[7], C.DL_STEPS_A, C.DL_CAP_A, L))
+    b.append(figure(figs[8], C.DL_STEPS_B, C.DL_CAP_B, L))
     b.append(paras(C.DL_P2, R))
     b.append(sec('recovery', C.H2['recovery']))
     b.append(src('recovery'))
     b.append(paras(C.RC_P, R))
-    b.append(figure(figs[2], C.RC_STEPS, C.RC_CAP, L))
+    b.append(figure(figs[2], C.RC_STEPS_A, C.RC_CAP_A, L))
+    b.append(figure(figs[11], C.RC_STEPS_B, C.RC_CAP_B, L))
     b.append(paras(C.RC_P2, R))
     b.append(sec('usage', C.H2['usage']))
     b.append(src('usage'))
-    b.append(paras(C.US_P, R))
-    b.append(figure(figs[3], C.US_STEPS, C.US_CAP, L))
+    b.append(paras(C.US_P[:1], R))
+    b.append(figure(figs[3], C.US_STEPS_A, C.US_CAP_A, L))
+    b.append(paras(C.US_P[1:], R))
+    b.append(figure(figs[4], C.US_STEPS_B, C.US_CAP_B, L))
+    b.append(figure(figs[5], C.US_STEPS_C, C.US_CAP_C, L))
     b.append('        ' + panel('decision', U['decision'], *C.US_DECISION))
     b.append(paras(C.US_P2, R))
     b.append(sec('gitops', C.H2['gitops']))
     b.append(src('gitops'))
-    b.append(paras(C.GO_P, R))
-    b.append(figure(figs[4], C.GO_STEPS, C.GO_CAP, L))
+    b.append(paras(C.GO_P[:1], R))
+    b.append(figure(figs[6], C.GO_STEPS_A, C.GO_CAP_A, L))
+    b.append(paras(C.GO_P[1:], R))
+    b.append(figure(figs[12], C.GO_STEPS_B, C.GO_CAP_B, L))
     b.append('        ' + panel('decision', U['decision'], *C.GO_DECISION1))
     b.append(paras(C.GO_P2, R))
     b.append(sec('observability', C.H2['observability']))
     b.append(src('observability'))
     b.append(paras(C.OB_P, R))
-    b.append(figure(figs[6], C.OB_STEPS, C.OB_CAP, L))
+    b.append(figure(figs[9], C.OB_STEPS_A, C.OB_CAP_A, L))
+    b.append(figure(figs[13], C.OB_STEPS_B, C.OB_CAP_B, L))
     b.append(paras(C.OB_P2, R))
     b.append(sec('results', C.H2['results']))
     b.append(table(C.RES_CAPTION, C.RES_HEAD, [[c.replace('{R}', R) for c in r] for r in C.RES_ROWS]).replace('{hint}', hint).replace('{aria}', aria))
@@ -142,12 +151,19 @@ def assemble(lang, C, figs, body, out_path, tpl_path, old):
 
 FIGMETA = [
     (f1, 'ga1', 'The GPUaaS platform: tenants, the Gateway, the Control API, Billing, the Operator, Kueue and the managed services in one AWS account', 'Six numbered paths of the platform overview: the request path, usage ingest, rating and the invoice gate, engine reconcile and training admission, image publish and GitOps sync, and the GPU deadline.'),
-    (f2, 'ga2', 'Two serving profiles behind one Gateway, the Tenant boundary, release through Git and the Gateway HA profile', 'A request passes the API key, token bucket and in-flight cap and then either a HoldCap prefill gate before one shared vLLM Engine or a routing policy over several Engines. A Tenant boundary bundle, a release path through Git with an SLO gate and a Redis shared bucket profile are drawn beside it.'),
-    (f3, 'ga3', 'One GPU fault signal and two recovery lanes', 'A DCGM fatal signal is latched by NodeHealth, which taints the node. The serving lane displaces Pods and surges a new Engine on a healthy A10G before traffic returns. The training lane retires the attempt, waits at a stop barrier, fences, re-admits through Kueue and resumes from a checkpoint on EFS.'),
-    (f4, 'ga4', 'From a usage record to a final or open invoice', 'The Gateway writes usage records through a spool into a SQLite ledger, the Control API pulls them into PostgreSQL, Billing rates a closed window and the invoice gate checks in order before an invoice becomes final. Three failure cases are kept apart.'),
-    (f5, 'ga5', 'Delivery from main through Git and the stops on every paid GPU', 'A merge to main builds an image, pushes it to ECR and pins the digest on the deploy branch for Argo CD. Rollback is a git revert. Session guards arm before GPU work and a residue census follows the destroy. Independent stops in AWS back them up.'),
-    (f6, 'ga6', 'Model release through the Control API, delegated routing through an endpoint picker, model download and the Triton declaration', 'A caller with a signed token releases a model through the Release API, which checks the expected object and owner, records an intent before the write and an outcome after it, and an admission policy keeps other writers off the release fields. A Gateway asks an endpoint picker that the Operator manages for the Engine Pod to dial. A model-fetch container downloads a Tenant model with a credential the Engine never holds. A Triton declaration is accepted and not yet rendered.'),
-    (f7, 'ga7', 'Gateway stream outcomes with a monthly budget alert and exported trace spans with export alerts', 'The Gateway counts streams by outcome against two objectives and a burn alert, and counts the trace spans it exports to an OpenTelemetry collector with two alerts on failed or missing exports.'),
+    (f2, 'ga2', 'Two serving profiles behind one Gateway', 'A request passes the API key, token bucket and in-flight cap and then either a HoldCap prefill gate before one shared vLLM Engine or a routing policy over several Engines.'),
+    (f3, 'ga3', 'A GPU fault signal and the serving lane that quarantines the node and replaces the Engine', 'A DCGM fatal signal is latched by NodeHealth, which taints the node. The serving lane displaces Pods and surges a new Engine on a healthy A10G before traffic returns.'),
+    (f4, 'ga4a', 'From a usage record to the billing job and its invoice', 'The Gateway writes usage records through a spool into a SQLite ledger, the Control API pulls them into PostgreSQL and Billing rates a closed window with the versioned prices and writes an invoice.'),
+    (f4b, 'ga4b', 'The invoice gate and the restart of a failed job', 'The invoice gate checks in order that the window is closed, that ingest has caught up, that engine token counts are resolved, that billed equals metered and that the FX rate is fresh. A failed check leaves the invoice open, mismatched or not final. A failed job instance is relaunched, the window is rated again and every attempt is recorded.'),
+    (f4c, 'ga4c', 'A Tenant reading its invoice and three failure cases kept apart in the design', 'A Tenant reads its own invoice through the Invoice API and a request for another Tenant\'s invoice returns 403. Three failure cases are kept apart in the design: a cut-short request, a detected record loss and a replaced ledger.'),
+    (f5, 'ga5', 'Delivery from main through Git and rollback', 'A merge to main builds an image, pushes it to ECR and pins the digest on the deploy branch for Argo CD. Rollback is a git revert.'),
+    (f6, 'ga6a', 'Model release through the Control API', 'A caller with a signed token releases a model through the Release API, which checks the expected object and owner, records an intent before the write and an outcome after it, and an admission policy keeps other writers off the release fields.'),
+    (f6b, 'ga6b', 'Delegated routing through an endpoint picker, model download and the Triton declaration', 'A Gateway asks an endpoint picker that the Operator manages for the Engine Pod to dial. A model-fetch container downloads a Tenant model with a credential the Engine never holds. A Triton declaration is accepted and not yet rendered.'),
+    (f7, 'ga7', 'Gateway stream outcomes with a monthly budget alert', 'The Gateway counts streams by outcome against two objectives and a burn alert.'),
+ (f2b, 'ga2b', 'The Tenant boundary, release through Git and the Gateway HA profile', 'A Tenant boundary bundle, a release path through Git with a canary split and an SLO gate that promotes or rejects, and a Redis shared bucket profile for three Gateway replicas.'),
+ (f3b, 'ga3b', 'A GPU fault signal and the training lane that retires and re-admits the job', 'A training attempt retires on a rank fault or on Workloads that NodeHealth deactivated. A stop barrier waits for every rank, external fencing records that the machine is off, Kueue re-admits the job and it resumes from a checkpoint on EFS.'),
+ (f5b, 'ga5b', 'The stops on every paid GPU', 'Session guards arm before GPU work and a residue census follows the destroy. Independent stops in AWS back them up.'),
+ (f7b, 'ga7b', 'Exported trace spans with export alerts', 'The Gateway counts the trace spans it exports to an OpenTelemetry collector with two alerts on failed or missing exports.'),
 ]
 
 if __name__ == '__main__':

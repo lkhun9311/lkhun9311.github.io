@@ -5,7 +5,7 @@ PIN = 'https://github.com/lkhun9311/gpu-platform-control-plane/blob/298c451fdbe8
 
 TITLE = 'How Is the GPUaaS Control Plane Put Together? 7 Views, Each Marked by Where It Ran'
 DESC = ('GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources. '
-        'Seven figures follow its repository: the overall layout, inference and tenancy, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. '
+        'Seven views follow its repository: the overall layout, inference and tenancy, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. '
         'The drawings are a composite of separately tested paths, and a badge on each path says where it ran.')
 H2 = {
  'badges': 'Badges and scope',
@@ -22,10 +22,10 @@ H2 = {
 TOC_TITLE = {k: v for k, v in H2.items()}
 
 SUMMARY = [
- ('Target', ['GPUaaS Platform Control Plane on Amazon EKS', 'Seven figures of one platform: five redrawn repository drawings and two for changes on main since']),
+ ('Target', ['GPUaaS Platform Control Plane on Amazon EKS', 'Seven views of one platform: five redrawn repository drawings and two for changes on main since']),
  ('Symptom', ['One composite picture that can be read as a single configuration tested end to end', 'Paths with different evidence levels drawn side by side']),
  ('Cause analysis', ['Paths were tested separately on EKS with a GPU, on EKS with CPU nodes only or on kind on one machine', 'Other paths designed only']),
- ('Fix', [('Seven figures, one per concern', ['Overview', 'Inference and tenancy', 'Model release and delegated routing', 'GPU workload recovery', 'Usage and invoice integrity', 'GitOps delivery and cost safety', 'Stream objectives and trace export']),
+ ('Fix', [('Seven views, one per concern', ['Overview', 'Inference and tenancy', 'Model release and delegated routing', 'GPU workload recovery', 'Usage and invoice integrity', 'GitOps delivery and cost safety', 'Stream objectives and trace export']),
           'A badge on each path lane that indicates its test environment or design-only status']),
  ('Result', [('Each concern readable on its own', ['Decisions, rejected alternatives and costs recorded per section']),
              ('Billing and the invoice gate marked <code>LOCAL</code>', ['No claim that they ran on EKS'])]),
@@ -45,6 +45,7 @@ LEAD = [
 ]
 
 BADGE_TABLE_CAPTION = 'The four architecture badges and the paths marked with each badge in this article.'
+BADGE_HEAD = ['Badge', 'Meaning', 'Paths in this article']
 BADGE_ROWS = [
  ('<code>EKS·GPU</code>', 'The path was exercised on EKS with a physical GPU', 'Gateway request path with HoldCap or routing, training recovery, delivery from main, session guards'),
  ('<code>EKS·CPU</code>', 'The path ran on EKS with CPU nodes only', 'Gateway usage ledger and its ingest, Tenant boundary'),
@@ -327,3 +328,60 @@ SRC_NEW = {
               ['docs/superpowers/specs/2026-12-22-delegated-routing-design.md', 'docs/superpowers/specs/2026-12-16-grpc-model-release-design.md', 'docs/22_MODEL_ARTIFACT_ACCESS.md']),
  'observability': ([1102, 982], ['docs/superpowers/specs/2026-12-25-streaming-objectives-design.md']),
 }
+
+
+# Figure splits (2026-12-27): drawing D into three figures and the model section into two.
+US_STEPS_A = US_STEPS[0:3]
+US_STEPS_B = [US_STEPS[3], US_STEPS[4], US_STEPS[6]]
+US_STEPS_C = [US_STEPS[7], US_STEPS[5]]
+US_CAP_A = 'Drawing D, first part: the usage path from the Gateway to the billing job. The Trace link lane of the original is left out of this figure. The rating inputs are the versioned prices and rates that the rating job reads.'
+US_CAP_B = 'Drawing D, second part: the invoice gate and the restart of a failed job instance. The restart lane was added from main and carries no badge because its pull request and documents do not say where it ran.'
+US_CAP_C = 'Drawing D, third part: a Tenant reading its invoice and the three failure cases that the design keeps apart. The invoice read lane was added from main and carries no badge for the same reason. The failure cases are marked DESIGN.'
+DL_STEPS_A = DL_STEPS[0:3]
+DL_STEPS_B = DL_STEPS[3:7]
+DL_CAP_A = 'Model release through the Control API. The figure is drawn from pull requests and documents on main and not from a repository drawing. Red lines are refusals: an untrusted token, a stale or refused release and a write denied by admission. The refusal nodes show the documented branches rather than evidence that each branch was exercised.'
+DL_CAP_B = 'Delegated routing, model download and the Triton declaration. The figure is drawn from pull requests and documents on main and not from a repository drawing. The red line is the refusal of a pool that crosses Tenants. The refusal node shows the documented branch rather than evidence that it was exercised.'
+
+# The split figures renumbered their badges, so step texts no longer cite the numbers of the unsplit drawing.
+import re as _re
+def _strip_drawing_steps(s):
+    n = r'\d+(?: (?:and|to) \d+)?'
+    s = _re.sub(r'\(drawing steps? ' + n + r'; ', '(', s)
+    s = _re.sub(r' \(drawing steps? ' + n + r'\)', '', s)
+    s = _re.sub(r'; drawing steps? ' + n + r'\)', ')', s)
+    return s
+US_STEPS_A = [_strip_drawing_steps(s) for s in US_STEPS_A]
+US_STEPS_B = [_strip_drawing_steps(s) for s in US_STEPS_B]
+DL_STEPS_A = [_strip_drawing_steps(s) for s in DL_STEPS_A]
+DL_STEPS_B = [_strip_drawing_steps(s) for s in DL_STEPS_B]
+OV_STEPS = [_strip_drawing_steps(s) for s in OV_STEPS]
+OV_CAP = OV_CAP.replace(' Faded parts belong to no numbered path.', '')
+
+# Second figure split (2026-12-27, third pass): inference into serving profiles and the three guards,
+# recovery into the serving lane and the training lane, GitOps into delivery and the stops on a paid GPU,
+# observability into stream outcomes and trace export.
+IN_STEPS_A = [_strip_drawing_steps(s) for s in IN_STEPS[0:3]]
+IN_STEPS_B = [_strip_drawing_steps(s) for s in IN_STEPS[3:6]]
+IN_CAP_A = 'Drawing B, first part: the two serving profiles behind one Gateway.'
+IN_CAP_B = 'Drawing B, second part: the Tenant boundary, the release path through Git and the Gateway HA profile. The co-host lane of the drawing is left out because its path is marked DESIGN and this article does not follow it.'
+RC_STEPS_A = [
+ 'The DCGM exporter reports a qualifying fault signal such as Xid 79 or a nonzero double-bit ECC count.<br>NodeHealth latches it and taints the node so that Pods without a matching toleration are no longer scheduled there (the repository drawing marks it <code>EKS·GPU</code> and this figure marks it <code>LOCAL</code> because the run that recorded 5 of 5 reactions used kind on EC2).',
+ _strip_drawing_steps(RC_STEPS[2]),
+ _strip_drawing_steps(RC_STEPS[3]),
+]
+RC_STEPS_B = [_strip_drawing_steps(RC_STEPS[4]), _strip_drawing_steps(RC_STEPS[5])]
+RC_CAP_A = 'Drawing C, first part: the serving lane. The purple arrows show recovery actions and the blue arrows show the direction of requests once the new Engine is ready.'
+RC_CAP_B = 'Drawing C, second part: the training lane. It is an independent recovery path rather than a step after the serving lane.'
+GO_STEPS_A = [_strip_drawing_steps(s) for s in GO_STEPS[0:3]]
+GO_STEPS_B = [
+ 'Before any GPU work the session writes a lease, arms a TTL kill switch and sets a GPU deadline (<code>EKS·GPU</code>).',
+ 'After GPU work the cluster root is destroyed and a residue census queries every resource kind it covers.<br>The guards disarm only when every required check completes and finds nothing left.<br>Otherwise they stay armed.<br>This frame carries no badge because the repository records a destroy and a teardown check on EKS without a GPU card and because the census check had not yet run against a live teardown at the time of writing.',
+ _strip_drawing_steps(GO_STEPS[5]),
+]
+GO_CAP_A = 'Drawing E, first part: delivery from main through Git, with the badges split by what ran.'
+GO_CAP_B = 'Drawing E, second part: the stops on every paid GPU. The independent stops carry no badge: the reaper is unit tested against fake clients and no run in AWS is stated.'
+OB_STEPS_A = OB_STEPS[0:2]
+OB_STEPS_B = OB_STEPS[2:4]
+OB_CAP_A = 'Stream outcomes of the Gateway against a monthly budget. The figure is drawn from pull requests on main and not from a repository drawing.'
+OB_CAP_B = 'Trace export of the Gateway. The figure is drawn from pull requests on main and not from a repository drawing. The collector fault cell of the observe study is registered but its run is not stated.'
+del IN_STEPS, IN_CAP, RC_STEPS, RC_CAP, GO_STEPS, GO_CAP, OB_STEPS, OB_CAP

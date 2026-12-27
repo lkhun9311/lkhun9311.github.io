@@ -10,7 +10,7 @@ Translations come from ChatGPT and are checked with tools/check-translation.py.
 import json, os, re, sys, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import lib, f1, f2, f3, f4, f5, f6, f7
+import lib, f1, f2, f2b, f3, f3b, f4, f5, f5b, f6, f7, f7b
 import build as B
 import content_en as CE
 
@@ -77,7 +77,7 @@ def run(lang):
     U = B.UI[lang]
     body = B.build_en(figs, C=C, U=U)
     body = lib.sprite() + '\n\n' + body
-    out = os.path.join(B.WT, lang, 'writing', CE.SLUG + '.html')
+    out = os.environ.get("ARCH_OUT") or os.path.join(B.WT, lang, "writing", CE.SLUG + ".html")
     tpl = os.path.join(B.WT, lang, 'writing', 'tenant-isolation-contract-eks.html')
     x = open(tpl, encoding='utf-8').read().replace('tenant-isolation-contract-eks', CE.SLUG)
     old_title = re.search(r'<title>(.*?) \| Kwanghun Lee</title>', x).group(1)
