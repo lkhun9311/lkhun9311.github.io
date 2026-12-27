@@ -92,6 +92,7 @@
             <li><a href="#a-bonus">A bonus: the options show even when a list fails</a></li>
             <li><a href="#the-five-seconds">Those five seconds shaped a backend decision</a></li>
             <li><a href="#which-side">So which side needed fixing</a></li>
+            <li><a href="#where-they-go">Where those lookups actually go: paths with and without cache</a></li>
             <li><a href="#limits">Limits: what this article does not claim</a></li>
             <li><a href="#Closing">Closing</a></li>
           </ul>
@@ -324,6 +325,47 @@ const loadSourceData = async (sourceValue: string) =&gt; {
         </div>
         <p class="table-note">The symptom appeared in one place and <strong>the causes sat one on each
         side.</strong> Not two people on the same day but one person on both sides. That is how the five seconds carried across.</p>
+
+        <h2 id="where-they-go">Where those lookups actually go: paths with and without cache<a class="anchor" href="#where-they-go" aria-label="Link to this section">#</a></h2>
+
+        <p>Opening the dialog also sends requests for quota and availability zones (AZ) in addition to the four lists counted earlier.
+        Tracing these lookups through the server code shows two paths.</p>
+
+        <div class="table-scroll">
+        <p class="table-scroll-hint">Scroll sideways to see the rest</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+        <table>
+          <caption class="sr-only">Server cache and use of fan-out for each dialog lookup.</caption>
+          <thead><tr><th>Dialog lookup</th><th>Server cache</th><th>Shared Executor fan-out</th><th>When called</th></tr></thead>
+          <tbody>
+            <tr><td>Quota and usage</td><td>None; round trip to OpenStack on every call</td><td>No</td><td>When opening the dialog</td></tr>
+            <tr><td>Availability zones (AZ)</td><td>None; round trip to OpenStack on every call</td><td>No</td><td>When opening the dialog</td></tr>
+            <tr><td>Volume types</td><td>None; round trip to OpenStack on every call</td><td>No</td><td>Conditional</td></tr>
+            <tr><td>Volume list</td><td>Caffeine <code>LoadingCache</code></td><td>Yes</td><td>When ‘Volume’ is selected as the source</td></tr>
+            <tr><td>Snapshot list</td><td>Caffeine <code>LoadingCache</code></td><td>Yes</td><td>When ‘Snapshot’ is selected as the source</td></tr>
+            <tr><td>Image list</td><td>Caffeine <code>ImageCache</code></td><td>No; in-memory filter at request time</td><td>When ‘Image’ is selected as the source</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>The first three lookups (quota, AZ, Volume types) <strong>have no server cache.</strong> Every call makes a round trip to OpenStack
+        and does not use the fan-out covered in <a href="slow-screens-1-volume-list.html">part one</a> and <a href="parallelism-made-the-tail-worse.html">part two</a>.
+        Each request is small but it is a synchronous round trip without a cache. This article is about these requests going out all at once as soon as the dialog opens.</p>
+
+        <p>The Volume and Snapshot lists below use <strong>the exact paths that part one and part two covered.</strong> They go through Caffeine <code>LoadingCache</code> and
+        the shared Executor fan-out. It is easy to assume the dialog should be fine because part one and part two already made these lookups faster.
+        Even the fastest list lookup still requires a request. Part one and part two made <em>one</em> list request cheaper.
+        This article <em>does not request</em> lists that are not yet needed. They act at different points.
+        In the current code these heavy lists are also requested after the source is selected and not when the dialog opens.</p>
+
+        <p>So the bottleneck in this article differs in nature from those in part one and part two. Part one and part two dealt with cache misses and shared pool saturation.
+        That was <strong>the backend cost of building a single list.</strong>
+        The bottleneck here is <strong>the number of requests.</strong> The front end sends lookups that have no cache or are not yet needed all at once.
+        Part one and part two made a single request cheaper. This article reduces how many requests are sent.</p>
+
+        <p>These paths and the presence or absence of a cache were verified in the code. Per-endpoint latency in the dialog was not measured separately.
+        The image list goes through Caffeine <code>ImageCache</code> but there is no fan-out at request time. On a cache hit it finishes with an in-memory filter.</p>
 
         <h2 id="limits">Limits: what this article does not claim<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
 

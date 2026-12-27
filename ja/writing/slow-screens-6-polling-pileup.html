@@ -92,6 +92,7 @@
             <li><a href="#おまけ">おまけ: 一覧が取れなくても選択肢は見えるように</a></li>
             <li><a href="#5秒">この 5 秒が Backend の判断の根拠になりました</a></li>
             <li><a href="#どちら">ではどちらを直すべきだったか</a></li>
+            <li><a href="#どこへ行くか">実際に届く先: Cache がある経路とない経路</a></li>
             <li><a href="#限界">限界: この記事が主張しないこと</a></li>
             <li><a href="#おわりに">おわりに</a></li>
           </ul>
@@ -331,6 +332,47 @@ const loadSourceData = async (sourceValue: string) =&gt; {
         </div>
         <p class="table-note">症状は 1 か所に出たのに<strong>原因は両側に 1 つずつ</strong>ありました。
         同じ日に 2 人ではなく同じ人が両側を直したので 5 秒がつながりました。</p>
+
+        <h2 id="どこへ行くか">実際に届く先: Cache がある経路とない経路<a class="anchor" href="#どこへ行くか" aria-label="この節へのリンク">#</a></h2>
+
+        <p>ダイアログを開くと先ほど数えた 4 種類の一覧に加えてクォータとアベイラビリティゾーン (AZ) の取得リクエストも送信されます。
+        これらの取得がサーバーでどこへ向かうかをコードで追うと経路は 2 種類に分かれます。</p>
+
+        <div class="table-scroll">
+        <p class="table-scroll-hint">横にスクロールすると残りが見えます</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 横にスクロールすると残りが見えます">
+        <table>
+          <caption class="sr-only">ダイアログの取得ごとのサーバー側 Cache と fan-out の経由有無。</caption>
+          <thead><tr><th>ダイアログの取得</th><th>サーバー側 Cache</th><th>共有 Executor fan-out</th><th>呼び出しのタイミング</th></tr></thead>
+          <tbody>
+            <tr><td>クォータと使用量</td><td>なし (毎回 OpenStack と往復通信)</td><td>なし</td><td>ダイアログを開いたとき</td></tr>
+            <tr><td>アベイラビリティゾーン (AZ)</td><td>なし (毎回 OpenStack と往復通信)</td><td>なし</td><td>ダイアログを開いたとき</td></tr>
+            <tr><td>Volume タイプ</td><td>なし (毎回 OpenStack と往復通信)</td><td>なし</td><td>条件付き</td></tr>
+            <tr><td>Volume 一覧</td><td>Caffeine <code>LoadingCache</code></td><td>あり</td><td>ソースとして「Volume」を選んだとき</td></tr>
+            <tr><td>Snapshot 一覧</td><td>Caffeine <code>LoadingCache</code></td><td>あり</td><td>ソースとして「Snapshot」を選んだとき</td></tr>
+            <tr><td>イメージ一覧</td><td>Caffeine <code>ImageCache</code></td><td>なし (リクエスト時はメモリ上のフィルタ)</td><td>ソースとして「イメージ」を選んだとき</td></tr>
+          </tbody>
+        </table>
+        </div>
+        </div>
+
+        <p>上の 3 つ (クォータ、AZ、Volume タイプ) には<strong>サーバー側の Cache がありません。</strong> 呼び出すたびに OpenStack まで往復通信します。
+        <a href="slow-screens-1-volume-list.html">①編</a>と<a href="parallelism-made-the-tail-worse.html">②編</a>で見た fan-out も経由しません。
+        個々のリクエストは小さいものの Cache のない同期的な往復通信です。ダイアログを開いた直後にこうしたリクエストが一斉に送信されることがこの記事のテーマです。</p>
+
+        <p>下の Volume 一覧と Snapshot 一覧は<strong>①編と②編が扱ったまさにその経路</strong>です。Caffeine <code>LoadingCache</code> と
+        共有 Executor fan-out を経由します。そのため「①編と②編ですでに速くしたのでダイアログも問題ないのでは」と考えがちです。
+        しかしどれほど速い一覧でもリクエスト 1 回は必要です。①編と②編は一覧取得<em>1 回分</em>のコストを下げました。
+        この記事はまだ必要のない一覧を<em>そもそも取得しません。</em>手を入れる箇所が異なります。
+        さらに現在のコードではこれらの重い一覧はダイアログを開くときではなくソースを選んだ後に取得されます。</p>
+
+        <p>そのためこの記事のボトルネックは①編と②編のボトルネックとは性質が異なります。①編と②編は Cache ミスと共有プールの飽和であり
+        <strong>一覧 1 つを作る Backend のコスト</strong>でした。この記事のボトルネックは Cache がない取得やまだ必要のない取得を
+        フロントが同時に送信することであり<strong>リクエストの数</strong>です。一方はリクエスト 1 件のコストを下げます。
+        もう一方はリクエストの数を減らします。</p>
+
+        <p>この経路と Cache の有無はコードで確認したものです。ダイアログでエンドポイントごとの遅延を個別に測ってはいません。
+        イメージ一覧は Caffeine <code>ImageCache</code> を経由しますがリクエスト時の fan-out はなく Cache Hit ならメモリ上のフィルタで終わります。</p>
 
         <h2 id="限界">限界: この記事が主張しないこと<a class="anchor" href="#限界" aria-label="この節へのリンク">#</a></h2>
 
