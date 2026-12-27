@@ -110,7 +110,7 @@
 
 <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <p><code>reset_prefix_cache(reset_connector=True)</code> also resets the offloading connector and it is reachable through <code>POST /reset_prefix_cache?reset_external=true</code>. The connector rewound the <code>OnComputeStoreHandler</code> of each running request to chunk 0 when it ran while requests were in flight. The next step stored every chunk again from the start.</p>
+        <p><code>reset_prefix_cache(reset_connector=True)</code> also resets the offloading connector. It is reachable through <code>POST /reset_prefix_cache?reset_external=true</code>. The connector rewound the <code>OnComputeStoreHandler</code> of each running request to chunk 0 when the reset ran while requests were in flight. The next step stored every chunk again from the start.</p>
 
         <p>For a sliding-window group the connector's ids for chunks that had left the window were zeroed
         only from <code>first_live_chunk_idx</code> onward. Ids before that point still named blocks the
@@ -127,8 +127,8 @@
 
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
-        <p>The connector's view of a request's blocks is a copy that events during normal steps keep current. The per-step zeroing covers the blocks that leave the window while the store progresses
-        past them. A reset moves the store's progress back to 0 but does not move the zeroing back with it and so the range between chunk 0 and the old progress is read again with ids the connector never
+        <p>The connector's view of a request's blocks is a copy. Events during normal steps keep it current. The per-step zeroing covers the blocks that leave the window while the store progresses
+        past them. A reset moves the store's progress back to 0 but does not move the zeroing back with it. So the range between chunk 0 and the old progress is read again with ids the connector never
         refreshed.</p>
 
         <p>The scheduler's <code>KVCacheManager</code> always knows which blocks a request holds. The
@@ -146,7 +146,7 @@
 
         <ul>
           <li><strong>Zero everything before the old progress on reset.</strong> This would avoid reading
-          freed ids but it would also drop blocks that are still in the window and still valid and so a running request would lose stores it could have kept.</li>
+          freed ids. It would also drop blocks that are still in the window and still valid. A running request would then lose stores it could have kept.</li>
           <li><strong>Pass the block ids into <code>reset_cache</code>.</strong> My first version widened
           <code>reset_cache</code> to take the scheduler's lookup. orozery asked to bind the lookup once instead so that <code>reset_cache()</code> keeps no arguments and every caller stays the same.
           I took that approach as described below.</li>
@@ -164,7 +164,7 @@
         <code>get_block_ids</code> to the connector's scheduler side once when the KV cache manager exists. On reset the connector copies the scheduler's ids over its own for every running request and every sliding-window group. Positions the scheduler no longer holds become <code>0</code>. The store already skips them.</p>
 
         <p>A sliding-window reset on a connector that was never bound fails on an assertion before the
-        manager or any request state is reset and so a misuse cannot leave the cache half reset. A
+        manager or any request state is reset. So a misuse cannot leave the cache half reset. A
         full-attention reset still works without the binding.</p>
 
         <p>The trade-off is cache hits. After a reset blocks that already left the window are no longer stored. The per-step zeroing applies the same rule. A prompt that used to get CPU cache
@@ -233,7 +233,7 @@
         </div>
 
         <p>The GPU run used the first head of the PR. The review commit that moved the lookup into
-        <code>bind_kv_cache_manager</code> came afterwards and is covered by the unit tests above and not by a second GPU run.</p>
+        <code>bind_kv_cache_manager</code> came afterwards and is covered by the unit tests above but not by a second GPU run.</p>
 
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
@@ -242,7 +242,7 @@
           failure modes are shown by the unit tests that force the reuse.</li>
           <li>The resent prompts that lost their CPU cache hit on the fix are the same ones whose second
           output differed from the run without a reset. I did not analyse that difference further.</li>
-          <li>One instance, one GPU type, one small model. The numbers are counts and not a distribution and say nothing about throughput or latency.</li>
+          <li>One instance, one GPU type, one small model. The numbers are counts. They are not a distribution and say nothing about throughput or latency.</li>
           <li>This PR does not refresh <code>RSWAManager</code> groups.
           My follow-up PR <a href="https://github.com/vllm-project/vllm/pull/75932">#75932</a> fixed them and merged on Dec 23.</li>
           <li>orozery reviewed and approved the PR. The fix, the tests and the GPU run were mine and review changed where the lookup is bound.</li>
@@ -255,7 +255,7 @@
           <li>A connector cache reset restarted the offloading store from chunk 0 over sliding-window
           block ids that the scheduler had freed and reused. That could store the wrong block under a
           key or raise <code>KeyError</code>.</li>
-          <li>The connector now binds the scheduler's block lookup once and copies the current ids on reset and so the restarted store reads only blocks the request still holds.</li>
+          <li>The connector now binds the scheduler's block lookup once and copies the current ids on reset. So the restarted store reads only blocks the request still holds.</li>
           <li>The cost is fewer CPU cache hits after a reset for blocks that had already left the
           window.</li>
         </ul>

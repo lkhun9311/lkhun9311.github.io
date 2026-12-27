@@ -94,7 +94,8 @@
                 Linux x86_64 Machine 1대에서 <code>kwokctl</code>의 Binary Runtime으로 재현했습니다.
                 GPU는 Capacity에 <code>nvidia.com/gpu: "8"</code>로 표시된 Node였습니다.
                 따라서 GPU Hardware와 실제 Workload는 사용하지 않았습니다.</p>
-                <p>이 글에서는 Scrape에서 발견한 버그부터 Maintainer가 제안한 Struct Key 기반 Map을 사용해 Node마다 Resource별 누적값을 따로 저장하도록 수정하고 병합하기까지의 과정을 다룹니다.
+                <p>이 글은 Scrape에서 발견한 버그부터 병합된 수정까지의 과정을 다룹니다.
+Maintainer가 제안한 Struct Key 기반 Map에 Node마다 Resource별 누적값을 따로 저장하도록 고친 수정입니다.
                 리뷰에서 바뀐 내용과 Test로 확인할 수 있는 것과 없는 것도 다룹니다.
                 PR은 파일 3개에서 155줄을 추가하고 13줄을 삭제했으며 추가한 줄 중 125줄은 새 Test입니다.</p>
 <h2 id="problem">문제<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
@@ -104,7 +105,7 @@
                 <p><code>kwokctl</code>를 main의 <code>40ebe25c</code>에서 Build한 뒤 Binary Runtime을 사용하고 <code>Metric</code>, <code>ClusterResourceUsage</code>, <code>ResourceUsage</code> CRD를 활성화해 재현했습니다.
                 하나의 <code>ClusterResourceUsage</code>에서 모든 Container에 <code>cpu: 1</code>과 <code>nvidia.com/gpu: 100</code>을 설정했습니다.
                 가상의 Node 1개의 Capacity와 Allocatable에는 <code>nvidia.com/gpu: "8"</code>을 설정했고 Container 1개를 가진 Pod 1개를 이 Node에 배치했습니다.
-                <code>Metric</code>로 Node와 Pod 수준의 CPU 및 GPU 누적값을 노출하고 5초마다 Endpoint를 Scrape했습니다.
+                <code>Metric</code>으로 Node와 Pod 수준의 CPU 및 GPU 누적값을 노출하고 5초마다 Endpoint를 Scrape했습니다.
                 아래 수치는 <a href="https://github.com/kubernetes-sigs/kwok/issues/1815">Issue #1815</a>에서 가져왔습니다.</p>
                 <div class="table-scroll">
         <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
@@ -132,13 +133,13 @@
                     <rect class="tip-hit" x="0" y="112" width="720" height="50" data-tip="Pod GPU&#10;5초당 증가량: 약 500"/>
                   </g>
                   </svg>
-                  <figcaption>Issue #1815에서 main으로 2회 Scrape한 결과의 증가량입니다. Node의 GPU Counter는 같은 Node의 Pod GPU Counter가 아니라 Node CPU Counter와 같은 속도로 증가했습니다.</figcaption>
+                  <figcaption>Issue #1815에서 main으로 2회 Scrape한 결과의 증가량입니다. Node의 GPU Counter는 같은 Node에 있는 Pod의 GPU Counter와 다르게 Node의 CPU Counter와 같은 속도로 증가했습니다.</figcaption>
                 </figure>
                 <p>Cluster에는 Node가 1개뿐이었고 Pod도 1개만 있었습니다.
                 따라서 Node의 GPU Counter는 Pod의 GPU Counter처럼 5초당 약 500씩 증가해야 했습니다.
                 실제로는 약 5만 증가했습니다.
                 Node 시계열은 Pod 시계열보다 Scrape 1회 먼저 시작합니다.
-                따라서 표에서는 절댓값이 아닌 증가량을 비교합니다.</p>
+                따라서 표는 절댓값 대신 증가량을 비교합니다.</p>
                 <p>함께 제공되는 <code>metrics-resource.yaml</code>에서는 <code>node.CumulativeUsage("cpu")</code>만 사용합니다.
                 따라서 기본 설정은 영향을 받지 않습니다.
                 Node 수준에서 두 번째 Resource를 추가하면 바로 버그가 나타납니다.</p>
@@ -146,7 +147,7 @@
                 <h2 id="cause">원인<a class="anchor" href="#cause" aria-label="이 절로 가는 링크">#</a></h2>
                 <p><code>nodeResourceCumulativeUsage</code>는 Server의 Map에 누적값을 저장하고 기존 항목이 있으면 호출할 때마다 <code>elapsed seconds * current usage</code>를 더합니다.
                 Container 수준의 Key는 <code>resource/namespace/pod/container</code>였습니다.
-                Pod 수준의 값은 각 Container의 값의 합입니다.
+                Pod 수준의 값은 각 Container 값의 합입니다.
                 따라서 이 두 수준에서는 이미 Resource별 누적값을 저장하고 있었습니다.
                 Node 수준의 Key는 Node 이름뿐이었습니다.</p>
                 <pre data-lang="go"><code class="language-go">now := time.Now()
@@ -232,14 +233,14 @@ if ok {
 </symbol><symbol id="kw1-i4" viewBox="0 0 16 16"><path fill="#d62976" d="M7 5a3 3 0 1 1 1.262 2.445L6.707 9l1.647 1.646-.708.708L6 9.707l-.793.793 1.647 1.646-.708.708L4.5 11.207l-1.146 1.147-.708-.708 4.909-4.908A3 3 0 0 1 7 5m3-2a2 2 0 1 0-.001 3.999A2 2 0 0 0 10 3"/></symbol><symbol id="kw1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7 5a3 3 0 1 1 1.262 2.445L6.707 9l1.647 1.646-.708.708L6 9.707l-.793.793 1.647 1.646-.708.708L4.5 11.207l-1.146 1.147-.708-.708 4.909-4.908A3 3 0 0 1 7 5m3-2a2 2 0 1 0-.001 3.999A2 2 0 0 0 10 3"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="392" rx="4" fill="none" stroke="#3a3340" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#1f5fa8"/><use href="#kw1-i0" x="6" y="6" width="16" height="16"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">Linux x86_64 머신</tspan></text><rect x="13" y="34" width="758" height="350" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#kw1-i1" x="17" y="37" width="20" height="20"/><text x="47" y="52" font-size="13" fill="#3a3340"><tspan font-weight="600">kwokctl 클러스터</tspan></text><rect x="25" y="72" width="734" height="140" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="25" y="72" width="26" height="26" fill="#C925D1"/><use href="#kw1-dt4" x="30" y="77" width="16" height="16"/><text x="59" y="90" font-size="13" fill="#3a3340"><tspan font-weight="600">수정 전</tspan></text><g transform="translate(-22.5 0)"><text x="280" y="114" font-size="11.5" fill="#6b6475" text-anchor="middle">node.CumulativeUsage 호출</text><text x="625" y="114" font-size="11.5" fill="#6b6475" text-anchor="middle">누적값 Map</text></g><rect x="25" y="226" width="734" height="140" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="25" y="226" width="26" height="26" fill="#C925D1"/><use href="#kw1-dt4" x="30" y="231" width="16" height="16"/><text x="59" y="244" font-size="13" fill="#3a3340"><tspan font-weight="600">수정 후</tspan></text><g transform="translate(-22.5 0)"><text x="280" y="268" font-size="11.5" fill="#6b6475" text-anchor="middle">node.CumulativeUsage 호출</text><text x="625" y="268" font-size="11.5" fill="#6b6475" text-anchor="middle">누적값 Map</text><g data-s="1"><g data-pulse="1:300"><use href="#kw1-i3" x="72.0" y="124" width="40" height="40"/><text x="92" y="182" font-size="13" fill="#3a3340" text-anchor="middle">node-0</text></g><path d="M116 144 C 140 144, 150 137, 176 137" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kw1-a)" data-draw="1:200"/><rect x="180" y="124" width="200" height="26" rx="13" fill="#ffffff" stroke="#3a3340" stroke-width="1.3"/><text x="280.0" y="141" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340" text-anchor="middle">cpu</text><path d="M116 144 C 140 144, 150 181, 176 181" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kw1-a)" data-draw="1:200"/><rect x="180" y="168" width="200" height="26" rx="13" fill="#ffffff" stroke="#3a3340" stroke-width="1.3"/><text x="280.0" y="185" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340" text-anchor="middle">nvidia.com/gpu</text><g data-pulse="1:700"><use href="#kw1-i3" x="72.0" y="278" width="40" height="40"/><text x="92" y="336" font-size="13" fill="#3a3340" text-anchor="middle">node-0</text></g><path d="M116 298 C 140 298, 150 291, 176 291" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kw1-a)" data-draw="1:600"/><rect x="180" y="278" width="200" height="26" rx="13" fill="#ffffff" stroke="#3a3340" stroke-width="1.3"/><text x="280.0" y="295" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340" text-anchor="middle">cpu</text><path d="M116 298 C 140 298, 150 335, 176 335" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#kw1-a)" data-draw="1:600"/><rect x="180" y="322" width="200" height="26" rx="13" fill="#ffffff" stroke="#3a3340" stroke-width="1.3"/><text x="280.0" y="339" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340" text-anchor="middle">nvidia.com/gpu</text><g data-badge="1"><circle cx="116" cy="124" r="9" fill="#5b2a86"/><text x="116" y="128" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M380 137 C 440 137, 450 159, 496 159" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#kw1-p)" data-draw="2:0"/><path d="M380 181 C 440 181, 450 159, 496 159" fill="none" stroke="#d62976" stroke-width="1.6" marker-end="url(#kw1-p)" data-draw="2:250"/><g data-pulse="2:700"><rect x="500" y="134" width="250" height="50" rx="4" fill="#fde9ef" stroke="#d62976" stroke-width="1.3"/><use href="#kw1-i4" x="510" y="142" width="18" height="18"/><text x="536" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340">key: node-0</text><text x="536" y="173" font-size="11.5" fill="#d62976">두 호출이 항목 1개를 공유</text></g><path d="M380 291 H 496" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#kw1-b)" data-draw="2:300"/><g data-pulse="2:1000"><rect x="500" y="278" width="250" height="26" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><use href="#kw1-i5" x="510" y="282.0" width="18" height="18"/><text x="536" y="295.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340">key: cpu, node-0</text></g><path d="M380 335 H 496" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#kw1-b)" data-draw="2:550"/><g data-pulse="2:1250"><rect x="500" y="322" width="250" height="26" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><use href="#kw1-i5" x="510" y="326.0" width="18" height="18"/><text x="536" y="339.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#3a3340">key: nvidia.com/gpu, node-0</text></g><g data-badge="2"><circle cx="750" cy="134" r="9" fill="#5b2a86"/><text x="750" y="138" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g></g></g></svg>
                   <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
                   <ol class="fp-steps"><li><span>두 행 모두 node-0에 대해 cpu와 nvidia.com/gpu로 node.CumulativeUsage를 호출합니다.</span></li><li><span>변경 전에는 두 호출이 node-0을 Key로 하는 항목 하나를 가리킵니다.<br>변경 후에는 Resource마다 Resource와 node-0을 Key로 하는 별도 항목이 있습니다.</span></li></ol>
-                  <figcaption>변경 전에는 Node의 모든 Resource가 누적값 1개를 공유했습니다. 변경 후에는 Node의 Resource마다 별도 항목을 사용합니다. Node capacity에 <code>nvidia.com/gpu: "8"</code>을 설정하고 GPU Hardware 없이 binary runtime에서 실행했습니다.</figcaption>
+                  <figcaption>변경 전에는 Node의 모든 Resource가 누적값 1개를 공유했습니다. 변경 후에는 Node의 Resource마다 별도 항목을 사용합니다. Node Capacity에 <code>nvidia.com/gpu: "8"</code>을 설정하고 GPU Hardware 없이 Binary Runtime에서 실행했습니다.</figcaption>
                 </figure>
                 <h2 id="alternatives-i-did-not-take">바뀐 점: 선택하지 않은 대안<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 링크">#</a></h2>
                 <p><strong>형식을 지정한 String Key.</strong>
                 Issue에서 <code>fmt.Sprintf("%s/%s", resourceName, nodeName)</code>를 제안하고 PR을 작성하겠다고 했습니다.
                 wzshiming은 버그가 맞으며 PR을 환영한다고 답했고 대신 <code>struct {resource, node string}</code> Key를 제안했습니다.
                 저는 Struct를 사용했습니다.
-                PR 본문에는 이 변경에 따른 결과가 1가지 나와 있습니다.
+                PR 본문에는 이 변경에 따른 결과가 한 가지 나와 있습니다.
                 Node 누적값을 별도 Map에 저장하므로 Node Key가 Container Key와 충돌할 수 없습니다.
                 Issue의 대화에는 Struct를 선택한 이유가 더 나오지 않으므로 저도 다른 이유를 덧붙이지 않습니다.</p>
                 <p><strong>더 넓은 범위의 정리 작업.</strong>
@@ -298,7 +299,7 @@ type nodeCumulativeKey struct {
                 <p>wzshiming은 2026년 11월 19일에 Comment 2개를 남겨 변경을 요청했습니다.
                 같은 날 저는 <code>6795efd</code>를 Push했고 이후 wzshiming은 <code>/ok-to-test</code> Comment를 남겼습니다.
                 저는 <code>/retest</code>를 두 번 실행했습니다.
-                <a href="https://github.com/kubernetes-sigs/kwok/commit/00884199a588d5dee530cc456312a63fc5780f53">wzshiming은 <code>/approve</code>과 <code>/lgtm</code> Comment를 남겼고 Merge Bot은 UTC 09:16에 PR을 <code>0088419</code><span class="em-hot">로 병합했습니다</span>.</a>
+                <a href="https://github.com/kubernetes-sigs/kwok/commit/00884199a588d5dee530cc456312a63fc5780f53">wzshiming은 <code>/approve</code>와 <code>/lgtm</code> Comment를 남겼고 Merge Bot은 UTC 09:16에 PR을 <code>0088419</code><span class="em-hot">로 병합했습니다</span>.</a>
                 PR 페이지에 표시된 Check 23개는 모두 성공했습니다.</p>
                 <h2 id="what-this-does-not-claim">주장하지 않는 것<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
                 <ul>

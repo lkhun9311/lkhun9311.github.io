@@ -99,12 +99,12 @@
 
         <p>On a single-node kind cluster with no GPU and a <code>pause</code> container as the workload I reproduced that a PodGroup whose policies have only a <code>labelSelector</code> and
         <code>minSubGroups: 1</code> never schedules. The pods stayed Pending and the scheduler skipped
-        the job in every cycle and the same PodGroup with <code>matchLabelKeys</code> added ran at once.
+        the job in every cycle. The same PodGroup with <code>matchLabelKeys</code> added ran at once.
         The fix is a five-line change from a length check to a nil check.</p>
 
-        <p>This post follows that bug from the reproduction to the merged change, the behaviour change the
-        PR asks the maintainers about, and what the unit test and the kind runs do and do not show. The
-        merged diff adds 53 lines and removes 4. 48 of the added lines are one test.</p>
+        <p>This post follows that bug from the reproduction to the merged change. It covers the behaviour change the
+        PR asks the maintainers about and what the unit test and the kind runs do and do not show. The
+        merged diff adds 53 lines and removes 4. One test makes up 48 of the added lines.</p>
 
 <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
@@ -119,7 +119,7 @@
           Not enough valid subGroups of each task for gang-scheduling</code>.</li>
           <li>The log showed each pod matching its own policy's selector and then reporting that it uses
           the default subjob group. The prefill pod matched the <code>prefill</code> selector and was still
-          checked against <code>decode</code> and so the match had been dropped.</li>
+          checked against <code>decode</code>. So the match had been dropped.</li>
           <li>As a control on the same cluster the same PodGroup with
           <code>matchLabelKeys: ["role-name"]</code> on both policies had both pods Running after 2
           seconds.</li>
@@ -128,12 +128,12 @@
         <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The analysis in the issue was right and I confirmed it against the code. The function
-        <code>getSubJobMatchValues</code> returns three kinds of result. A nil slice means the pod does not match the policy either because the selector misses or a required label is absent. A non-empty slice
+        <code>getSubJobMatchValues</code> returns three kinds of result. A nil slice means the pod does not match the policy because either the selector misses or a required label is absent. A non-empty slice
         holds the label values that name the sub-group. An empty non-nil slice means the pod matches a
         policy that has no <code>matchLabelKeys</code>.</p>
 
         <p>The caller <code>getOrCreateSubJob</code> tested <code>len(matchValues) &gt; 0</code>. That reads the
-        empty slice as no match for that policy and so the pod fell through. Since no other policy took the pod it went to the default subJob and the policy ended up with no subJob of its own. The job still expects <code>minSubGroups</code> sub-groups per policy and so <code>CheckSubJobValid</code> failed in the gang plugin on every cycle. The code blocks only when
+        empty slice as no match for that policy. So the pod fell through. Since no other policy took the pod it went to the default subJob and the policy ended up with no subJob of its own. The job still expects <code>minSubGroups</code> sub-groups per policy. So <code>CheckSubJobValid</code> failed in the gang plugin on every cycle. The code blocks only when
         <code>minSubGroups</code> is greater than zero. I read that from the code and did not run it with
         <code>minSubGroups: 0</code>.</p>
 
@@ -239,17 +239,17 @@
         <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>Leave the default group as the intended fallback.</strong> The old comment on
-        <code>getSubJobMatchValues</code> said an empty slice means "the default group" and so the fallback may have been written on purpose. I did not read it as a decision to keep because with that fallback a
+        <code>getSubJobMatchValues</code> said an empty slice means "the default group". So the fallback may have been written on purpose. I did not read it as a decision to keep because with that fallback a
         selector-only policy with <code>minSubGroups</code> above zero can never be satisfied. The API comment
         describes <code>matchLabelKeys</code> as a refinement of the pods that match <code>labelSelector</code> and the design document says a pod that matches a policy gets a SubJob of that policy. I followed
         those two and asked the maintainers to confirm in the PR.</p>
 
         <p><strong>Make selector-only policies valid without a sub-group.</strong> This would relax the
         validity check instead of the assignment. The PR does not do this. The pods would still sit in the
-        default subJob and the policy would have no subJob for the rest of the scheduler to use. The assignment is where the empty slice was misread. This is my reasoning and not a design the maintainers discussed in public.</p>
+        default subJob and the policy would have no subJob for the rest of the scheduler to use. The assignment is where the empty slice was misread. This is my own reasoning. It is not a design the maintainers discussed in public.</p>
 
         <p>Support more than one sub-group for such a policy. Without
-        <code>matchLabelKeys</code> there is nothing to split the pods on and so a policy has at most one subJob
+        <code>matchLabelKeys</code> there is nothing to split the pods on. So a policy has at most one subJob
         and <code>minSubGroups</code> above 1 still cannot be met. The PR says so and leaves it.</p>
 
         <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
@@ -261,15 +261,15 @@
 
         <p>One consequence is spelled out in the PR as a behaviour change. Policies are checked in order and
         the first match wins. A policy without <code>matchLabelKeys</code> used to be skipped for every pod. Now it takes every pod its selector matches and every pod if it has no selector or an empty one.
-        It now takes those pods if such a policy comes before another policy that selects the same pods.
+        If such a policy comes before another policy that selects the same pods it now takes those pods.
         I checked it with a throwaway unit probe of my own that is not part of the PR or the public record.
         With a catch-all policy placed before a <code>matchLabelKeys</code> policy that has
         <code>minSubGroups: 1</code> the job was valid on master and was not valid with the change. The PR
         describes this and asks whether overlapping policies should be handled differently. The public
         thread has no answer to that question or to the one about the old fallback. JesseStutler approved
-        and wrote "Thanks!" and so what the record shows is an approval of the change as written.</p>
+        and wrote "Thanks!". So the record shows an approval of the change as written.</p>
 
-        <p>The PR also notes that the job controller always sets <code>matchLabelKeys</code> for partition policies and so PodGroups created for Volcano Jobs do not take this path. That is from reading the
+        <p>The PR also notes that the job controller always sets <code>matchLabelKeys</code> for partition policies. So PodGroups created for Volcano Jobs do not take this path. That is from reading the
         controller code and I did not run it.</p>
 
         <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
@@ -311,7 +311,7 @@
         and then replaced only the scheduler image. Both pods of the same PodGroup (with the same UID) were bound within a second of the new scheduler starting and the PodGroup then showed Running.</p>
 
         <p>The conditions that matter are the same as in the reproduction. One node, a <code>pause</code>
-        container, and no GPU. The PR reports one outcome for each case and does not give a repeat count and so none of it is a rate or a distribution.</p>
+        container, and no GPU. The PR reports one outcome for each case and does not give a repeat count. So none of it is a rate or a distribution.</p>
 
         <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
@@ -329,7 +329,7 @@
           <li>The issue reports Volcano 1.14.2 and the same comparison exists on the release-1.14, 1.15 and
           1.16 branches. I reproduced only on master at <code>993abc8</code>. JesseStutler asked the bot for
           cherry-picks to those three branches and the bot opened #6396, #6397 and #6398. They show as merged. I did not rerun the reproduction on any release branch.</li>
-          <li>The kind image was built from my branch before the PR was merged and so the merged commit
+          <li>The kind image was built from my branch before the PR was merged. So the merged commit
           <code>2006640</code> itself was not the commit I ran on the cluster.</li>
           <li>JesseStutler approved the PR. The design question about the old fallback and the overlap change
           were left in the PR description and the public record has no maintainer answer to them.</li>
@@ -342,9 +342,9 @@
           <li>A PodGroup whose policies had a <code>labelSelector</code> and no <code>matchLabelKeys</code> was never
           scheduled when <code>minSubGroups</code> was above zero because an empty non-nil slice meaning
           "matched" was read as "no match".</li>
-          <li>The fix checks for nil and so pods that match such a policy share one subJob of it. I corrected the comment and the log that had described the old behaviour.</li>
+          <li>The fix checks for nil. So pods that match such a policy share one subJob of it. I corrected the comment and the log that had described the old behaviour.</li>
           <li>On a single-node kind cluster the same PodGroup's pods went from Pending to Running with only the
-          scheduler image replaced and with <code>minSubGroups: 1</code> a policy with no pod still blocks the job.</li>
+          scheduler image replaced. With <code>minSubGroups: 1</code> a policy with no pod still blocks the job.</li>
           <li>The overlap case (where an earlier policy without <code>matchLabelKeys</code> takes pods a later one used to get) is a behaviour change that the PR states and the maintainers have not ruled on in
           public.</li>
         </ul>

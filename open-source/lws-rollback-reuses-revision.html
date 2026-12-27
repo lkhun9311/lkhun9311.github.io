@@ -102,16 +102,16 @@
 
         <p>The fix reuses the existing revision when a rollback produces a template that already has one instead of creating a new one.</p>
 
-        <p>This post follows that bug from the reproduction to the merged change, the cases the fix
-        handles differently, and what the tests and the kind runs do and do not show. The merged diff
+        <p>This post follows that bug from the reproduction to the merged change. It also covers the cases the fix
+        handles differently and what the tests and the kind runs do and do not show. The merged diff
         adds 392 lines and removes 4, and 351 of the added lines are tests.</p>
 
 <h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
         <p>Take a LeaderWorkerSet on template A and update it to template B. Revert it to A before the rolling update finishes. The controller created a new ControllerRevision for A even though A's
-        revision still existed because revisions are truncated only when an update completes.</p>
+        revision still existed. Revisions are truncated only when an update completes.</p>
 
-        <p>When the rollback completed truncation deleted B's revision and kept both copies of A. It deletes only revisions under a different key. From then on every <code>GetRevision</code>
+        <p>Truncation after the completed rollback deleted B's revision and kept both copies of A. It deletes only revisions under a different key. From then on every <code>GetRevision</code>
         for A's key found two revisions and logged at ERROR level with a nil error:</p>
 
         <pre data-lang="text"><code>ERROR  More than one revision exists for the given template hash; returning the latest revision</code></pre>
@@ -177,7 +177,7 @@
         <p>Both <code>Reconcile</code> and <code>reconcileHash</code> now call
         <code>createUpdatedRevision</code>. The production change is 41 added and 4 removed lines in two
         files. It looks up a revision under the updated revision's key and returns it when the data is
-        equal and it records placement. Otherwise it creates one as before. The one exception is an equal revision without the marker and is described below. The
+        equal and it records placement. Otherwise it creates one as before. An equal revision without the marker is the one exception and is described below. The
         <code>CreatingRevision</code> event is now recorded only when a revision is actually created and a reuse is logged at V(2).</p>
 
         <figure class="diagram fig-play fp-trail">
@@ -202,7 +202,7 @@
 
         <p>I agreed there was no reason to keep it. The fallback now creates the new revision first then deletes the unmarked one and ignores NotFound. It does this only when the revision under the key
         has equal data and no marker. <code>GetRevision</code> already returned the new one and equal data means there is no <code>placementPolicy</code>. So marking it changes no placement. The error is returned and the next reconcile reuses the marked revision if the delete fails. That
-        went in as <code>d9f4099</code> and <code>6ead8ef8</code> added the Hash rollback test.
+        went in as <code>d9f4099</code>. <code>6ead8ef8</code> added the Hash rollback test.
         The earlier <code>c69df9e</code> had added the event check that a review comment on 20 November
         asked for.</p>
 
@@ -219,7 +219,7 @@
           <li>Integration test on envtest 1.37.0. The new entry rolls a 4-replica LWS from A to B,
           updates group 3 to B, reverts to A and finishes the rollout. On main it fails at the revert
           step with <code>expected 2 revisions, got 3 instead</code>. With the change it passes.</li>
-          <li>kind. I reran the issue's scripts Ordinal and Hash with the change on a new cluster.</li>
+          <li>kind. I reran the issue's Ordinal and Hash scripts with the change on a new cluster.</li>
         </ul>
 
         <figure class="diagram">
@@ -238,7 +238,7 @@
         when <code>CreateRevision</code> is put back.</p>
 
         <p>The kind runs used the same cluster setup as the reproduction: kind v0.33.0, Kubernetes
-        v1.37.0, two manager replicas, the <code>pause</code> workload. Counts are of the ERROR line on each manager pod and the run with the change was made on my local commit of the fix before the
+        v1.37.0, two manager replicas, the <code>pause</code> workload. Counts are of the ERROR line on each manager pod. The run with the change used my local commit of the fix before the
         PR was pushed:</p>
 
         <div class="table-scroll">
@@ -269,7 +269,7 @@
           latency, throughput or rollout speed.</li>
           <li><strong>The kind runs do not cover the final code.</strong> They ran against my first local
           commit of the fix. The delete-the-unmarked-revision fallback and the extra tests were added afterwards and are checked by unit tests. The envtest suite passed on the final code but there was no new kind run.</li>
-          <li>The numbers in the table are from one run each on one cluster. They are counts and not a distribution.</li>
+          <li>The numbers in the table are from one run each on one cluster. They are counts. They are not a distribution.</li>
           <li>The change does not clean up duplicates that already exist. They are still removed only
           when an update to a different revision key completes.</li>
           <li>The unmarked-revision scenario is the reviewer's analysis of released controller behaviour and was confirmed by their throwaway test and by the unit test I added for it. I did not upgrade a
