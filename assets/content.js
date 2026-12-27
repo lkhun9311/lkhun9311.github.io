@@ -662,8 +662,9 @@
       /* Writing과 같은 축으로 나눈다 — 섹션마다 기준이 달라지면 왼쪽 레일을 매번 다시 배운다.
          The company work is backend, control plane and operations of an IaaS platform, and both projects carry monitoring (user correction, 2026-12-11). */
       tagGroups: {
-        "Area": ["GPU", "Kubernetes", "Backend", "IaaS", "Control Plane"],
-        "Perspective": ["Observability", "Operations"]
+        /* Tags name what a hiring reader scans for: the role area, the systems and the engineering qualities (user request, 2026-12-27). */
+        "Area": ["AI Infrastructure", "LLM Serving", "GPU Scheduling", "Kubernetes", "Multi-Tenancy", "OpenStack", "Private Cloud", "Backend"],
+        "Perspective": ["High Availability", "Performance", "Observability"]
       },
       items: [
         {
@@ -679,7 +680,7 @@
           desc: "A control-plane project for GPU-based AI workloads, focused on node readiness, tenant-level GPU governance, admission control, inference workload management, and operational observability.",
           desc_ko: "GPU 기반 AI 워크로드를 위한 Control Plane 프로젝트입니다. Node 준비 상태, 테넌트 단위 GPU 거버넌스, 어드미션 제어, 추론 워크로드 관리, 운영 관측을 다룹니다.",
           desc_ja: "GPUベースのAIワークロード向けコントロールプレーンのプロジェクトです。ノードの準備状態、テナント単位のGPU管理、アドミッション制御、推論ワークロード管理、運用時の可観測性に重点を置いています。",
-          tags: ["GPU", "Kubernetes", "Control Plane", "Observability"],
+          tags: ["AI Infrastructure", "LLM Serving", "GPU Scheduling", "Kubernetes", "Multi-Tenancy", "Observability"],
           /* Only the stack a hiring reader looks for, each checked against go.mod and the repository on main (user request, 2026-12-27). */
           stacks: [["Go", "go"], ["Kubernetes", "kubernetes"], ["Kueue", "kueue"], ["vLLM", "vllm"], ["Amazon EKS", "eks"], ["Terraform", "terraform"], ["Argo CD", "argocd"], ["Prometheus", "prometheus"], ["OpenTelemetry", "opentelemetry"]]
         },
@@ -696,7 +697,7 @@
           desc: "Software engineering experience across an OpenStack-based private cloud, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
           desc_ko: "OpenStack 기반 Private Cloud 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
           desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むOpenStackベースのプライベートクラウド基盤システム全般のソフトウェア開発経験。",
-          tags: ["OpenStack", "Kubernetes", "IaaS", "Backend", "Control Plane", "Operations", "Observability"],
+          tags: ["OpenStack", "Private Cloud", "Backend", "High Availability", "Performance", "Observability"],
           /* Areas such as IaaS, Monitoring and Operations are tags, not technologies, so they left the stack (user request, 2026-12-27). */
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Go", "go"], ["Python", "python"]]
         }
