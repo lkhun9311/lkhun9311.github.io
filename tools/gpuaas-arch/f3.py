@@ -19,7 +19,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga3'):
     b = spread(205, 582, 7)
     nodes += N('q', b[0], ym, 'tag', 'Quarantine', fx=fx_pulse(2, 0))
     nodes += N('dis', b[1], ym, 'pod', 'Displace\n(opt-in flag)', fx=fx_pulse(3, 0))
-    nodes += N('sur', b[2], yt, 'refresh', 'Surge\n(single replica)', fx=fx_pulse(3, 500))
+    nodes += N('sur', b[2], yt, 'refresh', 'Surge\n(1 replica)', fx=fx_pulse(3, 500))
     nodes += N('evi', b[2], yb, 'api', 'Eviction API\n(otherwise)', fx=fx_pulse(3, 500))
     nodes += N('a10', b[3], ym, 'g5', 'Healthy A10G', fx=fx_pulse(3, 1000))
     nodes += N('vl', b[4], ym, 'vllm', 'vLLM', fx=fx_pulse(3, 1300))
@@ -50,7 +50,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga3'):
           + F.num(*mid('q', 'dis'), 3))
     s4 = C('gw', 'es', 'l', 'r', color=REQ, fx=fx_draw(4, 0)) + C('es', 'vl', 'l', 'r', color=REQ, fx=fx_draw(4, 500)) + F.num(*mid('es', 'gw'), 4)
     xm = (P_['rf'][0] + P_['ret'][0]) / 2
-    s5 = (C('nh', 'dw', 'r', 'l', color=CTRL, fx=fx_draw(5, 0), via=[(201, P_['nh'][1]), (201, P_['dw'][1])])
+    s5 = (C('nh', 'dw', 'r', 'l', color=CTRL, fx=fx_draw(5, 0), via=[(186, P_['nh'][1]), (186, P_['dw'][1])])
           + C('rf', 'ret', 'r', 'l', color=CTRL, fx=fx_draw(5, 600), via=[(xm, P_['rf'][1]), (xm, P_['ret'][1])])
           + C('dw', 'ret', 'r', 'l', color=CTRL, fx=fx_draw(5, 600), via=[(xm, P_['dw'][1]), (xm, P_['ret'][1])])
           + C('ret', 'stop', color=CTRL, fx=fx_draw(5, 1000)) + F.num(*mid('ret', 'stop'), 5))

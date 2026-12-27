@@ -30,7 +30,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga2'):
     tb = spread(1, 520, 6)
     ty = 315
     for i, (k, ic, nm) in enumerate([('ns', 'ns', 'Namespace'), ('np', 'netpol', 'NetworkPolicy'), ('psp', 'psp', 'Pod Security'),
-                                     ('rq', 'quota', 'ResourceQuota'), ('rl', 'role', 'RBAC Role'), ('ad', 'checklist', 'Admission policy')]):
+                                     ('rq', 'quota', 'ResourceQuota'), ('rl', 'role', 'RBAC Role'), ('ad', 'checklist', 'Admission\npolicy')]):
         nodes += N(k, tb[i], ty, ic, nm, fx=fx_pulse(4, 250 * i))
     ha = spread(529, 258, 2)
     nodes += N('gw3', ha[0], ty, 'deploy', 'Gateway x3', fx=fx_pulse(6, 0))

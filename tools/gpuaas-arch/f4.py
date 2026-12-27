@@ -57,7 +57,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
     nodes += N('f3a', f3[0], y4, 'db', 'Ledger replaced', fx=fx_pulse(6, 0))
     nodes += N('f3b', f3[1], y4, 'warning', 'ingest_gaps', mono=True, fx=fx_pulse(6, 500))
     y5 = ny(R5)
-    r5 = spread(1, 440, 5)
+    r5 = [50, 132, 214, 296, 378]
     nodes += N('ro', r5[0], y5, 'warning', 'FAILED\nexecution', fx=fx_pulse(7, 0))
     nodes += N('rl', r5[1], y5, 'refresh', 'Relaunch', fx=fx_pulse(7, 400))
     nodes += N('rr', r5[2], y5, 'calc', 'Re-rate\nthe window', fx=fx_pulse(7, 800))
@@ -78,7 +78,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
     s2 = (C('sql', 'exp', color=U, fx=fx_draw(2, 0)) + C('exp', 'pull', color=U, fx=fx_draw(2, 400)) + C('pull', 'api', color=U, fx=fx_draw(2, 800))
           + C('api', 'pgl', color=U, fx=fx_draw(2, 1200)) + F.num(*mid('sql', 'exp'), 2))
     s3 = (C('pgl', 'us', color=U, fx=fx_draw(3, 0))
-          + C('us', 'job', 'r', 't', color=U, fx=fx_draw(3, 400), via=[(778, P_['us'][1]), (778, 109), (P_['job'][0], 109)])
+          + C('us', 'job', 'r', 't', color=U, fx=fx_draw(3, 400), via=[(778, P_['us'][1]), (778, 109), (P_['job'][0] + 18, 109), (P_['job'][0] + 18, P_['job'][1] - 21)]) .replace(f'L{P_["job"][0]:.1f} {P_["job"][1]-21:.1f}"', '"')
           + C('job', 'pgi', color=U, fx=fx_draw(3, 900)) + C('pgi', 'inv', color=U, fx=fx_draw(3, 1300)) + C('inv', 'pay', color=U, fx=fx_draw(3, 1700))
           + C('cj', 'job', color=CTRL, fx=fx_draw(3, 300)) + F.num(*mid('pgl', 'us'), 3))
     s4 = ''
@@ -87,17 +87,20 @@ def build(tr=lambda s: s, title='', desc='', P='ga4'):
         s4 += C(keys[i], keys[i + 1], color=U, fx=fx_draw(4, 350 * i))
     s4 += F.num(*mid('w', 'cu'), 4)
     s5 = ''
-    for k, o in [('cu', 'o1'), ('cr', 'o2'), ('bm', 'mm'), ('fr', 'rn')]:
-        s5 += C(k, o, 'r', 'r', color=BLOCK, fx=fx_draw(5, 300 * ['cu', 'cr', 'bm', 'fr'].index(k)),
-                via=[(P_[k][0] + 58, P_[k][1]), (P_[k][0] + 58, P_[o][1])])
-    s5 += C('fin', 'fi', 'r', 'r', color=STATE, fx=fx_draw(5, 1300), via=[(P_['fin'][0] + 58, P_['fin'][1]), (P_['fin'][0] + 58, P_['fi'][1])])
+    def branch(k, o, col, d):
+        xm = P_[k][0] + 58
+        x0 = P_[k][0] + 21 if k == 'fin' else xm
+        return (f'<path d="M{x0} {P_[k][1]} L{xm} {P_[k][1]} L{xm} {P_[o][1]} L{P_[o][0] + 21:.1f} {P_[o][1]}" fill="none" stroke="{col}" stroke-width="1.6" '
+                f'marker-end="url(#{F.P}-{"blk" if col == BLOCK else "sta"})"{fx_draw(5, d)}/>')
+    for i, (k, o) in enumerate([('cu', 'o1'), ('cr', 'o2'), ('bm', 'mm'), ('fr', 'rn')]):
+        s5 += branch(k, o, BLOCK, 300 * i)
+    s5 += branch('fin', 'fi', STATE, 1300)
     s5 += F.num(P_['o1'][0] - 34, P_['o1'][1] - 14, 5)
     s6 = (C('f1a', 'f1b', color=BLOCK, fx=fx_draw(6, 0)) + C('f2a', 'f2b', color=BLOCK, fx=fx_draw(6, 0)) + C('f3a', 'f3b', color=BLOCK, fx=fx_draw(6, 0))
           + F.num(*mid('f1a', 'f1b'), 6))
     s7 = (C('ro', 'rl', color=BLOCK, fx=fx_draw(7, 0)) + C('rl', 'rr', color=CTRL, fx=fx_draw(7, 400)) + C('rr', 'rc2', color=CTRL, fx=fx_draw(7, 800))
           + C('rc2', 'irc', color=STATE, fx=fx_draw(7, 1200)) + F.num(*mid('rl', 'rr'), 7))
-    s8 = (C('tn', 'iap', color=REQ, fx=fx_draw(8, 0)) + C('iap', 'tiv', color=REQ, fx=fx_draw(8, 400)) + C('iap', 'dn', 'r', 'l', color=BLOCK, fx=fx_draw(8, 800),
-                via=[((P_['iap'][0] + P_['tiv'][0]) / 2, P_['iap'][1]), ((P_['iap'][0] + P_['tiv'][0]) / 2, P_['dn'][1])])
+    s8 = (C('tn', 'iap', color=REQ, fx=fx_draw(8, 0)) + C('iap', 'tiv', color=REQ, fx=fx_draw(8, 400)) + f'<path d="M{(P_["iap"][0] + P_["tiv"][0]) / 2} {P_["iap"][1]} L{(P_["iap"][0] + P_["tiv"][0]) / 2} {P_["dn"][1]} L{P_["dn"][0] - 21:.1f} {P_["dn"][1]}" fill="none" stroke="{BLOCK}" stroke-width="1.6" marker-end="url(#{F.P}-blk)"{fx_draw(8, 800)}/>'
           + F.num(*mid('tn', 'iap'), 8))
     return F.svg('-8 -8 800 744', title, desc, [s1, s2, s3, s4, s5, s6, s7, s8], F.allmarkers(), base=base)
 
