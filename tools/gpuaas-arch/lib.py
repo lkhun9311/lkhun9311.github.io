@@ -118,7 +118,7 @@ def _legend(self, vb, body):
         lab = self.tr(t)
         out += f'<path d="M{x} {y+6} L{x+22} {y+6}" stroke="{c}" stroke-width="1.8" fill="none" marker-end="url(#{self.P}-{ {REQ:"req",USAGE:"use",CTRL:"ctl",BLOCK:"blk",STATE:"sta"}[c] })"/>'
         out += f'<text x="{x+28}" y="{y+10}">{html.escape(lab, quote=False)}</text>'
-        x += 28 + 6.2 * len(lab) + 16
+        x += 28 + sum(11.5 if ord(ch) > 0x2e80 else 6.2 for ch in lab) + 16
     out += '</g>'
     return out, f'{x0:g} {y0:g} {w:g} {h+26:g}'
 
