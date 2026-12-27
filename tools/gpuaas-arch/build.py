@@ -174,7 +174,7 @@ if __name__ == '__main__':
     body = build_en(figs)
     import lib
     body = lib.sprite() + '\n\n' + body
-    old = dict(title="Can a Tenant Reach Its Neighbour's Model or Secrets? All 116 Records of an EKS Isolation Contract Came Out as Expected",
+    old = dict(title="Can a Tenant Reach Its Neighbour's Model or Secrets?",
                desc="Two tenants share one EKS cluster, and the boundary between them was scored at the Gateway, NetworkPolicy and RBAC with records that must pass and records that must be refused. In a 2026-12-13 run that recreated every Pod, overrode and restored the policies and added a real vLLM engine on one A10G, all 116 scored records came out as expected.")
     out = sys.argv[1] if len(sys.argv) > 1 else WT + 'writing/' + C.SLUG + '.html'
     assemble('en', C, figs, body, out, WT + 'writing/tenant-isolation-contract-eks.html', old)

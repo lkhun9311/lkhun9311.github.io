@@ -41,24 +41,6 @@ END = {"ko": re.compile(r"[다요]\.$"), "en": re.compile(r"[.?]$"), "ja": re.co
 #   목록 안에 부제가 없으면  : 전환을 마쳤다는 뜻이므로 목록에서 지우라고 실패
 # 뒤쪽이 없으면 목록이 조용히 낡아 「안 걸림」과 「통과」를 구분할 수 없게 된다.
 SUBTITLE_GRANDFATHERED = {
-    "a-schedule-that-failed-in-silence.html",
-    "a-schedule-that-failed-in-silence.ja.html",
-    "instance-ha-2-what-each-signal-can-say.html",
-    "instance-ha-2-what-each-signal-can-say.ja.html",
-    "instance-ha-5-quorum-does-not-cut-power.html",
-    "instance-ha-5-quorum-does-not-cut-power.ja.html",
-    "instance-ha-6-100-seconds-is-a-service-decision.html",
-    "instance-ha-6-100-seconds-is-a-service-decision.ja.html",
-    "the-history-tab-that-had-a-hole.html",
-    "the-history-tab-that-had-a-hole.ja.html",
-    "the-only-control-that-caught-something.html",
-    "the-only-control-that-caught-something.ja.html",
-    "the-only-control-that-caught-something.ko.html",
-    "validation-failed-is-not-invalid.html",
-    "validation-failed-is-not-invalid.ja.html",
-    "validation-failed-is-not-invalid.ko.html",
-    "what-recovery-leaves-behind.html",
-    "what-recovery-leaves-behind.ja.html",
 }
 
 # content.js 에 실제로 있는 태그 — 「눌러도 안 걸러지는 태그」를 잡으려면 이것이 필요하다.
