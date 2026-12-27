@@ -410,7 +410,7 @@
         },
         {
           title: "Why did SGLang's queued requests count twice under priority scheduling?",
-          title_ko: "Priority를 쓰자 SGLang 대기 요청은 왜 두 번 집계됐을까",
+          title_ko: "Priority를 쓰자 SGLang 대기 요청은 왜 두 번 집계됐을까?",
           title_ja: "なぜ Priority Scheduling を有効にすると SGLang の待機リクエストが二重に数えられたのか？",
           url: "open-source/model-serving-signals-sglang-priority-total.html",
           source: "oss", sourceLabel: "Open Source", project: "model-serving-signals",
@@ -449,7 +449,7 @@
         },
         {
           title: "Why did one line with max_tokens 1e400 stop a whole llm-d batch?",
-          title_ko: "max_tokens에 1e400을 넣자 왜 llm-d Batch 전체가 멈췄을까",
+          title_ko: "max_tokens에 1e400을 넣자 왜 llm-d Batch 전체가 멈췄을까?",
           title_ja: "max_tokens 1e400 の1行はなぜ llm-d の Batch 全体を止めたのか？",
           url: "open-source/llm-d-batch-gateway-request-numbers.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -488,7 +488,7 @@
         },
         {
           title: "Why did the llm-d router hold gRPC streaming responses until the stream ended?",
-          title_ko: "llm-d Router는 왜 gRPC Stream 종료까지 응답을 보류했을까",
+          title_ko: "llm-d Router는 왜 gRPC Stream 종료까지 응답을 보류했을까?",
           title_ja: "なぜ llm-d router は gRPC のストリーミングレスポンスをストリームの終了まで保持していたのか？",
           url: "open-source/llm-d-router-passthrough-streaming.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -540,7 +540,7 @@
         },
         {
           title: "Why did llm-d-inference-sim count rejected requests as started?",
-          title_ko: "llm-d-inference-sim은 왜 거부된 요청을 시작 건수에 포함했을까",
+          title_ko: "llm-d-inference-sim은 왜 거부된 요청을 시작 건수에 포함했을까?",
           title_ja: "llm-d-inference-sim はなぜ拒否したリクエストを開始済みとして集計したのか？",
           url: "open-source/inference-sim-started-requests-only.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -553,7 +553,7 @@
         },
         {
           title: "Why did llm-d's P2P connector report the decode pod's cached tokens to the client?",
-          title_ko: "llm-d P2P Connector는 왜 decode Pod의 Cache 적중 수를 보고했을까",
+          title_ko: "llm-d P2P Connector는 왜 decode Pod의 Cache 적중 수를 보고했을까?",
           title_ja: "llm-d の P2P Connector はなぜ decode Pod の Cache ヒットトークン数を Client に報告していたのか？",
           url: "open-source/llm-d-router-prefill-cached-tokens.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -579,7 +579,7 @@
         },
         {
           title: "Why did llm-d's precise prefix cache subscribe to no pods in pull mode?",
-          title_ko: "llm-d Prefix Cache의 Pull Mode에서 왜 구독이 누락됐을까",
+          title_ko: "llm-d Prefix Cache의 Pull Mode에서 왜 구독이 누락됐을까?",
           title_ja: "llm-d の精密 Prefix Cache はなぜ Pull Mode でどの Pod も Subscribe しなかったのか？",
           url: "open-source/llm-d-router-pull-mode-kv-events.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -605,7 +605,7 @@
         },
         {
           title: "Why did a KV offload cache reset read sliding-window blocks the scheduler had already freed?",
-          title_ko: "KV offload Cache를 초기화하면 vLLM Scheduler는 왜 해제된 Block을 읽었을까",
+          title_ko: "KV offload Cache를 초기화하면 vLLM Scheduler는 왜 해제된 Block을 읽었을까?",
           title_ja: "KV offload Cache を Reset すると Scheduler はなぜ解放済みの sliding-window Block を読んだのか？",
           url: "open-source/vllm-offload-swa-reset-block-ids.html",
           source: "oss", sourceLabel: "Open Source", project: "vLLM",
@@ -618,7 +618,7 @@
         },
         {
           title: "Why did rolling back a LeaderWorkerSet mid-update create a second ControllerRevision?",
-          title_ko: "LeaderWorkerSet Rollback에는 왜 Revision이 2개일까",
+          title_ko: "LeaderWorkerSet Rollback에는 왜 Revision이 2개일까?",
           title_ja: "LeaderWorkerSet を Update の途中で Rollback するとなぜ2つ目の ControllerRevision が作られたのか？",
           url: "open-source/lws-rollback-reuses-revision.html",
           source: "oss", sourceLabel: "Open Source", project: "LWS",
@@ -631,7 +631,7 @@
         },
         {
           title: "Why did ros2_control handles need their own int64 and uint64 types?",
-          title_ko: "ros2_control Handle에 왜 int64와 uint64가 필요했을까",
+          title_ko: "ros2_control Handle에 왜 int64와 uint64가 필요했을까?",
           title_ja: "ros2_control の Handle にはなぜ専用の int64 型と uint64 型が必要だったのか？",
           url: "open-source/ros2-control-int64-handles.html",
           source: "oss", sourceLabel: "Open Source", project: "ros2_control",
@@ -818,7 +818,7 @@
         */
         {
           title: "How Many Tokens Does a 1-Character Input Cost in GPUaaS?",
-          title_ko: "GPUaaS에서 문자 1개는 Token 몇 개일까",
+          title_ko: "GPUaaS에서 문자 1개는 Token 몇 개일까?",
           title_ja: "GPUaaS で1文字は何 Token になるのか",
           url: "writing/gpu-input-length-in-characters.html",
           homeRank: 3,
@@ -930,7 +930,7 @@
         */
         {
           title: "Why Did the Project Boxes Vanish on Cold Start?",
-          title_ko: "Cold Start 때 프로젝트 박스는 왜 사라졌을까",
+          title_ko: "Cold Start 때 프로젝트 박스는 왜 사라졌을까?",
           title_ja: "Cold Start でプロジェクトボックスはなぜ消えたのか",
           url: "writing/cold-cache-hid-the-boxes.html",
           source: "company", sourceLabel: "Company Work",
@@ -942,7 +942,7 @@
         },
         {
           title: "Why Does Snapshot Rotation Stop When Quota Equals Retention?",
-          title_ko: "Quota가 보관 개수와 같으면 Snapshot Rotation은 왜 멈출까",
+          title_ko: "Quota가 보관 개수와 같으면 Snapshot Rotation은 왜 멈출까?",
           title_ja: "Quota が保持数と同じだと Snapshot Rotation はなぜ止まるのか",
           url: "writing/self-heal-is-not-a-fixed-number.html",
           source: "company", sourceLabel: "Company Work",
@@ -954,7 +954,7 @@
         },
         {
           title: "Instance HA 8. Why Was a Successful Recovery Not Over?",
-          title_ko: "Instance HA 8. 복구에 성공했는데 왜 끝나지 않았을까",
+          title_ko: "Instance HA 8. 복구에 성공했는데 왜 끝나지 않았을까?",
           title_ja: "Instance HA 8. 復旧に成功したのになぜ終わりではないのか",
           url: "writing/what-recovery-leaves-behind.html",
           source: "company", sourceLabel: "Company Work",
@@ -966,7 +966,7 @@
         },
         {
           title: "Instance HA 7. Why Filter Hosts Before Moving a GPU Instance?",
-          title_ko: "Instance HA 7. Evacuate 전에 왜 Host를 선별할까",
+          title_ko: "Instance HA 7. Evacuate 전에 왜 Host를 선별할까?",
           title_ja: "Instance HA 7. なぜ GPU Instance を移す前に Host を絞り込むのか",
           url: "writing/recovery-host-must-have-the-device.html",
           source: "company", sourceLabel: "Company Work",
@@ -978,7 +978,7 @@
         },
         {
           title: "Does Preemption Cut the Owner's Mean Wait?",
-          title_ko: "선점은 소유자의 평균 대기 시간을 줄일까",
+          title_ko: "선점은 소유자의 평균 대기 시간을 줄일까?",
           title_ja: "先取りは所有者の平均待ちを減らすのか",
           url: "writing/twenty-three-runs-one-condition.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1002,7 +1002,7 @@
         },
         {
           title: "Instance HA 6. Can Recovery Time Be One Number?",
-          title_ko: "Instance HA 6. 복구 시간은 숫자 하나로 정할 수 있을까",
+          title_ko: "Instance HA 6. 복구 시간은 숫자 하나로 정할 수 있을까?",
           title_ja: "Instance HA 6. 復旧時間は1つの数値で決められるのか",
           url: "writing/instance-ha-6-100-seconds-is-a-service-decision.html",
           source: "company", sourceLabel: "Company Work",
@@ -1014,7 +1014,7 @@
         },
         {
           title: "Instance HA 5. Can Quorum Cut the Power?",
-          title_ko: "Instance HA 5. Quorum만으로 장애 Node 전원을 끌 수 있을까",
+          title_ko: "Instance HA 5. Quorum만으로 장애 Node 전원을 끌 수 있을까?",
           title_ja: "Instance HA 5. Quorum だけで障害ノードの電源を落とせるのか",
           url: "writing/instance-ha-5-quorum-does-not-cut-power.html",
           source: "company", sourceLabel: "Company Work",
@@ -1026,7 +1026,7 @@
         },
         {
           title: "Instance HA 4. Is Killing Processes Fencing?",
-          title_ko: "Instance HA 4. Process 종료는 Fencing일까",
+          title_ko: "Instance HA 4. Process 종료는 Fencing일까?",
           title_ja: "Instance HA 4. プロセスの終了は Fencing なのか",
           url: "writing/instance-ha-4-no-fencing-no-recovery.html",
           source: "company", sourceLabel: "Company Work",
@@ -1038,7 +1038,7 @@
         },
         {
           title: "Instance HA 2. What Can Each Signal See?",
-          title_ko: "Instance HA 2. 각 신호로 무엇을 확인할 수 있을까",
+          title_ko: "Instance HA 2. 각 신호로 무엇을 확인할 수 있을까?",
           title_ja: "Instance HA 2. 各シグナルはどこまで見えるのか",
           url: "writing/instance-ha-2-what-each-signal-can-say.html",
           source: "company", sourceLabel: "Company Work",
@@ -1062,7 +1062,7 @@
         */
         {
           title: "Instance HA 1. Why Did We Judge a Live Node Dead?",
-          title_ko: "Instance HA 1. 왜 살아 있는 Node를 장애로 판정했을까",
+          title_ko: "Instance HA 1. 왜 살아 있는 Node를 장애로 판정했을까?",
           title_ja: "Instance HA 1. なぜ稼働中の Node を障害と判定したのか",
           url: "writing/the-hard-part-of-ha-was-not-recovery.html",
           source: "company", sourceLabel: "Company Work",
@@ -1074,7 +1074,7 @@
         },
         {
           title: "Does a 40GiB Disk Snapshot Move All 40GiB?",
-          title_ko: "Snapshot을 만들면 40GiB가 모두 옮겨질까",
+          title_ko: "Snapshot을 만들면 40GiB가 모두 옮겨질까?",
           title_ja: "Snapshot を作ると40GiB がすべて転送されるのか",
           url: "writing/the-40-gib-that-did-not-move.html",
           source: "company", sourceLabel: "Company Work",
@@ -1086,7 +1086,7 @@
         },
         {
           title: "Did the Snapshot Scheduler Run?",
-          title_ko: "Snapshot Scheduler는 실행됐을까",
+          title_ko: "Snapshot Scheduler는 실행됐을까?",
           title_ja: "Snapshot Scheduler は実行されたのか",
           url: "writing/snapshot-scheduler-observability.html",
           source: "company", sourceLabel: "Company Work",
@@ -1098,7 +1098,7 @@
         },
         {
           title: "Which Volume Is Root When Both Are Bootable?",
-          title_ko: "두 Volume이 모두 부팅 가능하면 어느 쪽이 Root일까",
+          title_ko: "두 Volume이 모두 부팅 가능하면 어느 쪽이 Root일까?",
           title_ja: "2つの Volume がどちらも起動可能なとき Root はどちらか",
           url: "writing/snapshot-root-volume-identity.html",
           source: "company", sourceLabel: "Company Work",
@@ -1110,7 +1110,7 @@
         },
         {
           title: "Should Run History Outlive Its Schedule?",
-          title_ko: "Schedule을 삭제해도 실행 이력은 남아야 할까",
+          title_ko: "Schedule을 삭제해도 실행 이력은 남아야 할까?",
           title_ja: "実行履歴はスケジュールの削除後も保持すべきか",
           url: "writing/snapshot-history-outlives-schedule.html",
           source: "company", sourceLabel: "Company Work",
@@ -1122,7 +1122,7 @@
         },
         {
           title: "Why Is a 2/2 Run Only Partially Successful?",
-          title_ko: "완료 건수가 2/2인데 왜 부분 성공일까",
+          title_ko: "완료 건수가 2/2인데 왜 부분 성공일까?",
           title_ja: "2/2の実行がなぜ部分成功になるのか",
           url: "writing/snapshot-history-result-model.html",
           source: "company", sourceLabel: "Company Work",
@@ -1134,7 +1134,7 @@
         },
         {
           title: "Why Does Logging Out on Failed Validation Evict Only the Busiest Users?",
-          title_ko: "검증 실패 시 왜 활발히 이용하는 사용자만 로그아웃됐을까",
+          title_ko: "검증 실패 시 왜 활발히 이용하는 사용자만 로그아웃됐을까?",
           title_ja: "検証失敗でログアウトさせる方式はなぜ活発なユーザーだけを追い出すのか",
           url: "writing/validation-failed-is-not-invalid.html",
           source: "company", sourceLabel: "Company Work",
@@ -1146,7 +1146,7 @@
         },
         {
           title: "Why Did a Run Stopped by a Deleted Target Leave No History?",
-          title_ko: "삭제된 대상 때문에 멈춘 실행은 왜 이력에 남지 않았을까",
+          title_ko: "삭제된 대상 때문에 멈춘 실행은 왜 이력에 남지 않았을까?",
           title_ja: "削除された対象で止まった実行はなぜ履歴に残らなかったのか",
           url: "writing/the-history-tab-that-had-a-hole.html",
           source: "company", sourceLabel: "Company Work",
@@ -1158,7 +1158,7 @@
         },
         {
           title: "Why Did the Screen Say STARTED When Every Snapshot Schedule Run Failed?",
-          title_ko: "Snapshot Schedule이 매번 실패했는데 화면은 왜 STARTED였을까",
+          title_ko: "Snapshot Schedule이 매번 실패했는데 화면은 왜 STARTED였을까?",
           title_ja: "Snapshot Schedule が毎回失敗したのに画面はなぜ STARTED だったのか",
           url: "writing/a-schedule-that-failed-in-silence.html",
           source: "company", sourceLabel: "Company Work",
@@ -1182,7 +1182,7 @@
         },
         {
           title: "Why Did an Operator That Passed Every Test Crash on EKS?",
-          title_ko: "모든 테스트를 통과한 Operator는 EKS에서 왜 비정상 종료되었을까",
+          title_ko: "모든 테스트를 통과한 Operator는 EKS에서 왜 비정상 종료되었을까?",
           title_ja: "すべてのテストに通った Operator はなぜ EKS で落ちたのか",
           url: "writing/the-dependency-only-the-tests-installed.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1194,7 +1194,7 @@
         },
         {
           title: "Can 2 Time-Sliced vLLM Engines on 1 GPU Meet a 139ms TTFT p99?",
-          title_ko: "vLLM Engine 2개가 GPU 1개를 공유해도 TTFT 139ms를 맞출까",
+          title_ko: "vLLM Engine 2개가 GPU 1개를 공유해도 TTFT 139ms를 맞출까?",
           title_ja: "Time-slicing する vLLM Engine 2つは TTFT p99 139ms を満たせるのか",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
@@ -1207,7 +1207,7 @@
         },
         {
           title: "How Was the GPU Quota Guard Bypassed?",
-          title_ko: "GPU Quota 가드는 어떻게 우회됐을까",
+          title_ko: "GPU Quota 가드는 어떻게 우회됐을까?",
           title_ja: "GPU Quota のガードはどう回避されたのか",
           url: "writing/every-guarantee-ends-at-a-writable-field.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1243,7 +1243,7 @@
         */
         {
           title: "Is a 2,255-Commit Migration a Sequence of Patches?",
-          title_ko: "Commit 2,255개를 옮길 때 Patch를 순서대로 적용하면 될까",
+          title_ko: "Commit 2,255개를 옮길 때 Patch를 순서대로 적용하면 될까?",
           title_ja: "2,255 コミットをまたぐ移行はパッチの順次適用なのか",
           url: "writing/three-documents-on-a-false-premise.html",
           source: "company", sourceLabel: "Company Work",
@@ -1255,7 +1255,7 @@
         },
         {
           title: "Instance HA 3. Why Should Only 1 of 8 Failure Scenarios Proceed to Recovery?",
-          title_ko: "Instance HA 3. 왜 장애 시나리오 8개 중 1개만 복구 대상으로 삼을까",
+          title_ko: "Instance HA 3. 왜 장애 시나리오 8개 중 1개만 복구 대상으로 삼을까?",
           title_ja: "Instance HA 3. なぜ障害シナリオ8つのうち復旧に進めるのは1つだけなのか",
           url: "writing/seven-of-eight-should-not-recover.html",
           source: "company", sourceLabel: "Company Work",
@@ -1279,7 +1279,7 @@
         */
         {
           title: "Why Did Merging 3 Monitoring Caches Erase Values?",
-          title_ko: "모니터링 Cache 3개를 합치자 왜 값이 사라졌을까",
+          title_ko: "모니터링 Cache 3개를 합치자 왜 값이 사라졌을까?",
           title_ja: "監視用の Cache 3つをまとめるとなぜ値が消えたのか",
           url: "writing/monitoring-one-shared-cache.html",
           source: "company", sourceLabel: "Company Work",
@@ -1291,7 +1291,7 @@
         },
         {
           title: "Does Fixing Only REST or Only SSE Speed Up the Screen?",
-          title_ko: "REST와 SSE 중 한쪽만 고치면 화면은 빨라질까",
+          title_ko: "REST와 SSE 중 한쪽만 고치면 화면은 빨라질까?",
           title_ja: "REST と SSE の片方だけ直すと画面は速くなるのか",
           url: "writing/monitoring-two-gates-one-screen.html",
           source: "company", sourceLabel: "Company Work",
@@ -1303,7 +1303,7 @@
         },
         {
           title: "Is an Empty List Zero Nodes or a Failed Query?",
-          title_ko: "빈 Node 목록은 0대와 조회 실패 중 무엇을 뜻할까",
+          title_ko: "빈 Node 목록은 0대와 조회 실패 중 무엇을 뜻할까?",
           title_ja: "空の一覧は Node 0台なのか照会の失敗なのか",
           url: "writing/monitoring-empty-is-not-zero.html",
           source: "company", sourceLabel: "Company Work",
@@ -1315,7 +1315,7 @@
         },
         {
           title: "What Races Does a Cache Add to a Monitoring Screen?",
-          title_ko: "모니터링 화면에 Cache를 넣으면 어떤 경합이 생길까",
+          title_ko: "모니터링 화면에 Cache를 넣으면 어떤 경합이 생길까?",
           title_ja: "モニタリング画面に Cache を入れるとどんな競合が起きるのか",
           url: "writing/monitoring-three-races-in-one-cache.html",
           source: "company", sourceLabel: "Company Work",
@@ -1327,7 +1327,7 @@
         },
         {
           title: "Why Did the First Data of a Screen I Found No Case to Fix Take 6.8 Seconds?",
-          title_ko: "고칠 근거가 없다던 화면에서 첫 데이터까지 왜 6.8s가 걸렸을까",
+          title_ko: "고칠 근거가 없다던 화면에서 첫 데이터까지 왜 6.8s가 걸렸을까?",
           title_ja: "直す根拠がないと見た画面はなぜ6.8s かかったのか",
           url: "writing/monitoring-the-screen-i-said-not-to-fix.html",
           source: "company", sourceLabel: "Company Work",
@@ -1339,7 +1339,7 @@
         },
         {
           title: "How Were the Load Conditions Pinned Across 6 Runs?",
-          title_ko: "6회 실행에서 부하 조건을 어떻게 고정했을까",
+          title_ko: "6회 실행에서 부하 조건을 어떻게 고정했을까?",
           title_ja: "6回の実行の負荷条件をどう固定したのか",
           url: "writing/slow-screens-8-load-test-harness.html",
           source: "company", sourceLabel: "Company Work",
@@ -1363,7 +1363,7 @@
         */
         {
           title: "Why Would the Volume Create Modal Not Open?",
-          title_ko: "Volume 생성 Modal은 왜 열리지 않았을까",
+          title_ko: "Volume 생성 Modal은 왜 열리지 않았을까?",
           title_ja: "Volume 作成 Modal はなぜ開かなかったのか",
           url: "writing/slow-screens-6-polling-pileup.html",
           source: "company", sourceLabel: "Company Work",
@@ -1387,7 +1387,7 @@
         */
         {
           title: "Why Did a Role Lookup Take 1,409ms?",
-          title_ko: "Role 조회는 왜 1,409ms가 걸렸을까",
+          title_ko: "Role 조회는 왜 1,409ms가 걸렸을까?",
           title_ja: "ロール検索はなぜ1,409msかかったのか",
           url: "writing/slow-screens-3-role-lookup.html",
           source: "company", sourceLabel: "Company Work",
@@ -1399,7 +1399,7 @@
         },
         {
           title: "Why Did a CLI Instance List Take 54 Seconds?",
-          title_ko: "CLI로 Instance 목록을 조회하면 왜 54s가 걸렸을까",
+          title_ko: "CLI로 Instance 목록을 조회하면 왜 54s가 걸렸을까?",
           title_ja: "CLI の Instance 一覧取得になぜ54s かかったのか",
           url: "writing/slow-screens-2-instance-list.html",
           source: "company", sourceLabel: "Company Work",
@@ -1411,7 +1411,7 @@
         },
         {
           title: "How Was the 10min Timeout on Listing Volumes Resolved?",
-          title_ko: "Volume 목록 조회의 10min Timeout은 어떻게 해결했을까",
+          title_ko: "Volume 목록 조회의 10min Timeout은 어떻게 해결했을까?",
           title_ja: "Volume 一覧取得はどうして10min Timeout から抜け出せたのか",
           url: "writing/slow-screens-1-volume-list.html",
           homeRank: 5,
@@ -1424,7 +1424,7 @@
         },
         {
           title: "Why Did the Volume List Stall Once a Minute?",
-          title_ko: "Volume 목록은 왜 1분마다 지연됐을까",
+          title_ko: "Volume 목록은 왜 1분마다 지연됐을까?",
           desc_ko: "관리자 Volume 목록의 P50은 7 ms였지만 3회 실행에서 응답 142개가 300 ms를 초과했습니다. 이런 응답은 60.69초마다 집중적으로 발생했습니다. 만료 시 값을 제거하는 Project 이름 Cache 때문에 요청이 한 번의 재조회가 끝날 때까지 기다렸습니다. Background 갱신 방식으로 바꾼 뒤 가장 느린 응답 시간은 1,458 ms에서 41 ms로 줄었습니다.",
           title_ja: "なぜ Volume 一覧は1分に1回停滞したのか",
           desc_ja: "管理者向け Volume 一覧の P50 は 7 ms でしたが 3 回の実行で 300 ms を超えるレスポンスが 142 件ありました。それらは 60.69 秒ごとに集中して発生しました。期限切れ時に値を削除する Project 名 Cache によりリクエストは 1 回の Reload の完了を待っていました。Background での Refresh により最大レスポンス時間は 1,458 ms から 41 ms に減少しました。",
@@ -1449,7 +1449,7 @@
         {
           title: "How Much Slower Is Serving Through Triton Than vLLM?",
           title_ja: "Triton経由のサービングはvLLMよりどれほど遅いのか",
-          title_ko: "Triton으로 서빙하면 vLLM보다 얼마나 느릴까",
+          title_ko: "Triton으로 서빙하면 vLLM보다 얼마나 느릴까?",
           url: "writing/triton-vs-vllm-a10g-rollback.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1460,7 +1460,7 @@
         },
         {
           title: "Why Did TTFT Differ at the Same GPU Utilisation?",
-          title_ko: "GPU 사용률이 비슷한데 TTFT는 왜 달랐을까",
+          title_ko: "GPU 사용률이 비슷한데 TTFT는 왜 달랐을까?",
           title_ja: "GPU 使用率が同程度なのに初回トークン到達時間はなぜ違ったのか",
           url: "writing/gpu-utilisation-hid-the-queue.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1473,7 +1473,7 @@
         {
           title: "Can Distributed Training Resume After a Fault?",
           title_ja: "分散学習中に障害が起きても学習を続けられるのか",
-          title_ko: "분산 학습 중 장애가 나도 이어서 학습할 수 있을까",
+          title_ko: "분산 학습 중 장애가 나도 이어서 학습할 수 있을까?",
           url: "writing/eks-distributed-training-restart.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1485,7 +1485,7 @@
         {
           title: "Can a Tenant Reach Its Neighbour's Model or Secrets?",
           title_ja: "テナントは別のテナントのモデルや Secret にアクセスできるのか",
-          title_ko: "다른 Tenant의 모델과 Secret에 접근할 수 있을까",
+          title_ko: "다른 Tenant의 모델과 Secret에 접근할 수 있을까?",
           url: "writing/tenant-isolation-contract-eks.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1497,7 +1497,7 @@
         {
           title: "How Is the GPUaaS Control Plane Put Together?",
           title_ja: "GPUaaS Control Plane はどう構成されているのか",
-          title_ko: "GPUaaS Control Plane은 어떻게 구성되어 있을까",
+          title_ko: "GPUaaS Control Plane은 어떻게 구성되어 있을까?",
           url: "writing/gpuaas-platform-architecture.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1509,7 +1509,7 @@
         {
           title: "Why Did a Paid GPU Session Fail After Its kind Rehearsal Passed?",
           title_ja: "kindリハーサルを通過した有料GPUセッションはなぜ失敗したのか",
-          title_ko: "kind 리허설을 통과한 유료 GPU 세션은 왜 실패했을까",
+          title_ko: "kind 리허설을 통과한 유료 GPU 세션은 왜 실패했을까?",
           url: "writing/paid-gpu-run-staged-checks.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1521,7 +1521,7 @@
         {
           title: "Can Premium's First Token Stay Fast When a Neighbour Sends Long Prompts?",
           title_ja: "隣のテナントが長いプロンプトを送ってもpremiumの最初のトークンは速く返せるのか？",
-          title_ko: "다른 Tenant의 긴 prompt에도 premium의 첫 응답은 빠를까",
+          title_ko: "다른 Tenant의 긴 prompt에도 premium의 첫 응답은 빠를까?",
           url: "writing/shared-gpu-holdcap-admission.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1545,7 +1545,7 @@
         },
         {
           title: "How Fast Is a Node Quarantined When Its Kubelet Stops?",
-          title_ko: "Kubelet이 멈추면 Node는 얼마나 빨리 격리될까",
+          title_ko: "Kubelet이 멈추면 Node는 얼마나 빨리 격리될까?",
           title_ja: "kubelet が止まるとノードはどれくらいで隔離されるのか",
           url: "writing/gpu-node-readiness.html",
           homeRank: 4,
@@ -1570,7 +1570,7 @@
         },
         {
           title: "Why Did a GPU Scheduling Operator's Tests Miss 10 Defects?",
-          title_ko: "GPU Scheduling Operator의 테스트는 결함 10개를 왜 놓쳤을까",
+          title_ko: "GPU Scheduling Operator의 테스트는 결함 10개를 왜 놓쳤을까?",
           title_ja: "GPU Scheduling Operator のテストは欠陥10件をなぜ見逃したのか",
           url: "writing/bugs-that-return-exit-code-zero.html",
           source: "side", sourceLabel: "Personal Project",
