@@ -694,10 +694,10 @@
           phase: "ongoing",
           url: "projects/iaas-backend.html",
           github: "https://github.com/lkhun9311",
-          desc: "Software engineering experience across an OpenStack-based private cloud, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response.",
-          desc_ko: "OpenStack 기반 Private Cloud 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
-          desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むOpenStackベースのプライベートクラウド基盤システム全般のソフトウェア開発経験。",
-          tags: ["OpenStack", "Private Cloud", "Backend", "High Availability", "Performance", "Observability"],
+          desc: "Software engineering experience across an OpenStack-based private cloud, including compute, storage, identity, monitoring, automation, production troubleshooting, Linux-based operations, and operational response. Now on the Native Platform team working on a Kubernetes-based PaaS.",
+          desc_ko: "OpenStack 기반 Private Cloud 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다. 현재는 네이티브 플랫폼팀에서 Kubernetes 기반 PaaS 업무를 맡고 있습니다.",
+          desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むOpenStackベースのプライベートクラウド基盤システム全般のソフトウェア開発経験。現在はネイティブプラットフォームチームでKubernetesベースのPaaS業務を担当しています。",
+          tags: ["OpenStack", "Private Cloud", "Kubernetes", "Backend", "High Availability", "Performance", "Observability"],
           /* Areas such as IaaS, Monitoring and Operations are tags, not technologies, so they left the stack (user request, 2026-12-27). */
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Go", "go"], ["Python", "python"]]
         }
