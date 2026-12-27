@@ -1059,8 +1059,8 @@
         */
         {
           title: "Instance HA 1. We Judged a Live Node Dead",
-          title_ko: "Instance HA 1. 살아 있는 Node를 장애로 판정했습니다",
-          title_ja: "Instance HA 1. 稼働中の Node を障害と判定した",
+          title_ko: "Instance HA 1. 왜 살아 있는 Node를 장애로 판정했을까: 관측자의 고립을 대상의 장애로 읽음",
+          title_ja: "Instance HA 1. なぜ稼働中の Node を障害と判定したのか: 観測側の孤立を対象の障害と誤認した",
           url: "writing/the-hard-part-of-ha-was-not-recovery.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-19", dateLabel: "Sep 19, 2026",
@@ -1178,15 +1178,15 @@
           tags: ["GPUaaS Platform Control Plane", "Performance"]
         },
         {
-          title: "An Operator Green in Every Test Crashed Six Times on EKS",
-          title_ko: "모든 테스트를 통과한 Operator가 EKS에서 6번 비정상 종료되었습니다",
-          title_ja: "すべてのテストに通った Operator が EKS で6回クラッシュした",
+          title: "Why Did an Operator That Passed Every Test Crash on EKS: Only the GitOps Path Lacked the Kueue CRDs",
+          title_ko: "모든 테스트를 통과한 Operator는 EKS에서 왜 비정상 종료되었을까: GitOps 경로에만 없던 Kueue CRD 설치",
+          title_ja: "すべてのテストに通った Operator はなぜ EKS で落ちたか: GitOps の経路だけになかった Kueue CRD の導入",
           url: "writing/the-dependency-only-the-tests-installed.html",
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "Kueue CRD를 테스트 환경 셋은 각자 설치했고 GitOps 배포 경로만 설치하지 않았습니다. 그래서 Operator의 시작 실패 분기는 테스트에서 한 번도 실행되지 않았습니다. 손으로 CRD를 넣어 원인은 확인했고 GitOps로 고친 경로는 확인하지 않았습니다. 한국어와 일본어로도 읽을 수 있습니다.",
           desc_ja: "Kueue CRD をテスト環境の3つはそれぞれ入れていて GitOps のデプロイ経路だけが入れていませんでした。そのため Operator の起動失敗の分岐はテストで一度も実行されませんでした。CRD を手で入れて原因は確かめましたが GitOps で直した経路は確かめていません。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "Three test environments each installed the Kueue CRDs and the GitOps deployment path was the only one that did not and so the operator's start-up failure branch never ran in a test. Installing the CRDs by hand confirmed the cause; the GitOps fix was not confirmed. Also in Korean and Japanese.",
+          desc: "Three test environments each installed the Kueue CRDs and the GitOps deployment path was the only one that did not, so the operator's start-up failure branch never ran in a test. Installing the CRDs by hand confirmed the cause. The GitOps fix was not confirmed. Also in Korean and Japanese.",
           tags: ["GPUaaS Platform Control Plane", "Kubernetes", "Reliability"]
         },
         {
