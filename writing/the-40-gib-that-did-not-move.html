@@ -127,11 +127,11 @@
         <p>"Slow" usually splits into two axes. Path is what flows and how much of it;
         throughput is how fast it flows. The first model joined the two like this.</p>
 
-        <p>First the path. This farm keeps instance disks on Ceph block storage. But the fast copy there (a copy-on-write clone) works <strong>only when the base image is raw</strong>. The base was qcow2 and so the clone breaks and the snapshot falls back to the slow standard path: extract to a file and then upload it over HTTP. All of that is confirmed by the logs.</p>
+        <p>First the path. This farm keeps instance disks on Ceph block storage. But the fast copy there (a copy-on-write clone) works <strong>only when the base image is raw</strong>. The base was qcow2 so the clone broke and the snapshot fell back to the slow standard path: extract to a file and then upload it over HTTP. All of that is confirmed by the logs.</p>
 
         <p>The next step was the problem. I wrote that <em>"during extract and upload, the empty regions
         get filled with zeros, so the whole disk size (the provisioned 40GiB) crosses the network."</em>
-        And I reasoned that pushing 40GiB through that narrow link would take hours and blow past the scheduler's budget since somewhere along that route sat a NIC negotiated down to 100 Mb.</p>
+        I then reasoned that pushing 40GiB through that narrow link would take hours and blow past the scheduler's budget because somewhere on that route sat a NIC negotiated down to 100 Mb.</p>
 
         <p>Let me square the arithmetic. 40GiB alone does not get you to three hours. Over a healthy link 40GiB is a little over an hour. To exceed three hours you need a second assumption: that contention drops the link to roughly 3–4MB/s and the first model was quietly leaning on
         it. I had verified neither assumption before I measured: not "40GiB flows" and not "it drops to
@@ -168,8 +168,7 @@
         the directions are separated. Under these conditions <strong>the budget overrun did not
         reproduce.</strong></p>
 
-        <p>All three of the first model's predictions missed at once. It was minutes and not three hours; it was a few times the real data and not the full 40GiB; and what filled the slow link was not the
-        extract's file share.</p>
+        <p>All three of the first model's predictions missed at once. The time was minutes rather than three hours. The transfer was a few times the real data rather than the full 40GiB. And what filled the slow link was not the extract's file share.</p>
 
         <h2 id="real-data">Transferred bytes against real data and provisioned size<a class="anchor" href="#real-data" aria-label="Link to this section">#</a></h2>
 
@@ -194,12 +193,12 @@
         file share saturated it but per peer that share was only 15MB. Most of what I observed on the
         link was traffic between the block-storage nodes. This pool keeps three replicas
         and there are only three nodes and so this node is always on that path. So it looks like
-        replication-related traffic: but because the counter is summed I could not pin down how
+        replication-related traffic but because the counter is summed I could not pin down how
         many replicas, in which direction, or whether the link was saturated.</p>
 
         <h2 id="slowest-link">The slowest link as the critical-path candidate<a class="anchor" href="#slowest-link" aria-label="Link to this section">#</a></h2>
 
-        <p>So what set the time? At first I estimated it as <em>"total 6.8GB times the number of hops divided by the slow link"</em>. That gave about 10 minutes and did not match the measured 4.
+        <p>So what set the time? At first I estimated it as <em>"total 6.8GB times the number of hops divided by the slow link"</em>. That gave about 10 minutes and did not match the measured 4 minutes.
         6.8GB is a counter summed across two NICs and both directions and so it is not a serial quantity.
         The lesson here is plain: <strong>do not treat a summed counter as a serial transfer.</strong></p>
 
@@ -213,19 +212,15 @@
         with. In fact 3.0GB over 229 seconds is 13.1MB/s and that is above the 100 Mb physical ceiling of 12.5MB/s. That overshoot is itself proof that 3.0GB cannot be used as a one-way serial quantity.
         The gap between 260 seconds and the measurement I also <em>cannot explain</em> without per-direction counters and a per-stage timeline.</p></blockquote>
 
-        <p>Something still holds though: neither 40GiB nor 3MB/s was needed. A real slow link carrying traffic on the order of the real data was observed and the first model's two inflated premises collapse without either. Still "the slowest link sets the time" is a <strong>strong hypothesis</strong> and not a fact: until I measure per-direction bytes neither the
-        critical path nor the saturation is settled.</p>
+        <p>Something still holds though: neither 40GiB nor 3MB/s was needed. A real slow link carrying traffic on the order of the real data was observed and the first model's two inflated premises collapse without either. Still "the slowest link sets the time" remains a <strong>strong hypothesis</strong> rather than a fact. Until I measure per-direction bytes neither the critical path nor the saturation is settled.</p>
 
-        <p>One number deserves care. 11.5MB/s is not the link's physical ceiling; it is the effective
-        throughput (goodput) measured by a load tool while the 100 Mb physical equivalent is 12.5MB/s.
-        Those are different values. Retransmits also showed up in the forward test but I did not measure their ratio against the total segment count and so I am not judging whether that is a lot or
-        the link is healthy. What is confirmed is that the negotiated speed was 100 Mb; the cause of that and the retransmit rate I left as separate items to check.</p>
+        <p>One number deserves care. 11.5MB/s is the effective throughput (goodput) measured by a load tool and not the link's physical ceiling. The 100 Mb physical equivalent is 12.5MB/s. Those are different values. Retransmits also showed up in the forward test but I did not measure their ratio against the total segment count so I am not judging whether the count is high or the link is healthy. What is confirmed is that the negotiated speed was 100 Mb; the cause of that and the retransmit rate I left as separate items to check.</p>
 
         <h2 id="why-three-hours">Snapshot time at three real-data sizes<a class="anchor" href="#why-three-hours" aria-label="Link to this section">#</a></h2>
 
         <p>The original report was that snapshots never finished and failed.
         Yet my first two measurements finished cleanly in minutes because the instance's real usage was small.
-        On the spot I had just cleared I could have laid down another guess: <em>"probably it was a large instance."</em>
+        I had just cleared that spot of one guess and could have put another in its place: <em>"probably it was a large instance."</em>
         To avoid that I asked a measurable question instead: how does snapshot time grow as real data grows?</p>
 
         <p>I timed a snapshot at three real-data sizes.
@@ -293,7 +288,7 @@
         alone takes roughly 1.5–3.7 hours. One aside: this instance took 6 minutes just to boot. That is possibly related to the same slow path (the cause is still pending a raw comparison
         and post-deployment verification).</p>
 
-        <p>So the "three hours" in the original report was <em>probably</em> not a wild number. If so the reason differs from what I first wrote. It is closer to tens of GiB of real data crossing a slow write path and not 40GiB of empty space flowing. This picture is consistent with the
+        <p>So the "three hours" in the original report was <em>probably</em> not a wild number. If so the reason differs from what I first wrote. It is closer to tens of GiB of real data crossing a slow write path than to 40GiB of empty space flowing. This picture is consistent with the
         measurements but confirming it on the actual instance means looking at its real usage, host and timestamp.</p>
 
         <p>Let me be clear about the limit too. I did not run the <em>literal</em> reproduction of filling tens of GiB because filling that much alone takes hours. So "tens of GiB overruns the budget" is
@@ -307,7 +302,7 @@
         <ul class="callout">
           <li>Format (qcow2 → raw). Re-registering the base as raw should avoid the slow standard path and use the storage's internal clone path instead (this is what I expect). I have not yet verified that in this environment with post-deployment logs. And the
           effect reaches only instances newly booted from that raw image; it does not
-          apply retroactively to existing instances already copied without a parent. It is a structural improvement for instances to come and not an instant fix for the slow ones now.</li>
+          apply retroactively to existing instances already copied without a parent. It is a structural improvement for future instances rather than an instant fix for the slow ones now.</li>
           <li>Link (100 Mb → 1 G). Raising the slow cluster link would likely relieve the
           slow link observed now. But how much it drove the finish time is still unconfirmed and after the change I would have to re-measure whether disk, OSD or upstream network reveals a different bottleneck. Also when real data is small the link being slow does not overrun the budget and so the gain from this shows up mainly on large-data instances.</li>
           <li>Temporary mitigation. Switching the upload format to a compressed one might
@@ -358,7 +353,7 @@
           of inventing one more plausible cause. Filling the data showed the user's direction was consistent and only my stated mechanism was wrong.</li>
         </ul>
 
-        <p>The cause of a slow snapshot can be finished inside a document. The trouble is that the more polished it gets the less you want to measure it. I measured twice right before finalizing and three predictions missed at once. Then instead of filling the gap with another guess I poured in real data and this time the numbers pointed the way themselves. I am glad I measured.</p>
+        <p>The cause of a slow snapshot can be finished inside a document. The trouble is that the more polished it gets the less you want to measure it. I measured twice right before finalizing and three predictions missed at once. Then instead of filling the gap with another guess I poured in real data and this time the numbers pointed the way themselves.</p>
 
         </div>
 

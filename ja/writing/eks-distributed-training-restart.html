@@ -125,7 +125,7 @@
         この設計では新しい実行を作成する前に両Rankの停止を確認する必要があります。2026-11-04の実装でこの確認が欠けていた処理経路については設計の節で別途説明します。
         実験Aは2026-11-04にap-northeast-2aにGPU Nodeを配置したEKS上のg5.xlarge Nodeで2-RankのNCCL学習Jobを実行しました。4種類の障害条件でそれぞれ2件の障害注入を実施しました。
         TrainerはCheckpointの保存中に<code>SIGKILL</code>でRank 1を強制終了しました。
-        外部からの障害注入ではRank 1のNodeのDCGM CacheにXid 79の値を注入するかEC2 APIを通じてRank 1のInstanceを終了しました。
+        外部からの障害注入としてRank 1のNodeのDCGM CacheにXid 79の値を注入しました。またEC2 APIを通じてRank 1のInstanceを終了しました。
         Instance終了のケースは利用可能なSpare Nodeがある場合と交換Nodeを待つ場合に分けました。
         GPU Nodeは通常3台としました。交換Nodeを待つケースでは障害注入前に2台に減らした状態から開始しました。</p>
 
@@ -177,7 +177,7 @@
         分散Jobを再起動できる場合はNodeHealthがWorkloadに引き継ぎ用のマーカーを残します。Controllerはそのマーカーを読み取った後に新しいAttemptを作成します。
         実験AではDCGMによる情報収集とWorkloadの退避を明示的に有効化するために<code>--gpu-fault-source=dcgm</code>と<code>--gpu-fault-evict-workloads</code>を指定してOperatorを起動しました。</p>
 
-        <p>すべてのケースで両Rankをまとめて再起動しWorld sizeは変わりません。これはTrainerがメンバー構成の固定されたProcess Groupを使用しており他のRankがStepを実行している途中に新しいRankが単独で参加できないためです。</p><h2 id="design">設計: 両Rankの停止確認後のEFS上のCheckpointからの再開<a class="anchor" href="#design" aria-label="この節へのリンク">#</a></h2>
+        <p>すべてのケースで両Rankをまとめて再起動します。World sizeは変わりません。これはTrainerがメンバー構成の固定されたProcess Groupを使っているためです。他のRankがStepを実行している途中は新しいRankが単独で参加できません。</p><h2 id="design">設計: 両Rankの停止確認後のEFS上のCheckpointからの再開<a class="anchor" href="#design" aria-label="この節へのリンク">#</a></h2>
 
         <p>復旧時の最大のリスクは新しい実行がCheckpointを読み取る間も古い実行が同じ場所への書き込みを続けていることです。
         Nodeオブジェクトの削除後にPodGCがPodを削除してもマシンが停止した証拠にはなりません。
@@ -338,7 +338,7 @@
         テスト用TrainerはRankごとにModel、Optimizer、Scheduler、RNG、Samplerの位置を保存しました。対照ケースのみRNG状態を保存対象から除外しました。</p>
 
         <p>540件の記録におけるRankごとのCheckpoint保存処理時間の中央値は<span class="em-hot">0.255s</span>で最大値は0.412sでした。
-        これはEFSへの書き込み時間だけではなくRank間でCheckpointについて合意してから<code>LATEST</code>を公開した後のBarrierまでの時間を測定したものです。
+        これはEFSへの書き込み時間だけではありません。Rank間でCheckpointに合意してから<code>LATEST</code>を公開した後のBarrierまでの時間を測定した値です。
         各Shardは16MiBのBallastと学習状態で構成されていました。RNGを保存しない対照ケースは集計から除外しました。</p>
 
         <h3 id="selected-and-rejected-approaches">採用と不採用の方式</h3>
@@ -352,7 +352,7 @@
         <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">実験Aの測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>ap-northeast-2aにGPU Nodeを配置したEKS</li><li>通常は3台のg5.xlarge GPU Node<ul><li>交換Nodeを待つケースでは障害注入前に2台に減らした状態から開始</li><li>NodeごとにA10Gを1枚</li></ul></li><li>Checkpoint用のEFS 1つ</li><li>Spare Nodeでは測定前にtorch Imageを実行済みでEFSのマウントも完了済み</li></ul></dd><dt>学習Job</dt><dd><ul><li>2-RankのNCCLテスト用Trainer</li><li>Step間に2sの待機を挟んで30 Stepを実行</li><li>各RankのShardに16MiBのBallast</li><li><code>maxRestarts</code> 1</li></ul></dd><dt>Timeout</dt><dd><ul><li>Collective 60s<ul><li>学習中のCollective操作に対するTimeout</li></ul></li><li>Rendezvous 600s<ul><li>Storeの作成とRendezvous Barrierにそれぞれ600sのTimeout</li></ul></li><li>ケース評価時間の上限720s<ul><li>各ケースのMLTrainingJob作成から終了状態への遷移までを測定する実験評価時間の上限</li><li>上限を超えたケースはTimeoutとして分類</li><li>上限の前後2s以内に終了したケースは2つの時計の時刻差により無効と判定</li></ul></li></ul></dd><dt>障害注入</dt><dd><ul><li>外部からの注入<ul><li>DCGMへの値注入とInstance終了</li><li><code>LATEST</code>がStep 10以降を指した後に実施</li><li>注入直前にStep 25がすでに記録されていた場合は無効</li></ul></li><li>Trainer内部での注入<ul><li>Rank終了の場合はStep 12のCheckpointの<code>fsync</code>前にRank 1が終了</li><li>RNGの対照ケースではStep 12の<code>LATEST</code>公開後にRank 0が終了</li></ul></li></ul></dd><dt>評価基準</dt><dd><ul><li>両Rankの最終Parameterの全成分がベースラインとの差1e-6以内</li><li>RNGの対照ケースでは差が1e-6を超えることが合格条件</li><li>Attempt 2の両RankがStep 0ではなく同じCheckpointから再開</li></ul></dd><dt>失われたStep</dt><dd><ul><li>失敗したAttemptのいずれかのRankが記録した最大のStepから再開Stepを引いた値</li></ul></dd><dt>サンプル</dt><dd><ul><li>4種類の障害条件を各2回実行</li><li>ベースライン実行1件</li><li>RNGを保存しない対照ケース1件</li></ul></dd></dl></details>
 
         <p>学習中に残存RankがCollectiveでブロックされた場合に適用するTimeoutは60sに設定しました。
-        学習開始前の参加処理では交換NodeがImageをPullしてマウントを完了するまで待つ必要があるためRendezvousには別途600sの上限を設定しました。
+        学習開始前の参加処理では交換NodeがImageをPullしてマウントを完了するまで待つ必要があります。そのためRendezvousには別途600sの上限を設定しました。
         交換Nodeを待つケースのkindでの事前検証ではAttempt 2の一方のRankが残存Nodeで先に起動しました。この構成ではKueueが利用可能なNodeへの両Rank Podの配置を保証せずにQuotaに基づいてAdmissionを行うためです。
         そのRankはRendezvousで他方のRankを約61s待った後に<code>1/2 clients joined</code>で失敗しました。当時は参加処理にも60sの上限が適用されていました。</p>
 
@@ -625,7 +625,7 @@
         再開時の状態復元時間の中央値は1.2sでした。この時間にはCheckpointの選択、Rank間の合意、Shardの検証が含まれています。そのため実験Aの保存時間とは比較しません。</p>
 
         <p>RNG状態なしで再開した対照ケースではStepごとの損失値320個と最終ダイジェストがベースラインと異なりました。
-        これによりこの対照ケースでのRNG状態の欠落を比較によって検出できたことを確認しました。</p>
+        この比較で対照ケースのRNG状態の欠落を検出できたことを確認しました。</p>
 
         <p>実験AのRank終了時の復旧時間47.2sと実験Cの11.7sは学習WorkloadとCore Dumpの構成が異なる2つの実験から得られた値です。実験CではCoreの上限を0に設定して実行しました。そのためこれらの値を同じ障害からの復旧が高速化した証拠とは解釈しません。</p>
 
