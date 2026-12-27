@@ -97,6 +97,9 @@
 
         <h2 id="시간">Serialization from waiting inside the lock<a class="anchor" href="#시간" aria-label="Link to this section">#</a></h2>
 
+        <p>The Java API documentation says that other update operations on the map may be blocked while <code>computeIfAbsent</code> is computing, so the computation should be short and simple (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html#computeIfAbsent(K,java.util.function.Function)">ConcurrentHashMap.computeIfAbsent</a>).
+        It does not mean that every read is blocked. Operations that try to update the same bin wait.</p>
+
         <p>A mapping function that performs only a simple lookup can finish quickly. Call an external API synchronously there and the bin can stay locked for the entire network round trip.<span class="em-hot hl-key"></span></p>
 
         <p>When M tasks call <code>computeIfAbsent</code> concurrently for the same missing key and the first computation successfully stores a value only one task makes the round trip. The other M−1 tasks wait for the computation to finish.
@@ -106,7 +109,7 @@
 
         <p>ConcurrentHashMap provides atomicity for <code>computeIfAbsent</code> but does not guarantee the safety of the entire application. In this example the cost of performing the external lookup inside the atomic computation is serialization for the duration of the network round trip.</p>
 
-        <p>One approach is to store a <code>CompletableFuture</code> instead of the value itself. Caffeine's <code>AsyncLoadingCache</code> registers a future for the key atomically, and the external lookup then runs asynchronously without keeping the bin locked. Other callers can share the same future. The benefit can be lost if the loader calls the external API synchronously before returning the future. A caller that invokes <code>join</code> still waits for the result. Another approach is to let callers use an existing value during refresh. Caffeine's synchronous <code>LoadingCache</code> can block updates to other keys in the same bin during the initial load because it uses the underlying ConcurrentHashMap computation. With <code>refreshAfterWrite</code> a lookup can return the existing value while an asynchronous refresh is in progress if the value is still present in the cache. An initial load still requires waiting for the result.
+        <p>One approach is to store a <code>CompletableFuture</code> instead of the value itself. Caffeine's <code>AsyncLoadingCache</code> registers a future for the key atomically, and the external lookup then runs asynchronously without keeping the bin locked (<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>). Other callers can share the same future. The benefit can be lost if the loader calls the external API synchronously before returning the future. A caller that invokes <code>join</code> still waits for the result. Another approach is to let callers use an existing value during refresh. Caffeine's synchronous <code>LoadingCache</code> can block updates to other keys in the same bin during the initial load because it uses the underlying ConcurrentHashMap computation (<a href="https://github.com/ben-manes/caffeine/wiki/Faq#write-contention">Caffeine FAQ, Write contention</a>). With <code>refreshAfterWrite</code> a lookup can return the existing value while an asynchronous refresh is in progress if the value is still present in the cache (<a href="https://github.com/ben-manes/caffeine/wiki/Refresh">Caffeine Refresh</a>). An initial load still requires waiting for the result.
         The companion problem here is <a href="cache-stampede.html">cache stampede</a>.</p>
 
       </article>

@@ -96,6 +96,9 @@
 
         <h2 id="시간">Lock 内の待機による直列化<a class="anchor" href="#시간" aria-label="この節へのリンク">#</a></h2>
 
+        <p>Java API 文書によると <code>computeIfAbsent</code> が計算している間は Map に対する他の更新処理が待たされることがあるため計算は短く単純にするべきです (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html#computeIfAbsent(K,java.util.function.Function)">ConcurrentHashMap.computeIfAbsent</a>)。
+        すべての参照が止まるという意味ではありません。同じ Bin を更新しようとする処理が待たされます。</p>
+
         <p>Mapping Function が単純な参照だけを行うなら短時間で処理を終えられます。そこで外部 API を同期的に呼ぶと Network の往復が終わるまでその Bin が Lock されることがあります。<span class="em-hot hl-key"></span></p>
 
         <p>存在しない同じ Key に対して M 個の Task が同時に <code>computeIfAbsent</code> を呼び出して最初の計算が正常に値を保存する場合は 1 個の Task だけが外部 API を呼びます。残りの M−1 個は計算が終わるまで待ちます。
@@ -105,7 +108,7 @@
 
         <p>ConcurrentHashMap は <code>computeIfAbsent</code> の原子性を保証しますが Application 全体の安全性を保証するわけではありません。この例では原子的な計算の中で外部参照を行う代償として Network の往復時間分の直列化が発生します。</p>
 
-        <p>1 つ目の方法は値そのものではなく <code>CompletableFuture</code> を保存することです。Caffeine の <code>AsyncLoadingCache</code> は Key に対応する Future を原子的に登録します。外部参照は非同期で実行されるため終わるまで Bin Lock を保持し続ける必要がありません。他の呼び出し側は同じ Future を共有できます。ただし Loader が Future を返す前に外部 API を同期的に呼ぶとこの効果が失われることがあります。呼び出し側が <code>join</code> を実行すれば結果が得られるまで待ちます。2 つ目の方法は Refresh 中も既存の値を利用できるようにすることです。Caffeine の同期型 <code>LoadingCache</code> は内部の ConcurrentHashMap の計算処理を使うため最初の Load 中に同じ Bin の他の Key に対する更新処理を妨げることがあります。<code>refreshAfterWrite</code> を設定して値がまだ Cache に存在する状態で非同期 Refresh が進行している場合は既存の値を返すことができます。最初の Load では結果を待つ必要があります。
+        <p>1 つ目の方法は値そのものではなく <code>CompletableFuture</code> を保存することです。Caffeine の <code>AsyncLoadingCache</code> は Key に対応する Future を原子的に登録します。外部参照は非同期で実行されるため終わるまで Bin Lock を保持し続ける必要がありません (<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>)。他の呼び出し側は同じ Future を共有できます。ただし Loader が Future を返す前に外部 API を同期的に呼ぶとこの効果が失われることがあります。呼び出し側が <code>join</code> を実行すれば結果が得られるまで待ちます。2 つ目の方法は Refresh 中も既存の値を利用できるようにすることです。Caffeine の同期型 <code>LoadingCache</code> は内部の ConcurrentHashMap の計算処理を使うため最初の Load 中に同じ Bin の他の Key に対する更新処理を妨げることがあります (<a href="https://github.com/ben-manes/caffeine/wiki/Faq#write-contention">Caffeine FAQ, Write contention</a>)。<code>refreshAfterWrite</code> を設定して値がまだ Cache に存在する状態で非同期 Refresh が進行している場合は既存の値を返すことができます (<a href="https://github.com/ben-manes/caffeine/wiki/Refresh">Caffeine Refresh</a>)。最初の Load では結果を待つ必要があります。
         ここで一緒に出てくるのが <a href="cache-stampede.html">Cache Stampede</a> です。</p>
 
       </article>

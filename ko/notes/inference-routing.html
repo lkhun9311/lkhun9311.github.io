@@ -221,30 +221,30 @@
 
         <ul>
           <li>근사 방식. Endpoint Picker는 각 Prompt를 어느 Pod로 보냈는지 기억하고 해당 Pod가 여전히 그 Prompt에 해당하는 Cache를 보관한다고 추정합니다. Pod가 해당 Cache Block을 제거하면 추정 결과가 실제 상태와 달라질 수 있습니다.</li>
-          <li>정밀 방식. 해당 기능을 활성화한 Model Server는 KV Block의 저장과 제거를 <strong>KV Event</strong>로 알립니다. Endpoint Picker는 수신한 KV Event를 바탕으로 어느 Pod가 어느 Block을 보관하고 있는지 Index로 관리합니다. KV Event는 개별 요청의 응답과 별도로 Background에서 전달됩니다.</li>
+          <li>정밀 방식. 해당 기능을 활성화한 Model Server는 KV Block의 저장과 제거를 KV Event로 알립니다. Endpoint Picker는 수신한 KV Event를 바탕으로 어느 Pod가 어느 Block을 보관하고 있는지 Index로 관리합니다. KV Event는 개별 요청의 응답과 별도로 Background에서 전달됩니다.</li>
         </ul>
 
-        <p>여기서는 llm-d Router가 지원하는 KV Event 전달 방식 2가지를 소개합니다.
-        <strong>Push Mode에서는 KV Event를 발행하는 Pod가 Endpoint Picker가 수신하는 공유 Endpoint 1개로 Event를 보냅니다.</strong>
-        Pull Mode에서는 Endpoint Picker가 직접 Pod를 찾고 각각을 구독합니다.
-        어느 방식이든 구독이 누락된 사실을 알아차리지 못할 수 있습니다.
-        그런 경우에도 Pod가 계속 존재하며 요청을 처리하고 있을 수 있습니다.
-        Event에 기반한 정밀 방식에서는 Endpoint Picker가 특정 Pod에서 Event를 1번도 받지 못하면 해당 Pod의 Prefix 점수가 0이 될 수 있습니다.</p>
+        <p>KV Event는 두 가지 방식 중 하나로 Picker에 도착합니다.
+        <strong>Push Mode</strong>에서는 모든 Pod가 Picker가 수신하는 공유 Endpoint 하나로 Event를 보냅니다.
+        <strong>Pull Mode</strong>에서는 Picker가 직접 Pod를 찾아 각 Pod에 구독을 엽니다.
+        어느 방식이든 구독이 빠져도 알아차리지 못할 수 있습니다.
+        Pod는 그대로 있고 요청도 계속 처리합니다.
+        Picker가 어떤 Pod에서 Event를 한 번도 받지 못하면 그 Pod의 정밀 Prefix 점수는 0으로 남습니다.</p>
 
         <h2 id="거절">사용 가능한 Pod가 없는 경우의 429 또는 503 응답<a class="anchor" href="#거절" aria-label="Link to this section">#</a></h2>
 
         <p>Filter가 모든 Pod를 후보에서 제외할 수도 있습니다.
         Client는 상태 코드에 따라 다르게 대응하므로 이때 어떤 응답을 받는지가 중요합니다.
         HTTP 자체는 일시적인 과부하에도 503을 쓸 수 있게 합니다.
-        아래에서는 llm-d Router의 거절 사유 2개와 HTTP 상태 코드의 대응 관계를 설명합니다.</p>
+        아래의 구분은 llm-d Router의 정책입니다.</p>
 
         <ul>
-          <li><strong>503 Service Unavailable은 이 분류에서 해당 요청을 처리하기에 적합한 Endpoint가 없는 경우의 응답입니다.</strong> 운영자는 Pool의 상태와 해당 요청에 대한 Endpoint의 적격성을 확인해야 합니다.</li>
-          <li><strong>429 Too Many Requests는 이 분류에서 처리 용량 제한으로 요청이 거부된 경우의 응답입니다.</strong> Client는 요청 전송 빈도를 줄이고 나중에 재시도하는 등의 대응을 고려할 수 있습니다.</li>
+          <li><strong>503 Service Unavailable</strong>은 여기서 이 요청을 처리할 Endpoint가 없다는 뜻입니다. 운영자는 이를 비었거나 고장 난 Pool로 읽습니다.</li>
+          <li><strong>429 Too Many Requests</strong>는 여기서 Endpoint는 있지만 지금은 가득 찼다는 뜻입니다. Client는 물러났다가 나중에 재시도해야 한다는 것을 압니다.</li>
         </ul>
 
-        <p>Saturation Filter가 모든 Endpoint를 후보에서 제외했더라도 Pool에 장애가 없다고 단정할 수 없습니다.
-        llm-d Router는 처리 용량 제한에 따른 거부와 적합한 Endpoint가 없어 발생한 거부를 구분합니다. 이 분류에서는 전자에 429를 반환하고 후자에 503을 반환합니다.</p>
+        <p>Saturation Filter가 비운 Pool은 고장 난 것이 아니라 가득 찬 것입니다.
+        그래서 llm-d Router는 이 경우 429로 답하고 503은 Endpoint가 실제로 없는 Pool에 남겨 둡니다.</p>
 
         <h2 id="분리">2단계 요청 Routing<a class="anchor" href="#분리" aria-label="Link to this section">#</a></h2>
 
@@ -258,10 +258,10 @@
         <h2 id="오해">점수 0으로 빈 Cache를 판정할 때의 한계<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
 
         <p>Prefix 점수 0을 "이 Pod에는 Cache에 저장된 내용이 없다"는 뜻으로 해석하기 쉽습니다.
-        Prefix 점수가 0이어도 해당 요청과 일치하는 Prefix를 Pod가 실제로 보관하지 않는다고 단정할 수 없습니다. Router가 파악한 정보에서 재사용 가능한 Prefix가 확인되지 않은 경우일 수 있습니다.
-        Endpoint Picker가 해당 Pod에서 KV Event를 1번도 받지 못했다는 뜻일 수도 있습니다.
-        다른 선택 조건을 충족하는 Pod가 있다면 Router는 다른 점수를 기준으로 요청을 분배할 수 있습니다.
-        따라서 신호 전달에 문제가 생기면 실제로 Cache를 재사용할 수 있는 Pod가 존재하더라도 Router에서는 Cache 적중이 발생하지 않는 것처럼 보일 수 있습니다.
+        대개는 그 Pod에 이 요청과 일치하는 Prefix가 없다는 뜻일 뿐입니다.
+        Picker가 그 Pod에서 Event를 한 번도 받지 못했다는 뜻일 수도 있습니다.
+        어느 경우든 Router는 계속 동작하고 다른 점수로 요청을 분산합니다.
+        그래서 끊긴 신호는 Cache가 끝내 데워지지 않는 것처럼 보입니다.
         신호의 내용을 믿기 전에 신호가 도착하는지 확인해야 합니다.</p>
 
       </article>
