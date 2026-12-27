@@ -680,7 +680,8 @@
           desc_ko: "GPU 기반 AI 워크로드를 위한 Control Plane 프로젝트입니다. Node 준비 상태, 테넌트 단위 GPU 거버넌스, 어드미션 제어, 추론 워크로드 관리, 운영 관측을 다룹니다.",
           desc_ja: "GPUベースのAIワークロード向けコントロールプレーンのプロジェクトです。ノードの準備状態、テナント単位のGPU管理、アドミッション制御、推論ワークロード管理、運用時の可観測性に重点を置いています。",
           tags: ["GPU", "Kubernetes", "Control Plane", "Observability"],
-          stacks: [["Kubernetes", "kubernetes"], ["Python", "python"], ["Go", "go"], ["GPU", "gpu"], ["vLLM", "vllm"], ["Prometheus", "prometheus"], ["Grafana", "grafana"], ["AWS", "aws"]]
+          /* Only the stack a hiring reader looks for, each checked against go.mod and the repository on main (user request, 2026-12-27). */
+          stacks: [["Go", "go"], ["Kubernetes", "kubernetes"], ["Kueue", "kueue"], ["vLLM", "vllm"], ["Amazon EKS", "eks"], ["Terraform", "terraform"], ["Argo CD", "argocd"], ["Prometheus", "prometheus"], ["OpenTelemetry", "opentelemetry"]]
         },
         {
           title: "Cloud Platform Engineering: IaaS & PaaS",
@@ -696,7 +697,8 @@
           desc_ko: "OpenStack 기반 Private Cloud 인프라 시스템 전반의 소프트웨어 엔지니어링 경험입니다. 컴퓨트, 스토리지, 인증, 모니터링, 자동화와 운영 장애 대응, 리눅스 기반 운영을 포함합니다.",
           desc_ja: "コンピューティング、ストレージ、ID管理、監視、自動化、本番環境での障害調査、Linuxベースの運用、運用時の障害対応を含むOpenStackベースのプライベートクラウド基盤システム全般のソフトウェア開発経験。",
           tags: ["OpenStack", "Kubernetes", "IaaS", "Backend", "Control Plane", "Operations", "Observability"],
-          stacks: [["Java", "java"], ["Spring Boot", "spring"], ["Go", "go"], ["Python", "python"], ["IaaS", "iaas"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Linux", "linux"], ["Monitoring", "monitoring"], ["Operations", "operations"]]
+          /* Areas such as IaaS, Monitoring and Operations are tags, not technologies, so they left the stack (user request, 2026-12-27). */
+          stacks: [["Java", "java"], ["Spring Boot", "spring"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Go", "go"], ["Python", "python"]]
         }
       ]
     },
@@ -2045,7 +2047,10 @@
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
       (it.date ? '<span class="entry-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" : "") +
-      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + prLink(it) + "</div>"
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p>" +
+      /* Work rows end with their stack as outlined chips, only what a hiring reader looks for (user request, 2026-12-27). */
+      ((it.stacks || []).length ? '<div class="card-stack notranslate">' + it.stacks.map(function (s) { return '<span>' + esc(s[0]) + "</span>"; }).join("") + "</div>" : "") +
+      "</div></a>" + prLink(it) + "</div>"
     );
   }
 
@@ -2225,6 +2230,9 @@
       "</div></div>" +
       /* The stack chips moved to each project's own page (user request, 2026-11-26). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
+      /* They came back on the card as outlined chips, only the stack worth showing a hiring reader (user request, 2026-12-27).
+         The outline keeps them apart from the filled tag pills at the top of the card. */
+      ((it.stacks || []).length ? '<div class="card-stack notranslate">' + it.stacks.map(function (s) { return '<span>' + esc(s[0]) + "</span>"; }).join("") + "</div>" : "") +
       "</div></article></div>"
     );
   }
