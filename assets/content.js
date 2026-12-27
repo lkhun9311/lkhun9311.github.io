@@ -2047,10 +2047,7 @@
       '<div class="entry-main">' +
       '<h2 class="entry-title notranslate">' + esc(f(it, "title")) + "</h2>" +
       (it.date ? '<span class="entry-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" : "") +
-      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p>" +
-      /* Work rows end with their stack as outlined chips, only what a hiring reader looks for (user request, 2026-12-27). */
-      ((it.stacks || []).length ? '<div class="card-stack notranslate">' + it.stacks.map(function (s) { return '<span>' + esc(s[0]) + "</span>"; }).join("") + "</div>" : "") +
-      "</div></a>" + prLink(it) + "</div>"
+      '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></a>" + prLink(it) + "</div>"
     );
   }
 
@@ -2228,11 +2225,8 @@
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" +
       "</div></div>" +
-      /* The stack chips moved to each project's own page (user request, 2026-11-26). */
+      /* The stack chips moved to each project's own page (user request, 2026-11-26), and stay off the cards (user request, 2026-12-27). */
       '<div class="detail-block"><p>' + esc(f(it, "desc")) + "</p></div>" +
-      /* They came back on the card as outlined chips, only the stack worth showing a hiring reader (user request, 2026-12-27).
-         The outline keeps them apart from the filled tag pills at the top of the card. */
-      ((it.stacks || []).length ? '<div class="card-stack notranslate">' + it.stacks.map(function (s) { return '<span>' + esc(s[0]) + "</span>"; }).join("") + "</div>" : "") +
       "</div></article></div>"
     );
   }
