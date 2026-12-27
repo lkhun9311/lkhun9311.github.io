@@ -1166,9 +1166,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Control Plane"]
         },
         {
-          title: "Why the Go Benchmark Harness Could Not Reuse a Connection",
-          title_ko: "Go Benchmark Harness가 Connection을 재사용하지 못한 이유",
-          title_ja: "Go Benchmark Harness が Connection を再利用できなかった理由",
+          title: "Why Did the Go Benchmark Harness Open a New Connection per Rejection: 884 Connections Down to 22",
+          title_ko: "Go Benchmark Harness는 왜 요청이 거부될 때마다 새 Connection을 열었을까: 884개에서 22개로 감소",
+          title_ja: "Go Benchmark Harness はなぜ拒否のたびに新しい Connection を開いたか: 884本から22本へ減少",
           url: "writing/every-rejection-opened-a-new-connection.html",
           source: "side", sourceLabel: "Personal Project",
           desc_ko: "pooled 모드인 Go Benchmark Harness가 요청마다 새 Connection을 열고 있었습니다. 429 Response의 Body를 읽지 않고 닫아 Connection이 Pool로 돌아가지 못했기 때문입니다. Pool 효과의 근거였던 431→6은 거부가 0건인 Trace에서 잰 값이었습니다. 한국어와 일본어로도 읽을 수 있습니다.",
@@ -1251,9 +1251,9 @@
           tags: ["IaaS", "Backend", "Operations"]
         },
         {
-          title: "Instance HA 3. Only One of Eight Failures Should Recover",
-          title_ko: "Instance HA 3. 장애 8건 중 1건만 복구해야 합니다",
-          title_ja: "Instance HA 3. 障害8件のうち復旧すべきなのは1件だけ",
+          title: "Instance HA 3. Why Should Only 1 of 8 Failure Scenarios Proceed to Recovery: Splitting the Failure Verdict from the Execution Condition",
+          title_ko: "Instance HA 3. 왜 장애 시나리오 8개 중 1개만 복구로 넘겨야 할까: 장애 판정과 실행 조건을 분리",
+          title_ja: "Instance HA 3. なぜ障害シナリオ8つのうち復旧に進めるのは1つだけなのか: 障害判定と実行条件を分離",
           url: "writing/seven-of-eight-should-not-recover.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "Instance HA 설계 3편. 「정말 장애인가」와 「지금 실행해도 되는가」가 한 판정에 섞여 있어 Storage 장애가 Compute 장애로 읽혔습니다. 두 질문을 Phase 1과 Phase 2로 가르고 판정 순서를 의사코드로 고정했습니다. 같은 기준으로 시나리오 여덟 개를 판정하니 Fencing 1건에 Hold 7건이었습니다.",

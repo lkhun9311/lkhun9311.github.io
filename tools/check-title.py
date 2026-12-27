@@ -53,8 +53,6 @@ SUBTITLE_GRANDFATHERED = {
     "instance-ha-6-100-seconds-is-a-service-decision.ja.html",
     "recovery-host-must-have-the-device.html",
     "recovery-host-must-have-the-device.ja.html",
-    "seven-of-eight-should-not-recover.html",
-    "seven-of-eight-should-not-recover.ja.html",
     "the-history-tab-that-had-a-hole.html",
     "the-history-tab-that-had-a-hole.ja.html",
     "the-only-control-that-caught-something.html",
