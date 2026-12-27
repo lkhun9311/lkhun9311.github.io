@@ -108,11 +108,11 @@ IN_P2 = [
         The write-up is in <a href="../writing/shared-gpu-holdcap-admission.html">the HoldCap article</a>.''',
  '''Routing gave a mixed result.
         <code>PrefixAffinity</code> reached prefix-cache hit ratios of 0.819 to 0.831 against at most 0.554 in the other arms. Its TTFT p50 fell to about 80ms against 104.7 to 504.2ms.
-        In the <code>shared-942</code> block its TTFT p99 was not below both other arms\', and one failed block decides the registered verdict.
+        In the <code>shared-942</code> block its TTFT p99 was not below both other arms. One failed block decides the registered verdict.
         The verdict is <span class="em-hot hl-bad">NOT MET</span>, so the claim of a lower p99 without a hot backend is not made.''',
  '''The Tenant boundary is a bundle rendered from one template for each Tenant and committed to Git.
         <a href="{R}docs/superpowers/specs/2026-11-07-tenant-boundary-design.md" target="_blank" rel="noopener noreferrer">The design page</a> records the choice that a GitOps bundle is enough while Tenants are few and onboarding is a reviewed change. A Tenant operator was therefore not added.
-        A tenant user may not write the fenced-nodes annotation on an <code>MLTrainingJob</code>, because the restart barrier trusts it as an operator\'s statement that a machine is off.
+        A Tenant user may not write the fenced-nodes annotation on an <code>MLTrainingJob</code>, because the restart barrier trusts it as an operator\'s statement that a machine is off.
         An EKS run of this boundary is described in <a href="../writing/tenant-isolation-contract-eks.html">the isolation contract article</a>.''',
  '''Several Gateway replicas need shared bucket state for each Tenant to enforce one Tenant-wide limit.
         With a shared Redis store three replicas admitted 64 requests in each of three repetitions.
@@ -140,7 +140,7 @@ RC_P = [
 RC_STEPS = [
  'The DCGM exporter reports a qualifying fault signal such as Xid 79 or a nonzero double-bit ECC count.<br>NodeHealth latches it (drawing step 1; the repository drawing marks it <code>EKS·GPU</code> and this figure marks it <code>LOCAL</code> because the run that recorded 5 of 5 reactions used kind on EC2).',
  'NodeHealth taints the node so that Pods without a matching toleration are no longer scheduled there (drawing step 2).',
- 'Serving lane: behind the opt-in <code>--gpu-fault-evict-serving</code> flag NodeHealth moves a Deployment-owned serving Engine off the node.<br>The choice is made per Deployment and only one branch runs.<br>A single-replica Deployment that adds a Pod before removing one is rolled so that it creates an additional replacement Pod.<br>Any other Deployment has the faulted Pod evicted through the Eviction API (drawing step 3; the whole serving lane is <code>DESIGN</code>).<br>The pull request adds a failover study and states no result of a run.<br>The execution environment is therefore unconfirmed.',
+ 'Serving lane: behind the opt-in <code>--gpu-fault-evict-serving</code> flag NodeHealth moves a Deployment-owned serving Engine off the node.<br>The choice is made per Deployment and only one branch runs.<br>A single-replica Deployment that adds a Pod before removing one is rolled. The roll creates an additional replacement Pod.<br>Any other Deployment has the faulted Pod evicted through the Eviction API (drawing step 3; the whole serving lane is <code>DESIGN</code>).<br>The pull request adds a failover study and states no result of a run.<br>The execution environment is therefore unconfirmed.',
  'Once the new Engine is ready the intended path sends requests from the Gateway through the Engine Service to it (drawing step 4).<br>The pull request does not describe what happens when no healthy card is free.',
  'Training lane: a training attempt ends in response to either of two independent inputs.<br>A rank can fail by itself as in the rank-kill case.<br>Behind the opt-in <code>--gpu-fault-evict-workloads</code> flag NodeHealth deactivates the Kueue Workloads of the GPU Pods on the faulted node.<br>NodeHealth does not cause a rank fault.<br>A stop barrier then waits until every rank has stopped (drawing steps 5 to 7; <code>EKS·GPU</code>).',
  'External fencing records that the machine is off.<br>Kueue re-admits the job and the new attempt resumes from the latest checkpoint on EFS (drawing steps 8 to 10).',
@@ -199,14 +199,14 @@ GO_P = [
  '''Drawing E treats Git as the source of truth and adds safeguards designed to limit how long a paid GPU runs.
         A merge to main triggers an image build and scan. CI pushes the image to ECR through a GitHub OIDC role. The image workflow therefore needs no long-lived AWS access key.
         CI then records the image digests in one commit on the <code>deploy</code> branch. Argo CD deploys what that branch says.
-        Argo CD reads the public repository anonymously without requiring repository credentials for read access.''',
+        Argo CD reads the public repository anonymously and needs no repository credentials for read access.''',
  '''The cost side has two layers.
         A session script writes a lease, arms a TTL kill switch and sets a GPU deadline before any GPU work. A residue census after the destroy decides whether the guards disarm.
         Independent stops in AWS back it up: an EventBridge schedule runs a Lambda reaper over expired leases. A Scheduler deadline assumes an IAM role that scales the GPU group to zero.
         An AWS Budget alerts at 10, 80 and 100 percent of $30 a month. These alerts provide notification rather than enforcement.''',
 ]
 GO_STEPS = [
- 'A merge to main starts GitHub Actions.<br>CI builds and scans the image and pushes it to ECR through the GitHub OIDC push role (drawing steps 1 and 2).<br>Pull request #1003 records that the images from the last <code>main</code> build are in ECR and thus confirms image availability in ECR; the drawing carries no badge because it names no cluster.',
+ 'A merge to main starts GitHub Actions.<br>CI builds and scans the image and pushes it to ECR through the GitHub OIDC push role (drawing steps 1 and 2).<br>Pull request #1003 records that the images from the last <code>main</code> build are in ECR; the drawing carries no badge because it names no cluster.',
  'CI is configured to record the image digests as one commit on the <code>deploy</code> branch because <code>main</code> now requires a pull request (<a href="{P}1003" target="_blank" rel="noopener noreferrer">#1003</a>).<br>Argo CD is set to sync the cluster from that digest pin (drawing steps 3 and 4; <code>DESIGN</code>).<br>The pull request states that the push from GitHub Actions was not run and that no cluster was involved.<br>Argo CD had synced from <code>main</code> on EKS in the earlier cycles but the sync from the <code>deploy</code> branch has not run.',
  'Rollback is a git revert of the deployment commit.<br>Reverting commit B returns the digest to X (drawing step 5; <code>LOCAL</code>: the recording and rollback scripts ran against local repositories).<br>Neither the Argo CD resync nor the execution of X in the Pod was carried out (<code>DESIGN</code>).<br>The revert does not roll back persistent state or database migrations.',
  'Before any GPU work the session writes a lease, arms a TTL kill switch and sets a GPU deadline (drawing step 7; <code>EKS·GPU</code>).<br>The right half of the frame carries no badge because the repository records a destroy and a teardown check on EKS without a GPU card and because the census check had not yet run against a live teardown at the time of writing.',
@@ -227,7 +227,7 @@ GO_P2 = [
         It does not look at ECR, CloudWatch or orphaned Terraform state.''',
  '''The GPU groups use Spot for two experiments and On-Demand for the third.
         A <code>g5.xlarge</code> costs $0.357 to $0.424 an hour on Spot against $1.237 On-Demand. At these prices the same instance budget buys about three times the hours.
-        The queuelab group stays On-Demand because it measures preemption: a Spot interruption could terminate the node and shorten the measurement window and potentially understate the hold time.''',
+        The queuelab group stays On-Demand because it measures preemption: a Spot interruption could terminate the node, shorten the measurement window and possibly understate the hold time.''',
 ]
 
 # Wrap-up
