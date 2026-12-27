@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="목차">
           <p class="toc-label">목차</p>
           <ul>
-<li><a href="#problem">문제</a></li><li><a href="#cause">원인</a></li><li><a href="#alternatives-i-did-not-take">선택하지 않은 대안</a></li><li><a href="#why-this-change">바뀜 점</a></li><li><a href="#verification-and-its-conditions">검증과 조건</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것</a></li><li><a href="#wrapping-up">마치며</a></li>
+<li><a href="#problem">문제</a></li><li><a href="#cause">원인</a></li><li><a href="#alternatives-i-did-not-take">선택하지 않은 대안</a></li><li><a href="#why-this-change">바뀐 점</a></li><li><a href="#verification-and-its-conditions">검증과 조건</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것</a></li><li><a href="#wrapping-up">마치며</a></li>
           </ul>
         </nav>
 
@@ -93,7 +93,7 @@
                 vLLM은 이런 요청을 Engine에 도달하기 전에 거부합니다.
                 제보자가 vLLM 0.33.0에서 실행했을 때는 두 집계값 모두 변하지 않았습니다.
                 제가 수정한 핵심은 시작 Event를 검사 이후로 옮기는 것입니다.
-                Simulator는 Unit Test와 GPU 및 실제 Model Server 없이 Simulator Binary를 수동으로 실행하는 방식으로 검증했습니다.</p>
+                Simulator는 Unit Test와 Simulator Binary의 수동 실행으로 검증했으며 GPU와 실제 Model Server는 사용하지 않았습니다.</p>
                 <p>변경 사항은 12개 파일에 걸쳐 271줄 추가 및 39줄 삭제입니다.
                 시작 시점을 옮기면서 LoRA 집계도 수정했기 때문에 PR에는 Commit이 두 개 있습니다.</p>
 <h2 id="problem">문제<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
@@ -133,10 +133,10 @@
                 Issue 댓글에서 이 방안을 제안했지만 변경 범위가 더 크기 때문에 PR에는 포함하지 않았습니다.
                 이 내용은 PR 본문에도 명시돼 있습니다.
                 따라서 거부되는 요청이라도 처리 가능한 Worker를 기다린다면 여전히 대기 중인 요청으로 집계되며 해당 대기 시간은 <code>vllm:request_queue_time_seconds</code>에 반영됩니다.</p>
-                <p>이것이 제가 해당 설계를 선택한 이유입니다.
+                <p>이상이 제가 이 설계를 선택한 이유입니다.
                 공개 Discussion에서는 이 이유들을 논의하지 않았으며 이런 선택에 대한 Maintainer의 댓글도 없습니다.
                 irar2는 #776의 실패 요청 Metric과 관련된 PR이라고 mayabar에게 알렸으며 mayabar는 이를 승인했습니다.</p>
-                <h2 id="why-this-change">바뀜 점<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="why-this-change">바뀐 점<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 링크">#</a></h2>
                 <p>이제 기본 요청 Context는 Tokenization과 검증을 통과한 뒤에만 요청 시작을 기록합니다.</p>
                 <pre data-lang="go"><code class="language-go">// start records the request as started, once it passed the checks that reject
 // it before it runs.
@@ -151,7 +151,7 @@ func (b *baseRequestContext) start() {
                 유효하지 않은 입력뿐 아니라 500 응답을 반환하는 Tokenizer 및 Render 실패를 포함해 해당 단계에서 발생하는 모든 오류에 적용됩니다.
                 KV Cache 용량 부족처럼 시작 이후의 실패는 이전과 같이 실패로 보고합니다.</p>
                 <p>Worker에도 이에 맞춰 한 가지 변경이 필요했습니다.
-                <code>HandleRequest</code>가 오류를 반환했으며 요청이 시작되지 않았다면 Worker는 이전과 같은 오류 응답을 보내고 요청이 Queue에 들어갔던 경우 해당 LoRA 대기 참조를 해제한 뒤 failed Event를 전송하지 않고 반환합니다.
+                <code>HandleRequest</code>가 오류를 반환했는데 요청이 시작되지 않았다면 Worker는 이전과 같은 오류 응답을 보냅니다. 이때 요청이 Queue에 들어갔던 경우에는 해당 LoRA 대기 참조를 해제한 뒤 failed Event를 전송하지 않고 반환합니다.
                 시작 이후 실패한 요청은 기존 경로를 거칩니다.</p>
                 <p>시작 시점을 옮기면서 인접한 LoRA 집계도 수정했으며 이것이 두 번째 Commit입니다.
                 두 LoRA Event는 모든 요청에 대해 Adapter의 대기 참조 수를 감소시켰지만 실제로 참조를 추가한 것은 대기 Queue를 거친 요청뿐이었습니다.
@@ -204,7 +204,7 @@ case LoRADropped:
                 일정 시간 동안 lora1이 실행 중이나 대기 중으로 한 번도 나타나지 않는지 확인합니다.
                 main에서는 거부된 요청이 running Label에 lora1이 들어 있는 <code>lora_requests_info</code> Sample을 남기므로 이 Test가 실패합니다.
                 main에 있던 기존 Test는 바로 그 Sample(거부된 요청이 실행 중으로 표시된 Sample)이 생성되기를 기대했습니다.
-                따라서 기존 동작이 유지되도록 Test가 검증하고 있었습니다.</p>
+                따라서 이 Test가 기존 동작을 그대로 고정하고 있었습니다.</p>
                 <p>LoRA 수정 사항을 하나씩 되돌리면 각각 Test가 실패합니다.
                 Bus에서 <code>Queued</code>를 무시하는 경우, Worker에서 이를 검사하지 않고 요청을 제거하는 경우, 요청 Context에서 이를 항상 true로 전달하는 경우입니다.</p>
                 <p>수동 실행은 Build한 Binary에 <code>--max-model-len 2048</code>을 지정해 수행했습니다.
@@ -223,7 +223,7 @@ case LoRADropped:
                 </table>
                 </div>
                 </div>
-                <p>PR에는 <code>make test</code>와 <code>make lint</code>를 통과했으며 서명된 Commit에서 <code>./scripts/check-commits.sh</code>도 통과했다고 보고했습니다.
+                <p>PR에는 <code>make test</code>와 <code>make lint</code>가 통과했고 서명된 Commit에서 <code>./scripts/check-commits.sh</code>도 통과했다고 보고했습니다.
                 Test 개수는 명시하지 않았으며 여기서도 추가하지 않습니다.</p>
                 <p><a href="https://github.com/llm-d/llm-d-inference-sim/commit/6ab9d4b2367abe9338665368f61b3ff7e5547e4a">mayabar는 2026년 11월 17일 "PR 감사합니다!"라는 댓글과 함께 PR을 승인했으며 같은 날 <code>6ab9d4b</code><span class="em-hot">로 Merge했습니다</span>.</a></p>
                 <h2 id="what-this-does-not-claim">주장하지 않는 것<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>

@@ -88,14 +88,14 @@
       <article class="article-body">
         <p>llm-d-inference-sim は GPU なしで vLLM の HTTP API と Metrics を提供する Simulator です。
                 テスト用のクラスタでは Pod として実行できます。
-                Kubernetes や終了ステータスを確認する Script は Process の終了ステータスを読み取るため起動に失敗した Process は終了ステータスでその失敗を伝える必要があります。</p>
+                Kubernetes や終了ステータスを確認する Script は Process の終了ステータスを読み取ります。そのため起動に失敗した Process は終了ステータスで失敗を伝える必要があります。</p>
                 <p>Issue #919は Simulator がそのように動作しなかった問題を扱っています。
                 起動時の各エラー処理経路ではエラーを Log に記録した後に <code>main</code> から戻っていました。
                 そのため Process は終了ステータス0で終了していました。
                 マージされた変更ではこれらのエラーが発生すると終了ステータス1で終了します。
                 Data Parallel の Rank が1つ失敗すると残りの Rank も停止させて Process が終了できるようにします。
                 Simulator で信号による停止が要求された場合は終了ステータス0を維持します。
-                ビルドした Binary を実行する Subprocess テストと Rank のロジックに対する単体テストでローカルで確認しました。
+                ビルドした Binary を実行する Subprocess テストと Rank のロジックに対する単体テストを使ってローカルで確認しました。
                 Issue には CPU のみを使用するローカル環境と記載されています。
                 GPU、Model Server、Kubernetes クラスタは使用していません。</p>
                 <p>9コミットにわたって4ファイルに420行を追加し14行を削除した変更です。
@@ -148,14 +148,14 @@ exit status 0</code></pre>
                 したがって Simulator はエラーを観測した時点ですでに停止信号が届いていたかどうかに基づいて終了ステータスを決定します。
                 信号の後に観測された初期化エラーでは終了ステータス0で終了します。
                 信号の前に観測された Rank の失敗は残りの Rank が終了処理を行っている途中で信号が届いても失敗のままとします。</p>
-                <p>Simulator が停止要求に対して適用する例外を Dataset Tool にも適用するという方法については Dataset Tool にその例外はありません。
+                <p>Simulator の停止要求に対する例外を Dataset Tool にも適用する方法。Dataset Tool にその例外はありません。
                 信号によって実行が中断された場合も Batch が完了していないため Tool は終了ステータス1で終了します。
                 PR 本文ではこれを0に変更することも提案しています。
                 irar2 は Dataset Tool が信号で停止した場合に終了ステータス1で終了するのは妥当だと思うとレビューに記載しました。</p>
                 <p><strong>終了処理の Helper で Context を直接読み取る方法。</strong>
                 irar2 は <code>exitAfterError</code> が Context を受け取って <code>stopped := ctx.Err() != nil</code> を自ら計算するよう提案しました。
                 私は Boolean の Parameter を維持しました。
-                信号より先に失敗した Rank は <code>runRanks</code> が戻る時点ですでに Context がキャンセルされていても失敗のままとする必要があるため Rank の処理経路では <code>runRanks</code> が返す値を渡す必要があります。
+                Rank の処理経路では <code>runRanks</code> が返す値を渡す必要があります。信号より先に失敗した Rank は <code>runRanks</code> が戻る時点ですでに Context がキャンセルされていても失敗のままとする必要があるためです。
                 PR のスレッドでこの理由を説明して必要であれば Helper を2つに分けることも提案しました。
                 この点への返信はなくレビューは承認で終わりました。</p>
                 <p>Dataset Download を信号の Context に関連付ける方法については PR 本文に制約として記載し変更の対象から外しました。
@@ -262,7 +262,7 @@ func exitAfterError(stopRequested bool) {
                 <ul>
                   <li><strong>GPU、実際の Model Server、クラスタは使用していません。</strong> 上記のテスト結果はビルドした Simulator と dataset-tool の Binary の実行結果と単体テストの結果です。どちらの Image も Kubernetes では実行していません。
                   したがって旧 Binary や修正済み Binary を実行した際に Pod に表示される内容は Issue の説明または予想であり私が観測したものではありません。</li>
-                  <li>この変更はどの Deployment においても起動失敗がどの程度の頻度で発生するかについて何も主張しません。
+                  <li>この変更は起動失敗がどの Deployment でどれくらいの頻度で起きるかについては何も述べていません。
                   失敗を減らす変更ではありません。変更したのは失敗の報告方法と1つの Rank が失敗したときに残りの Rank を停止する点です。</li>
                   <li>終了処理の遅延は解決しません。PR に記載されているとおり Dataset Download が停止した状態になると終了処理が遅れる可能性が残っています。</li>
                   <li>PR のスレッドに記載されているとおり停止信号の後の初期化エラーで終了ステータス0になる分岐のテストはありません。</li>
@@ -273,7 +273,7 @@ func exitAfterError(stopRequested bool) {
                 <ul>
                   <li>エラーを Log に記録した後に <code>main</code> から戻ると終了ステータス0で終了します。
                   そのため Simulator と Dataset Tool のすべての起動失敗を Supervisor は成功と認識していました。</li>
-                  <li>修正ではこれらのエラーで終了ステータス1で終了し1つの Rank が失敗すると残りの Rank を停止します。信号とエラーの順序を記録することで信号による停止要求では終了ステータス0を維持します。</li>
+                  <li>修正ではこれらのエラーで終了ステータス1で終了します。1つの Rank が失敗すると残りの Rank も停止します。信号とエラーの順序を記録することで信号による停止要求では終了ステータス0を維持します。</li>
                   <li>テストはビルドした Binary を実行して4つの終了経路を検証し模擬 Rank で Rank のロジックを検証します。
                   PR のスレッドで言及された分岐はテストされていません。</li>
                 </ul>
