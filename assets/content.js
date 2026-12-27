@@ -962,9 +962,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
-          title: "Instance HA 7. A GPU Instance Only Goes to a Host That Has the Device",
-          title_ko: "Instance HA 7. GPU Instance는 장치가 있는 Host로만 옮길 수 있습니다",
-          title_ja: "Instance HA 7. GPU Instance はデバイスを備えた Host にしか移せない",
+          title: "Instance HA 7. Why Filter Hosts Before Moving a GPU Instance: Evacuation Skips the Scheduler",
+          title_ko: "Instance HA 7. 왜 GPU Instance를 옮기기 전에 Host를 걸러야 할까: Evacuate는 Scheduler를 거치지 않음",
+          title_ja: "Instance HA 7. なぜ GPU Instance を移す前に Host を絞り込むのか: Evacuate は Scheduler を経由しない",
           url: "writing/recovery-host-must-have-the-device.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
@@ -1022,9 +1022,9 @@
           tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
-          title: "Instance HA 4. The Design Asked for Fencing and the Build Kills Processes",
-          title_ko: "Instance HA 4. 설계는 Fencing을 요구했고 구현은 Process를 종료합니다",
-          title_ja: "Instance HA 4. 設計は Fencing を求めるが実装は Process を終了する",
+          title: "Instance HA 4. Is Killing Processes Fencing: The Build Has No Power-Off Check",
+          title_ko: "Instance HA 4. Process 종료는 Fencing일까: 구현에는 전원 차단 확인이 없음",
+          title_ja: "Instance HA 4. プロセスの終了は Fencing なのか: 実装には電源遮断の確認がない",
           url: "writing/instance-ha-4-no-fencing-no-recovery.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
