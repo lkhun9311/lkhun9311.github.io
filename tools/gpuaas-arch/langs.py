@@ -14,7 +14,7 @@ import lib, f1, f2, f2b, f3, f3b, f4, f5, f5b, f6, f7, f7b
 import build as B
 import content_en as CE
 
-SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ'}
+SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ', 'LKR', 'LKT'}
 
 def walk(o, f):
     if isinstance(o, str): return f(o)

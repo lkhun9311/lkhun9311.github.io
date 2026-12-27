@@ -50,7 +50,7 @@ BADGE_ROWS = [
  ('<code>EKS·GPU</code>', 'The path was exercised on EKS with a physical GPU', 'Gateway request path with HoldCap or routing, training recovery, delivery from main, session guards'),
  ('<code>EKS·CPU</code>', 'The path ran on EKS with CPU nodes only', 'Gateway usage ledger and its ingest, Tenant boundary'),
  ('<code>LOCAL</code>', 'The path ran on kind on one machine', 'Billing and the invoice gate, Gateway HA profile, release through Git, rollback by revert, the fault-reaction run on a real A10G (kind on EC2), the model release through the Control API, delegated routing, gRPC TLS and tokens'),
- ('<code>DESIGN</code>', 'The path is implemented or registered and has not run end to end', 'Serving replacement on a healthy card, co-hosting two engines, the failure cases of the ledger, the lost-stream budget alert, the Triton declaration'),
+ ('<code>DESIGN</code>', 'The path is implemented or registered and has not run end to end', 'Serving replacement on a healthy card, co-hosting two engines, the failure cases of the ledger, the lost-stream budget alert, the Triton engine'),
 ]
 BADGE_P = [
  '''A badge sits on a path lane and never on a single component.
@@ -233,7 +233,7 @@ GO_P2 = [
 # Wrap-up
 WRAP = ('What these figures do not establish', [
  ('One configuration', ['The overview is a composite of separately tested and design-only paths rather than one cluster run with every part together']),
- ('Designed only', ['Serving replacement on a healthy card, co-hosting two Engines, the three ledger failure cases, the lost-stream budget alert and the Triton declaration carry the <code>DESIGN</code> badge', 'The model download, the relaunch of a failed invoice job, the invoice read endpoint and the trace export alerts have no run stated in their pull requests or documents', 'The independent stops of the cost guards carry no badge in the drawing']),
+ ('Designed only', ['Serving replacement on a healthy card, co-hosting two Engines, the three ledger failure cases, the lost-stream budget alert and the Triton engine carry the <code>DESIGN</code> badge', 'The model download, the relaunch of a failed invoice job, the invoice read endpoint and the trace export alerts have no run stated in their pull requests or documents', 'The independent stops of the cost guards carry no badge in the drawing']),
  ('Billing', ['Rating and the invoice gate ran on kind rather than EKS']),
  ('High availability', ['The default Gateway profile is one replica', 'HoldCap and <code>PrefixAffinity</code> do not run with several replicas', 'High availability of the Redis behind the shared bucket is not verified']),
  ('Measured results', ['The drawings show components, roles and interactions without measured results', 'All cited numbers come from linked repository pages and remain subject to the limits documented there']),
@@ -270,6 +270,8 @@ LKG = '<a href="{P}1103" target="_blank" rel="noopener noreferrer">#1103</a>'
 LKH = '<a href="{P}1101" target="_blank" rel="noopener noreferrer">#1101</a>'
 LKI = '<a href="{P}1102" target="_blank" rel="noopener noreferrer">#1102</a>'
 LKJ = '<a href="{P}982" target="_blank" rel="noopener noreferrer">#982</a>'
+LKT = '<a href="{P}1116" target="_blank" rel="noopener noreferrer">#1116</a>'
+LKR = '<a href="{P}1114" target="_blank" rel="noopener noreferrer">#1114</a>'
 
 PRURL = 'https://github.com/lkhun9311/gpu-platform-control-plane/pull/'
 # Section 3 model release and delegated routing (changes on main since the drawings of 2026-12-13)
@@ -286,13 +288,16 @@ DL_STEPS = [
  'With <code>endpointSelection: Delegated</code> the Gateway asks the endpoint picker for each request and dials the Pod it names.<br>A request with no usable pick is refused with a 400 or 503 and does not fall back to the Service (' + LKD + ', <code>LOCAL</code>: kind with CPU stub engines).',
  'The Operator renders an <code>InferencePool</code> that selects the deployment\'s serving Pods and one llm-d endpoint picker bound to it (' + LKE + ').<br>An admission policy admits an <code>InferencePool</code> only as the pool of the deployment it is named after (' + LKF + ', <code>LOCAL</code>: kind with CPU stub engines).',
  'Setting <code>spec.model.manifestSHA256</code> on an <code>s3://</code> model address makes the Operator add an init container named model-fetch from an image the platform chooses.<br>Only that container holds the Tenant\'s store credential.<br>The Engine gets the files read-only (' + LKG + '; a run on a cluster is not confirmed).',
- 'A Triton engine declaration is accepted and not yet rendered: the deployment turns <code>Degraded</code> with the reason <code>EngineNotRendered</code> (' + LKH + ', <code>DESIGN</code>).',
+ 'The controller renders a Triton engine as a Deployment and deploys a new model through a Pod rollout (' + LKT + ', <code>DESIGN</code>).<br>No engine it rendered has run on a GPU.<br>With no spare GPU the <code>CapacityBlocked</code> condition says why a release waits.',
 ]
-DL_CAP = 'Model release, delegated routing, model download and the Triton declaration. The figure is drawn from pull requests and documents on main and not from a repository drawing. Red lines are refusals: an untrusted token, a stale or refused release, a write denied by admission and a pool that crosses Tenants. The refusal nodes show the documented branches rather than evidence that each branch was exercised.'
+DL_CAP = 'Model release, delegated routing, model download and the Triton engine. The figure is drawn from pull requests and documents on main and not from a repository drawing. Red lines are refusals: an untrusted token, a stale or refused release, a write denied by admission and a pool that crosses Tenants. The refusal nodes show the documented branches rather than evidence that each branch was exercised.'
 DL_P2 = [
  '''The release path and the delegated routing ran on kind. The routing runs used CPU stub engines that say nothing about latency, cache locality or GPUs.
         The delegated mode is refused with <code>admission.mode: HoldCap</code> and with a KServe backend. A deployment without it is served exactly as before.
-        The model download and the Triton declaration state no cluster run in their pull requests. A Triton engine renders nothing yet.''',
+        The pull requests for the model download and the Triton engine record no cluster run. No Triton engine that the controller rendered has run on a GPU.
+        A release reaches <code>READY</code> only when every serving replica answers with the release's revision through the Gateway (''' + LKR + '''). The rehearsal of that check on kind has not been run.
+        A deployment with no manifest for its directory or <code>s3://</code> model address never reaches <code>READY</code>.
+        A Triton replica stays <code>UNVERIFIED</code>.''',
 ]
 # Section 7 observability
 OB_P = [
@@ -340,7 +345,7 @@ US_CAP_C = 'Drawing D, third part: a Tenant reading its invoice and the three fa
 DL_STEPS_A = DL_STEPS[0:3]
 DL_STEPS_B = DL_STEPS[3:7]
 DL_CAP_A = 'Model release through the Control API. The figure is drawn from pull requests and documents on main and not from a repository drawing. Red lines are refusals: an untrusted token, a stale or refused release and a write denied by admission. The refusal nodes show the documented branches rather than evidence that each branch was exercised.'
-DL_CAP_B = 'Delegated routing, model download and the Triton declaration. The figure is drawn from pull requests and documents on main and not from a repository drawing. The red line is the refusal of a pool that crosses Tenants. The refusal node shows the documented branch rather than evidence that it was exercised.'
+DL_CAP_B = 'Delegated routing, model download and the Triton engine. The figure is drawn from pull requests and documents on main and not from a repository drawing. The red line is the refusal of a pool that crosses Tenants. The refusal node shows the documented branch rather than evidence that it was exercised.'
 
 # The split figures renumbered their badges, so step texts no longer cite the numbers of the unsplit drawing.
 import re as _re

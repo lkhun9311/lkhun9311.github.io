@@ -5,7 +5,7 @@ def spread(x, w, n, pad=10):
     return [x + pad + inner / n * (i + 0.5) for i in range(n)]
 
 def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
-    """part 'a' draws the model release lane, part 'b' draws delegated routing, model download and the Triton declaration."""
+    """part 'a' draws the model release lane, part 'b' draws delegated routing, model download and the Triton engine."""
     F = Fig(P, tr)
     N = F.node
     base = ''
@@ -32,7 +32,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
     else:
         base += F.box(1, B, 786, 200, 'Delegated routing through an endpoint picker', 'route', badge='LOCAL')
         base += F.box(1, Cc, 520, 138, 'Model download with a store credential', 's3')
-        base += F.box(529, Cc, 258, 138, 'Triton declaration', 'cube', badge='DESIGN')
+        base += F.box(529, Cc, 258, 138, 'Triton engine', 'cube', badge='DESIGN')
         r1, r2 = B + 46, B + 128
         d = spread(1, 786, 6)
         nodes += N('ten', d[0], r1, 'client', 'Tenant', fx=fx_pulse(1, 0))
@@ -52,8 +52,8 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
         nodes += N('eng', m[4], yc, 'vllm', 'vLLM\nread-only files', fx=fx_pulse(3, 1500))
         t = spread(529, 258, 3)
         nodes += N('spec', t[0], yc, 'crd', 'engine:\ntriton', fx=fx_pulse(4, 0))
-        nodes += N('pin', t[1], yc, 'tag', 'Pinned profile', fx=fx_pulse(4, 300))
-        nodes += N('deg', t[2], yc, 'warning', 'Degraded', fx=fx_pulse(4, 700))
+        nodes += N('pin', t[1], yc, 'deploy', 'Controller', fx=fx_pulse(4, 300))
+        nodes += N('deg', t[2], yc, 'deploy', 'Deployment\nno GPU run yet', fx=fx_pulse(4, 700))
     base += nodes
     P_ = F.pos
     C = F.conn
@@ -84,7 +84,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
           + f'<path d="M{P_["s3"][0]} {yc-4} L{P_["s3"][0]} {yc-12} L{P_["mf"][0]+8} {yc-12} L{P_["mf"][0]+8} {yc-5}" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"' + fx_draw(3, 600) + '/>'
           + f'<path d="M{P_["mf"][0]-8} {yc-4} L{P_["mf"][0]-8} {yc-22} L{P_["eng"][0]} {yc-22} L{P_["eng"][0]} {yc-5}" fill="none" stroke="{STATE}" stroke-width="1.6" marker-end="url(#{F.P}-sta)"' + fx_draw(3, 1000) + '/>'
           + F.num(*mid('mop', 'mf'), 3))
-    s4 = C('spec', 'pin', color=CTRL, fx=fx_draw(4, 0)) + C('pin', 'deg', color=BLOCK, fx=fx_draw(4, 300)) + F.num(*mid('spec', 'pin'), 4)
+    s4 = C('spec', 'pin', color=CTRL, fx=fx_draw(4, 0)) + C('pin', 'deg', color=CTRL, fx=fx_draw(4, 300)) + F.num(*mid('spec', 'pin'), 4)
     return F.svg('-8 -8 800 356', title, desc, [s1, s2, s3, s4], F.allmarkers(), base=base)
 
 def build(tr=lambda s: s, title='', desc='', P='ga6a'):
