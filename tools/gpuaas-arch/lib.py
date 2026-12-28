@@ -1,5 +1,5 @@
 """Helpers for the GPUaaS architecture article figures (v9 style) built on the shared v9lib."""
-import sys, os, re, html
+import sys, os, re, html, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v9lib
 from v9lib import Fig as _Fig, INK, GRAY, BADGE, MONO, LINE
@@ -228,6 +228,32 @@ def _svg(self, vb, title, desc, steps, extra_defs='', base=''):
     body = base + ''.join(f'<g data-s="{i+1}">{g}</g>' for i, g in enumerate(steps)) + ''.join(self.titles)
     leg, vb = _legend(self, vb, body)
     body += leg
-    return (f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'
-            f'<defs>{extra_defs}</defs><g font-family="Inter, sans-serif">{body}</g></svg>')
+    return _place_badges(f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'
+            f'<defs>{extra_defs}</defs><g font-family="Inter, sans-serif">{body}</g></svg>', self.P, title)
 Fig.svg = _svg
+
+# Step badges sit next to the label they number or on the step's line (owner 2026-12-28).
+# badgepos.json holds the measured badge centres per figure and language, keyed by prefix and title.
+# It also holds the x of a label that moved sideways to make room for its badge.
+_BADGEPOS = None
+def _place_badges(svg, P, title):
+    global _BADGEPOS
+    if _BADGEPOS is None:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'badgepos.json')
+        _BADGEPOS = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
+    ent = _BADGEPOS.get(f'{P}|{title}')
+    if not ent:
+        return svg
+    it = iter(ent['badge'])
+    def bsub(m):
+        cx, cy, tx, ty = next(it)
+        c = re.sub(r' cx="[^"]*" cy="[^"]*"', f' cx="{cx}" cy="{cy}"', m.group(1), count=1)
+        t = re.sub(r' x="[^"]*" y="[^"]*"', f' x="{tx}" y="{ty}"', m.group(2), count=1)
+        return c + t
+    svg = re.sub(r'(<circle [^>]*fill="#5b2a86"[^>]*/>)(<text [^>]*>)', bsub, svg)
+    k = [-1]
+    def tsub(m):
+        k[0] += 1
+        v = ent['textx'].get(str(k[0]))
+        return re.sub(r' x="[^"]*"', f' x="{v}"', m.group(0), count=1) if v is not None else m.group(0)
+    return re.sub(r'<text [^>]*>', tsub, svg)
