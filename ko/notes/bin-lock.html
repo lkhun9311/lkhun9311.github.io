@@ -82,7 +82,7 @@
 
         <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p>Bin Lock은 <code>ConcurrentHashMap</code>이 Lock의 범위를 Map 전체가 아니라 개별 Bin으로 한정하는 방식입니다. <code>computeIfAbsent</code>가 없는 값을 계산하는 동안 같은 Bin에 대한 다른 갱신 연산이 기다릴 수 있습니다.</p>
+        <p><code>ConcurrentHashMap</code>에서 여러 Key가 같은 Bin에 속할 수 있습니다. Bin Lock은 해당 Bin에만 적용됩니다. <code>computeIfAbsent</code>가 없는 값을 계산하는 동안 같은 Bin에 대한 다른 갱신 연산이 기다릴 수 있습니다.</p>
 
         <p>이 구조를 Segment Lock이라고 부르는 문서가 많습니다. Segment는 Java 7까지의 구현이고
         Java 8부터 <code>ConcurrentHashMap</code>은 Segment 없이 Bin 단위로 잠급니다. 잠그는 범위는 좁아졌지만
@@ -98,11 +98,11 @@
         <p>Java API 문서는 <code>computeIfAbsent</code>가 계산하는 동안 이 Map의 다른 갱신 연산이 막힐 수 있으므로 계산을 짧고 단순하게 하라고 적어 둡니다 (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html#computeIfAbsent(K,java.util.function.Function)">ConcurrentHashMap.computeIfAbsent</a>).
         모든 조회가 막힌다는 뜻은 아니고 같은 Bin을 갱신하려는 연산이 기다린다는 뜻입니다.</p>
 
-        <p>Mapping Function이 단순 조회만 한다면 짧은 시간에 계산을 마칠 수 있습니다. 그 안에서 외부 API를 동기로 부르면 왕복 시간 동안 Bin이 잠길 수 있습니다. 여러 Task가 값이 없는 같은 Key에 대해 동시에 <code>computeIfAbsent</code>를 호출하고 첫 계산이 정상적으로 값을 저장하면 1개 Task만 외부 API를 호출합니다. 나머지 Task는 계산이 끝나기를 기다립니다. Key가 달라도 Hash가 같은 Bin에 속하면 Lock 경합이 발생할 수 있습니다. 다른 Bin에 대한 갱신은 이 Bin Lock에 직접적으로 막히지 않습니다. 기다리는 Task는 외부 API 호출 횟수를 늘리지 않더라도 Thread Pool의 점유와 Context Switch를 늘릴 수 있습니다.</p>
+        <p>Mapping Function이 단순 조회만 한다면 짧은 시간에 계산을 마칠 수 있습니다. 그 안에서 외부 API를 동기로 부르면 왕복 시간 동안 Bin이 잠길 수 있습니다. 아직 값이 없는 같은 Key에 대해 Task M개가 동시에 <code>computeIfAbsent</code>를 호출한다고 가정합니다. 첫 계산에서 값을 정상적으로 저장하면 Task 1개만 외부 API를 호출합니다. 나머지 M−1개 Task는 첫 번째 계산이 끝날 때까지 기다립니다. Key가 달라도 Hash가 같은 Bin에 속하면 Lock 경합이 발생할 수 있습니다. 다른 Bin에 대한 갱신은 이 Bin Lock에 직접적으로 막히지 않습니다. 대기 중인 Task가 Thread Pool의 자리를 차지하면 외부 API 호출 수는 그대로여도 Context Switch가 늘어날 수 있습니다.</p>
 
         <h2 id="밖으로">외부 조회를 Lock 밖으로 옮기는 방법<a class="anchor" href="#밖으로" aria-label="이 절로 가는 링크">#</a></h2>
 
-        <p><code>ConcurrentHashMap</code>은 <code>computeIfAbsent</code>의 원자성을 보장하지만 Application 전체의 안전성을 보장하지는 않습니다. 이 사례에서 원자적 연산 안에 외부 조회를 넣으면 Network 왕복 시간만큼 직렬화되는 대가를 치릅니다. 첫 번째 방법은 Map에 값 대신 <code>CompletableFuture</code>를 넣는 방법입니다. Caffeine의 <code>AsyncLoadingCache</code>는 Key에 대응하는 Future를 원자적으로 등록하고 외부 조회는 비동기로 실행하므로 끝날 때까지 Bin Lock을 쥐고 있을 필요가 없습니다(<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>). 다른 호출자는 같은 Future를 공유할 수 있습니다.
+        <p><code>ConcurrentHashMap</code>은 <code>computeIfAbsent</code>의 원자성을 보장하지만 Application 전체의 안전성을 보장하지는 않습니다. 원자적 연산 안에서 외부 조회를 실행하면 Network 응답이 올 때까지 같은 Bin의 다른 갱신이 지연될 수 있습니다. 첫 번째 방법은 Map에 <code>CompletableFuture</code>를 저장해 여러 호출자가 아직 계산 중인 결과를 공유하도록 하는 것입니다. Caffeine의 <code>AsyncLoadingCache</code>는 Key에 대응하는 Future를 원자적으로 등록하고 외부 조회는 비동기로 실행하므로 끝날 때까지 Bin Lock을 쥐고 있을 필요가 없습니다(<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>). 다른 호출자는 같은 Future를 공유할 수 있습니다.
         다만 Loader가 Future를 돌려주기 전에 외부 API를 동기로 부르면 이 효과가 사라질 수 있습니다. 호출한 쪽이 <code>join</code>을 실행하면 결과가 나올 때까지 기다립니다.</p>
 
         <p>두 번째 방법은 Refresh 중에도 기존 값을 이용할 수 있게 하는 것입니다. 동기 <code>LoadingCache</code>는 최초 Load에서 내부 <code>ConcurrentHashMap</code>의 계산 연산을 사용하므로 같은 Bin의 다른 Key에 대한 갱신이 기다릴 수 있습니다(<a href="https://github.com/ben-manes/caffeine/wiki/Faq#write-contention">Caffeine FAQ, Write contention</a>). <code>refreshAfterWrite</code>를 설정한 상태에서 값이 아직 Cache에 존재하고 비동기 Refresh가 진행 중이라면 기존 값을 반환할 수 있습니다(<a href="https://github.com/ben-manes/caffeine/wiki/Refresh">Caffeine Refresh</a>). 최초 Load에서는 여전히 결과를 기다려야 합니다.</p>
@@ -118,7 +118,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bbca860a87"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

@@ -82,7 +82,7 @@
 
         <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのリンク">#</a></h2>
 
-        <p><strong>Bin Lock は ConcurrentHashMap が Lock の範囲を Map 全体ではなく個々の Bin に限定する方式です。<code>computeIfAbsent</code> が存在しない値を計算している間は同じ Bin に対する他の更新処理が待たされることがあります。</strong></p>
+        <p><strong>ConcurrentHashMap では複数の Key が同じ Bin に入ることがあります。Bin Lock の範囲はその Bin に限られます。<code>computeIfAbsent</code> が存在しない値を計算している間は同じ Bin に対する他の更新処理が待たされることがあります。</strong></p>
 
         <p>この構造を Segment Lock と呼ぶ文書をよく見ます。Segment は Java 7 の頃の用語です。Java 8 以降の ConcurrentHashMap は Segment を廃止して Bucket (Bin) 単位で Lock します。</p>
 
@@ -101,14 +101,14 @@
 
         <p>Mapping Function が単純な参照だけを行うなら短時間で処理を終えられます。そこで外部 API を同期的に呼ぶと Network の往復が終わるまでその Bin が Lock されることがあります。<span class="em-hot hl-key"></span></p>
 
-        <p>存在しない同じ Key に対して M 個の Task が同時に <code>computeIfAbsent</code> を呼び出して最初の計算が正常に値を保存する場合は 1 個の Task だけが外部 API を呼びます。残りの M−1 個は計算が終わるまで待ちます。
-        逐次処理の Code にあった待ち行列は並列処理の Code にも残ります。待機中の Task は外部 API の呼び出し回数を増やさなくても Thread Pool の占有と Context Switch を増やすことがあります。他の Bin に対する更新処理はこの Bin Lock に直接妨げられることはありません。ただし異なる Key が同じ Bin に属する場合は Lock の競合が発生することがあります。</p>
+        <p>同じ Key にまだ値がない状態で M 個の Task が同時に <code>computeIfAbsent</code> を呼び出すとします。最初の計算で値を保存できれば外部 API を呼ぶ Task は 1 個だけです。残りの M−1 個は計算が終わるまで待ちます。
+        逐次処理の Code にあった待ち行列は並列処理の Code にも残ります。待機中の Task が Thread Pool の枠を占有すると外部 API の呼び出し回数が同じでも Context Switch が増えることがあります。他の Bin に対する更新処理はこの Bin Lock に直接妨げられることはありません。ただし異なる Key が同じ Bin に属する場合は Lock の競合が発生することがあります。</p>
 
         <h2 id="고치기">外部参照の Lock 外への移動<a class="anchor" href="#고치기" aria-label="この節へのリンク">#</a></h2>
 
-        <p>ConcurrentHashMap は <code>computeIfAbsent</code> の原子性を保証しますが Application 全体の安全性を保証するわけではありません。この例では原子的な計算の中で外部参照を行う代償として Network の往復時間分の直列化が発生します。</p>
+        <p>ConcurrentHashMap は <code>computeIfAbsent</code> の原子性を保証しますが Application 全体の安全性を保証するわけではありません。この例では原子的な処理の中で外部に問い合わせるため Network の応答が届くまで同じ Bin のほかの更新が待たされることがあります。</p>
 
-        <p>1 つ目の方法は値そのものではなく <code>CompletableFuture</code> を保存することです。Caffeine の <code>AsyncLoadingCache</code> は Key に対応する Future を原子的に登録します。外部参照は非同期で実行されるため終わるまで Bin Lock を保持し続ける必要がありません (<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>)。他の呼び出し側は同じ Future を共有できます。ただし Loader が Future を返す前に外部 API を同期的に呼ぶとこの効果が失われることがあります。呼び出し側が <code>join</code> を実行すれば結果が得られるまで待ちます。</p>
+        <p>1 つ目の方法は Map に <code>CompletableFuture</code> を保存して複数の呼び出し元が計算中の結果を共有できるようにすることです。Caffeine の <code>AsyncLoadingCache</code> は Key に対応する Future を原子的に登録します。外部参照は非同期で実行されるため終わるまで Bin Lock を保持し続ける必要がありません (<a href="https://github.com/ben-manes/caffeine/wiki/Faq">Caffeine FAQ</a>)。他の呼び出し側は同じ Future を共有できます。ただし Loader が Future を返す前に外部 API を同期的に呼ぶとこの効果が失われることがあります。呼び出し側が <code>join</code> を実行すれば結果が得られるまで待ちます。</p>
 
         <p>2 つ目の方法は Refresh 中も既存の値を利用できるようにすることです。Caffeine の同期型 <code>LoadingCache</code> は内部の ConcurrentHashMap の計算処理を使うため最初の Load 中に同じ Bin の他の Key に対する更新処理を妨げることがあります (<a href="https://github.com/ben-manes/caffeine/wiki/Faq#write-contention">Caffeine FAQ, Write contention</a>)。<code>refreshAfterWrite</code> を設定して値がまだ Cache に存在する状態で非同期 Refresh が進行している場合は既存の値を返すことができます (<a href="https://github.com/ben-manes/caffeine/wiki/Refresh">Caffeine Refresh</a>)。最初の Load では結果を待つ必要があります。</p>
 
@@ -123,7 +123,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bbca860a87"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
