@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Split Brain과 Network Partition | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/split-brain.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/split-brain.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/split-brain.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/split-brain.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/split-brain.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Network Partition은 모든 Node가 살아 있는 채로 Cluster를 서로 닿지 못하는 무리로 나눕니다. Split Brain은 둘 이상의 무리가 Leader처럼 움직일 때 생깁니다. Quorum, Lease, Fencing Token이 한쪽만 움직이게 합니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Split Brain과 Network Partition" />
+  <meta property="og:description" content="Network Partition은 모든 Node가 살아 있는 채로 Cluster를 서로 닿지 못하는 무리로 나눕니다. Split Brain은 둘 이상의 무리가 Leader처럼 움직일 때 생깁니다. Quorum, Lease, Fencing Token이 한쪽만 움직이게 합니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/split-brain.html", "ko": "split-brain.html", "ja": "../../ja/notes/split-brain.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Split Brain과 Network Partition</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="split-brain"></aside>
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#partition">Network Partition</a></li>
+            <li><a href="#splitbrain">Split Brain</a></li>
+            <li><a href="#quorum">Quorum과 Leader 선출</a></li>
+            <li><a href="#fencing">Fencing Token</a></li>
+            <li><a href="#misconception">흔한 오해</a></li>
+            <li><a href="#reading">더 읽을거리</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p class="term-oneline"><strong>Network Partition은 모든 Node가 살아 있는 채로 Cluster를 서로 닿지 못하는 무리로 나눕니다.
+        Split Brain은 둘 이상의 무리가 동시에 Leader처럼 움직일 때 생깁니다.</strong></p>
+
+        <p>많은 System에는 어떤 일을 정확히 한 Node만 해야 하는 자리가 있습니다.
+        Database Primary 하나가 쓰기를 받습니다.
+        Controller Replica 하나가 Reconcile합니다.
+        Host 하나가 정해진 가상 Machine을 돌립니다.
+        Partition은 정확히 하나라는 조건이 아직 지켜지는지 시험하는 상황입니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 366" role="img" aria-labelledby="nsb-t nsb-d" class="figure-svg"><title id="nsb-t">Partition, 새 Leader, Fencing Token이 거절한 낡은 쓰기</title><desc id="nsb-d">Node A가 Leader이고 Token 7로 공유 Volume에 씁니다. Network Partition이 A를 Node B와 C에서 떼어 놓습니다. A는 3 중 1이라 과반이 아닙니다. B와 C는 3 중 2이므로 B를 Token 8을 든 새 Leader로 뽑습니다. A가 깨어나 다시 Token 7로 씁니다. Volume은 이미 Token 8을 보았으므로 이 쓰기를 거절합니다.</desc><defs><marker id="nsb-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nsb-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nsb-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="nsb-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nsb-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="nsb-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="nsb-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="nsb-i0" viewBox="0 0 48 48">
+    
+    <g id="nsb-i0-Icon-Resource/General-Resource/Res_Traditional-server_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M15.437,21.52 L32.064,21.52 L32.064,19.52 L15.437,19.52 L15.437,21.52 Z M15.437,17.196 L32.064,17.196 L32.064,15.196 L15.437,15.196 L15.437,17.196 Z M15.437,12.762 L32.064,12.762 L32.064,10.762 L15.437,10.762 L15.437,12.762 Z M15.437,8.494 L32.064,8.494 L32.064,6.494 L15.437,6.494 L15.437,8.494 Z M13,44.013 L34.499,44.013 L34.499,4 L13,4 L13,44.013 Z M35.032,2 L12.468,2 C11.659,2 11,2.659 11,3.469 L11,44.545 C11,45.355 11.659,46.013 12.468,46.013 L35.032,46.013 C35.841,46.013 36.499,45.355 36.499,44.545 L36.499,3.469 C36.499,2.659 35.841,2 35.032,2 L35.032,2 Z" id="nsb-i0-Fill-18" fill="#232F3D"></path>
+    </g>
+</symbol><symbol id="nsb-i1" viewBox="0 0 48 48">
+    
+    <g id="nsb-i1-Icon-Resource/General-Resource/Res_Disk_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M24.014,44.028 C12.979,44.028 4,35.049 4,24.013 C4,12.978 12.979,4 24.014,4 C35.049,4 44.028,12.978 44.028,24.013 C44.028,35.049 35.049,44.028 24.014,44.028 M24.014,2 C11.875,2 2,11.875 2,24.013 C2,36.152 11.875,46.028 24.014,46.028 C36.153,46.028 46.028,36.152 46.028,24.013 C46.028,11.875 36.153,2 24.014,2 M24.014,31.749 C19.748,31.749 16.279,28.279 16.279,24.013 C16.279,19.748 19.748,16.278 24.014,16.278 C28.28,16.278 31.749,19.748 31.749,24.013 C31.749,28.279 28.28,31.749 24.014,31.749 M24.014,14.278 C18.646,14.278 14.279,18.645 14.279,24.013 C14.279,29.382 18.646,33.749 24.014,33.749 C29.382,33.749 33.749,29.382 33.749,24.013 C33.749,18.645 29.382,14.278 24.014,14.278 M24.014,27.503 C22.09,27.503 20.525,25.937 20.525,24.013 C20.525,22.09 22.09,20.524 24.014,20.524 C25.938,20.524 27.503,22.09 27.503,24.013 C27.503,25.937 25.938,27.503 24.014,27.503 M24.014,18.524 C20.988,18.524 18.525,20.987 18.525,24.013 C18.525,27.04 20.988,29.503 24.014,29.503 C27.04,29.503 29.503,27.04 29.503,24.013 C29.503,20.987 27.04,18.524 24.014,18.524" id="nsb-i1-Fill-5" fill="#232F3D"></path>
+    </g>
+</symbol><symbol id="nsb-i2" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M222 68 H 428" stroke="#8f86a0" stroke-width="1.4"/><path d="M590 68 H 612" stroke="#8f86a0" stroke-width="1.4"/><rect x="60" y="40" width="162" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nsb-i0" x="70" y="53.0" width="30" height="30"/><text x="108" y="65.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Node A</text><text x="108" y="82.0" font-size="12.5" fill="#6b6474" text-anchor="start">Server</text><rect x="430" y="40" width="160" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nsb-i0" x="440" y="53.0" width="30" height="30"/><text x="478" y="65.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Node B</text><text x="478" y="82.0" font-size="12.5" fill="#6b6474" text-anchor="start">Server</text><rect x="612" y="40" width="160" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nsb-i0" x="622" y="53.0" width="30" height="30"/><text x="660" y="65.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Node C</text><text x="660" y="82.0" font-size="12.5" fill="#6b6474" text-anchor="start">Server</text><rect x="40" y="266" width="730" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nsb-i1" x="50" y="279.0" width="30" height="30"/><text x="88" y="291.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">공유 Volume</text><text x="88" y="308.0" font-size="12.5" fill="#6b6474" text-anchor="start">본 Token 중 가장 큰 값을 기억</text><g data-s="1"><rect x="140" y="116" width="144.4" height="23" rx="11.5" fill="#f7f3fc" stroke="none" stroke-width="1.2"/><text x="212.2" y="132" font-size="12.5" fill="#5b2a86" text-anchor="middle" font-weight="600">Token 7을 든 Leader</text><g data-badge="1"><circle cx="298.375" cy="127.5" r="10" fill="#5b2a86"/><text x="298.375" y="132.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M92 98 V 262" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nsb-v)" data-draw="1:170"/><text x="140" y="208" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">Token 7로 쓰기</text></g><g data-s="2"><path d="M326 14 V 254" stroke="#cc0022" stroke-width="2" stroke-dasharray="7 5"/><use href="#nsb-i2" x="314" y="56" width="24" height="24"/><text x="336" y="30" font-size="12.5" fill="#cc0022" text-anchor="start" font-weight="600">Network Partition</text><g data-badge="2"><circle cx="462.625" cy="25.5" r="10" fill="#5b2a86"/><text x="462.625" y="30.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="140" y="150" width="128.9" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="204.4" y="166" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">3 중 1: 과반 아님</text></g><g data-s="3"><rect x="486" y="116" width="97.2" height="23" rx="11.5" fill="#e3f4ea" stroke="none" stroke-width="1.2"/><text x="534.6" y="132" font-size="12.5" fill="#1e7a46" text-anchor="middle" font-weight="600">3 중 2: 과반</text><rect x="486" y="150" width="163.5" height="23" rx="11.5" fill="#f7f3fc" stroke="none" stroke-width="1.2"/><text x="567.8" y="166" font-size="12.5" fill="#5b2a86" text-anchor="middle" font-weight="600">Token 8을 든 새 Leader</text><g data-badge="3"><circle cx="663.5" cy="161.5" r="10" fill="#5b2a86"/><text x="663.5" y="166.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M470 98 V 262" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nsb-v)" data-draw="3:170"/><text x="486" y="208" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">Token 8로 쓰기</text></g><g data-s="4"><path d="M118 98 V 262" fill="none" stroke="#cc0022" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#nsb-r)" data-draw="4:170"/><text x="140" y="240" font-size="12.5" fill="#cc0022" text-anchor="start" font-weight="600">다시 Token 7</text><rect x="92" y="336" width="91.4" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="137.7" y="352" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">거절: 7 &lt; 8</text><g data-badge="4"><circle cx="78" cy="347.5" r="10" fill="#5b2a86"/><text x="78" y="352.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="203.375" y="352" font-size="13" fill="#5b2a86" text-anchor="start" font-weight="600">Token 검사가 없으면 두 Leader가 모두 써서 Data가 망가집니다.</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Node A가 Leader입니다.<br>Token 7로 공유 Volume에 씁니다.</span></li><li><span>Network Partition이 A를 B와 C에서 떼어 놓습니다.<br>이제 A는 3 중 1이라 과반이 아닙니다.</span></li><li><span>B와 C는 3 중 2입니다.<br>A의 Lease가 끝나면 둘은 Token 8로 B를 뽑습니다.</span></li><li><span>A는 아직 자기가 Leader라고 믿고 Token 7로 씁니다.<br>Volume은 8을 보았으므로 낡은 쓰기를 거절합니다.</span></li></ol>
+<figcaption>과반이 누가 Leader가 될 수 있는지 정하고 Token은 더는 Leader가 아닌 쪽을 Storage가 거절하게 합니다.</figcaption>
+</figure>
+
+        <h2 id="partition">Network Partition<a class="anchor" href="#partition" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Partition에서는 Node가 살아 있고 Node 사이의 연결이 죽어 있습니다.
+        Switch가 고장 나거나 Firewall 규칙이 바뀌거나 Cable이 빠집니다.
+        무리 사이의 Message가 사라집니다.</p>
+
+        <p>양쪽 모두에게 상대편이 조용해진 것으로 보입니다.
+        <a href="heartbeat-health-check.html">Heartbeat</a>가 끊기고 이는 Crash와 똑같이 보입니다.
+        양쪽 모두 자기만 남았다고 결론 내릴 수 있습니다.</p>
+
+        <h2 id="splitbrain">Split Brain<a class="anchor" href="#splitbrain" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>그다음 양쪽이 모두 Leader처럼 움직이면 System에 머리가 둘 생깁니다.
+        Database Primary 둘이 서로 충돌하는 쓰기를 받습니다.
+        Host 둘이 같은 가상 Machine을 띄우고 둘 다 그 Disk에 써서 File System이 깨집니다.
+        이 피해는 Failover로 막으려던 중단보다 큰 경우가 많습니다.</p>
+
+        <h2 id="quorum">Quorum과 Leader 선출<a class="anchor" href="#quorum" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>첫 번째 방어는 과반입니다.
+        구성원의 절반보다 많이 가진 무리만 Leader를 뽑을 수 있습니다.
+        세 Node Cluster에서 Node 둘이 있는 쪽은 계속 갑니다.
+        Node 하나인 쪽은 멈춰야 합니다.
+        두 쪽이 동시에 과반을 가질 수는 없으므로 Leader는 많아야 하나만 뽑힙니다.
+        Cluster가 3이나 5처럼 홀수 크기를 쓰는 이유는 <a href="quorum.html">Quorum</a>에 있습니다.</p>
+
+        <p>Leader는 Lease도 쥡니다.
+        Lease는 갱신하지 않으면 끝나는 Leader 자격입니다.
+        kube-controller-manager와 kube-scheduler 같은 Kubernetes 구성 요소는 Lease 객체로 Leader를 뽑습니다.
+        기본값은 Lease 15초, 갱신 기한 10초, 재시도 간격 2초입니다.
+        제때 갱신하지 못한 Leader는 일을 멈춰야 합니다.
+        나머지는 Lease가 끝나기를 기다렸다가 그중 하나가 넘겨받습니다.</p>
+
+        <h2 id="fencing">Fencing Token<a class="anchor" href="#fencing" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Lease는 옛 Leader가 자기가 졌다는 것을 알아챈다는 데 기댑니다.
+        긴 Garbage Collection으로 멈춘 Process나 얼어붙은 가상 Machine은 알아채지 못합니다.
+        깨어나면 아무 일 없었던 것처럼 쓸 수 있습니다.</p>
+
+        <p>Fencing Token이 그 틈을 막습니다.
+        새 Leader는 매번 더 큰 번호를 받습니다.
+        Leader는 쓸 때마다 자기 Token을 함께 보냅니다.
+        Storage는 지금까지 본 가장 큰 Token을 기억하고 그보다 작은 Token의 쓰기를 거절합니다.
+        그림에서 Volume은 Token 8을 보았으므로 A의 Token 7 쓰기를 거절합니다.</p>
+
+        <p>다른 <a href="fencing.html">Fencing</a>은 옛 Node 자체에 손을 씁니다.
+        새 Node가 넘겨받기 전에 관리 Controller로 옛 Node의 전원을 끄거나 공유 Storage 접근을 끊습니다.</p>
+
+        <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><strong>답하지 않는 Node는 죽은 것이다.</strong>
+          Partition 너머에서 돌고 있을 수 있습니다.
+          복구는 그 Node가 아직 쓸 수 있다고 가정해야 합니다.</li>
+          <li><strong>Node 둘이 셋보다 안전하다.</strong>
+          Node가 둘이면 Partition이 양쪽에 하나씩 남기고 어느 쪽도 과반이 아닙니다.
+          동점을 깨려면 세 번째 구성원이나 따로 둔 Witness가 필요합니다.</li>
+        </ul>
+
+        <h2 id="reading">더 읽을거리<a class="anchor" href="#reading" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><a href="https://kubernetes.io/docs/concepts/architecture/leases/">Kubernetes: Leases</a></li>
+          <li><a href="https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html">Martin Kleppmann: How to do distributed locking</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

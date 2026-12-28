@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Race Conditions | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/race-condition.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/race-condition.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/race-condition.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/race-condition.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/race-condition.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="A race condition is a bug whose result depends on the order in which concurrent operations happen to run. The classic case is a lost update where two writers read the same value and one overwrites the other." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Race Conditions" />
+  <meta property="og:description" content="A race condition is a bug whose result depends on the order in which concurrent operations happen to run. The classic case is a lost update where two writers read the same value and one overwrites the other." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "race-condition.html", "ko": "../ko/notes/race-condition.html", "ja": "../ja/notes/race-condition.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Race Conditions</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="race-condition"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">Overview</a></li>
+            <li><a href="#lost">Lost update</a></li>
+            <li><a href="#check">Check then act</a></li>
+            <li><a href="#fixes">Ways to remove a race</a></li>
+            <li><a href="#kubernetes">Optimistic concurrency in Kubernetes</a></li>
+            <li><a href="#finding">Finding races</a></li>
+            <li><a href="#misconception">Common misconceptions</a></li>
+            <li><a href="#reading">Further reading</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>A race condition is a bug whose result depends on the order in which concurrent operations happen to run.
+        The same code gives the right answer on most runs and the wrong one when the timing lines up badly.</strong></p>
+
+        <p>Two threads, two processes or two controllers can each do something correct.
+        Trouble starts when both touch the same state and one of them acts on a value the other is about to change.
+        The bug lives between the steps and not in any one step.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 316" role="img" aria-labelledby="nrc-t nrc-d" class="figure-svg"><title id="nrc-t">Two controllers lose an update and a version check prevents it</title><desc id="nrc-d">Controller A and controller B both read used GPUs equal to 5. A writes 6. B also writes 6 and the value should have been 7. One update is lost. With a version check B writes 6 only if the version is still 1. The version is now 2 so the write is rejected with 409 Conflict. B reads 6 again and writes 7.</desc><defs><marker id="nrc-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nrc-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nrc-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="nrc-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nrc-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="nrc-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="nrc-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="nrc-i0" viewBox="0 0 16 16"><path fill="#326ce5" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="nrc-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#nrc-i0" x="20" y="52" width="26" height="26"/><text x="52" y="70.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">controller A</text><path d="M170 66 H 560" stroke="#ece3f7" stroke-width="2"/><use href="#nrc-i0" x="20" y="240" width="26" height="26"/><text x="52" y="258.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">controller B</text><path d="M170 254 H 560" stroke="#ece3f7" stroke-width="2"/><rect x="150" y="136" width="414" height="48" rx="8" fill="#f7f3fc" stroke="#a58fe0" stroke-width="1.2"/><use href="#nrc-i1" x="20" y="146" width="26" height="26"/><text x="52" y="164.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">used GPUs</text><path d="M150 300 H 536" fill="none" stroke="#6b4a94" stroke-width="1.2" marker-end="url(#nrc-a)"/><text x="544" y="304.5" font-size="12.5" fill="#7d5fa3" text-anchor="start">time</text><rect x="168" y="147" width="44" height="26" rx="6" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="190" y="165" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">5</text><g data-s="1"><path d="M200 134 V 74" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nrc-b)" data-draw="1:60"/><path d="M240 186 V 246" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nrc-b)" data-draw="1:60"/><text x="212" y="104" font-size="12.5" fill="#4f5bd5" text-anchor="start" font-weight="600">read 5</text><text x="252" y="226" font-size="12.5" fill="#4f5bd5" text-anchor="start" font-weight="600">read 5</text><g data-badge="1"><circle cx="265.75" cy="99.5" r="10" fill="#5b2a86"/><text x="265.75" y="104.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M360 74 V 132" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrc-v)" data-draw="2:60"/><text x="372" y="104" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">write 6</text><g data-badge="2"><circle cx="432.375" cy="99.5" r="10" fill="#5b2a86"/><text x="432.375" y="104.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="378" y="147" width="44" height="26" rx="6" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="400" y="165" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">6</text></g><g data-s="3"><path d="M470 246 V 188" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#nrc-r)" data-draw="3:60"/><text x="482" y="226" font-size="12.5" fill="#cc0022" text-anchor="start" font-weight="600">write 6</text><rect x="488" y="147" width="44" height="26" rx="6" fill="#fde4ee" stroke="#cfc3e3" stroke-width="1.2"/><text x="510" y="165" font-size="13" fill="#cc0022" text-anchor="middle" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">6</text><rect x="381.0" y="266" width="179.0" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="470.5" y="282" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">lost update: should be 7</text><g data-badge="3"><circle cx="369.0" cy="277.5" r="10" fill="#5b2a86"/><text x="369.0" y="282.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="596" y="8" width="184" height="296" rx="10" fill="#f7f3fc" fill-opacity="0.7" stroke="#7d5fa3" stroke-width="1.3" stroke-dasharray="6 4"/><text x="610" y="27" font-size="13" font-weight="600" fill="#7d5fa3" text-anchor="start">with a version check</text><text x="612" y="60" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">B writes 6</text><text x="612" y="80" font-size="12.5" fill="#6b6474" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">if version = 1</text><g data-badge="4"><circle cx="692.25" cy="55.5" r="10" fill="#5b2a86"/><text x="692.25" y="60.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><rect x="612" y="96" width="99.5" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="661.8" y="112" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">409 Conflict</text><text x="612" y="160" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">B reads 6 again</text><text x="612" y="180" font-size="12.5" fill="#6b6474" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">version = 2</text><text x="612" y="228" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">B writes 7</text><rect x="612" y="244" width="73.0" height="23" rx="11.5" fill="#e3f4ea" stroke="none" stroke-width="1.2"/><text x="648.5" y="260" font-size="12.5" fill="#1e7a46" text-anchor="middle" font-weight="600">used = 7</text><path d="M688 124 V 142" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nrc-a)" data-draw="4:20"/><path d="M688 190 V 210" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#nrc-a)" data-draw="4:20"/></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Controllers A and B both read <code>used = 5</code>.</span></li><li><span>A adds one and writes 6.</span></li><li><span>B also adds one to the 5 it read and writes 6.<br>A's update is lost and the value should be 7.</span></li><li><span>With a version check B's write is rejected with <code>409 Conflict</code>.<br>B reads 6 again and writes 7.</span></li></ol>
+<figcaption>Each step is correct on its own. The bug is in how the steps of two writers interleave.</figcaption>
+</figure>
+
+        <h2 id="lost">Lost update<a class="anchor" href="#lost" aria-label="Link to this section">#</a></h2>
+
+        <p>The most common race is the lost update.
+        Two writers read a value, change it in memory and write it back.
+        If both read before either writes the second write erases the first.
+        In the figure two controllers each add one GPU to a counter of 5 and the counter ends at 6 and not 7.</p>
+
+        <p>Nothing fails loudly.
+        Both writes succeed.
+        The counter is simply wrong from then on.
+        That can let a quota be exceeded or a resource be counted twice.</p>
+
+        <h2 id="check">Check then act<a class="anchor" href="#check" aria-label="Link to this section">#</a></h2>
+
+        <p>A second pattern is check then act.
+        Code checks a condition and acts on it a moment later.
+        Another writer changes the condition in between.</p>
+
+        <ul>
+          <li>Two requests both see that a name is free and both create an object with it.</li>
+          <li>A scheduler sees one free GPU and places two Pods on it before either placement is recorded.</li>
+          <li>A program checks that a file does not exist and another process creates it before the program does.</li>
+        </ul>
+
+        <h2 id="fixes">Ways to remove a race<a class="anchor" href="#fixes" aria-label="Link to this section">#</a></h2>
+
+        <p>Every fix makes the read and the write one step that nothing else can split.</p>
+
+        <ul>
+          <li><strong>A lock or a mutex</strong> lets one writer at a time run the whole read, change and write.</li>
+          <li><strong>An atomic operation</strong> such as compare-and-swap or <code>UPDATE ... SET used = used + 1</code> does the change inside the store.</li>
+          <li><strong>A conditional write</strong> succeeds only if the value or its version is still what the writer read.
+          The loser retries from a fresh read.</li>
+          <li><strong>A single writer</strong> removes the race by design.
+          Every change goes through one owner such as one controller or one queue.</li>
+        </ul>
+
+        <h2 id="kubernetes">Optimistic concurrency in Kubernetes<a class="anchor" href="#kubernetes" aria-label="Link to this section">#</a></h2>
+
+        <p>The Kubernetes API uses conditional writes for every object.
+        Each object has a <code>metadata.resourceVersion</code>.
+        An update that carries an old resourceVersion fails with <code>409 Conflict</code>.
+        The client reads the object again, reapplies its change and retries.
+        client-go has a helper for that loop called <code>retry.RetryOnConflict</code>.</p>
+
+        <p>This is optimistic concurrency.
+        Nobody holds a lock while thinking.
+        A writer finds out at write time whether someone else got there first.
+        It works well when conflicts are rare and the change is cheap to redo.</p>
+
+        <h2 id="finding">Finding races<a class="anchor" href="#finding" aria-label="Link to this section">#</a></h2>
+
+        <p>Races hide from ordinary tests.
+        The bad interleaving may need two events within microseconds of each other.
+        A test that runs once on an idle machine rarely hits it.</p>
+
+        <p>Go ships a race detector.
+        <code>go test -race</code> reports two goroutines that touch the same memory without synchronisation while at least one writes.
+        It finds only races on code paths the test actually runs.
+        Races between processes such as two controllers writing one object need tests that run them at the same time on purpose.</p>
+
+        <h2 id="misconception">Common misconceptions<a class="anchor" href="#misconception" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>The tests pass so there is no race.</strong>
+          A race shows up only when the timing lines up.
+          Passing tests say the timing did not line up in those runs.</li>
+          <li><strong>A data race and a race condition are the same thing.</strong>
+          A data race is unsynchronised access to the same memory.
+          A race condition is any timing-dependent bug.
+          Code can be free of data races and still lose updates between two processes.</li>
+        </ul>
+
+        <h2 id="reading">Further reading<a class="anchor" href="#reading" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="https://go.dev/doc/articles/race_detector">Go: Data Race Detector</a></li>
+          <li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions">Kubernetes: API Concepts, resource versions</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

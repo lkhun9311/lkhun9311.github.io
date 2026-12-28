@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU の共有: Time-slicing と MPS と MIG | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/gpu-sharing.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/gpu-sharing.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/gpu-sharing.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/gpu-sharing.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/gpu-sharing.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Kubernetes は既定で GPU を丸ごと割り当てます。Time-slicing と MPS と MIG は複数の Workload が一つの GPU を共有する三つの方法です。互いにどれだけ隔離されるかが異なります。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="GPU の共有: Time-slicing と MPS と MIG" />
+  <meta property="og:description" content="Kubernetes は既定で GPU を丸ごと割り当てます。Time-slicing と MPS と MIG は複数の Workload が一つの GPU を共有する三つの方法です。互いにどれだけ隔離されるかが異なります。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へスキップ</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/gpu-sharing.html", "ko": "../../ko/notes/gpu-sharing.html", "ja": "gpu-sharing.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>GPU の共有: Time-slicing と MPS と MIG</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="gpu-sharing"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#overview">概要</a></li>
+            <li><a href="#timeslicing">Time-slicing</a></li>
+            <li><a href="#mps">MPS</a></li>
+            <li><a href="#mig">MIG</a></li>
+            <li><a href="#choose">三つからの選び方</a></li>
+            <li><a href="#misconception">よくある誤解</a></li>
+            <li><a href="#reading">参考資料</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>Kubernetes は既定で GPU を丸ごと割り当てます。
+        Time-slicing と MPS と MIG は複数の Workload に一つの GPU を共有させます。
+        Workload どうしがどれだけよく守られるかが異なります。</strong></p>
+
+        <p>Pod が <code>nvidia.com/gpu: 1</code> を要求すると Card を一枚丸ごと受け取ります。
+        Device Plugin が Card を知らせる仕組みは <a href="gpu-in-kubernetes.html">Kubernetes の GPU</a> で説明しています。
+        小さな推論の Service や Notebook は GPU の一部しか使わないことがよくあります。
+        それぞれに Card を一枚ずつ渡すとほとんどが遊んでしまいます。
+        共有はその無駄を減らしますが隔離という問題を呼び戻します。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 314" role="img" aria-labelledby="ngs-t ngs-d" class="figure-svg"><title id="ngs-t">Pod が一つの GPU を共有する三つの方法</title><desc id="ngs-d">Time-slicing では Pod A と B と C が GPU 全体を交代で使い Memory を隔離なしで共有します。MPS では三つの Pod が GPU で同時に Kernel を実行しそれぞれ SM の割合を制限できますが障害の隔離は限られます。MIG では A100 40GB を専用の SM と Memory と L2 Cache を持つ二つの 3g.20gb Instance に分け Hardware で隔離します。A10G と L4 の GPU には MIG がありません。</desc><defs><marker id="ngs-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="ngs-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="ngs-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="ngs-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ngs-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="ngs-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="ngs-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="ngs-i0" viewBox="0 0 16 16"><path fill="#326ce5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="ngs-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m.5 4v6h-1V6Zm0-2v1h-1V4Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="8" y="8" width="248" height="262" rx="10" fill="#f7f3fc" fill-opacity="0.7" stroke="#7d5fa3" stroke-width="1.3" stroke-dasharray="6 4"/><text x="22" y="27" font-size="13" font-weight="600" fill="#7d5fa3" text-anchor="start">Time-slicing</text><rect x="270" y="8" width="248" height="262" rx="10" fill="#f7f3fc" fill-opacity="0.7" stroke="#7d5fa3" stroke-width="1.3" stroke-dasharray="6 4"/><text x="284" y="27" font-size="13" font-weight="600" fill="#7d5fa3" text-anchor="start">MPS</text><rect x="532" y="8" width="248" height="262" rx="10" fill="#f7f3fc" fill-opacity="0.7" stroke="#7d5fa3" stroke-width="1.3" stroke-dasharray="6 4"/><text x="546" y="27" font-size="13" font-weight="600" fill="#7d5fa3" text-anchor="start">MIG</text><g data-s="1"><rect x="22" y="40" width="220" height="48" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#ngs-i0" x="32" y="51.0" width="26" height="26"/><text x="66" y="68.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">一つの GPU</text><rect x="30" y="112" width="26" height="50" rx="4" fill="#ef99ad" stroke="none" stroke-width="1.2"/><text x="43.0" y="142" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">A</text><rect x="60" y="112" width="26" height="50" rx="4" fill="#7266bc" stroke="none" stroke-width="1.2"/><text x="73.0" y="142" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">B</text><rect x="90" y="112" width="26" height="50" rx="4" fill="#efdcae" stroke="none" stroke-width="1.2"/><text x="103.0" y="142" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="700">C</text><rect x="120" y="112" width="26" height="50" rx="4" fill="#ef99ad" stroke="none" stroke-width="1.2"/><text x="133.0" y="142" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">A</text><rect x="150" y="112" width="26" height="50" rx="4" fill="#7266bc" stroke="none" stroke-width="1.2"/><text x="163.0" y="142" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">B</text><rect x="180" y="112" width="26" height="50" rx="4" fill="#efdcae" stroke="none" stroke-width="1.2"/><text x="193.0" y="142" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="700">C</text><path d="M30 176 H 210" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#ngs-a)"/><text x="214" y="180.5" font-size="12.5" fill="#6b6474" text-anchor="start">時間</text><text x="30" y="206" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">GPU 全体を交代で使用</text><g data-badge="1"><circle cx="172.5" cy="201.5" r="10" fill="#5b2a86"/><text x="172.5" y="206.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="30" y="228" width="128.9" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="94.4" y="244" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">Memory の隔離なし</text></g><g data-s="2"><rect x="284" y="40" width="220" height="48" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#ngs-i0" x="294" y="51.0" width="26" height="26"/><text x="328" y="68.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">一つの GPU</text><rect x="292" y="112" width="78.6" height="50" rx="4" fill="#ef99ad" stroke="none" stroke-width="1.2"/><text x="331.3" y="142" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="700">A 40%</text><rect x="373.6" y="112" width="58.2" height="50" rx="4" fill="#7266bc" stroke="none" stroke-width="1.2"/><text x="402.7" y="142" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="700">B 30%</text><rect x="434.8" y="112" width="58.2" height="50" rx="4" fill="#efdcae" stroke="none" stroke-width="1.2"/><text x="463.9" y="142" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="700">C 30%</text><text x="292" y="180.5" font-size="12.5" fill="#6b6474" text-anchor="start">SM の上限で専用 SM ではない</text><text x="292" y="206" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">同時に実行</text><g data-badge="2"><circle cx="370.5" cy="201.5" r="10" fill="#5b2a86"/><text x="370.5" y="206.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="292" y="228" width="132.5" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="358.2" y="244" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">限られた障害の隔離</text></g><g data-s="3"><rect x="546" y="40" width="220" height="48" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#ngs-i0" x="556" y="51.0" width="26" height="26"/><text x="590" y="68.5" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">A100 40GB</text><rect x="554" y="106" width="92" height="62" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.4"/><text x="600" y="141" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">3g.20gb</text><rect x="654" y="106" width="92" height="62" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.4"/><text x="700" y="141" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">3g.20gb</text><rect x="752" y="106" width="12" height="62" rx="3" fill="#fff" stroke="#cfc3e3" stroke-width="1.2" stroke-dasharray="5 4"/><text x="554" y="186" font-size="12.5" fill="#6b6474" text-anchor="start">Compute Slice 1 つは未使用</text><text x="554" y="206" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">専用の SM と Memory と L2</text><g data-badge="3"><circle cx="739.875" cy="201.5" r="10" fill="#5b2a86"/><text x="739.875" y="206.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="554" y="228" width="117.1" height="23" rx="11.5" fill="#e3f4ea" stroke="none" stroke-width="1.2"/><text x="612.6" y="244" font-size="12.5" fill="#1e7a46" text-anchor="middle" font-weight="600">Hardware で隔離</text></g><g data-s="4"><use href="#ngs-i1" x="487.53999999999996" y="284" width="22" height="22"/><text x="744" y="300" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">A10G と L4 には MIG がありません。</text><g data-badge="4"><circle cx="766" cy="295.5" r="10" fill="#5b2a86"/><text x="766" y="300.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Time-slicing は Pod に GPU 全体を交代で使わせます。<br>Memory は隔離なしで共有します。</span></li><li><span>MPS は複数の Process に同時に Kernel を実行させます。<br>それぞれ SM の割合に上限を設けられます。</span></li><li><span>MIG は A100 を二つの <code>3g.20gb</code> のような Instance に分けます。<br>Instance ごとに SM と Memory と L2 Cache を専用で持ちます。</span></li><li><span>MIG に対応する GPU は一部だけです。<br>A10G と L4 は対応していません。</span></li></ol>
+<figcaption>三つの方法は柔軟さと隔離を引き換えにします。Time-slicing はどの GPU でも使えますが何も隔離しません。MIG は Hardware で隔離しますが対応する GPU が必要です。</figcaption>
+</figure>
+
+        <h2 id="timeslicing">Time-slicing<a class="anchor" href="#timeslicing" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Time-slicing がいちばん単純です。
+        NVIDIA Device Plugin が一つの GPU を複数回知らせるように設定します。
+        <code>replicas: 4</code> にすると Card 一枚が四つの <code>nvidia.com/gpu</code> Resource として見えます。</p>
+
+        <p>すると GPU が Process のあいだを順に切り替えます。
+        各 Process は自分の番のあいだ GPU 全体を使います。
+        Memory を制限するものはありません。
+        一つの Pod が GPU の Memory を埋めるとほかが Out-of-memory のエラーで失敗することがあります。
+        一つの Process の障害がほかを乱すこともあります。
+        Time-slicing は信頼できて軽く負荷の波がある Workload に向いています。</p>
+
+        <h2 id="mps">MPS<a class="anchor" href="#mps" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Multi-Process Service は GPU を持つ Server Process を一つ動かします。
+        Client の Process はその Server を通して仕事を送ります。
+        すると別々の Process の Kernel が GPU で同時に動けます。
+        Time-slicing なら互いを待っていたところです。</p>
+
+        <p>MPS は Client ごとに上限を設けられます。
+        <code>CUDA_MPS_ACTIVE_THREAD_PERCENTAGE</code> は Client が使える SM の割合に上限を設けます。
+        上限であってその Client のために SM を取り分けるわけではありません。
+        <code>CUDA_MPS_PINNED_DEVICE_MEM_LIMIT</code> は Memory を制限します。
+        Client が一つの Server を共有するので障害の隔離はやはり限られます。
+        一つの Client の致命的なエラーがほかの Client に影響することがあります。</p>
+
+        <h2 id="mig">MIG<a class="anchor" href="#mig" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Multi-Instance GPU は対応する GPU を Hardware で Instance に分けます。
+        Instance ごとに専用の SM と Memory の取り分と L2 Cache を持ちます。
+        ある Instance の Pod はほかの Instance の Memory を使うことも Cache を通して遅くすることもできません。</p>
+
+        <p>大きさは決まった Profile から選びます。
+        A100 40GB は七つの <code>1g.5gb</code> か二つの <code>3g.20gb</code> か一つの <code>7g.40gb</code> といくつかの混ざった配置に分けられます。
+        名前は Compute Slice と Memory を表します。
+        <code>3g.20gb</code> は七つの Compute Slice のうち三つと 20 GB を持ちます。
+        二つ作ると Compute Slice を六つと Memory のすべてを使います。
+        七つ目の Compute Slice は残る Memory がないので使われません。</p>
+
+        <p>MIG には Hardware の対応が必要です。
+        A100 と A30 と H100 とそれ以降の Data Center GPU にあります。
+        Cloud の Instance でよく使われる A10G と L4 にはありません。
+        配置を変えるには GPU で動いている仕事がない状態にする必要があります。</p>
+
+        <h2 id="choose">三つからの選び方<a class="anchor" href="#choose" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>どの GPU でも動く信頼できる軽い Workload。</strong>
+          Time-slicing で足り Device Plugin の設定だけで済みます。</li>
+          <li><strong>並んで動くべき小さな Process がたくさん。</strong>
+          MPS が処理量を上げ Client ごとに SM と Memory に上限を設けられます。</li>
+          <li><strong>一つの GPU を使う複数のチーム。</strong>
+          GPU が対応していれば MIG が Hardware の隔離を与えます。
+          <a href="multi-tenancy.html">Multi-tenant</a> の Cluster はふつうこれを求めます。</li>
+        </ul>
+
+        <p>効果は <a href="gpu-faults.html">DCGM</a> で見守ります。
+        GPU ごとの Memory の使用量と SM の活動を見れば共有が実際に役立ったかがわかります。</p>
+
+        <h2 id="misconception">よくある誤解<a class="anchor" href="#misconception" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>Time-slicing の GPU Replica は GPU の一部だ。</strong>
+          GPU 全体を使う番の一つです。
+          Scheduler には四つの Resource が見えますがそのあいだで Memory や Compute を分けるものはありません。</li>
+          <li><strong>すべての NVIDIA GPU が MIG に対応している。</strong>
+          対応しているのは一部の Data Center GPU だけです。
+          計画を立てる前に Model を確かめます。</li>
+        </ul>
+
+        <h2 id="reading">参考資料<a class="anchor" href="#reading" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html">NVIDIA GPU Operator: Time-Slicing GPUs in Kubernetes</a></li>
+          <li><a href="https://docs.nvidia.com/deploy/mps/index.html">NVIDIA: Multi-Process Service</a></li>
+          <li><a href="https://docs.nvidia.com/datacenter/tesla/mig-user-guide/">NVIDIA: Multi-Instance GPU User Guide</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

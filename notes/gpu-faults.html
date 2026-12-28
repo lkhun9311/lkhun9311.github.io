@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DCGM and Xid GPU Errors | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/gpu-faults.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/gpu-faults.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/gpu-faults.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/gpu-faults.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/gpu-faults.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="An Xid is a numbered error that the NVIDIA driver writes to the kernel log when a GPU or its use goes wrong. DCGM is NVIDIA&#x27;s tool for GPU health and metrics. dcgm-exporter turns its readings into Prometheus metrics." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="DCGM and Xid GPU Errors" />
+  <meta property="og:description" content="An Xid is a numbered error that the NVIDIA driver writes to the kernel log when a GPU or its use goes wrong. DCGM is NVIDIA&#x27;s tool for GPU health and metrics. dcgm-exporter turns its readings into Prometheus metrics." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "gpu-faults.html", "ko": "../ko/notes/gpu-faults.html", "ja": "../ja/notes/gpu-faults.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>DCGM and Xid GPU Errors</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="gpu-faults"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">Overview</a></li>
+            <li><a href="#xid">Xid errors</a></li>
+            <li><a href="#dcgm">DCGM and dcgm-exporter</a></li>
+            <li><a href="#kubernetes">A faulty GPU in Kubernetes</a></li>
+            <li><a href="#utilisation">GPU utilisation metric</a></li>
+            <li><a href="#misconception">Common misconceptions</a></li>
+            <li><a href="#reading">Further reading</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>An Xid is a numbered error that the NVIDIA driver writes to the kernel log when something goes wrong on a GPU.
+        DCGM is NVIDIA's tool for GPU health, diagnostics and metrics.
+        dcgm-exporter publishes those readings as Prometheus metrics.</strong></p>
+
+        <p>A GPU fails in more ways than a CPU node usually does.
+        Its memory can return a corrupted bit.
+        A link between GPUs can drop.
+        The whole card can vanish from the PCIe bus.
+        A platform needs to notice each case and stop placing work on a bad GPU.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 410" role="img" aria-labelledby="nxd-t nxd-d" class="figure-svg"><title id="nxd-t">How an Xid error on one GPU reaches logs, metrics and the scheduler</title><desc id="nxd-d">GPU 3 on a GPU Node fails. The NVIDIA driver writes Xid 79 to the kernel log. DCGM reads the GPU health and dcgm-exporter publishes it as metrics on port 9400. Prometheus scrapes them and an alert fires. The device plugin watches Xid events and marks GPU 3 unhealthy so the kubelet lowers the allocatable nvidia.com/gpu count from 8 to 7. Xid 13, 31 and 43 are often caused by the application. Xid 48, 94 and 95 are memory ECC errors. Xid 79 means the GPU fell off the bus and Xid 74 is an NVLink error.</desc><defs><marker id="nxd-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nxd-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nxd-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="nxd-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nxd-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="nxd-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="nxd-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="nxd-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nxd-i1" viewBox="0 0 16 16"><symbol id="nxd-i1-gpu-card-line" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><use href="#nxd-i1-gpu-card-line"/></symbol><symbol id="nxd-i2" viewBox="0 0 16 16"><path fill="#326ce5" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nxd-i3" viewBox="0 0 16 16"><path fill="#326ce5" d="M6 4V1h1v3h2V1h1v3h3v1h-1v2.365L11.294 10H8.5v1.5A2.5 2.5 0 0 1 6 14H3v-1h3a1.5 1.5 0 0 0 1.5-1.5V10H4.706L4 7.365V5H3V4ZM5 5v2.233L5.473 9h5.054L11 7.233V5Z"/></symbol><symbol id="nxd-i4" viewBox="0 0 16 16"><path fill="#326ce5" d="m5.552 1.263 2.436 9.089 2.588-7L11.554 7H15v1h-4.214l-.362-1.352-2.589 7-2.387-8.911L4.36 8H1V7h2.64Z"/></symbol><symbol id="nxd-i5" viewBox="0 0 16 16"><path fill="#326ce5" d="M8 2H5v1h1.293L2.646 6.646l.708.708L7 3.707V5h1zm5 4v8H3v-4h3V8h3V6Zm-1 7V7h-2v6ZM7 9v4h2V9Zm-1 2H4v2h2Z"/></symbol><symbol id="nxd-i6" viewBox="-3.94 -1.44 438.62 432.87"><path fill="#E75225" d="M215.926 7.068c115.684.024 210.638 93.784 210.493 207.844-.148 115.793-94.713 208.252-212.912 208.169C97.95 423 4.52 329.143 4.601 213.221 4.68 99.867 99.833 7.044 215.926 7.068zm-63.947 73.001c2.652 12.978.076 25.082-3.846 36.988-2.716 8.244-6.47 16.183-8.711 24.539-3.694 13.769-7.885 27.619-9.422 41.701-2.21 20.25 5.795 38.086 19.493 55.822L86.527 225.94c.11 1.978-.007 2.727.21 3.361 5.968 17.43 16.471 32.115 28.243 45.957 1.246 1.465 4.082 2.217 6.182 2.221 62.782.115 125.565.109 188.347.028 1.948-.003 4.546-.369 5.741-1.618 13.456-14.063 23.746-30.079 30.179-50.257l-66.658 12.976c4.397-8.567 9.417-16.1 12.302-24.377 9.869-28.315 5.779-55.69-8.387-81.509-11.368-20.72-21.854-41.349-16.183-66.32-12.005 11.786-16.615 26.79-19.541 42.253-2.882 15.23-4.58 30.684-6.811 46.136-.317-.467-.728-.811-.792-1.212-.258-1.621-.499-3.255-.587-4.893-1.355-25.31-6.328-49.696-16.823-72.987-6.178-13.71-12.99-27.727-6.622-44.081-4.31 2.259-8.205 4.505-10.997 7.711-8.333 9.569-11.779 21.062-12.666 33.645-.757 10.75-1.796 21.552-3.801 32.123-2.107 11.109-5.448 21.998-12.956 32.209-3.033-21.81-3.37-43.38-22.928-57.237zm161.877 216.523H116.942v34.007h196.914v-34.007zm-157.871 51.575c-.163 28.317 28.851 49.414 64.709 47.883 29.716-1.269 56.016-24.51 53.755-47.883H155.985z"/></symbol><symbol id="nxd-i7" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="nxd-i7-defs13820" />
+  <sodipodi:namedview
+     id="nxd-i7-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="16.847496"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="nxd-i7-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="nxd-i7-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="nxd-i7-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="nxd-i7-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="nxd-i7-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         text-anchor="start"
+         inkscape:connector-curvature="0" />
+    </g>
+    <text
+       id="nxd-i7-text2066"
+       y="16.811775"
+       x="9.9262333"
+       style="font-style:normal;font-weight:normal;font-size:10.58333302px;line-height:6.61458349px;font-family:Sans;letter-spacing:0px;word-spacing:0px;fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:0.26458332px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       xml:space="preserve"><tspan
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:2.82222223px;font-family:Arial;-inkscape-font-specification:'Arial, Normal';text-align:center;writing-mode:lr-tb;fill:#ffffff;fill-opacity:1;stroke-width:0.26458332px"
+         text-anchor="middle"
+         y="16.811775"
+         x="9.9262333"
+         id="nxd-i7-tspan2064"
+         sodipodi:role="line">kubelet</tspan></text>
+    <path
+       sodipodi:nodetypes="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccscccccccccccccccc"
+       id="nxd-i7-path1994"
+       d="m 9.9921803,4.0942544 c -0.1383298,-0.0044 -3.9950998,1.8918731 -4.0455299,1.9891191 -0.12117,0.233682 -0.9989,4.2818275 -0.94731,4.3690745 0.03,0.05065 0.66219,0.851861 1.40458,1.780327 l 1.3498201,1.688014 2.2211901,9.31e-4 2.2216404,9.31e-4 1.41321,-1.765731 1.41365,-1.765228 -0.49479,-2.1685764 c -0.2722,-1.1927661 -0.51566,-2.1886141 -0.54053,-2.2126041 -0.0695,-0.06688 -3.92096,-1.9137941 -3.9959307,-1.9162151 z m 0.1961407,0.947753 0.90893,0.2635771 -0.90893,0.263576 -0.9089209,-0.263576 z m -0.9089209,0.36452 0.8511209,0.2532261 -0.004,1.183289 -0.8468109,-0.469347 z m 1.8178509,0 0,0.9671681 -0.84679,0.469347 -0.004,-1.183289 z M 8.8997705,7.0212055 9.8087101,7.2847812 8.8997705,7.5483582 7.9908504,7.2847812 Z m 2.2087005,0 0.90894,0.2635757 -0.90894,0.263577 -0.90893,-0.263577 z m -3.1176206,0.3645197 0.8511202,0.252792 -0.004,1.1832908 -0.8468199,-0.468915 z m 1.8178597,0 0,0.9671678 -0.8468098,0.468915 -0.004,-1.1832908 z m 0.3908309,0 0.85113,0.252792 -0.004,1.1832908 -0.84682,-0.468915 z m 1.81787,0 0,0.9671678 -0.84682,0.468915 -0.004,-1.1832908 z M 8.5677505,8.9007534 c 0.2706299,0.0096 0.0611,0.281909 0.3684101,0.427935 0.3277495,0.1557644 0.3953995,-0.235354 0.6013395,0.06341 0.20599,0.2987664 -0.18339,0.2232394 -0.15443,0.5849568 0.029,0.3617188 0.40165,0.2248588 0.24589,0.5526068 -0.15575,0.327746 -0.28532,-0.04764 -0.5840895,0.158317 -0.2987401,0.205957 0.006,0.460208 -0.35546,0.489192 -0.3617401,0.02898 -0.1015001,-0.270447 -0.42924,-0.426208 -0.32775,-0.155765 -0.3953801,0.234921 -0.6013402,-0.06385 -0.2059599,-0.298767 0.1838299,-0.22281 0.15485,-0.584528 -0.029,-0.3617182 -0.4016499,-0.2248592 -0.24587,-0.5526042 0.1557501,-0.3277494 0.2848801,0.04764 0.5836502,-0.1583204 0.2987898,-0.205956 -0.006,-0.460208 0.3559099,-0.48919 0.022499,-0.0018 0.0424,-0.0023 0.0604,-0.0018 z m 2.3359605,0.362794 c 0.48335,0.01358 0.0146,0.4672184 0.45596,0.6647664 0.44144,0.1975482 0.46714,-0.454103 0.79937,-0.102669 0.33221,0.3514322 -0.31997,0.3406402 -0.14753,0.7924552 0.17243,0.451813 0.65163,0.0092 0.63802,0.49264 -0.0137,0.483411 -0.46723,0.01456 -0.66477,0.455977 -0.19755,0.441412 0.4541,0.467143 0.10266,0.799357 -0.35141,0.332212 -0.34021,-0.319974 -0.79202,-0.147534 -0.45183,0.172437 -0.009,0.65161 -0.49265,0.638019 -0.48339,-0.01358 -0.0146,-0.467216 -0.45596,-0.664764 -0.4414105,-0.197551 -0.4675805,0.454102 -0.7997909,0.102669 -0.3322097,-0.351431 0.3199804,-0.340209 0.14754,-0.792025 -0.17245,-0.451815 -0.6516296,-0.0092 -0.6380295,-0.492642 0.013699,-0.483408 0.4672095,-0.01499 0.6647795,-0.456405 0.1975204,-0.441414 -0.45411,-0.467143 -0.10269,-0.7993572 0.3514505,-0.332214 0.3406505,0.3199712 0.7924609,0.147534 0.45184,-0.17244 0.009,-0.6516114 0.49265,-0.6380214 z M 8.5888903,9.5172028 c -0.2936499,9e-5 -0.5316098,0.238249 -0.5314498,0.5318982 7.99e-5,0.293481 0.2379701,0.531377 0.5314498,0.531467 0.2936602,1.59e-4 0.5318202,-0.23781 0.5319,-0.531467 1.601e-4,-0.2938252 -0.2380699,-0.5320572 -0.5319,-0.5318982 z m 2.2643607,0.4805634 c -0.58689,-1.96e-4 -1.0627109,0.4756148 -1.0625209,1.0625028 5e-5,0.586719 0.4758009,1.062267 1.0625209,1.062071 0.58654,-5.8e-5 1.06201,-0.475531 1.06206,-1.062071 1.9e-4,-0.586708 -0.47535,-1.0624448 -1.06206,-1.0625028 z"
+       style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1"
+       inkscape:connector-curvature="0" />
+  </g>
+</symbol><symbol id="nxd-i8" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="nxd-i9" viewBox="0 0 16 16"><path fill="#326ce5" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="8" y="8" width="594" height="270" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="8" y="8" width="26" height="26" fill="#326ce5"/><use href="#nxd-i0" x="13" y="13" width="16" height="16"/><text x="42" y="26" font-size="13" fill="#3a3340" font-weight="600">GPU Node</text><rect x="24" y="46" width="150" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i1" x="34" y="59.0" width="30" height="30"/><text x="72" y="71.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">GPU 3</text><text x="72" y="88.0" font-size="12.5" fill="#6b6474" text-anchor="start">fails</text><rect x="204" y="46" width="170" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i2" x="214" y="61.0" width="26" height="26"/><text x="248" y="71.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">NVIDIA driver</text><text x="248" y="88.0" font-size="12.5" fill="#6b6474" text-anchor="start">NVML</text><rect x="24" y="132" width="168" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i3" x="34" y="147.0" width="26" height="26"/><text x="68" y="157.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">device plugin</text><text x="68" y="174.0" font-size="12.5" fill="#6b6474" text-anchor="start">watches Xid events</text><rect x="204" y="132" width="170" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i4" x="214" y="147.0" width="26" height="26"/><text x="248" y="157.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">DCGM</text><text x="248" y="174.0" font-size="12.5" fill="#6b6474" text-anchor="start">nv-hostengine</text><rect x="404" y="132" width="184" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i5" x="414" y="147.0" width="26" height="26"/><text x="448" y="157.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">dcgm-exporter</text><text x="448" y="174.0" font-size="12.5" fill="#6b6474" text-anchor="start">port 9400</text><rect x="624" y="132" width="156" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i6" x="634" y="145.0" width="30" height="30"/><text x="672" y="157.0" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Prometheus</text><text x="672" y="174.0" font-size="12.5" fill="#6b6474" text-anchor="start">scrapes metrics</text><rect x="24" y="216" width="228" height="50" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i7" x="32" y="223" width="36" height="36"/><text x="78" y="236" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">kubelet</text><text x="78" y="255" font-size="12.5" fill="#6b6474" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">nvidia.com/gpu</text><rect x="14" y="294" width="766" height="110" rx="8" fill="#f7f3fc" stroke="#cfc3e3" stroke-width="1.2"/><text x="30" y="318" font-size="13" fill="#5b2a86" text-anchor="start" font-weight="600">Xid examples</text><rect x="30" y="332" width="258.125" height="26" rx="13" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="42" y="350" font-size="12.5" fill="#3a3340" text-anchor="start">often the application</text><text x="276.125" y="350" font-size="12.5" fill="#cc0022" text-anchor="end" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">13, 31, 43</text><rect x="298.125" y="332" width="185.25" height="26" rx="13" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="310.125" y="350" font-size="12.5" fill="#3a3340" text-anchor="start">memory ECC</text><text x="471.375" y="350" font-size="12.5" fill="#cc0022" text-anchor="end" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">48, 94, 95</text><rect x="493.375" y="332" width="194.925" height="26" rx="13" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="505.375" y="350" font-size="12.5" fill="#3a3340" text-anchor="start">GPU lost from the bus</text><text x="676.3" y="350" font-size="12.5" fill="#cc0022" text-anchor="end" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">79</text><rect x="30" y="366" width="95.55" height="26" rx="13" fill="#fff" stroke="#cfc3e3" stroke-width="1.2"/><text x="42" y="384" font-size="12.5" fill="#3a3340" text-anchor="start">NVLink</text><text x="113.55" y="384" font-size="12.5" fill="#cc0022" text-anchor="end" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">74</text><g data-s="1"><use href="#nxd-i8" x="150" y="38" width="22" height="22"/><path d="M176 74 H 200" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#nxd-r)" data-draw="1:30"/><rect x="404" y="46" width="184" height="56" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.3"/><use href="#nxd-i9" x="414" y="60" width="26" height="26"/><text x="450" y="68" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">kernel log</text><text x="450" y="88" font-size="12.5" fill="#cc0022" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">NVRM: Xid … 79</text><path d="M376 74 H 400" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#nxd-r)" data-draw="1:30"/><g data-badge="1"><circle cx="388" cy="56" r="10" fill="#5b2a86"/><text x="388" y="60.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M289 104 V 128" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nxd-b)" data-draw="2:30"/><path d="M376 160 H 400" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nxd-b)" data-draw="2:30"/><g data-badge="2"><circle cx="388" cy="142" r="10" fill="#5b2a86"/><text x="388" y="146.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M590 160 H 620" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nxd-b)" data-draw="3:30"/><rect x="629.1" y="212" width="145.9" height="23" rx="11.5" fill="#fde4ee" stroke="none" stroke-width="1.2"/><text x="702.0" y="228" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">alert: Xid on GPU 3</text><g data-badge="3"><circle cx="615.0625" cy="223.5" r="10" fill="#5b2a86"/><text x="615.0625" y="228.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M222 104 C 212 116, 202 122, 194 128" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#nxd-r)" data-draw="4:40"/><path d="M99 190 V 212" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#nxd-r)" data-draw="4:30"/><text x="190" y="255" font-size="12.5" fill="#c2185b" text-anchor="start" font-weight="600">8 → 7</text><g data-badge="4"><circle cx="266" cy="236" r="10" fill="#5b2a86"/><text x="266" y="240.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>GPU 3 fails and the driver writes <code>Xid 79</code> to the kernel log.</span></li><li><span>DCGM reads the GPU health.<br>dcgm-exporter publishes it as metrics such as <code>DCGM_FI_DEV_XID_ERRORS</code>.</span></li><li><span>Prometheus scrapes the metrics and an alert fires.</span></li><li><span>The device plugin marks GPU 3 unhealthy.<br>Allocatable <code>nvidia.com/gpu</code> drops from 8 to 7 and no new Pod gets it.</span></li></ol>
+<figcaption>The same fault shows up in three places: the kernel log, the metrics and the GPU count Kubernetes can hand out. The GPU count is an example.</figcaption>
+</figure>
+
+        <h2 id="xid">Xid errors<a class="anchor" href="#xid" aria-label="Link to this section">#</a></h2>
+
+        <p>The driver logs each error as a line that starts with <code>NVRM: Xid</code> followed by the PCI address of the GPU and a number.
+        <code>dmesg</code> or the system journal on the node shows it.
+        The number says what kind of error it was.</p>
+
+        <ul>
+          <li><strong>13, 31 and 43</strong> are a graphics engine exception, a GPU memory page fault and a GPU that stopped processing.
+          They are often caused by the application such as an out-of-range memory access.
+          They can also point to hardware when they repeat on one GPU.</li>
+          <li><strong>48, 94 and 95</strong> are memory ECC errors.
+          A contained error (94) affects the application that hit it.
+          An uncontained error (95) can affect every application on the GPU and needs a GPU reset.</li>
+          <li><strong>79</strong> means the GPU has fallen off the bus.
+          The node can no longer talk to it.</li>
+          <li><strong>74</strong> is an NVLink error between GPUs.</li>
+        </ul>
+
+        <p>NVIDIA publishes the full catalogue with a suggested action for each number.
+        Read the catalogue before writing automation that reacts to Xids.</p>
+
+        <h2 id="dcgm">DCGM and dcgm-exporter<a class="anchor" href="#dcgm" aria-label="Link to this section">#</a></h2>
+
+        <p>DCGM runs as a daemon called <code>nv-hostengine</code> on each GPU node.
+        It collects health checks, error counters and performance fields for every GPU.
+        Its command line tool <code>dcgmi</code> also runs diagnostics.
+        <code>dcgmi diag -r 1</code> is a quick check and higher levels run longer stress tests.</p>
+
+        <p>dcgm-exporter reads DCGM and serves the values on an HTTP endpoint.
+        Its default port is 9400.
+        Prometheus scrapes it like any other target.
+        Common fields include <code>DCGM_FI_DEV_GPU_UTIL</code>, <code>DCGM_FI_DEV_FB_USED</code> for used memory, <code>DCGM_FI_DEV_GPU_TEMP</code> and <code>DCGM_FI_DEV_XID_ERRORS</code> for the last Xid seen.
+        <a href="time-series-metrics.html">Time-series Metrics and Prometheus</a> explains how such metrics are stored and queried.
+        The NVIDIA GPU Operator installs DCGM and dcgm-exporter on Kubernetes GPU nodes.</p>
+
+        <h2 id="kubernetes">A faulty GPU in Kubernetes<a class="anchor" href="#kubernetes" aria-label="Link to this section">#</a></h2>
+
+        <p>Kubernetes learns about GPUs from a device plugin.
+        <a href="gpu-in-kubernetes.html">GPU in Kubernetes</a> covers that part.
+        The plugin reports each GPU as healthy or unhealthy.
+        The NVIDIA plugin watches Xid events and marks a GPU unhealthy after a serious one.
+        It skips Xids that usually come from the application.
+        The kubelet then lowers the node's allocatable GPU count so the scheduler stops placing new Pods on that GPU.</p>
+
+        <p>Marking a GPU unhealthy does not move what already runs on it.
+        A Pod on the failed GPU keeps running or crashes on its own.
+        Draining the node, resetting the GPU or replacing the hardware is a separate step.
+        An operator, a node problem detector or a person has to take it.</p>
+
+        <h2 id="utilisation">GPU utilisation metric<a class="anchor" href="#utilisation" aria-label="Link to this section">#</a></h2>
+
+        <p><code>DCGM_FI_DEV_GPU_UTIL</code> is the share of time in which at least one kernel was running.
+        It does not say how much of the GPU that kernel used.
+        A small kernel that keeps one streaming multiprocessor busy can show 100 percent.
+        Profiling fields such as <code>DCGM_FI_PROF_SM_ACTIVE</code> show how much of the chip was active.</p>
+
+        <h2 id="misconception">Common misconceptions<a class="anchor" href="#misconception" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><strong>Every Xid means broken hardware.</strong>
+          Several common Xids are usually caused by the program.
+          Look at the number, how often it repeats and whether it follows one GPU or one workload.</li>
+          <li><strong>An unhealthy GPU frees itself.</strong>
+          Kubernetes stops new allocations only.
+          Someone still has to drain and repair the node.</li>
+        </ul>
+
+        <h2 id="reading">Further reading<a class="anchor" href="#reading" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="https://docs.nvidia.com/deploy/xid-errors/index.html">NVIDIA: Xid Errors</a></li>
+          <li><a href="https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html">NVIDIA: DCGM User Guide</a></li>
+          <li><a href="https://github.com/NVIDIA/dcgm-exporter">NVIDIA: dcgm-exporter</a></li>
+          <li><a href="https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/">Kubernetes: Device Plugins</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>
