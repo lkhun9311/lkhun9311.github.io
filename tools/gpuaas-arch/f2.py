@@ -59,7 +59,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga2'):
             nodes += N(k + str(t), xs[i], ty, ic, nm, fx=fx_pulse(1, 250 * i))
     res = (card(132, 176, 316, 48, [tr('Contract run'), tr('2026-12-13, PASS, 116')], color='#3F8624')
            + F.pill(132 + 316 - 8, 180, 'EKS·GPU', steps='1')
-           + card(460, 176, 316, 48, [tr('Attack suite'), tr('2026-12-11, FAIL, 88 of 92')], color=BLOCK)
+           + card(460, 176, 316, 48, [tr('Attack suite'), tr('2026-12-11, FAIL, 88 of 92 passed')], color=BLOCK)
            + F.pill(460 + 316 - 8, 180, 'EKS·CPU', steps='1')
            + f'<text x="14" y="197" font-size="13" font-weight="600" fill="{INK}">{html.escape(tr("Boundary runs"), quote=False)}</text>')
     ry = 155 + D0

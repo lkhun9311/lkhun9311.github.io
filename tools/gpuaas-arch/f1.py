@@ -126,12 +126,16 @@ def build(tr=lambda s: s, title='', desc='', P='ga1'):
     ya = cy('capi')
     m7, m8 = (c[1] + c[2]) / 2, (c[2] + c[3]) / 2
     pills = (F.pill(m7 + 26, 794, 'LOCAL', steps='3') + F.pill(m8 + 47, 794, 'EKS·GPU', steps='3')
-             + ''.join(f'<path data-f="3" d="M{x} 814 L{x} {ya - 3}" stroke="#545B64" stroke-width="1" fill="none"/>' for x in (m7, m8))
-             + f'<text data-f="4" x="632" y="453" font-size="13" fill="{INK}" text-anchor="end" stroke="{HALO}" stroke-width="4" paint-order="stroke">{html.escape(tr("Checkpoints"), quote=False)}</text>'
-             + f'<text data-f="6" x="730" y="420" font-size="13" fill="{INK}" text-anchor="end" stroke="{HALO}" stroke-width="4" paint-order="stroke">{html.escape(tr("Scale down"), quote=False)}</text>')
+             + ''.join(f'<path data-f="3" d="M{x} 814 L{x} {ya - 3}" stroke="#545B64" stroke-width="1" fill="none"/>' for x in (m7, m8)))
     base += pills
+    # The two lines run only 82 apart, so each label sits on its own line in that line's colour.
+    # They are drawn after the lines so the halo hides the line behind the letters.
+    F.titles.append(f'<text data-f="4" x="654" y="452" font-size="13" fill="{STATE}" text-anchor="middle" stroke="{HALO}" stroke-width="8" paint-order="stroke">{html.escape(tr("Checkpoints"), quote=False)}</text>'
+                    + f'<text data-f="6" y="342" font-size="13" fill="{CTRL}" text-anchor="middle" stroke="{HALO}" stroke-width="8" paint-order="stroke">'
+                    + ''.join(f'<tspan x="736" dy="{0 if i == 0 else 16}">{html.escape(w, quote=False)}</tspan>' for i, w in enumerate(tr("Scale down").split(' ')))
+                    + '</text>')
     # The training badge sits on the checkpoint lane and is drawn after the lines so the lane runs under it.
-    F.titles.append(F.pill(676 + 45, 438, 'EKS·GPU', steps='4').replace('data-fz="s:4"', 'data-f="4"'))
+    F.titles.append(F.pill(654 + 41, 400, 'EKS·GPU', steps='4').replace('data-fz="s:4"', 'data-f="4"'))
     steps = [s1, s2, s3, s4, s5, s6]
     return F.svg(f'-8 -8 800 {1020 + 16}', title, desc, steps, F.allmarkers(), base=base)
 
