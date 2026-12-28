@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>inference-perf는 Worker별 Counter Slot으로 재생성 시 잘못 남은 요청 수를 바로잡는다 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/open-source/inference-perf-worker-death-counters.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/inference-perf-worker-death-counters.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/inference-perf-worker-death-counters.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/inference-perf-worker-death-counters.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/inference-perf-worker-death-counters.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="inference-perf는 Worker별 Counter Slot으로 재생성 시 잘못 남은 요청 수를 바로잡는다 | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/inference-perf #1193. 요청 처리 중 강제 종료된 Worker는 처리 중인 요청과 Streaming 요청의 공유 Counter를 감소시키지 못해 실행이 끝날 때까지 해당 요청이 계속 집계됐습니다. Reviewer Bslabe123의 제안에 따라 이제 각 Worker는 자신의 Slot에 요청을 집계하고 읽는 쪽에서는 각 Slot의 값을 합산합니다. 새로운 Test는 main에서 예상값 (0, 0) 대신 (1, 1)이 나타나 실패합니다. 같은 작업에서 #1120(Collector의 Sentinel 뒤에서 누락되는 지표)과 #1130(uvloop에서 예정 시각보다 일찍 전송되는 요청)도 수정했습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ko/open-source/inference-perf-worker-death-counters.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="inference-perf는 Worker별 Counter Slot으로 재생성 시 잘못 남은 요청 수를 바로잡는다 | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/inference-perf #1193. 요청 처리 중 강제 종료된 Worker는 처리 중인 요청과 Streaming 요청의 공유 Counter를 감소시키지 못해 실행이 끝날 때까지 해당 요청이 계속 집계됐습니다. Reviewer Bslabe123의 제안에 따라 이제 각 Worker는 자신의 Slot에 요청을 집계하고 읽는 쪽에서는 각 Slot의 값을 합산합니다. 새로운 Test는 main에서 예상값 (0, 0) 대신 (1, 1)이 나타나 실패합니다. 같은 작업에서 #1120(Collector의 Sentinel 뒤에서 누락되는 지표)과 #1130(uvloop에서 예정 시각보다 일찍 전송되는 요청)도 수정했습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/inference-perf #1193. 요청 처리 중 강제 종료된 Worker는 처리 중인 요청과 Streaming 요청의 공유 Counter를 감소시키지 못해 실행이 끝날 때까지 해당 요청이 계속 집계됐습니다. Reviewer Bslabe123의 제안에 따라 이제 각 Worker는 자신의 Slot에 요청을 집계하고 읽는 쪽에서는 각 Slot의 값을 합산합니다. 새로운 Test는 main에서 예상값 (0, 0) 대신 (1, 1)이 나타나 실패합니다. 같은 작업에서 #1120(Collector의 Sentinel 뒤에서 누락되는 지표)과 #1130(uvloop에서 예정 시각보다 일찍 전송되는 요청)도 수정했습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/inference-perf-worker-death-counters.html", "ko": "inference-perf-worker-death-counters.html", "ja": "../../ja/open-source/inference-perf-worker-death-counters.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>inference-perf는 Worker별 Counter Slot으로 재생성 시 잘못 남은 요청 수를 바로잡는다</h1>
+        <p class="article-date">2026년 12월 11일</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/inference-perf/pull/1193" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/inference-perf#1193</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="inference-perf-worker-death-counters"></aside>
+              <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+<li><a href="#problem">문제</a></li><li><a href="#cause">원인</a></li><li><a href="#what-changed">변경 사항</a></li><li><a href="#how-the-review-shaped-it">Review를 통해 달라진 설계</a></li><li><a href="#verification-and-its-conditions">검증 및 검증 조건</a></li><li><a href="#what-this-does-not-claim">이 수정으로 주장하지 않는 내용</a></li><li><a href="#wrapping-up">마무리</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="요약">
+          <summary class="sp-head"><span class="sp-title">요약</span></summary>
+          <dl>
+            <div class="sp-row">
+              <dt>대상</dt>
+              <dd><ul><li>inference-perf의 부하 생성기<ul><li>요청 Counter와 Worker 종료</li></ul></li></ul></dd>
+            </div>
+            <div class="sp-row">
+              <dt>증상</dt>
+              <dd><ul><li>요청 처리 중 강제 종료된 Worker의 요청이 계속 집계됨<ul><li>main에서 실패한 Test의 처리 중인 요청과 Streaming 요청 수가 <span class="em-hot hl-bad">예상값 (0, 0) 대신 (1, 1)</span></li></ul></li></ul></dd>
+            </div>
+            <div class="sp-row">
+              <dt>원인 분석</dt>
+              <dd><ul><li><span class="em-hot hl-key">요청의 finally Block에서만 공유 Counter를 줄임</span><ul><li>강제 종료된 Worker는 그 Block을 실행하지 못함</li></ul></li></ul></dd>
+            </div>
+            <div class="sp-row">
+              <dt>수정</dt>
+              <dd><ul><li>Worker별 Lock-free Slot<ul><li>Reviewer Bslabe123이 제안한 설계</li><li>읽는 쪽이 Slot 값을 합산</li><li>Worker를 다시 만들 때 그 Worker의 Slot만 초기화</li></ul></li><li>Sweep Sampler는 초기화가 걸친 측정 구간을 건너뜀</li></ul></dd>
+            </div>
+            <div class="sp-row">
+              <dt>결과</dt>
+              <dd><ul><li>Worker 강제 종료 Test<ul><li>main에서 실패하고 <span class="em-hot hl-good">수정 후 통과</span></li></ul></li><li>동일 영역의 관련 수정<ul><li>#1120, #1130, #1147</li></ul></li></ul></dd>
+            </div>
+          </dl>
+        </details>
+
+        <p>inference-perf는 Model Server에 부하를 보내고 잰 값을 보고하는 Benchmark 도구입니다.
+        요청을 보내는 Worker Process 여러 개와 지표를 모으는 메인 Process의 Collector를 함께 돌릴 수 있습니다.
+        Benchmark는 자기 숫자가 맞아야 쓸모가 있습니다.</p>
+
+        <p>2026년 12월에 Worker가 죽거나 Timer가 예정보다 일찍 깨어날 때 숫자가 틀어지는 문제를 고친 PR 4개를 병합했습니다.
+        중심이 되는 PR은 <a href="https://github.com/kubernetes-sigs/inference-perf/pull/1193">#1193</a>입니다.
+        요청을 처리하다 강제 종료된 Worker의 요청이 실행이 끝날 때까지 처리 중인 요청과 Streaming 요청으로 계속 집계됐습니다.
+        Reviewer Bslabe123은 Worker마다 Lock-free Slot을 1개씩 두고 거기에 요청을 세자고 제안했습니다.
+        제 첫 설계를 그 설계로 바꿨고 PR은 12월 11일에 병합됐습니다.</p>
+
+<h2 id="problem">문제<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p><code>load_generator.py</code>의 같은 영역에서 숫자가 세 가지 방식으로 틀어졌습니다.</p>
+
+        <ul>
+          <li>지표 누락
+            <ul>
+              <li>Bslabe123이 올린 <a href="https://github.com/kubernetes-sigs/inference-perf/issues/913">#913</a>은 요청 600개를 계획한 실행이 종료 코드 0으로 끝났는데 보고서에는 174개만 남았다고 보고했습니다.</li>
+              <li>제 수정이 그 실행의 원인을 설명한다고 주장하지는 않습니다.</li>
+            </ul>
+          </li>
+          <li>예정보다 일찍 보낸 요청
+            <ul>
+              <li>보고서 검증에서 <code>schedule_delay</code> 최솟값이 음수라는 경고가 나와 <a href="https://github.com/kubernetes-sigs/inference-perf/issues/1104">#1104</a>를 올렸습니다.</li>
+              <li>Issue에 적은 Worker 2개짜리 실행 2회에서 요청 100개 중 각각 32개와 44개가 예정 시각보다 먼저 시작됐습니다.</li>
+              <li><code>num_workers: 0</code>으로 돌렸을 때는 그런 요청이 없었습니다.</li>
+            </ul>
+          </li>
+          <li>죽은 Worker의 요청이 집계에 남는 문제
+            <ul>
+              <li><code>in_flight_requests()</code>와 <code>requests_by_phase()</code>가 강제 종료된 Worker의 요청을 계속 세는 문제를 <a href="https://github.com/kubernetes-sigs/inference-perf/issues/1148">#1148</a>로 올렸습니다.</li>
+              <li>Issue의 재현에서는 SIGKILL로 Worker를 죽인 뒤에도 active=1과 streaming=1이 나왔습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>이 글은 죽은 Worker의 요청이 집계에 남는 문제를 자세히 따라갑니다.
+        나머지 두 문제는 그 뒤에 다룹니다.</p>
+
+<h2 id="cause">원인<a class="anchor" href="#cause" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>수정 전에는 Worker가 요청마다 공유 <code>active_requests_counter</code>를 올렸습니다.
+        첫 Token이 오면 공유 <code>streaming_requests_counter</code>도 올렸습니다.
+        두 Counter는 요청의 <code>finally</code> Block에서 내렸습니다.
+        메모리 부족으로 강제 종료되거나 <code>_teardown_stage</code>의 <code>terminate()</code>로 종료된 Worker는 이 Block을 실행하지 못합니다.</p>
+
+        <ul>
+          <li>다시 만든 Worker가 같은 Counter를 넘겨받음
+            <ul><li>죽은 Worker가 올린 몫을 되돌리는 처리가 없음</li></ul>
+          </li>
+          <li>새 Stage는 완료된 요청과 건너뛴 요청의 Counter만 초기화
+            <ul><li>이후 모든 Stage가 이미 사라진 요청을 보고</li></ul>
+          </li>
+        </ul>
+
+<figure class="diagram fig-play fp-trail">
+        <svg viewBox="-2 -2 788 340" role="img" aria-labelledby="wc1-t wc1-d" class="figure-svg"><title id="wc1-t">Shared counters and per-worker slots when one worker is killed</title><desc id="wc1-d">Illustration with made-up counts. With one shared counter the request of a killed worker stays in the total because its finally block never ran. With one slot for each worker the respawn clears only the killed worker slot and the sum counts live requests only.</desc><defs><marker id="wc1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="wc1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0313f"/></marker><marker id="wc1-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1fbf5b"/></marker><symbol id="wc1-wproc" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 2h14v12H1Zm1 1v10h12V3Zm2 2 3 3-3 3-.7-.7L5.6 8 3.3 5.7Zm4 5h4v1H8Z"/></symbol><symbol id="wc1-wcnt" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 3h14v10H1Zm1 1v2h12V4Zm12 3H2v2h12Zm0 3H2v2h12Z"/></symbol><symbol id="wc1-wkill" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.2 5.9l.7-.7L8 7.3l2.1-2.1.7.7L8.7 8l2.1 2.1-.7.7L8 8.7l-2.1 2.1-.7-.7L7.3 8Z"/></symbol><symbol id="wc1-wok" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m3.2 3.2.7.7L7 10.8 4.1 7.9l.7-.7L7 9.4Z"/></symbol><symbol id="wc1-whour" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="wc1-wflag" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 1h1v14H3Zm2 1h8l-2 3.5L13 9H5Z"/></symbol><symbol id="wc1-wlist" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v2H2Zm0 4h12v2H2Zm0 4h12v2H2Z"/></symbol><symbol id="wc1-wsum" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 2h10v1.5H6.7L9.6 8l-2.9 4.5H13V14H3v-1.1L6.4 8 3 3.1Z"/></symbol><symbol id="wc1-wcell" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v10H2Zm1 1v8h10V4Z"/></symbol><symbol id="wc1-ws" viewBox="0 0 16 16"><path fill="#ffffff" d="M4 2h8v12H4Zm1 1v10h6V3Zm5 4H6V6h4Zm0 2H6V8h4Zm0-4H9V4h1Z"/></symbol><symbol id="wc1-run" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v10H2Zm1 1v8h10V4Zm1.5 1.5L7 8 4.5 10.5l-.7-.7L5.6 8 3.8 6.2Zm3 3.5h3v1h-3Z"/></symbol><symbol id="wc1-proc" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 2h14v12H1Zm1 1v10h12V3Zm2 2 3 3-3 3-.7-.7L5.6 8 3.3 5.7Zm4 5h4v1H8Z"/></symbol><symbol id="wc1-cnt" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 3h14v10H1Zm1 1v2h12V4Zm12 3H2v2h12Zm0 3H2v2h12Z"/></symbol><symbol id="wc1-kill" viewBox="0 0 16 16"><path fill="#e0313f" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.2 5.9l.7-.7L8 7.3l2.1-2.1.7.7L8.7 8l2.1 2.1-.7.7L8 8.7l-2.1 2.1-.7-.7L7.3 8Z"/></symbol><symbol id="wc1-ok" viewBox="0 0 16 16"><path fill="#1fbf5b" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m3.2 3.2.7.7L7 10.8 4.1 7.9l.7-.7L7 9.4Z"/></symbol><symbol id="wc1-hour" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="wc1-flag" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h1v14H3Zm2 1h8l-2 3.5L13 9H5Z"/></symbol><symbol id="wc1-list" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 3h12v2H2Zm0 4h12v2H2Zm0 4h12v2H2Z"/></symbol><symbol id="wc1-sum" viewBox="0 0 16 16"><path fill="#1fbf5b" d="M3 2h10v1.5H6.7L9.6 8l-2.9 4.5H13V14H3v-1.1L6.4 8 3 3.1Z"/></symbol><symbol id="wc1-cell" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 3h12v10H2Zm1 1v8h10V4Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="784" height="334" rx="4" fill="none" stroke="#5f6b7a" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#1f5fa8"/><use href="#wc1-ws" x="4" y="4" width="20" height="20" /><text x="36" y="19" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">Linux Workstation</tspan></text><rect x="13" y="36" width="760" height="262" rx="4" fill="none" stroke="#7266bc" stroke-width="1.4"/><rect x="13" y="36" width="26" height="26" fill="#1f5fa8"/><use href="#wc1-run" x="16" y="39" width="20" height="20" /><text x="48" y="54" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">inference-perf 실행</tspan></text><rect x="25" y="70" width="360" height="218" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="25" y="70" width="26" height="26" fill="#14336b"/><use href="#wc1-wcnt" x="28" y="73" width="20" height="20" /><text x="60" y="88" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">수정 전: 공유 Counter 1개</tspan></text><rect x="400" y="70" width="361" height="218" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="400" y="70" width="26" height="26" fill="#14336b"/><use href="#wc1-wcell" x="403" y="73" width="20" height="20" /><text x="435" y="88" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">수정 후: Worker별 Slot 1개</tspan></text><g data-s="1"><use href="#wc1-proc" x="45" y="112" width="32" height="32" data-pulse="1:0"/><text x="61" y="164" font-size="13" fill="#3a3340" text-anchor="middle" >Worker 0</text><use href="#wc1-proc" x="45" y="208" width="32" height="32" /><text x="61" y="260" font-size="13" fill="#3a3340" text-anchor="middle" >Worker 1</text><path d="M84 128 C 150 128, 160 158, 226 158" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#wc1-a)" data-draw="1:300"/><path d="M84 224 C 150 224, 160 178, 226 178" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#wc1-a)" data-draw="1:450"/><use href="#wc1-cnt" x="232" y="144" width="36" height="36" data-pulse="1:700"/><text x="250" y="198" font-size="13" fill="#3a3340" text-anchor="middle" >공유 Counter</text><text x="300" y="168" font-size="24" font-weight="700" fill="#3a3340" text-anchor="middle" >2</text><g data-badge="1"><circle cx="272" cy="142" r="9" fill="#5b2a86"/><text x="272" y="146" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#wc1-kill" x="72" y="100" width="22" height="22" data-pulse="2:0"/><g data-badge="2"><circle cx="158" cy="240" r="9" fill="#5b2a86"/><text x="158" y="244" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="250" y="230" font-size="12.5" fill="#e0313f" text-anchor="middle" >Worker 0의 요청이 집계에 남음</text><text x="250" y="246" font-size="12.5" fill="#e0313f" text-anchor="middle" >finally Block 미실행</text></g><g data-s="3"><use href="#wc1-proc" x="420" y="112" width="32" height="32" /><text x="436" y="164" font-size="13" fill="#3a3340" text-anchor="middle" >Worker 0</text><text x="436" y="180" font-size="12.5" fill="#6b6478" text-anchor="middle" >재생성</text><use href="#wc1-proc" x="420" y="208" width="32" height="32" /><text x="436" y="260" font-size="13" fill="#3a3340" text-anchor="middle" >Worker 1</text><path d="M458 128 H 524" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc1-g)" data-draw="3:0"/><path d="M458 224 H 524" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#wc1-a)" data-draw="3:150"/><rect x="530" y="112" width="86" height="32" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="573" y="133" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle" >Slot 0: 0</text><rect x="530" y="208" width="86" height="32" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="573" y="229" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle" >Slot 1: 1</text><text x="573" y="162" font-size="12.5" fill="#1fbf5b" text-anchor="middle" >초기화</text><path d="M620 128 C 660 128, 668 158, 694 158" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc1-g)" data-draw="3:500"/><path d="M620 224 C 660 224, 668 178, 694 178" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc1-g)" data-draw="3:650"/><use href="#wc1-sum" x="700" y="142" width="36" height="36" data-pulse="3:900"/><text x="716" y="196" font-size="13" fill="#1fbf5b" text-anchor="middle" >합계 = 1</text><text x="716" y="212" font-size="12.5" fill="#1fbf5b" text-anchor="middle" >살아 있는 Worker만 집계</text><g data-badge="3"><circle cx="742" cy="140" r="9" fill="#5b2a86"/><text x="742" y="144" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><text x="392" y="322" font-size="12.5" fill="#6b6478" text-anchor="middle" >설명용 예시이며 실측값이 아님</text></g></svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+        <ol class="fp-steps">
+          <li><span>공유 Counter가 1개면 Worker마다 자기 요청에서 Counter를 올리고 요청의 <code>finally</code> Block에서 내립니다.<br>
+          Worker 0이 요청을 처리하다 강제 종료됩니다.</span></li>
+          <li><span><code>finally</code> Block은 실행되지 않습니다.<br>
+          공유 Counter 합계에 이미 사라진 Worker의 요청이 계속 들어 있습니다.</span></li>
+          <li><span>Worker마다 Slot을 1개씩 두면 읽는 쪽이 Slot 값을 합산합니다.<br>
+          Worker 0을 다시 만들 때는 Slot 0만 초기화합니다.</span></li>
+        </ol>
+        <figcaption>그림의 숫자는 설명용 예시입니다.
+        main에서 실제로 실패한 Test는 예상값 (0, 0) 대신 (1, 1)을 보고했습니다.</figcaption>
+        </figure>
+
+<h2 id="what-changed">변경 사항<a class="anchor" href="#what-changed" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p><code>RequestSlots</code> 클래스가 공유 Counter 2개를 대신합니다.
+        Worker는 Lock-free <code>RawArray</code> 안의 자기 Slot에 요청을 셉니다.
+        Worker마다 자기 64 Byte Cache Line에 쓰도록 Slot 사이를 띄웠습니다.
+        읽는 쪽은 Slot 값을 합산합니다.</p>
+
+        <ul>
+          <li>죽었거나 종료된 Worker를 다시 만들 때 그 Slot을 초기화
+            <ul><li>그 Worker의 요청만 집계에서 빠짐</li></ul>
+          </li>
+          <li>Sweep Sampler는 초기화가 걸친 측정 구간을 모두 건너뜀
+            <ul><li>죽은 Worker가 잃은 요청을 완료된 요청으로 세지 않음</li></ul>
+          </li>
+          <li>이 집계값을 지키는 Process 간 Lock이 없음
+            <ul><li>강제 종료된 Worker가 Lock을 쥔 채 남길 수 없음</li></ul>
+          </li>
+          <li><code>run_stage</code>와 <code>run_session_stage</code>에서 아무도 읽지 않던 <code>active_requests_counter</code> 매개변수를 제거
+            <ul><li><code>preprocess</code>는 그 대신 <code>request_slots</code>를 받음</li></ul>
+          </li>
+        </ul>
+
+        <p>나머지 PR 3개는 다른 두 가지로 틀어진 숫자를 고칩니다.</p>
+
+        <p><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a>은 Collector에 종료 Sentinel을 보내기 전에 <code>mp_run</code>이 Worker 종료를 최대 60초까지 기다리게 했습니다.
+        수정 전에는 메인 Process가 <code>stop_signal</code>을 설정하고 반환했습니다.
+        Collector는 첫 <code>None</code> Sentinel에서 수집을 멈춥니다.
+        Worker의 Queue Feeder Buffer에 남은 지표가 Sentinel 뒤에 도착하면 실행은 종료 코드 0으로 끝나도 그 지표는 빠질 수 있었습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+        <svg viewBox="-2 -2 788 392" role="img" aria-labelledby="wc2-t wc2-d" class="figure-svg"><title id="wc2-t">Order of the collector sentinel and the worker flush</title><desc id="wc2-d">Before the change the main process set the stop signal and returned at once so the collector read its None sentinel while worker metrics were still in the queue feeder buffer. Those metrics landed behind the sentinel and were dropped. After the change the main process waits up to 60 seconds for the workers to exit so their metrics come before the sentinel.</desc><defs><marker id="wc2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="wc2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0313f"/></marker><marker id="wc2-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1fbf5b"/></marker><symbol id="wc2-wproc" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 2h14v12H1Zm1 1v10h12V3Zm2 2 3 3-3 3-.7-.7L5.6 8 3.3 5.7Zm4 5h4v1H8Z"/></symbol><symbol id="wc2-wcnt" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 3h14v10H1Zm1 1v2h12V4Zm12 3H2v2h12Zm0 3H2v2h12Z"/></symbol><symbol id="wc2-wkill" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.2 5.9l.7-.7L8 7.3l2.1-2.1.7.7L8.7 8l2.1 2.1-.7.7L8 8.7l-2.1 2.1-.7-.7L7.3 8Z"/></symbol><symbol id="wc2-wok" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m3.2 3.2.7.7L7 10.8 4.1 7.9l.7-.7L7 9.4Z"/></symbol><symbol id="wc2-whour" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="wc2-wflag" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 1h1v14H3Zm2 1h8l-2 3.5L13 9H5Z"/></symbol><symbol id="wc2-wlist" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v2H2Zm0 4h12v2H2Zm0 4h12v2H2Z"/></symbol><symbol id="wc2-wsum" viewBox="0 0 16 16"><path fill="#ffffff" d="M3 2h10v1.5H6.7L9.6 8l-2.9 4.5H13V14H3v-1.1L6.4 8 3 3.1Z"/></symbol><symbol id="wc2-wcell" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v10H2Zm1 1v8h10V4Z"/></symbol><symbol id="wc2-ws" viewBox="0 0 16 16"><path fill="#ffffff" d="M4 2h8v12H4Zm1 1v10h6V3Zm5 4H6V6h4Zm0 2H6V8h4Zm0-4H9V4h1Z"/></symbol><symbol id="wc2-run" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 3h12v10H2Zm1 1v8h10V4Zm1.5 1.5L7 8 4.5 10.5l-.7-.7L5.6 8 3.8 6.2Zm3 3.5h3v1h-3Z"/></symbol><symbol id="wc2-proc" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 2h14v12H1Zm1 1v10h12V3Zm2 2 3 3-3 3-.7-.7L5.6 8 3.3 5.7Zm4 5h4v1H8Z"/></symbol><symbol id="wc2-cnt" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 3h14v10H1Zm1 1v2h12V4Zm12 3H2v2h12Zm0 3H2v2h12Z"/></symbol><symbol id="wc2-kill" viewBox="0 0 16 16"><path fill="#e0313f" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2M5.2 5.9l.7-.7L8 7.3l2.1-2.1.7.7L8.7 8l2.1 2.1-.7.7L8 8.7l-2.1 2.1-.7-.7L7.3 8Z"/></symbol><symbol id="wc2-ok" viewBox="0 0 16 16"><path fill="#1fbf5b" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m3.2 3.2.7.7L7 10.8 4.1 7.9l.7-.7L7 9.4Z"/></symbol><symbol id="wc2-hour" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="wc2-flag" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 1h1v14H3Zm2 1h8l-2 3.5L13 9H5Z"/></symbol><symbol id="wc2-list" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 3h12v2H2Zm0 4h12v2H2Zm0 4h12v2H2Z"/></symbol><symbol id="wc2-sum" viewBox="0 0 16 16"><path fill="#1fbf5b" d="M3 2h10v1.5H6.7L9.6 8l-2.9 4.5H13V14H3v-1.1L6.4 8 3 3.1Z"/></symbol><symbol id="wc2-cell" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2 3h12v10H2Zm1 1v8h10V4Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="784" height="386" rx="4" fill="none" stroke="#5f6b7a" stroke-width="1.4"/><rect x="1" y="1" width="26" height="26" fill="#1f5fa8"/><use href="#wc2-ws" x="4" y="4" width="20" height="20" /><text x="36" y="19" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">Linux Workstation</tspan></text><rect x="13" y="36" width="760" height="286" rx="4" fill="none" stroke="#7266bc" stroke-width="1.4"/><rect x="13" y="36" width="26" height="26" fill="#1f5fa8"/><use href="#wc2-run" x="16" y="39" width="20" height="20" /><text x="48" y="54" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">inference-perf 실행</tspan></text><rect x="25" y="70" width="736" height="122" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="25" y="70" width="26" height="26" fill="#a4161f"/><use href="#wc2-wkill" x="28" y="73" width="20" height="20" /><text x="60" y="88" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">수정 전</tspan></text><rect x="25" y="200" width="736" height="122" rx="4" fill="none" stroke="#8a8a8a" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="25" y="200" width="26" height="26" fill="#0b6b32"/><use href="#wc2-wok" x="28" y="203" width="20" height="20" /><text x="60" y="218" font-size="13" fill="#3a3340" text-anchor="start" ><tspan font-weight="600">수정 후</tspan></text><g data-s="1"><use href="#wc2-proc" x="94" y="102" width="32" height="32" data-pulse="1:0"/><text x="110" y="154" font-size="13" fill="#3a3340" text-anchor="middle" >메인 Process</text><text x="110" y="170" font-size="12.5" fill="#6b6478" text-anchor="middle" >종료 신호 설정</text><path d="M140 118 H 260" fill="none" stroke="#8f86a0" stroke-width="1.6" marker-end="url(#wc2-a)" data-draw="1:300"/><use href="#wc2-list" x="274" y="102" width="32" height="32" data-pulse="1:500"/><text x="290" y="154" font-size="13" fill="#3a3340" text-anchor="middle" >Worker Queue</text><text x="290" y="170" font-size="12.5" fill="#6b6478" text-anchor="middle" >Buffer에 남은 지표</text><g data-badge="1"><circle cx="310" cy="100" r="9" fill="#5b2a86"/><text x="310" y="104" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M320 118 H 440" fill="none" stroke="#e0313f" stroke-width="1.6" marker-end="url(#wc2-r)" data-draw="2:0"/><use href="#wc2-flag" x="454" y="102" width="32" height="32" data-pulse="2:300"/><text x="470" y="154" font-size="13" fill="#3a3340" text-anchor="middle" >None Sentinel</text><text x="470" y="170" font-size="12.5" fill="#6b6478" text-anchor="middle" >Collector 수집 중단</text><g data-badge="2"><circle cx="490" cy="100" r="9" fill="#5b2a86"/><text x="490" y="104" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M500 118 H 620" fill="none" stroke="#e0313f" stroke-width="1.6" marker-end="url(#wc2-r)" data-draw="2:400"/><use href="#wc2-kill" x="634" y="102" width="32" height="32" data-pulse="2:700"/><text x="650" y="154" font-size="13" fill="#e0313f" text-anchor="middle" >늦게 도착한 지표</text><text x="650" y="170" font-size="12.5" fill="#e0313f" text-anchor="middle" >지표 누락 및 종료 코드 0</text></g><g data-s="3"><use href="#wc2-hour" x="94" y="232" width="32" height="32" data-pulse="3:0"/><text x="110" y="284" font-size="13" fill="#3a3340" text-anchor="middle" >메인 Process</text><text x="110" y="300" font-size="12.5" fill="#6b6478" text-anchor="middle" >최대 60초 대기</text><g data-badge="3"><circle cx="130" cy="230" r="9" fill="#5b2a86"/><text x="130" y="234" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M140 248 H 260" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc2-g)" data-draw="3:300"/><use href="#wc2-ok" x="274" y="232" width="32" height="32" data-pulse="3:500"/><text x="290" y="284" font-size="13" fill="#3a3340" text-anchor="middle" >Worker 종료</text><text x="290" y="300" font-size="12.5" fill="#1fbf5b" text-anchor="middle" >지표 전송 완료</text><path d="M320 248 H 440" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc2-g)" data-draw="3:700"/><use href="#wc2-flag" x="454" y="232" width="32" height="32" /><text x="470" y="284" font-size="13" fill="#3a3340" text-anchor="middle" >None Sentinel</text><text x="470" y="300" font-size="12.5" fill="#6b6478" text-anchor="middle" >마지막에 도착</text><path d="M500 248 H 620" fill="none" stroke="#1fbf5b" stroke-width="1.6" marker-end="url(#wc2-g)" data-draw="3:1000"/><use href="#wc2-cnt" x="634" y="232" width="32" height="32" data-pulse="3:1200"/><text x="650" y="284" font-size="13" fill="#3a3340" text-anchor="middle" >Collector</text><text x="650" y="300" font-size="12.5" fill="#1fbf5b" text-anchor="middle" >모든 지표 보존</text></g><text x="392" y="350" font-size="13" fill="#3a3340" text-anchor="middle" >60초 후에도 살아 있는 Worker에 대해 경고를 기록하며 미전송 지표는 여전히 누락될 수 있음</text></g></svg>
+        <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+        <ol class="fp-steps">
+          <li><span>수정 전에는 <code>mp_run</code>이 <code>stop_signal</code>을 설정하고 Worker 종료를 기다리지 않고 반환했습니다.<br>
+          Worker의 Queue Feeder Buffer에는 아직 지표가 남아 있었습니다.</span></li>
+          <li><span>Collector는 첫 <code>None</code> Sentinel에서 수집을 멈춥니다.<br>
+          Sentinel 뒤에 도착한 지표는 빠지고 실행은 종료 코드 0으로 끝납니다.</span></li>
+          <li><span>이제 <code>mp_run</code>은 Worker 종료를 최대 60초까지 기다립니다.<br>
+          정상 종료하는 Worker는 Sentinel보다 먼저 Queue에 남은 지표를 모두 보냅니다.</span></li>
+        </ol>
+        <figcaption>PR이 설명한 사건 순서를 그린 것입니다.
+        그림에 잰 값은 없습니다.</figcaption>
+        </figure>
+
+        <p><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1130">#1130</a>은 공통 Helper <code>_wait_until</code>을 추가했습니다.
+        uvloop에서는 Timer가 예정보다 일찍 깨어날 수 있습니다.
+        Helper는 깰 때마다 <code>perf_counter()</code>를 다시 보고 목표 시각까지 다시 기다립니다.
+        uvloop는 0.5 ms 이하의 지연을 즉시 실행하므로 그대로 두면 재확인이 쉬지 않고 돕니다.
+        그래서 대기 시간을 매번 다음 밀리초로 올림합니다.
+        Worker 경로와 같은 Process 안의 실행 경로가 모두 이 함수를 씁니다.</p>
+
+        <p><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1147">#1147</a>은 Bslabe123이 <a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a> Review에서 찾은 빈틈 두 곳을 이어서 고쳤습니다.
+        이제 Test가 전처리 실패 뒤 Sweep 실행이 반환될 때 살아 있는 Worker가 없는지 확인합니다.
+        대기가 1초를 넘으면 INFO Log를 1줄 남깁니다.</p>
+
+<h2 id="how-the-review-shaped-it">Review를 통해 달라진 설계<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1193">#1193</a>의 제 첫 판은 공유 Counter를 그대로 두었습니다.
+        대신 Worker가 Counter의 Lock을 쥔 채 죽는 경우를 복구하는 처리를 더했습니다.
+        Bslabe123은 12월 11일에 변경을 요청하면서 Worker별 Lock-free Slot을 검토했는지 물었습니다.
+        근거는 Worker마다 단일 Thread Event Loop를 돌리고 자기 집계값을 쓰는 것도 그 Worker 하나뿐이라는 점이었습니다.
+        이렇게 하면 Process 간 Lock도 없어지고 Lock이 풀리지 않은 채 남는 장애도 통째로 사라집니다.</p>
+
+        <ul>
+          <li>제안은 값을 읽는 쪽까지 짚음
+            <ul><li>Padding을 넣은 <code>RawArray</code>면 <code>Worker._report_crash</code>도 실행 전체의 처리 중인 요청 수를 계속 합산 가능</li></ul>
+          </li>
+          <li>Review는 Counter를 검사하는 파일도 짚음
+            <ul><li>이 Counter를 쓰는 곳은 <code>load_generator.py</code>와 Test 파일 2개뿐</li></ul>
+          </li>
+        </ul>
+
+        <p>Lock 관련 변경을 버리고 Slot 설계를 Force Push했습니다.
+        Bslabe123은 같은 날 승인했고 PR은 15:25 UTC에 병합됐습니다.
+        <a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a> Review에서 익힌 습관을 뒤의 PR에도 썼습니다.
+        PR 본문마다 문제없이 돈 명령과 main에서 실패한 Test 출력을 적었습니다.</p>
+
+<h2 id="verification-and-its-conditions">검증 및 검증 조건<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1193">#1193</a>
+            <ul>
+              <li>main에서 <code>test_run_stops_counting_the_requests_of_a_killed_worker</code>가 <code>assert (1, 1) == (0, 0)</code>으로 실패합니다.</li>
+              <li>새 Test는 강제 종료된 Worker의 요청이 집계에서 빠지는 경우와 Worker 2개 중 어느 쪽이든 다시 만드는 경우를 확인합니다.</li>
+              <li>새 Test는 Probe 도중 Worker를 다시 만드는 경우와 Timeout을 넘는 경우의 Sweep Stage도 확인합니다.</li>
+              <li>Python 3.12에서 <code>pdm run validate</code>와 <code>pdm run test</code>가 통과했습니다.</li>
+            </ul>
+          </li>
+          <li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a>
+            <ul>
+              <li>Worker 2개와 느리게 만든 Collector로 도는 Collector Drain Test는 지표 40개를 기대합니다.</li>
+              <li>main에서는 3회 모두 실패했고 실패 출력의 한 예는 <code>assert 15 == 40</code>입니다.</li>
+              <li>수정 후에는 3회 모두 통과했고 새 대기를 빼자 다시 실패했습니다.</li>
+            </ul>
+          </li>
+          <li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1130">#1130</a>
+            <ul>
+              <li>수정 전에는 예정보다 일찍 Client에 도착한 요청 때문에 0.095가 0.1 이상이 아니라며 Test가 실패했습니다.</li>
+              <li>실제 uvloop에서 400번 기다렸을 때 호출 한 번의 Wake-up은 최대 2회였고 밀리초 올림을 빼면 400회까지 올라갔습니다.</li>
+            </ul>
+          </li>
+          <li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1147">#1147</a>
+            <ul>
+              <li>전처리 경로에서 대기를 빼면 <code>test_sweep_preprocess_timeout_is_bounded</code>가 실패합니다.</li>
+              <li>INFO Log가 없는 main에서는 Log Test가 실패합니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>이 결과는 제 컴퓨터에서 돌린 Test와 PR 설명에서 나왔습니다.
+        네 PR 모두 <code>pdm run test:e2e</code>는 돌리지 않았습니다.
+        <a href="https://github.com/kubernetes-sigs/inference-perf/pull/1193">#1193</a>과 <a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a>의 PR 설명에는 <code>llm-d-inference-sim</code>을 쓸 수 없었다는 이유를 적었습니다.</p>
+
+<h2 id="what-this-does-not-claim">이 수정으로 주장하지 않는 내용<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><a href="https://github.com/kubernetes-sigs/inference-perf/issues/913">#913</a>에서 누락된 요청 426개의 원인 규명 없음
+            <ul>
+              <li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1120">#1120</a>은 같은 증상으로 결과를 잃는 경로 1개를 없앱니다.</li>
+              <li>그 경로가 Issue에 적힌 실행의 원인이었는지는 보여 주지 않습니다.</li>
+            </ul>
+          </li>
+          <li>End-to-End 실행 없음
+            <ul><li><a href="https://github.com/kubernetes-sigs/inference-perf/pull/1193">#1193</a>에서는 <code>pdm run test:e2e</code>를 돌리지 않았습니다.</li></ul>
+          </li>
+          <li>강제 종료된 Worker의 요청을 복구하지 않음
+            <ul><li>그 요청은 집계에서 빠지고 완료된 요청으로도 세지 않습니다.</li></ul>
+          </li>
+          <li>60초가 지나도 살아 있는 Worker는 보장 밖
+            <ul><li>경고를 남기지만 아직 보내지 않은 지표는 여전히 빠질 수 있습니다.</li></ul>
+          </li>
+          <li>제거된 Test
+            <ul><li><code>streaming_requests_counter=None</code>을 선택적으로 쓰던 경로와 <code>test_worker_without_a_streaming_counter_ignores_the_first_token</code>을 없앴습니다.</li></ul>
+          </li>
+        </ul>
+
+<h2 id="wrapping-up">마무리<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li>공유 Counter와 그 Lock 처리를 Worker별 Slot으로 교체</li>
+          <li>Collector Sentinel 전 대기와 Timer가 깰 때마다 시각 재확인</li>
+          <li>남은 문제: <a href="https://github.com/kubernetes-sigs/inference-perf/issues/913">#913</a>에서 요청이 누락된 원인</li>
+        </ul>
+
+        <p>Slot 설계를 제안하고 PR 4개를 모두 Review한 Bslabe123에게 감사드립니다.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=154c42893e"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
