@@ -232,7 +232,7 @@
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
           <ol class="fp-steps"><li><span>R1 arrives after the 5s cache has expired and takes the global lock.</span></li><li><span>R1 fetches the full list again from Cinder while it holds the lock.</span></li><li><span>Meanwhile R2 and R3 need the list and wait in front of the lock.</span></li><li><span>R1 stores the list in the cache and releases the lock.<br>R2 and R3 read the list from the refilled cache.</span></li></ol>
-          <figcaption>Global list lock in the intermediate code from the document (concept drawing).<br>While the request holding the lock waits on Cinder the other requests that need the list wait too.<br>Bar lengths only show the idea and are not measurements.<br>Whether this structure lengthened the P99 of ④ is not confirmed.</figcaption>
+          <figcaption>Concept drawing of the global list lock in the intermediate code; the bar lengths show the idea and are not measurements.</figcaption>
         </figure>
 
         <p>The executor settings in the next section add to this.
@@ -243,6 +243,8 @@
         <p>The final code replaced the hand-written cache with Caffeine's <code>LoadingCache</code>.
         On a cache miss <code>LoadingCache</code> runs the loader once per key and the other callers wait for its result.
         For a key that already has a value <code>refreshAfterWrite</code> returns the old value first and reloads in the background.</p>
+
+        <p>Comparing ② and ③ cannot isolate the effect of execution mode because the cache setting also changes.</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
@@ -264,7 +266,7 @@
               <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">5s cache: ② and ④ differ only in execution mode</text>
             <path d="M400 46 L392 82 M412 46 L404 82" stroke="#fffdfa" stroke-width="6"/><path d="M400 46 L392 82 M412 46 L404 82" stroke="#8a8a8a" stroke-width="1.2"/><text x="402" y="93" font-size="10.5" fill="#5f5a6b" text-anchor="middle">① bar truncated; not to scale</text><rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="Configuration ① has no cache and runs in sequence.&#10;Its P99 sits at the 600s timeout ceiling."/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="Configuration ③ has no cache and runs in parallel.&#10;Its P99 is 129.9s."/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="Configuration ② has a 5s cache and runs in sequence.&#10;Its P99 is 42.6s."/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="Configuration ④ has a 5s cache and runs in parallel.&#10;Its P99 is 79.0s which is 1.85 times that of ②."/></g>
           </svg>
-          <figcaption>Comparing ② and ③ cannot isolate the effect of execution mode because the cache setting also changes.<br>With the cache fixed at 5s, the parallel configuration ④ had a P99 1.85 times that of the sequential configuration ②.</figcaption>
+          <figcaption>With the cache fixed at 5s, the parallel configuration ④ had a P99 1.85 times that of the sequential configuration ②.</figcaption>
         </figure>
 
         <h2 id="shared-executor">Executor shared by three paths<a class="anchor" href="#shared-executor" aria-label="Link to this section">#</a></h2>
@@ -370,10 +372,11 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
           <ol class="fp-steps"><li><span>The Tomcat thread serves the request and submits one task per volume to the shared executor.<br>The executor grows up to 100 workers.</span></li><li><span>When the handoff to a worker fails the submission is rejected.<br>The task follows the pink path back to the submitting Tomcat thread and runs there.</span></li><li><span>The list fan-out and the Caffeine refresh loader and the creation polling share the same executor.</span></li></ol>
-          <figcaption>The fan-out and the refresh loader and the creation polling share one pool.<br>When the handoff to a worker fails the extra task returns along the pink path to the submitting Tomcat thread and runs there (<code>CallerRunsPolicy</code>).<br>That much of the request's parallel work falls back onto the submitting thread.</figcaption>
+          <figcaption>The list fan-out, the refresh loader and the creation polling share one pool, and a task that cannot be handed off returns to the submitting Tomcat thread (<code>CallerRunsPolicy</code>).</figcaption>
         </figure>
 
-        <p>This executor does more than list lookups.
+        <p>When the handoff to a worker fails the task runs on the submitting thread, so that much of the request's parallel work falls back onto that thread.
+        This executor does more than list lookups.
         The Caffeine refresh loader uses it too.
         The polling that checks for volume creation repeats <code>Thread.sleep</code> and can hold a worker of the same pool for up to 3600s.
         When the three paths overlap they change how many workers each can use.</p>
@@ -546,7 +549,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

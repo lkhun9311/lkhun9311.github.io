@@ -75,7 +75,7 @@
         </section>
     <details class="summary-panel" aria-label="概要">
       <summary class="sp-head"><span class="sp-title">概要</span></summary>
-      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>ap-northeast-2aにGPU Nodeを配置したEKS上の2-Rank分散学習Job<ul><li>通常は3台のg5.xlarge GPU Node<ul><li>交換Nodeを待つケースでは開始時に2台のNode</li></ul></li><li>NodeごとにA10Gを1枚</li><li>Checkpointの保存先としてのEFS</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">1つのRankを失った際に従来のMLTrainingJob全体がFailedとして終了</span><ul><li>分散JobへのCheckpoint用の状態保存Volumeの接続不可</li><li>学習進捗の永続化なし</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>2026-11-04のInstance終了時の復旧時間の大部分<ul><li><span class="em-hot hl-key">EC2のterminated状態を初めて読み取るまでに335.7~345.4s</span></li></ul></li><li>2026-11-06の同一EKS構成での追加比較<ul><li>Rank終了時の復旧時間の中央値が46.9sから8.7sに短縮<ul><li>Coreの上限のみを0に変更した条件間での各3件の比較</li></ul></li><li><span class="em-hot hl-key">Core Dump処理によるPodの終了猶予期間30sの消費</span>という推定</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>両Rankをまとめて再起動する方式と同じJob名での新しいAttemptの作成</li><li>EFS上の同じCheckpointからの両Rankの再開</li><li>設計条件<ul><li>両Rankの停止確認後に限った新しいAttemptの作成</li><li>停止状態を確認できないNodeに対する明示的なFence確認までの待機</li></ul></li><li>障害の種類別の再開先<ul><li>Rank Process終了時は同じNode</li><li>GPU障害信号注入時はSpare Node</li><li>Instance終了時はSpare Nodeまたは交換Node</li></ul></li><li>測定前に学習Imageを実行済みでEFSをマウント済みのSpare Node 1台</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>2026-11-04のEKS上での4種類の障害条件における障害注入8件すべてでのCheckpointからの再開<ul><li><span class="em-hot hl-good">両Rankの最終Parameterの全成分が参照値との差1e-6以内</span></li><li>各ケースで失われたStepは0または1</li></ul></li><li>Instance終了時の復旧時間の中央値<ul><li>交換Nodeを待つ場合は411.2s</li><li>Spare Nodeでの再開は<span class="em-hot hl-good">346.3s</span></li><li>条件ごとに対応付けのない個別の2件から得た観測値</li></ul></li><li>2026-11-01のA10G 1枚を搭載したEC2上でのkind実験<ul><li>DCGM Cacheへの値注入から検出までの時間の上限値の中央値は<span class="em-hot hl-good">1.634sと1.666s</span></li><li>事前に定めた基準の2.8s以内</li></ul></li><li>2026-12-13の300-Stepの言語モデル学習Workloadを用いた実験C<ul><li><span class="em-hot hl-good">障害注入9件すべてにおけるStepごとの損失値と最終State dictのダイジェストのベースライン実行とのビット単位での一致</span></li></ul></li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>ap-northeast-2aにGPU Nodeを配置したEKS上の2-Rank分散学習Job<ul><li>NodeごとにA10Gを1枚</li><li>Checkpointの保存先としてのEFS</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">1つのRankを失った際に従来のMLTrainingJob全体がFailedとして終了</span><ul><li>分散JobへのCheckpoint用の状態保存Volumeの接続不可</li><li>学習進捗の永続化なし</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>2026-11-04のInstance終了時の復旧時間の大部分<ul><li><span class="em-hot hl-key">EC2のterminated状態を初めて読み取るまでに335.7~345.4s</span></li></ul></li><li>2026-11-06の同一EKS構成での追加比較<ul><li>Rank終了時の復旧時間の中央値が46.9sから8.7sに短縮<ul></ul></li><li><span class="em-hot hl-key">Core Dump処理によるPodの終了猶予期間30sの消費</span>という推定</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>両Rankをまとめて再起動する方式と同じJob名での新しいAttemptの作成</li><li>EFS上の同じCheckpointからの両Rankの再開</li><li>設計条件<ul><li>両Rankの停止確認後に限った新しいAttemptの作成</li><li>停止状態を確認できないNodeに対する明示的なFence確認までの待機</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>2026-11-04のEKS上での4種類の障害条件における障害注入8件すべてでのCheckpointからの再開<ul><li><span class="em-hot hl-good">両Rankの最終Parameterの全成分が参照値との差1e-6以内</span></li><li>各ケースで失われたStepは0または1</li></ul></li><li>Instance終了時の復旧時間の中央値<ul><li>交換Nodeを待つ場合は411.2s</li><li>Spare Nodeでの再開は<span class="em-hot hl-good">346.3s</span></li></ul></li><li>2026-11-01のA10G 1枚を搭載したEC2上でのkind実験<ul><li>DCGM Cacheへの値注入から検出までの時間の上限値の中央値は<span class="em-hot hl-good">1.634sと1.666s</span></li><li>事前に定めた基準の2.8s以内</li></ul></li><li>2026-12-13の300-Stepの言語モデル学習Workloadを用いた実験C<ul><li><span class="em-hot hl-good">障害注入9件すべてにおけるStepごとの損失値と最終State dictのダイジェストのベースライン実行とのビット単位での一致</span></li></ul></li></ul></dd></div></dl>
     </details><aside class="article-aside" data-aside="writing" data-slug="eks-distributed-training-restart"></aside>
 
             <nav class="article-toc" aria-label="目次">
@@ -121,13 +121,19 @@
         Indexed Jobは<code>backoffLimit</code>を0に設定して実行されていました。従来のMLTrainingJobの実装では分散JobにCheckpoint用の状態保存Volumeを接続できませんでした。
         そのため学習中に1つのGPUやInstanceを失うと<span class="em-hot hl-bad">それまでの学習進捗が失われていました</span>。</p>
 
-        <p>両方のRankをまとめて再起動してEFS上のCheckpointから学習を再開すると決めました。この判断を3つの実験(A、B、C)で検証しました。実験AとCはEKSで実施しました。実験Bは1台構成のkindクラスターで実施しました。いずれも実際のA10Gを使用しました。下の表で3つの実験を定義します。
-        この設計では新しい実行を作成する前に両Rankの停止を確認する必要があります。2026-11-04の実装でこの確認が欠けていた処理経路については設計の節で別途説明します。
-        実験Aは2026-11-04にap-northeast-2aにGPU Nodeを配置したEKS上のg5.xlarge Nodeで2-RankのNCCL学習Jobを実行しました。4種類の障害条件でそれぞれ2件の障害注入を実施しました。
-        TrainerはCheckpointの保存中に<code>SIGKILL</code>でRank 1を強制終了しました。
-        外部からの障害注入としてRank 1のNodeのDCGM CacheにXid 79の値を注入しました。またEC2 APIを通じてRank 1のInstanceを終了しました。
-        Instance終了のケースは利用可能なSpare Nodeがある場合と交換Nodeを待つ場合に分けました。
-        GPU Nodeは通常3台としました。交換Nodeを待つケースでは障害注入前に2台に減らした状態から開始しました。</p>
+        <p>両方のRankをまとめて再起動してEFS上のCheckpointから学習を再開すると決めました。
+        この設計では新しい実行を作成する前に両Rankの停止を確認する必要があります。
+        2026-11-04の実装でこの確認が欠けていた処理経路については設計の節で別途説明します。</p>
+
+        <p>この判断を3つの実験(A、B、C)で検証しました。
+        実験AとCはEKSで実施しました。
+        実験Bは1台構成のkindクラスターで実施しました。
+        いずれも実際のA10Gを使用しました。
+        下の表で3つの実験を定義します。
+        実験Aは2026-11-04にap-northeast-2aにGPU Nodeを配置したEKS上のg5.xlarge Nodeで2-RankのNCCL学習Jobを実行しました。
+        4種類の障害条件でそれぞれ2件の障害注入を実施しました。</p>
+
+        <ul><li>Rank終了<ul><li>Checkpointの保存中にTrainerが<code>SIGKILL</code>でRank 1を強制終了</li></ul></li><li>GPUシグナル<ul><li>Rank 1のNodeのDCGM CacheにXid 79の値を注入</li></ul></li><li>Spare NodeがあるInstance終了<ul><li>利用可能なSpare Nodeがある状態でEC2 APIを通じてRank 1のInstanceを終了</li></ul></li><li>交換Nodeを待つInstance終了<ul><li>EC2 APIを通じてRank 1のInstanceを終了</li><li>障害注入前にGPU Nodeを通常の3台から2台に減らした状態から開始</li></ul></li></ul>
 
         <p>8件すべてがCheckpointから再開しました。<span class="em-hot hl-good">両Rankの最終Parameterの全成分が障害のないベースライン実行との差1e-6以内に収まりました</span>。
         各ケースで失われたStepは0または1でした。
@@ -141,11 +147,13 @@
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
         <table class="data-table sticky-first">
           <caption class="sr-only">実験A、B、Cのワークロード、規模、障害の種類、種類ごとのケース数と結果。</caption>
-          <thead><tr><th>実験</th><th>ワークロード</th><th>規模</th><th>障害の種類</th><th>種類ごとのケース</th><th>結果</th></tr></thead>
+          <thead><tr><th>実験</th><th>A (2026-11-04)</th><th>B (2026-11-01)</th><th>C (2026-12-13)</th></tr></thead>
           <tbody>
-            <tr><td>A (2026-11-04)</td><td>30 Stepのテスト Trainerと2-Rank NCCL</td><td>g5.xlarge Node 3台でNodeごとにA10G 1枚のEKS(交換待ちケースはNode 2台)</td><td>Rank終了、DCGM Xid 79注入、Spare NodeがあるInstance終了、交換Nodeを待つInstance終了</td><td>種類ごとに2件(計8件)</td><td><span class="em-hot hl-good">8件中8件が再開</span>; 最終Parameterはベースライン差1e-6以内; 失われたStepは0または1</td></tr>
-            <tr><td>B (2026-11-01)</td><td>Scheduling確認用のBusyBoxテストPod(学習なし)</td><td>A10G 1枚のEC2 g5.2xlarge Spot Instance 1台上のkind</td><td>Xid 79、ECC double-bit、Single-bit ECC、障害なし(DCGM値の注入)</td><td>条件ごとに5件(計20件)</td><td>検知上限の中央値はXid 79が<span class="em-hot hl-good">1.634s</span>でECC double-bitが1.666s; Single-bit ECCと障害なしは無反応</td></tr>
-            <tr><td>C (2026-12-13)</td><td>300 StepのnanoGPTと2-Rank NCCL DDP</td><td>g5.xlarge Spot Node 2台でNodeごとにA10G 1枚、Spare NodeなしのEKS</td><td>Rank終了、停止(stall)、交換Nodeを待つInstance終了</td><td>種類ごとに3件(計9件)</td><td>9件すべてで各StepのLossと最終State dictのdigestが<span class="em-hot hl-good">ベースラインと一致</span>; 復旧時間の中央値はRank終了時11.7s、ストール時71.2s、交換待ち386.7s</td></tr>
+            <tr><td>ワークロード</td><td>30 Stepのテスト Trainerと2-Rank NCCL</td><td>Scheduling確認用のBusyBoxテストPod(学習なし)</td><td>300 StepのnanoGPTと2-Rank NCCL DDP</td></tr>
+            <tr><td>規模</td><td>g5.xlarge Node 3台でNodeごとにA10G 1枚のEKS(交換待ちケースはNode 2台)</td><td>A10G 1枚のEC2 g5.2xlarge Spot Instance 1台上のkind</td><td>g5.xlarge Spot Node 2台でNodeごとにA10G 1枚、Spare NodeなしのEKS</td></tr>
+            <tr><td>障害の種類</td><td><ul><li>Rank終了</li><li>DCGM Xid 79注入</li><li>Spare NodeがあるInstance終了</li><li>交換Nodeを待つInstance終了</li></ul></td><td><ul><li>Xid 79のDCGM値の注入</li><li>ECC double-bit</li><li>Single-bit ECC</li><li>障害なし</li></ul></td><td><ul><li>Rank終了</li><li>停止(stall)</li><li>交換Nodeを待つInstance終了</li></ul></td></tr>
+            <tr><td>種類ごとのケース</td><td>種類ごとに2件(計8件)</td><td>条件ごとに5件(計20件)</td><td>種類ごとに3件(計9件)</td></tr>
+            <tr><td class="key">結果</td><td class="key"><ul><li><span class="em-hot hl-good">8件中8件が再開</span></li><li>最終Parameterはベースライン差1e-6以内</li><li>失われたStepは0または1</li></ul></td><td class="key"><ul><li>検知上限の中央値はXid 79が<span class="em-hot hl-good">1.634s</span></li><li>ECC double-bitが1.666s</li><li>Single-bit ECCと障害なしは無反応</li></ul></td><td class="key"><ul><li>9件すべてで各StepのLossと最終State dictのdigestが<span class="em-hot hl-good">ベースラインと一致</span></li><li>復旧時間の中央値<ul><li>Rank終了時11.7s</li><li>ストール時71.2s</li><li>交換待ち386.7s</li></ul></li></ul></td></tr>
           </tbody>
         </table>
         </div>
@@ -476,7 +484,7 @@
         </table>
         </div>
         </div>
-        <p class="table-note">1e-6以内とは両Rankの最終Parameterの全成分がベースライン実行との差1e-6以内に収まっていることを意味します。ベースライン実行1件とRNGを保存しない対照ケース1件もそれぞれの評価基準を満たしました。</p>
+        <p class="table-note">1e-6以内とは両Rankの最終Parameterの全成分がベースライン実行との差1e-6以内に収まっていることを意味します。ベースライン実行1件とRNGを保存しない対照ケース1件もそれぞれの評価基準を満たしました。強調した復旧時間は障害8件のうち最短(37.439s)と最長(411.693s)の値です。</p>
 
         <p>Rank終了のケースではStep 12のCheckpointが<code>fsync</code>前に中断されたためStep 11から再開しそれぞれ1 Stepを失いました。
         残りの障害ケースではStep 24または25から再開しました。障害8件すべてで<span class="em-hot hl-good">最終Parameterがベースライン実行との差1e-6以内に収まりました</span>。</p>
@@ -500,17 +508,17 @@
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
         <table class="data-table sticky-first">
           <caption class="sr-only">Instance終了のケース別の最初のterminated読み取り時刻、Fence記録時刻、復旧時刻</caption>
-          <thead><tr><th>ケース</th><th class="n">最初のterminated読み取り</th><th class="n">Fence Annotationの書き込み要求完了</th><th class="n">復旧時間</th><th class="n">Fence後</th></tr></thead>
+          <thead><tr><th>ケース</th><th class="n">最初のterminated読み取り</th><th class="n">Fence完了</th><th class="n">復旧時間</th><th class="n key">Fence後</th></tr></thead>
           <tbody>
-            <tr><td>Spare NodeありのInstance終了 1</td><td class="n"><span class="em-hot hl-key">345.4s</span></td><td class="n">346.2s</td><td class="n">351.1s</td><td class="n"><span class="pt">4.9s</span></td></tr>
-            <tr><td>Spare NodeありのInstance終了 2</td><td class="n">336.3s</td><td class="n">336.8s</td><td class="n">341.5s</td><td class="n"><span class="pt">4.7s</span></td></tr>
-            <tr><td>交換Nodeを待つInstance終了 1</td><td class="n"><span class="em-hot hl-key">335.7s</span></td><td class="n">336.2s</td><td class="n">410.6s</td><td class="n"><span class="pt">74.4s</span></td></tr>
-            <tr><td>交換Nodeを待つInstance終了 2</td><td class="n">336.0s</td><td class="n">336.5s</td><td class="n">411.7s</td><td class="n"><span class="pt">75.2s</span></td></tr>
+            <tr><td>Spare NodeありのInstance終了 1</td><td class="n"><span class="em-hot hl-key">345.4s</span></td><td class="n">346.2s</td><td class="n">351.1s</td><td class="n key"><span class="pt">4.9s</span></td></tr>
+            <tr><td>Spare NodeありのInstance終了 2</td><td class="n">336.3s</td><td class="n">336.8s</td><td class="n">341.5s</td><td class="n key"><span class="pt">4.7s</span></td></tr>
+            <tr><td>交換Nodeを待つInstance終了 1</td><td class="n"><span class="em-hot hl-key">335.7s</span></td><td class="n">336.2s</td><td class="n">410.6s</td><td class="n key"><span class="pt">74.4s</span></td></tr>
+            <tr><td>交換Nodeを待つInstance終了 2</td><td class="n">336.0s</td><td class="n">336.5s</td><td class="n">411.7s</td><td class="n key"><span class="pt">75.2s</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p class="table-note">すべての時刻は<code>terminate-instances</code>の呼び出し直前にRunnerが書き込んだ記録を起点とする経過時間です。Fence後は復旧時間からFence記録時刻を引いた値です。</p>
+        <p class="table-note">すべての時刻は<code>terminate-instances</code>の呼び出し直前にRunnerが書き込んだ記録を起点とする経過時間です。Fence後は復旧時間からFence記録時刻を引いた値です。Fence完了はFence Annotationの書き込み要求が完了した時点です。</p>
 
 <figure class="diagram">
   <div class="diagram-scroll" tabindex="0" role="region" aria-label="スクロール可能な図">
@@ -561,17 +569,20 @@
 <p class="table-scroll-hint">残りの内容は横にスクロールして表示</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="スクロール可能な表: 残りの内容は横にスクロールして表示">
         <table class="data-table sticky-first">
-          <caption class="sr-only">Coreの上限別のd、Rank終了時の復旧時間、残存Rankの終了時の挙動</caption>
-          <thead><tr><th>Coreの上限</th><th class="n">件数</th><th class="n">d</th><th class="n">復旧時間の中央値</th><th class="n">復旧時間の範囲</th><th>残存Rankの終了</th></tr></thead>
+          <caption class="sr-only">Coreの上限ごとのdとRank終了の復旧時間。</caption>
+          <thead><tr><th>Coreの上限</th><th class="n">件数</th><th class="n">d</th><th class="n key">復旧時間の中央値</th><th class="n">復旧時間の範囲</th></tr></thead>
           <tbody>
-            <tr><td>Nodeのデフォルト値</td><td class="n">3</td><td class="n">39s, 38s, 38s</td><td class="n">46.9s</td><td class="n">45.8~47.3s</td><td>削除要求の約30s後にexit 137</td></tr>
-            <tr><td>0</td><td class="n">3</td><td class="n">1s, 1s, 0s</td><td class="n"><span class="em-hot hl-good">8.7s</span></td><td class="n">8.0~8.8s</td><td>障害発生直後にexit 134</td></tr>
-            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">-</td><td class="n"><span class="dn">▼ 38.2s短縮</span></td><td class="n">-</td><td>-</td></tr>
+            <tr><td>Nodeのデフォルト値</td><td class="n">3</td><td class="n">39s, 38s, 38s</td><td class="n key">46.9s</td><td class="n">45.8~47.3s</td></tr>
+            <tr><td>0</td><td class="n">3</td><td class="n">1s, 1s, 0s</td><td class="n key"><span class="em-hot hl-good">8.7s</span></td><td class="n">8.0~8.8s</td></tr>
+            <tr class="chg"><td>変化</td><td class="n">-</td><td class="n">-</td><td class="n key"><span class="dn">▼ 38.2s短縮</span></td><td class="n">-</td></tr>
           </tbody>
         </table>
         </div>
         </div>
         <p class="table-note">dは<code>failureObservedAt</code>から<code>stopConfirmedAt</code>までの時間です。残存Rankの終了時刻は互いに同期されていない時計から取得したものです。数十秒と数秒の区別にのみ使えます。</p>
+
+        <p>残存RankはCoreの上限ごとに異なる形で終了しました。</p>
+        <ul><li>Nodeのデフォルト値<ul><li>削除要求の約30s後にexit 137</li></ul></li><li>Coreの上限0<ul><li>障害発生直後にexit 134</li></ul></li></ul>
 
         <p>Coreの上限を0にすると<span class="em-hot hl-good">復旧時間の中央値が46.9sから8.7sに短縮されました</span>。
         dはCoreの上限が0の場合に0~1sでデフォルトの場合に38~39sでした。事前に定めた基準ではCoreの上限が0の全ケースでdが15s以下かつデフォルトの全ケースで30s以上となることを求めていました。結果はこれらの基準を満たしました。</p>
@@ -738,7 +749,7 @@
 
         <h2 id="limitations">制約<a class="anchor" href="#limitations" aria-label="この節へのリンク">#</a></h2>
         <p>この節では30-Stepのテスト用Trainerを使った実験AとBの制約を扱います。nanoGPTを学習した実験Cの制約はその節の末尾のパネルにあります。</p>
-        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">実験AとBの制約</p><ul><li>信頼性<ul><li>実験Aでは障害条件ごとに2件のみのため結果から成功率は確定できない</li><li>Coreの上限の比較も条件ごとに3件のみ</li></ul></li><li>実際の学習Workload<ul><li>30-Stepのテスト用Trainer</li></ul></li><li>実際のHardware障害とSpot中断<ul><li>実験Bの障害はDCGM Cacheに注入した値</li><li>実験AのInstance終了は<code>terminate-instances</code>の呼び出しによるもの</li></ul></li><li>設計目標全体<ul><li>2026-11-04の実装に残っていた設計との差異は上記のパネルに記載</li><li>8件ではControllerの再起動、強制削除、Preemptionの処理経路は未検証</li></ul></li><li>実験BでのTest Podの配置<ul><li>正常なGPUではなく模擬GPUを通知するkind Nodeへの配置</li><li>物理A10G上でのCUDAの動作確認は1件のみ</li></ul></li><li>交換NodeのケースにおけるFence後の75s<ul><li>Nodeの準備完了から学習再開までの各段階の所要時間は未測定</li></ul></li><li>EC2のterminated状態を初めて読み取るまでの335.7~345.4s<ul><li>Guestのシャットダウン、状態遷移、APIのレイテンシ、Polling間隔への内訳の分解なし</li></ul></li><li>2026-11-06のデフォルト条件でのCore Dumpに関する仮説<ul><li>Host側の記録なし</li></ul></li><li>AZのCapacity不足とEFS障害からの復旧<ul><li>ap-northeast-2aでのみ実行</li></ul></li></ul></div></article>
+        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">実験AとBの制約</p><dl><dt>ケース数</dt><dd><ul><li>信頼性<ul><li>実験Aでは障害条件ごとに2件のみのため結果から成功率は確定できない</li><li>Coreの上限の比較も条件ごとに3件のみ</li></ul></li></ul></dd><dt>ワークロードと障害の現実性</dt><dd><ul><li>実際の学習Workload<ul><li>30-Stepのテスト用Trainer</li></ul></li><li>実際のHardware障害とSpot中断<ul><li>実験Bの障害はDCGM Cacheに注入した値</li><li>実験AのInstance終了は<code>terminate-instances</code>の呼び出しによるもの</li></ul></li><li>実験BでのTest Podの配置<ul><li>正常なGPUではなく模擬GPUを通知するkind Nodeへの配置</li><li>物理A10G上でのCUDAの動作確認は1件のみ</li></ul></li></ul></dd><dt>設計と環境の範囲</dt><dd><ul><li>設計目標全体<ul><li>2026-11-04の実装に残っていた設計との差異は上記のパネルに記載</li><li>8件ではControllerの再起動、強制削除、Preemptionの処理経路は未検証</li></ul></li><li>AZのCapacity不足とEFS障害からの復旧<ul><li>ap-northeast-2aでのみ実行</li></ul></li></ul></dd><dt>測定時間の内訳</dt><dd><ul><li>交換NodeのケースにおけるFence後の75s<ul><li>Nodeの準備完了から学習再開までの各段階の所要時間は未測定</li></ul></li><li>EC2のterminated状態を初めて読み取るまでの335.7~345.4s<ul><li>Guestのシャットダウン、状態遷移、APIのレイテンシ、Polling間隔への内訳の分解なし</li></ul></li><li>2026-11-06のデフォルト条件でのCore Dumpに関する仮説<ul><li>Host側の記録なし</li></ul></li></ul></dd></dl></div></article>
     </main>
     <footer class="notranslate">
       <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
@@ -747,7 +758,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

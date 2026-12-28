@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul>
-<li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#alternatives-i-did-not-take">採用しなかった方法 </a></li><li><a href="#why-this-change">変更点 </a></li><li><a href="#verification-and-its-conditions">検証と条件 </a></li><li><a href="#what-this-does-not-claim">主張しないこと </a></li><li><a href="#wrapping-up">おわりに </a></li>
+<li><a href="#problem">問題: Selector だけで Scheduling されない PodGroup</a></li><li><a href="#cause">原因: 不一致として扱われた空の一致結果</a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案: デフォルトのグループへの Fallback と緩めたチェック</a></li><li><a href="#why-this-change">変更の理由: 長さのチェックに代わる nil のチェック</a></li><li><a href="#verification-and-its-conditions">検証: Unit テストと master と変更後の kind での比較</a></li><li><a href="#what-this-does-not-claim">主張しないこと: GPU Workload、すべての Policy の重複、minSubGroups: 0</a></li><li><a href="#wrapping-up">おわりに </a></li>
           </ul>
         </nav>
 
@@ -103,15 +103,20 @@
                 Merge された Diff では53行を追加し4行を削除しました。
                 追加された行のうち48行は1つのテストです。</p>
 
-<h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+<h2 id="problem">問題: Selector だけで Scheduling されない PodGroup <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
 
                 <p>Issue では Volcano 1.14.2 で <code>labelSelector</code> があり <code>matchLabelKeys</code> がない PodGroup がまったく Scheduling されないと報告されました。
-                master の <code>993abc8</code> で再現しました。
-                クラスタは1ノードの kind で Kubernetes v1.37.0 を使用しました。
-                そのコミットから Volcano を Build し Repository 内の Chart でインストールしました。
-                Scheduler の Log Level は4で Scheduler の設定はデフォルトでした。
-                Workload は2つの Policy（<code>prefill</code> と <code>decode</code>）を持つ1つの PodGroup でした。
-                各 Policy は <code>role-name</code> で Pod を選択し <code>minSubGroups: 1</code> を設定して Policy ごとに1つの Pod を用意しました。</p>
+                master の <code>993abc8</code> で次の構成で再現しました。</p>
+
+                <ul>
+                  <li>Kubernetes v1.37.0 を使用した1ノードの kind</li>
+                  <li>そのコミットから Build した Volcano
+                    <ul><li>Repository 内の Chart でインストール</li></ul></li>
+                  <li>Scheduler
+                    <ul><li>Log Level 4</li><li>デフォルトの設定</li></ul></li>
+                  <li>2つの Policy を持つ1つの PodGroup
+                    <ul><li><code>prefill</code> と <code>decode</code></li><li><code>role-name</code> で Pod を選択し <code>minSubGroups: 1</code> を設定した各 Policy</li><li>Policy ごとに1つの Pod</li></ul></li>
+                </ul>
 
                 <ul>
                   <li>両方の Pod は Pending のままでした。1分以上観察したところ Scheduler は毎 Cycle で Job をスキップしました（64秒間で65 Cycle）。</li>
@@ -123,19 +128,26 @@
                   <li>同じクラスタでの対照として同じ PodGroup の両方の Policy に <code>matchLabelKeys: ["role-name"]</code> を設定すると2秒後に両方の Pod が Running になりました。</li>
                 </ul>
 
-                <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+                <h2 id="cause">原因: 不一致として扱われた空の一致結果 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
 
                 <p>Issue の分析は正しくコードで確認できました。
-                関数 <code>getSubJobMatchValues</code> は3種類の結果を返します。
-                nil Slice は Selector が一致しないか必要な Label がないため Pod が Policy に一致しないことを意味します。
-                空でない Slice には Subgroup の名前を決める Label の値が入ります。
-                nil ではない空の Slice は Pod が <code>matchLabelKeys</code> のない Policy に一致することを意味します。</p>
+                関数 <code>getSubJobMatchValues</code> は3種類の結果を返します。</p>
+
+                <ul>
+                  <li>nil Slice
+                    <ul><li>Pod が Policy に一致しない</li><li>Selector の不一致または必要な Label の欠如</li></ul></li>
+                  <li>空でない Slice
+                    <ul><li>Subgroup の名前を決める Label の値</li></ul></li>
+                  <li>nil ではない空の Slice
+                    <ul><li><code>matchLabelKeys</code> のない Policy への Pod の一致</li></ul></li>
+                </ul>
 
                 <p>呼び出し元の <code>getOrCreateSubJob</code> は <code>len(matchValues) &gt; 0</code> をチェックしていました。
                 この条件では空の Slice をその Policy に一致しないと判定するため Pod は次の処理に進みました。
                 他の Policy にも割り当てられなかった Pod はデフォルトの subJob に入りその Policy には固有の subJob が1つもなくなりました。
-                Job は依然として Policy ごとに <code>minSubGroups</code> 個の Subgroup を必要とするため Gang Plugin の <code>CheckSubJobValid</code> は毎 Cycle で失敗しました。
-                コードが Job をブロックするのは <code>minSubGroups</code> が0より大きい場合だけです。
+                Job は依然として Policy ごとに <code>minSubGroups</code> 個の Subgroup を必要とするため Gang Plugin の <code>CheckSubJobValid</code> は毎 Cycle で失敗しました。</p>
+
+                <p>コードが Job をブロックするのは <code>minSubGroups</code> が0より大きい場合だけです。
                 これはコードを読んで確認したもので <code>minSubGroups: 0</code> での実行はしていません。</p>
 
                 <figure class="diagram fig-play fp-trail">
@@ -237,7 +249,7 @@
                   <figcaption>同じ2つの Pod と同じ2つの Policy です。変わるのは Pod の subJob への割り当てだけでありそれに応じて有効性チェックの結果も変わります。1ノード、Kubernetes v1.37、pause Container で GPU なしで実行しました。</figcaption>
                 </figure>
 
-                <h2 id="alternatives-i-did-not-take">採用しなかった方法 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
+                <h2 id="alternatives-i-did-not-take">採用しなかった代替案: デフォルトのグループへの Fallback と緩めたチェック <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのリンク">#</a></h2>
 
                 <p><strong>デフォルトのグループを意図した Fallback として残す方法。</strong>
                 <code>getSubJobMatchValues</code> の以前のコメントには空の Slice が「デフォルトのグループ」を意味すると書かれていたため Fallback は意図的に実装された可能性があります。
@@ -256,7 +268,7 @@
                 <code>matchLabelKeys</code> がなければ Pod を分割する基準がないため Policy の subJob は最大1つであり <code>minSubGroups</code> が1より大きい場合は依然として条件を満たせません。
                 PR ではその点を明記し変更していません。</p>
 
-                <h2 id="why-this-change">変更点 <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
+                <h2 id="why-this-change">変更の理由: 長さのチェックに代わる nil のチェック <a class="anchor" href="#why-this-change" aria-label="この節へのリンク">#</a></h2>
 
                 <p>Merge されたコードの変更は <code>getOrCreateSubJob</code> の2行（長さのチェックを nil のチェックに置き換えコメントを1行追加）と <code>getSubJobMatchValues</code> の3行です。
                 <code>matchLabelKeys</code> がない Policy に一致する Pod はその Policy の1つの subJob を共有するようになりました。
@@ -270,17 +282,19 @@
                 以前は <code>matchLabelKeys</code> がない Policy はすべての Pod に対してスキップされていました。
                 現在は Selector に一致するすべての Pod がその Policy に割り当てられます。
                 Selector がない場合や空の場合はすべての Pod が割り当てられます。
-                同じ Pod を選択する別の Policy よりも前にこのような Policy があると Pod は以前と異なり先の Policy に割り当てられます。
-                PR にも公開記録にも含まれない一時的な Unit テストを自分で作成して確認しました。
-                すべての Pod に一致する Policy を <code>matchLabelKeys</code> があり <code>minSubGroups: 1</code> を設定した Policy よりも前に置くと Job は master では有効でしたが変更後は無効でした。
-                PR ではこの動作を説明し重複する Policy を別の方法で扱うべきかどうかを質問しました。
+                同じ Pod を選択する別の Policy よりも前にこのような Policy があると Pod は以前と異なり先の Policy に割り当てられます。</p>
+
+                <p>PR にも公開記録にも含まれない一時的な Unit テストを自分で作成して確認しました。
+                すべての Pod に一致する Policy を <code>matchLabelKeys</code> があり <code>minSubGroups: 1</code> を設定した Policy よりも前に置くと Job は master では有効でしたが変更後は無効でした。</p>
+
+                <p>PR ではこの動作を説明し重複する Policy を別の方法で扱うべきかどうかを質問しました。
                 公開の Thread ではこの質問にも以前の Fallback についての質問にも回答がありませんでした。
                 JesseStutler は承認して「ありがとうございます！」と書いたため記録から分かるのは記載された変更内容が承認されたということです。</p>
 
                 <p>PR には Job Controller が Partition Policy に常に <code>matchLabelKeys</code> を設定するため Volcano Job 用に作られた PodGroup はこの処理経路を通らないことも記載しています。
                 これは Controller のコードを読んで確認したもので実行はしていません。</p>
 
-                <h2 id="verification-and-its-conditions">検証と条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+                <h2 id="verification-and-its-conditions">検証: Unit テストと master と変更後の kind での比較 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
 
                 <p>検証には2つの段階がありそれぞれ確認する内容が異なります。</p>
 
@@ -323,7 +337,7 @@
                 1ノード、<code>pause</code> Container、GPU なしです。
                 PR では各 Case につき1つの結果を報告しており繰り返した回数を示していないためどの結果も割合や分布を表すものではありません。</p>
 
-                <h2 id="what-this-does-not-claim">主張しないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+                <h2 id="what-this-does-not-claim">主張しないこと: GPU Workload、すべての Policy の重複、minSubGroups: 0 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
 
                 <ul>
                   <li><strong>GPU も実際の Inference Workload も使用していません。</strong> Pod は1つの kind ノード上で <code>pause</code> Container を実行しました。
@@ -372,7 +386,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>

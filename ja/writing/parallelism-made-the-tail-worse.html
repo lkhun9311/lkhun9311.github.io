@@ -230,7 +230,7 @@
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
           <ol class="fp-steps"><li><span>5s Cacheの有効期限が切れた後にR1が到着してグローバルLockを取得します。</span></li><li><span>R1はLockを保持したままCinderから全一覧を再取得します。</span></li><li><span>その間に一覧を必要とするR2とR3はLockの取得を待ちます。</span></li><li><span>R1は一覧をCacheに保存してLockを解放します。<br>R2とR3は値が再格納されたCacheから一覧を読み取ります。</span></li></ol>
-          <figcaption>資料にある修正途中のコードにおける一覧のグローバルLock（概念図）。<br>Lockを保持するリクエストがCinderの応答を待つ間は一覧を必要とする他のリクエストも待機します。<br>棒の長さは概念を示すものであり測定値ではありません。<br>この構造が④のP99を増加させたかどうかは未確認です。</figcaption>
+          <figcaption>資料にある修正途中のコードにおける一覧のグローバルLockを示した概念図です。</figcaption>
         </figure>
 
         <p>次の節で説明するExecutorの設定もこれに関係します。
@@ -241,6 +241,9 @@
         <p>最終的なコードでは自作CacheをCaffeineの<code>LoadingCache</code>に置き換えました。
         Cacheミス時に<code>LoadingCache</code>はキーごとにローダーを1回実行し他の呼び出し元はその結果を待ちます。
         すでに値が存在するキーに対して<code>refreshAfterWrite</code>は以前の値を先に返しバックグラウンドで再読み込みします。</p>
+
+        <p>②と③の比較では実行方式の効果を分離できません。
+        Cache設定も同時に変わるためです。</p>
 
         <figure class="diagram">
           <svg viewBox="0 0 720 300" role="img" aria-labelledby="p9-t p9-d" class="figure-svg">
@@ -262,7 +265,7 @@
               <text x="360" y="282" font-size="11.5" fill="#d62976" text-anchor="middle">5s Cache: ②と④は実行方式だけが異なる</text>
             <path d="M400 46 L392 82 M412 46 L404 82" stroke="#fffdfa" stroke-width="6"/><path d="M400 46 L392 82 M412 46 L404 82" stroke="#8a8a8a" stroke-width="1.2"/><text x="402" y="93" font-size="10.5" fill="#5f5a6b" text-anchor="middle">① の棒を一部省略: 縮尺が異なる</text><rect class="tip-hit" x="10" y="46" width="700" height="36" data-tip="構成①はCacheなしの逐次実行です。&#10;P99は600sのTimeout上限に達しています。"/><rect class="tip-hit" x="10" y="98" width="700" height="36" data-tip="構成③はCacheなしの並列実行です。&#10;P99は129.9sです。"/><rect class="tip-hit" x="10" y="150" width="700" height="36" data-tip="構成②は5s Cacheを使用した逐次実行です。&#10;P99は42.6sです。"/><rect class="tip-hit" x="10" y="202" width="700" height="36" data-tip="構成④は5s Cacheを使用した並列実行です。&#10;P99は79.0sで②の1.85倍です。"/></g>
           </svg>
-          <figcaption>②と③の比較では実行方式の効果を分離できません。Cache設定も同時に変わるためです。<br>Cacheを5sに固定すると並列④の P99 は逐次②の1.85倍でした。</figcaption>
+          <figcaption>Cacheを5sに固定すると並列④のP99は逐次②の1.85倍でした。</figcaption>
         </figure>
 
         <h2 id="shared-executor">3つの経路で共有するExecutor<a class="anchor" href="#shared-executor" aria-label="この節へのリンク">#</a></h2>
@@ -368,10 +371,11 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
           </div>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
           <ol class="fp-steps"><li><span>TomcatのThreadはリクエストを処理しながらVolumeごとに1つのタスクを共有Executorに投入します。<br>Executorは最大100ワーカーまで拡張されます。</span></li><li><span>ワーカーに引き渡せないとタスクの投入が拒否されます。<br>タスクはピンク色の経路に沿って投入元のTomcatのThreadに戻りそこで実行されます。</span></li><li><span>一覧のファンアウト処理、Caffeineのリフレッシュローダー、作成完了を待つポーリング処理は同じExecutorを共有します。</span></li></ol>
-          <figcaption>ファンアウト処理、リフレッシュローダー、作成完了を待つポーリング処理は1つのプールを共有します。<br>ワーカーに引き渡せないタスクはピンク色の経路に沿って投入元のTomcatのThreadに戻りそこで実行されます（<code>CallerRunsPolicy</code>）。<br>リクエストの並列処理のうちその分の処理が投入元のThreadで実行されます。</figcaption>
+          <figcaption>ファンアウト処理、リフレッシュローダー、作成完了を待つポーリング処理が1つのプールを共有し引き渡せないタスクは投入元のTomcatのThreadに戻ります（<code>CallerRunsPolicy</code>）。</figcaption>
         </figure>
 
-        <p>このExecutorは一覧の照会以外にも使用されています。
+        <p>ワーカーに引き渡せないタスクは投入元のThreadで実行されるためリクエストの並列処理のうちその分の処理が投入元のThreadで実行されます。
+        このExecutorは一覧の照会以外にも使用されています。
         Caffeineのリフレッシュローダーも使用しています。
         Volumeの作成完了を確認するポーリング処理は<code>Thread.sleep</code>を繰り返すため同じプールのワーカーを最大3600sにわたって占有する可能性があります。
         3つの経路が重なると各経路が使えるワーカー数が変わります。</p>
@@ -545,7 +549,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>

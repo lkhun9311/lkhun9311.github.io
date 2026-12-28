@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul>
-<li><a href="#problem">問題</a></li><li><a href="#cause">原因</a></li><li><a href="#what-changed">変更点</a></li><li><a href="#how-the-review-shaped-it">レビューで変わったこと</a></li><li><a href="#verification-and-its-conditions">検証と条件</a></li><li><a href="#what-this-does-not-claim">主張しないこと</a></li><li><a href="#wrapping-up">おわりに</a></li>
+<li><a href="#problem">問題: 0.877 GiB の変換ピークによる CUDA OOM</a></li><li><a href="#cause">原因: Packed Weight の2回の Layout のコピー</a></li><li><a href="#what-changed">変更点: Marlin でのコピーに代わる transpose の View</a></li><li><a href="#how-the-review-shaped-it">レビュー: vllm bench の元の Log を添えた100行未満の差分</a></li><li><a href="#verification-and-its-conditions">検証: A10G 1台と Qwen3-30B-A3B での1回ずつの実行</a></li><li><a href="#what-this-does-not-claim">主張しないこと: 推論の高速化と他の Model や GPU</a></li><li><a href="#wrapping-up">おわりに</a></li>
           </ul>
         </nav>
 
@@ -96,7 +96,7 @@
 
         <p>このコピーは結果を変えませんでした。Layer を変換するあいだのメモリの Peak だけを押し上げていました。空きメモリの少ない GPU では Load 後には収まる Model でもこの変換中にメモリが足りずに失敗することがありました。マージされた変更は1ファイルで 13 行を追加して 6 行を削除したものです。</p>
 
-<h2 id="problem">問題<a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+<h2 id="problem">問題: 0.877 GiB の変換ピークによる CUDA OOM<a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
 
         <p>NVIDIA A10G 1枚で <code>Qwen/Qwen3-30B-A3B-GPTQ-Int4</code> を Load すると <code>process_weights_after_loading</code> の変換中の PyTorch の割り当て Peak が変換直前の割り当て量より 0.877 GiB 高くなりました。別の Process で GPU を埋めて決まった量だけを空けておき小さな固定の KV Cache で Model を Load しました。</p>
 
@@ -104,7 +104,7 @@
 
         <p>main の2つの失敗はどちらも変換の段階で起きました。Load の試験は 128 MiB の固定 KV Cache と <code>--max-model-len 512</code>、<code>--max-num-batched-tokens 512</code>、<code>--max-num-seqs 4</code> で動かしました。この設定は Load 時点の余裕だけを見るためのもので推論用の設定ではありません。</p>
 
-        <h2 id="cause">原因<a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="cause">原因: Packed Weight の2回の Layout のコピー<a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
           <li>Packed MoE Weight を K-first で保存する GPTQ の Checkpoint</li>
@@ -125,7 +125,7 @@
         </figure>
 
 
-        <h2 id="what-changed">変更点<a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="what-changed">変更点: Marlin でのコピーに代わる transpose の View<a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
 
         <p><a href="https://github.com/vllm-project/vllm/blob/19cbdaf052c7c0942e9f426b8eeba3b3bd0f0cc9/vllm/model_executor/layers/quantization/auto_gptq.py#L680-L697"><code>to_n_first</code> は Backend が <code>WNA16MoEBackend.MARLIN</code> のとき Transpose View を返すようになりました。</a></p>
 
@@ -146,7 +146,7 @@ def to_n_first(t: torch.Tensor) -&gt; torch.Tensor:
         </figure>
 
 
-        <h2 id="how-the-review-shaped-it">レビューで変わったこと<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="how-the-review-shaped-it">レビュー: vllm bench の元の Log を添えた100行未満の差分<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
 
         <p>11月20日にコードの変更と実際の <code>RoutedExperts</code> Layer を使うテストで PR を開きました。</p>
 
@@ -156,7 +156,7 @@ def to_n_first(t: torch.Tensor) -&gt; torch.Tensor:
 
         <p>12月16日に yewentao256 が PR を承認しました。続いて yewentao256 の提案 Commit 2つがこの程度の小さな変更には不要として専用の Unit Test を削除しました。yewentao256 が CI を動かし同じ日にマージされました。</p>
 
-        <h2 id="verification-and-its-conditions">検証と条件<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="verification-and-its-conditions">検証: A10G 1台と Qwen3-30B-A3B での1回ずつの実行<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
 
         <p>すべての結果は NVIDIA A10G 1枚とリビジョン <code>9b534e43</code> の <code>Qwen/Qwen3-30B-A3B-GPTQ-Int4</code> によるものです。main は Base <code>5f121cffb4</code> で PR 側はその上に Head <code>ee4e2bd700</code> を適用しました。各条件を1回ずつ測定しました。</p>
 
@@ -173,7 +173,7 @@ def to_n_first(t: torch.Tensor) -&gt; torch.Tensor:
             <ul><li>テストだけを適用した Base で失敗: 追加 627,180,032 Byte で View 経路の 209,388,032 Byte を超過</li><li>PR で成功</li></ul></li>
         </ul>
 
-        <h2 id="what-this-does-not-claim">主張しないこと<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="what-this-does-not-claim">主張しないこと: 推論の高速化と他の Model や GPU<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
           <li>推論速度の向上は主張しない
@@ -202,7 +202,7 @@ def to_n_first(t: torch.Tensor) -&gt; torch.Tensor:
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

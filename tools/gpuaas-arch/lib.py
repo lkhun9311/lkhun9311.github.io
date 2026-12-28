@@ -141,34 +141,51 @@ BADGE_LEGEND = [('EKS·GPU', 'Ran on EKS with a GPU'), ('EKS·CPU', 'Ran on EKS 
                 ('LOCAL', 'Ran on kind on one machine'), ('DESIGN', 'Built or registered, not run end to end')]
 
 def _legend(self, vb, body):
-    """A vertical legend below the figure: the connector colours the figure uses, then the badges it shows."""
+    """A legend below the figure in two columns: connector colours and the dashed arrow on the left, badges on the right.
+    Two columns use the width under the figure instead of a tall single column with empty space beside it (user request, 2026-12-28)."""
     used = [(c, t) for c, t in LEGEND if f'stroke="{c}"' in body]
     kinds = [(k, t) for k, t in BADGE_LEGEND if f'>{k}</text>' in body]
+    dashed = 'stroke-dasharray="5 4"' in body
     x0, y0, w, h = [float(v) for v in vb.split()]
     row = 21
-    y = y0 + h + 8
+    top = y0 + h + 8
     out = f'<g font-size="13" fill="{INK}">'
-    x = 4
     mk = {REQ: "req", USAGE: "use", CTRL: "ctl", BLOCK: "blk", STATE: "sta"}
-    for c, t in used:
+    lines = len(used) + (1 if dashed else 0)
+    # With only one kind of entry, split it over two columns too.
+    x, y = 4, top
+    xr = x0 + w / 2 + 4
+    for i, (c, t) in enumerate(used):
+        if not kinds and i == (lines + 1) // 2:
+            x, y = xr, top
         out += f'<path d="M{x} {y+7} L{x+30} {y+7}" stroke="{c}" stroke-width="1.8" fill="none" marker-end="url(#{self.P}-{mk[c]})"/>'
         out += f'<text x="{x+42}" y="{y+11.5}">{html.escape(self.tr(t), quote=False)}</text>'
         y += row
-    for k, t in kinds:
+    if dashed:
+        if not kinds and len(used) == (lines + 1) // 2 and x != xr:
+            x, y = xr, top
+        out += (f'<path d="M{x} {y+7} L{x+24} {y+7}" stroke="{LINE}" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>'
+                f'<path d="M{x+24} {y+3} L{x+31} {y+7} L{x+24} {y+11} Z" fill="{LINE}"/>')
+        out += f'<text x="{x+42}" y="{y+11.5}">{html.escape(self.tr("Dashed arrow: conditional path"), quote=False)}</text>'
+        y += row
+    left_h = y - top
+    x, y = (xr if lines else 4), top
+    for i, (k, t) in enumerate(kinds):
+        if not lines and i == (len(kinds) + 1) // 2:
+            x, y = xr, top
         fill, ink, dash = BADGES[k]
         d = f' stroke="#545B64" stroke-width="1" stroke-dasharray="{dash}"' if dash else ''
         out += (f'<rect x="{x}" y="{y-2}" width="74" height="20" rx="8" fill="{fill}"{d}/>'
                 f'<text x="{x+37}" y="{y+12.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{k}</text>'
                 f'<text x="{x+84}" y="{y+12.4}">{html.escape(self.tr(t), quote=False)}</text>')
         y += row + 2
-    if 'stroke-dasharray="5 4"' in body:
-        out += (f'<path d="M{x} {y+7} L{x+24} {y+7}" stroke="{LINE}" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>'
-                f'<path d="M{x+24} {y+3} L{x+31} {y+7} L{x+24} {y+11} Z" fill="{LINE}"/>')
-        out += f'<text x="{x+42}" y="{y+11.5}">{html.escape(self.tr("Dashed arrow: conditional path"), quote=False)}</text>'
-        y += row
-        used = used + [None]
+    right_h = y - top if lines else 0
+    if not lines:
+        left_h = (row + 2) * ((len(kinds) + 1) // 2)
+    if not kinds:
+        left_h = row * ((lines + 1) // 2)
     out += '</g>'
-    return out, f'{x0:g} {y0:g} {w:g} {h + 14 + row * len(used) + (row + 2) * len(kinds):g}'
+    return out, f'{x0:g} {y0:g} {w:g} {h + 14 + max(left_h, right_h):g}'
 
 def _path_ends(d):
     nums = [float(v) for v in re.findall(r'-?\d+(?:\.\d+)?', d)]

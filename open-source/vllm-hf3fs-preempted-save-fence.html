@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-<li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+<li><a href="#problem">Problem: pages that held another request's KV after preemption</a></li><li><a href="#cause">Cause: a queued save that gathers after preemption frees its blocks</a></li><li><a href="#what-changed">What changed: handle_preemptions that waits for pending gathers</a></li><li><a href="#how-the-review-shaped-it">Review: a wait for the gather only</a></li><li><a href="#verification-and-its-conditions">Verification: relative error of the stored pages on one A10G</a></li><li><a href="#what-this-does-not-claim">Not claimed: a real 3FS run, a wait timeout or merged follow-ups</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -100,7 +100,7 @@ In PR #69271 I made the connector wait for those copies before the step runs.</p
 The test in this PR printed a relative error of 0.7346 to 1.2084 on 14 of 15 pages.
 After the fix all 15 pages printed 0.0.</p>
 
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: pages that held another request's KV after preemption<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
 <p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a> describes the bug.
 I found it while running the connector end to end on one A10G.
@@ -143,7 +143,7 @@ The other request was given blocks 33 to 46 while the save was held.</p>
 </figure>
 
 
-<h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+<h2 id="cause">Cause: a queued save that gathers after preemption frees its blocks<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
 <ul>
   <li>An asynchronous save that gathers after the step that wrote the blocks
@@ -158,7 +158,7 @@ The other request was given blocks 33 to 46 while the save was held.</p>
 It said to protect request source blocks during normal serving before a background gather begins.
 That sentence pointed me to the problem.</p>
 
-<h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+<h2 id="what-changed">What changed: handle_preemptions that waits for pending gathers<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
 <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883"><code>build_connector_meta</code> <span class="em-hot">copies the preempted request IDs</span> of the step into the connector metadata.</a>
 <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705"><code>handle_preemptions</code> <span class="em-hot">hands them to the save manager</span> before the step runs its forward or starts loads.</a></p>
@@ -209,7 +209,7 @@ The error is recorded and <code>wait_for_gathers</code> and the completion poll 
 The engine then stops and does not reuse blocks that may still be read.
 Returning the buffers early predates this PR.</p>
 
-<h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+<h2 id="how-the-review-shaped-it">Review: a wait for the gather only<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
 
 <p>My first revision waited for the whole save of each preempted request.
 That included the 3FS write and the metadata confirm.</p>
@@ -240,7 +240,7 @@ One was a small <code>_fence_save_stream()</code> method in the manager.
 The other was to swap the save stream for a subclass inside the test.
 I chose the second in <code>1c90031b</code> so the connector code stayed unchanged.</p>
 
-<h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+<h2 id="verification-and-its-conditions">Verification: relative error of the stored pages on one A10G<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
 <p>All GPU runs used one A10G (g5.xlarge) with torch 2.14.0+cu130.
 Each arm ran in its own process.
@@ -305,19 +305,28 @@ These numbers say nothing about real 3FS.</p>
 On Dec 8 kamb-code ran this head together with the #61248 fix on an A100.
 All 62 tests passed in the lifecycle, preemption, connector and metadata-server suites.</p>
 
-<h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+<h2 id="what-this-does-not-claim">Not claimed: a real 3FS run, a wait timeout or merged follow-ups<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
+<h3>Test scope</h3>
 <ul>
   <li>No test of the later cache hit
     <ul><li>The test checks the stored pages only</li></ul></li>
   <li>No test on a real 3FS deployment
     <ul><li>Mock client and mock metadata server only</li></ul></li>
+  <li>No coverage of three cases
+    <ul><li>A same-step load into a reused block</li><li>A request whose saves span several tasks</li><li>A preempted request's own in-flight load</li></ul></li>
+</ul>
+
+<h3>Design limits</h3>
+<ul>
   <li>No timeout on the wait
     <ul><li>A stuck allocation or gather ahead of a required gather blocks the step</li></ul></li>
   <li>No decoupling of gathers from writes
     <ul><li>The save thread runs one task at a time so a gather waits behind earlier writes and confirms</li><li>I left that out of this PR</li></ul></li>
-  <li>No coverage of three cases
-    <ul><li>A same-step load into a reused block</li><li>A request whose saves span several tasks</li><li>A preempted request's own in-flight load</li></ul></li>
+</ul>
+
+<h3>Follow-up status</h3>
+<ul>
   <li>No merged follow-up in this code
     <ul><li>The related PRs #61248 and #69095 were still open when I checked</li><li>I found no later change to <code>hf3fs_connector.py</code> that touches this fix</li></ul></li>
 </ul>
@@ -340,7 +349,7 @@ All 62 tests passed in the lifecycle, preemption, connector and metadata-server 
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

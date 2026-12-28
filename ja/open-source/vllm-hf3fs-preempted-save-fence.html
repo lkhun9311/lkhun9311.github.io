@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="目次">
           <p class="toc-label">目次</p>
           <ul>
-<li><a href="#problem">問題 </a></li><li><a href="#cause">原因 </a></li><li><a href="#what-changed">変更内容 </a></li><li><a href="#how-the-review-shaped-it">レビューによる修正内容の変化 </a></li><li><a href="#verification-and-its-conditions">検証とその条件 </a></li><li><a href="#what-this-does-not-claim">この修正で確認していないこと </a></li><li><a href="#wrapping-up">まとめ </a></li>
+<li><a href="#problem">問題: プリエンプション後に別のリクエストの KV を保持したページ</a></li><li><a href="#cause">原因: プリエンプションでブロックが解放された後に gather するキュー内の保存</a></li><li><a href="#what-changed">変更内容: 保留中の gather を待つ handle_preemptions</a></li><li><a href="#how-the-review-shaped-it">レビュー: gather だけを待つ待機</a></li><li><a href="#verification-and-its-conditions">検証: A10G 1台で保存されたページの相対誤差</a></li><li><a href="#what-this-does-not-claim">主張しないこと: 実際の3FS での実行、待機の Timeout、マージされた後続の修正</a></li><li><a href="#wrapping-up">まとめ </a></li>
           </ul>
         </nav>
 
@@ -100,7 +100,7 @@
         この PR のテストでは15ページ中14ページで0.7346～1.2084の相対誤差が出力されました。
         修正後は全15ページで0.0が出力されました。</p>
 
-        <h2 id="problem">問題 <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="problem">問題: プリエンプション後に別のリクエストの KV を保持したページ <a class="anchor" href="#problem" aria-label="この節へのリンク">#</a></h2>
 
         <p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a> にこの不具合が記載されています。
         私は1基の A10G でコネクタのエンドツーエンド実行を行っているときにこの不具合を発見しました。
@@ -148,7 +148,7 @@
         </figure>
 
 
-        <h2 id="cause">原因 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="cause">原因: プリエンプションでブロックが解放された後に gather するキュー内の保存 <a class="anchor" href="#cause" aria-label="この節へのリンク">#</a></h2>
 
         <ul>
           <li>ブロックを書き込んだステップの後に gather を実行する非同期保存
@@ -163,7 +163,7 @@
         通常の推論処理中にバックグラウンドの gather が開始される前にリクエストのコピー元ブロックを保護する必要があると記載されていました。
         この記述が問題を特定する手掛かりになりました。</p>
 
-        <h2 id="what-changed">変更内容 <a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="what-changed">変更内容: 保留中の gather を待つ handle_preemptions <a class="anchor" href="#what-changed" aria-label="この節へのリンク">#</a></h2>
 
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883"><code>build_connector_meta</code> はステップ内で <span class="em-hot">プリエンプトされたリクエストの ID をコピーしてコネクタのメタデータに格納します</span>。</a>
         <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705"><code>handle_preemptions</code> はステップが forward を実行する前または読み込みを開始する前に<span class="em-hot">それらの ID を保存マネージャーに渡します</span>。</a></p>
@@ -217,7 +217,7 @@
         その後にエンジンは停止してまだ読み取られている可能性があるブロックを再利用しません。
         バッファを早期に返却する処理はこの PR 以前から存在していました。</p>
 
-        <h2 id="how-the-review-shaped-it">レビューによる修正内容の変化 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="how-the-review-shaped-it">レビュー: gather だけを待つ待機 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのリンク">#</a></h2>
 
         <p>私の最初の修正版はプリエンプトされた各リクエストの保存処理全体の完了を待機していました。
         これには3FS への書き込みとメタデータの確定も含まれていました。</p>
@@ -249,7 +249,7 @@
         もう1つはテスト内で保存ストリームをサブクラスに置き換えることでした。
         コネクタのコードを変更せずに済むようにコミット <code>1c90031b</code> で2つ目の方法を選択しました。</p>
 
-        <h2 id="verification-and-its-conditions">検証とその条件 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="verification-and-its-conditions">検証: A10G 1台で保存されたページの相対誤差 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
 
         <p>すべての GPU テストでは1基の A10G (g5.xlarge) と torch 2.14.0+cu130 を使用しました。
         各検証条件は個別のプロセスで実行しました。
@@ -314,19 +314,28 @@
         12月8日に kamb-code はこの HEAD を#61248の修正とともに A100 で実行しました。
         ライフサイクル、プリエンプション、コネクタ、メタデータサーバーのテストスイートで全62件のテストが成功しました。</p>
 
-        <h2 id="what-this-does-not-claim">この修正で確認していないこと <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
+        <h2 id="what-this-does-not-claim">主張しないこと: 実際の3FS での実行、待機の Timeout、マージされた後続の修正 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのリンク">#</a></h2>
 
+        <h3>テストの範囲</h3>
         <ul>
           <li>後続の Cache ヒットのテストは未実施
             <ul><li>テストは保存されたページのみを確認</li></ul></li>
           <li>実際の3FS 環境でのテストは未実施
             <ul><li>モッククライアントとモックメタデータサーバーのみを使用</li></ul></li>
+          <li>以下の3つのケースはテスト対象外
+            <ul><li>同じステップ内で再利用されたブロックへの読み込み</li><li>保存処理が複数のタスクにまたがるリクエスト</li><li>プリエンプトされたリクエスト自身の進行中の読み込み</li></ul></li>
+        </ul>
+
+        <h3>設計上の制約</h3>
+        <ul>
           <li>待機処理に Timeout は未設定
             <ul><li>待機対象の gather より前にある割り当て処理や gather が停止するとステップもブロックされる</li></ul></li>
           <li>gather と書き込みの分離は未実施
             <ul><li>保存 Thread は一度に1つのタスクを実行するため gather は先行する書き込みとメタデータの確定の完了を待機する</li><li>この PR の対象外とした</li></ul></li>
-          <li>以下の3つのケースはテスト対象外
-            <ul><li>同じステップ内で再利用されたブロックへの読み込み</li><li>保存処理が複数のタスクにまたがるリクエスト</li><li>プリエンプトされたリクエスト自身の進行中の読み込み</li></ul></li>
+        </ul>
+
+        <h3>後続作業の状況</h3>
+        <ul>
           <li>このコードに対する後続修正のマージは未確認
             <ul><li>確認時点で関連 PR #61248と#69095はまだオープンだった</li><li><code>hf3fs_connector.py</code> でこの修正に関係する後続の変更は見つからなかった</li></ul></li>
         </ul>
@@ -349,7 +358,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>

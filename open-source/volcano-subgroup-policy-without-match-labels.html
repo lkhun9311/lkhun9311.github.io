@@ -81,12 +81,12 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-            <li><a href="#problem">Problem</a></li>
-            <li><a href="#cause">Cause</a></li>
-            <li><a href="#alternatives-i-did-not-take">Alternatives I did not take</a></li>
-            <li><a href="#why-this-change">Why this change</a></li>
-            <li><a href="#verification-and-its-conditions">Verification and its conditions</a></li>
-            <li><a href="#what-this-does-not-claim">What this does not claim</a></li>
+            <li><a href="#problem">Problem: a selector-only PodGroup that never schedules</a></li>
+            <li><a href="#cause">Cause: an empty match read as no match</a></li>
+            <li><a href="#alternatives-i-did-not-take">Alternatives not taken: the default group fallback and a relaxed check</a></li>
+            <li><a href="#why-this-change">Why this change: a nil check in place of the length check</a></li>
+            <li><a href="#verification-and-its-conditions">Verification: a unit test and kind runs of master against the change</a></li>
+            <li><a href="#what-this-does-not-claim">Not claimed: GPU workloads, every policy overlap or minSubGroups: 0</a></li>
             <li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
@@ -106,11 +106,21 @@
         PR asks the maintainers about and what the unit test and the kind runs do and do not show. The
         merged diff adds 53 lines and removes 4. One test makes up 48 of the added lines.</p>
 
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: a selector-only PodGroup that never schedules<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
         <p>The issue reported on Volcano 1.14.2 that a PodGroup with a <code>labelSelector</code> and no
         <code>matchLabelKeys</code> never schedules. I reproduced it on master at
-        <code>993abc8</code>. The cluster was kind with one node and Kubernetes v1.37.0. Volcano was built from that commit and installed with the chart in the repository. The scheduler log level was 4 and the scheduler configuration was the default. The workload was one PodGroup with two policies (<code>prefill</code> and <code>decode</code>) each selecting <code>role-name</code> with <code>minSubGroups: 1</code> and one pod per policy.</p>
+        <code>993abc8</code> with this setup.</p>
+
+        <ul>
+          <li>kind with one node and Kubernetes v1.37.0</li>
+          <li>Volcano built from that commit
+            <ul><li>Installed with the chart in the repository</li></ul></li>
+          <li>The scheduler
+            <ul><li>Log level 4</li><li>Default configuration</li></ul></li>
+          <li>One PodGroup with two policies
+            <ul><li><code>prefill</code> and <code>decode</code></li><li>Each selecting <code>role-name</code> with <code>minSubGroups: 1</code></li><li>One pod per policy</li></ul></li>
+        </ul>
 
         <ul>
           <li>Both pods stayed Pending. I watched for over a minute and the scheduler skipped the job in every cycle (65 cycles in 64 seconds).</li>
@@ -125,15 +135,24 @@
           seconds.</li>
         </ul>
 
-        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: an empty match read as no match<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The analysis in the issue was right and I confirmed it against the code. The function
-        <code>getSubJobMatchValues</code> returns three kinds of result. A nil slice means the pod does not match the policy because either the selector misses or a required label is absent. A non-empty slice
-        holds the label values that name the sub-group. An empty non-nil slice means the pod matches a
-        policy that has no <code>matchLabelKeys</code>.</p>
+        <code>getSubJobMatchValues</code> returns three kinds of result.</p>
+
+        <ul>
+          <li>A nil slice
+            <ul><li>No match for the policy</li><li>A selector that misses or a required label that is absent</li></ul></li>
+          <li>A non-empty slice
+            <ul><li>The label values that name the sub-group</li></ul></li>
+          <li>An empty non-nil slice
+            <ul><li>A match with a policy that has no <code>matchLabelKeys</code></li></ul></li>
+        </ul>
 
         <p>The caller <code>getOrCreateSubJob</code> tested <code>len(matchValues) &gt; 0</code>. That reads the
-        empty slice as no match for that policy. So the pod fell through. Since no other policy took the pod it went to the default subJob and the policy ended up with no subJob of its own. The job still expects <code>minSubGroups</code> sub-groups per policy. So <code>CheckSubJobValid</code> failed in the gang plugin on every cycle. The code blocks only when
+        empty slice as no match for that policy. So the pod fell through. Since no other policy took the pod it went to the default subJob and the policy ended up with no subJob of its own. The job still expects <code>minSubGroups</code> sub-groups per policy. So <code>CheckSubJobValid</code> failed in the gang plugin on every cycle.</p>
+
+        <p>The code blocks only when
         <code>minSubGroups</code> is greater than zero. I read that from the code and did not run it with
         <code>minSubGroups: 0</code>.</p>
 
@@ -236,7 +255,7 @@
           <figcaption>The same two pods and the same two policies. Only the assignment of pods to subJobs changes and the validity check follows from it. It ran on one node with Kubernetes v1.37 and pause containers without GPUs.</figcaption>
         </figure>
 
-        <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">Alternatives not taken: the default group fallback and a relaxed check<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>Leave the default group as the intended fallback.</strong> The old comment on
         <code>getSubJobMatchValues</code> said an empty slice means "the default group". So the fallback may have been written on purpose. I did not read it as a decision to keep because with that fallback a
@@ -252,7 +271,7 @@
         <code>matchLabelKeys</code> there is nothing to split the pods on. So a policy has at most one subJob
         and <code>minSubGroups</code> above 1 still cannot be met. The PR says so and leaves it.</p>
 
-        <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Why this change: a nil check in place of the length check<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
         <p>The merged change to the code is two lines in <code>getOrCreateSubJob</code> (a nil check in place of the length check with a one-line comment) and three lines in
         <code>getSubJobMatchValues</code>. Pods that match a policy without <code>matchLabelKeys</code> now
@@ -261,10 +280,13 @@
 
         <p>One consequence is spelled out in the PR as a behaviour change. Policies are checked in order and
         the first match wins. A policy without <code>matchLabelKeys</code> used to be skipped for every pod. Now it takes every pod its selector matches and every pod if it has no selector or an empty one.
-        If such a policy comes before another policy that selects the same pods it now takes those pods.
-        I checked it with a throwaway unit probe of my own that is not part of the PR or the public record.
+        If such a policy comes before another policy that selects the same pods it now takes those pods.</p>
+
+        <p>I checked it with a throwaway unit probe of my own that is not part of the PR or the public record.
         With a catch-all policy placed before a <code>matchLabelKeys</code> policy that has
-        <code>minSubGroups: 1</code> the job was valid on master and was not valid with the change. The PR
+        <code>minSubGroups: 1</code> the job was valid on master and was not valid with the change.</p>
+
+        <p>The PR
         describes this and asks whether overlapping policies should be handled differently. The public
         thread has no answer to that question or to the one about the old fallback. JesseStutler approved
         and wrote "Thanks!". So the record shows an approval of the change as written.</p>
@@ -272,7 +294,7 @@
         <p>The PR also notes that the job controller always sets <code>matchLabelKeys</code> for partition policies. So PodGroups created for Volcano Jobs do not take this path. That is from reading the
         controller code and I did not run it.</p>
 
-        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: a unit test and kind runs of master against the change<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
         <p>There are two levels of checking and they answer different questions.</p>
 
@@ -313,7 +335,7 @@
         <p>The conditions that matter are the same as in the reproduction. One node, a <code>pause</code>
         container, and no GPU. The PR reports one outcome for each case and does not give a repeat count. So none of it is a rate or a distribution.</p>
 
-        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Not claimed: GPU workloads, every policy overlap or minSubGroups: 0<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li><strong>No GPU and no real inference workload were involved.</strong> The pods ran a
@@ -364,7 +386,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

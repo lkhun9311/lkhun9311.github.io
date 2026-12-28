@@ -81,12 +81,12 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-            <li><a href="#problem">Problem</a></li>
-            <li><a href="#cause">Cause</a></li>
-            <li><a href="#alternatives-i-did-not-take">Alternatives I did not take</a></li>
-            <li><a href="#why-this-change">Why this change</a></li>
-            <li><a href="#verification-and-its-conditions">Verification and its conditions</a></li>
-            <li><a href="#what-this-does-not-claim">What this does not claim</a></li>
+            <li><a href="#problem">Problem: exit status 0 after a failed start</a></li>
+            <li><a href="#cause">Cause: a bare return from main and a Wait that never returns</a></li>
+            <li><a href="#alternatives-i-did-not-take">Alternatives not taken: exit 1 on every error</a></li>
+            <li><a href="#why-this-change">Why this change: exit status from the order of error and stop signal</a></li>
+            <li><a href="#verification-and-its-conditions">Verification: built binaries run without a GPU or cluster</a></li>
+            <li><a href="#what-this-does-not-claim">Not claimed: runs in Kubernetes or on a real model server</a></li>
             <li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
@@ -101,7 +101,7 @@
         <p>The change is 420 added and 14 removed lines across four files in nine commits.
         375 of them are in two new test files. I reproduced the exit status 0 with the published v1.2.0 image and with a binary built from main.
         The review shaped the tests and the exit helper.</p>
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: exit status 0 after a failed start<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
         <p>The reproduction in #919 passes one flag value that cannot be parsed.
         So the simulator must refuse to start.</p>
         <p>An abbreviated transcript of the reproduction in #919:</p>
@@ -112,7 +112,7 @@ exit status 0</code></pre>
         <p>The issue describes the consequence for Kubernetes: the pod shows <code>Completed</code> and only <code>CrashLoopBackOff</code> follows instead of <code>Error</code>.
         A script that checks the status sees success. I did not run this in a cluster.
         So that part is the issue's description and not a measurement. The exit status 0 itself is what I ran.</p>
-        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: a bare return from main and a Wait that never returns<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
         <p>Each error path in <code>main</code> logged the error and executed <code>return</code>. In Go, returning from <code>main</code> exits with status 0. Nothing marked the return as a failure.</p>
         <p>Data parallelism added a second problem. Each rank ran in an <code>errgroup.Group</code>.
         <code>Wait</code> returns only after every goroutine has returned. When one rank's listener or server failed, the other ranks kept serving.
@@ -129,7 +129,7 @@ exit status 0</code></pre>
           <ol class="fp-steps"><li><span>In both rows rank 1 fails with a listener error.</span></li><li><span>Before: rank 0 keeps serving and <code>Wait()</code> does not return.<br>After: the failure cancels the rank context and rank 0 shuts down.</span></li><li><span>Before: the process never exits and stays half up.<br>After: <code>Wait()</code> returns the error and the process exits 1.</span></li></ol>
           <figcaption>The same rank fails in both rows. After the fix, the failure cancels the other rank so Wait() can return.</figcaption>
         </figure>
-        <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">Alternatives not taken: exit 1 on every error<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
         <p><strong>Exit 1 on every error, signal or not.</strong> A pod that receives SIGTERM during a slow start is being stopped on purpose.
         Reporting that as a crash would be a new wrong status. That is my reasoning and not a quoted maintainer position. The simulator therefore decides the status from whether a stop signal had already arrived when the error was observed. An initialization error seen after the signal exits 0. A rank failure seen before the signal stays a failure even if the signal arrives while the other ranks drain.</p>
         <p>Giving the dataset tool the simulator's exemption for a requested stop: it has none. The tool exits 1 even when a signal interrupts a run because the batch did not complete.
@@ -139,7 +139,7 @@ exit status 0</code></pre>
         The review ended in approval without a reply on that point.</p>
         <p>Tying the dataset download to the signal context: the PR text names a limit and leaves it out. The dataset downloader's <code>http.Get</code> is not tied to the signal context.
         So a stalled download can still delay shutdown. The PR offers to file it separately.</p>
-        <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Why this change: exit status from the order of error and stop signal<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
         <p>Errors before <code>simulator.Start</code> now call <code>klog.FlushAndExit(klog.ExitFlushTimeout, 1)</code>.
         The PR text says the flush of the final log line is bounded, and the status is 1. A review comment from irar2 said that a stop signal cannot realistically cause these four errors.
         So they exit 1 directly as dataset-tool does. The errors that can follow a signal go through one helper:</p>
@@ -202,7 +202,7 @@ func exitAfterError(stopRequested bool) {
         </div>
         </div>
         <p>The PR text also says that <code>--help</code> given with an invalid engine reports the engine error first as on main and now exits 1.</p>
-        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: built binaries run without a GPU or cluster<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
         <p>The tests need no GPU and no cluster. The issue states a local CPU-only environment.
         The PR does not name the host that ran them. In <code>cmd/llm-d-inference-sim/main_test.go</code> and <code>cmd/dataset-tool/main_test.go</code> a <code>TestMain</code> builds the binary once in its own process group so a build that times out is stopped with its compiler processes. The PR lists the tests it keeps:</p>
         <ul>
@@ -218,7 +218,7 @@ func exitAfterError(stopRequested bool) {
         <p>The PR reports that <code>make test</code>, <code>make lint</code> and <code>make presubmit</code> pass and notes that presubmit does not run the tests.
         So <code>make test</code> was run separately. Its "Manual testing performed" box is unchecked. It gives no test counts and I add none.</p>
         <p><a href="https://github.com/llm-d/llm-d-inference-sim/commit/0981d7857528660b69d586326452f44a58aa2de0">irar2 reviewed on 16 November 2026, approved on 17 November at 07:08 UTC and merged the PR about ten seconds later as <code>0981d78</code>.</a></p>
-        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Not claimed: runs in Kubernetes or on a real model server<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
         <ul>
           <li><strong>No GPU, no real model server and no cluster were involved.</strong> The test results above come from running the built simulator and dataset-tool binaries and from unit tests. I did not run either image in Kubernetes.
           So what a pod shows for the old or the fixed binary is the issue's description or an expectation and not something I observed.</li>
@@ -251,7 +251,7 @@ func exitAfterError(stopRequested bool) {
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

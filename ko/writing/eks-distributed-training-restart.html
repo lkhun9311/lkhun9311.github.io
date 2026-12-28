@@ -75,7 +75,7 @@
         </section>
     <details class="summary-panel" aria-label="요약">
       <summary class="sp-head"><span class="sp-title">요약</span></summary>
-      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>GPU Node가 ap-northeast-2a에 있는 EKS 위 2 Rank 분산 학습 Job<ul><li>g5.xlarge GPU Node 기본 3대<ul><li>교체 대기 사례는 2대에서 시작</li></ul></li><li>Node마다 A10G 1장</li><li>Checkpoint 저장소는 EFS</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">기존 MLTrainingJob은 Rank 하나를 잃으면 Job 전체가 Failed로 종료</span><ul><li>분산 Job에는 Checkpoint용 상태 Volume 연결 불가</li><li>학습 진행 상태의 미보존</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>2026-11-04 Instance 종료 복구의 대부분<ul><li><span class="em-hot hl-key">EC2 terminated 첫 읽기까지 335.7~345.4s</span></li></ul></li><li>2026-11-06 같은 EKS 구성의 후속 비교<ul><li>Rank 종료 복구 시간의 중앙값이 46.9s에서 8.7s로 감소<ul><li>Core limit만 달리한 두 조건의 사례 3건씩 비교</li></ul></li><li><span class="em-hot hl-key">Core Dump 처리가 Pod 종료 유예 30s를 쓴 것</span>으로 추정</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>두 Rank를 함께 재시작하고 같은 이름의 Job으로 새 Attempt 생성</li><li>EFS의 같은 Checkpoint에서 두 Rank 함께 재개</li><li>설계 조건<ul><li>두 Rank의 정지를 확인한 뒤에만 새 Attempt 생성</li><li>정지를 확인할 수 없는 Node는 명시적 Fence 확인까지 대기</li></ul></li><li>장애별 재개 위치<ul><li>Rank Process 종료는 같은 Node</li><li>GPU 신호 주입은 Spare Node</li><li>Instance 종료는 Spare Node 또는 교체 Node</li></ul></li><li>측정 전에 학습 Image 실행과 EFS Mount를 마친 Spare Node 1대</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>2026-11-04 EKS에서 장애 조건 4개에 걸쳐 주입한 장애 8건 모두 Checkpoint에서 재개<ul><li><span class="em-hot hl-good">두 Rank의 최종 Parameter가 성분마다 기준 대비 1e-6 이내</span></li><li>잃은 Step은 건마다 0 또는 1</li></ul></li><li>Instance 종료 복구 중앙값<ul><li>교체 Node 대기 411.2s</li><li>Spare Node 재개 <span class="em-hot hl-good">346.3s</span></li><li>짝짓지 않은 서로 다른 사례 2건씩의 관측</li></ul></li><li>2026-11-01 EC2 A10G 1장 위 kind 실험<ul><li>DCGM Cache 값 주입의 감지 상한 중앙값 <span class="em-hot hl-good">1.634s와 1.666s</span></li><li>사전 기준 2.8s 이내</li></ul></li><li>2026-12-13 실험 C의 300 Step Language Model 학습<ul><li><span class="em-hot hl-good">주입한 장애 9건 모두 Step loss 값과 최종 State dict digest가 기준 실행과 Bit 단위로 일치</span></li></ul></li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>GPU Node가 ap-northeast-2a에 있는 EKS 위 2 Rank 분산 학습 Job<ul><li>Node마다 A10G 1장</li><li>Checkpoint 저장소는 EFS</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">기존 MLTrainingJob은 Rank 하나를 잃으면 Job 전체가 Failed로 종료</span><ul><li>분산 Job에는 Checkpoint용 상태 Volume 연결 불가</li><li>학습 진행 상태의 미보존</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>2026-11-04 Instance 종료 복구의 대부분<ul><li><span class="em-hot hl-key">EC2 terminated 첫 읽기까지 335.7~345.4s</span></li></ul></li><li>2026-11-06 같은 EKS 구성의 후속 비교<ul><li>Rank 종료 복구 시간의 중앙값이 46.9s에서 8.7s로 감소<ul></ul></li><li><span class="em-hot hl-key">Core Dump 처리가 Pod 종료 유예 30s를 쓴 것</span>으로 추정</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>두 Rank를 함께 재시작하고 같은 이름의 Job으로 새 Attempt 생성</li><li>EFS의 같은 Checkpoint에서 두 Rank 함께 재개</li><li>설계 조건<ul><li>두 Rank의 정지를 확인한 뒤에만 새 Attempt 생성</li><li>정지를 확인할 수 없는 Node는 명시적 Fence 확인까지 대기</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>2026-11-04 EKS에서 장애 조건 4개에 걸쳐 주입한 장애 8건 모두 Checkpoint에서 재개<ul><li><span class="em-hot hl-good">두 Rank의 최종 Parameter가 성분마다 기준 대비 1e-6 이내</span></li><li>잃은 Step은 건마다 0 또는 1</li></ul></li><li>Instance 종료 복구 중앙값<ul><li>교체 Node 대기 411.2s</li><li>Spare Node 재개 <span class="em-hot hl-good">346.3s</span></li></ul></li><li>2026-11-01 EC2 A10G 1장 위 kind 실험<ul><li>DCGM Cache 값 주입의 감지 상한 중앙값 <span class="em-hot hl-good">1.634s와 1.666s</span></li><li>사전 기준 2.8s 이내</li></ul></li><li>2026-12-13 실험 C의 300 Step Language Model 학습<ul><li><span class="em-hot hl-good">주입한 장애 9건 모두 Step loss 값과 최종 State dict digest가 기준 실행과 Bit 단위로 일치</span></li></ul></li></ul></dd></div></dl>
     </details>
 
         <aside class="article-aside" data-aside="writing" data-slug="eks-distributed-training-restart"></aside>
@@ -125,13 +125,17 @@
         Indexed Job이 <code>backoffLimit</code> 0으로 돌았고 기존 MLTrainingJob 구현은 분산 Job에 Checkpoint를 담을 상태 Volume을 붙일 수 없었습니다.
         그래서 학습 도중 GPU 하나나 Instance 하나를 잃으면 <span class="em-hot hl-bad">그때까지의 학습 진행 상태가 사라졌습니다</span>.</p>
 
-        <p>저는 두 Rank를 함께 재시작해 EFS의 Checkpoint에서 재개하기로 정했습니다. 이 결정을 실험 3개(A, B, C)로 검증했습니다. 실험 A와 C는 EKS에서 돌렸고 실험 B는 한 대짜리 kind Cluster에서 돌렸습니다. 모두 실제 A10G를 썼습니다. 아래 표가 세 실험을 정의합니다.
-        설계는 두 Rank가 모두 멈춘 것을 확인한 뒤에만 새 실행을 만든다는 조건을 둡니다. 2026-11-04 구현에서 이 확인이 빠져 있던 경로는 설계 절에 따로 적었습니다.
-        실험 A는 2026-11-04에 GPU Node가 ap-northeast-2a에 있는 EKS에서 g5.xlarge Node로 2 Rank NCCL 학습 Job을 돌리며 장애 조건 4개마다 장애 주입 사례를 2건씩 실행했습니다.
-        Trainer는 Checkpoint 저장 중에 Rank 1을 <code>SIGKILL</code>로 끊었습니다.
-        외부에서는 Rank 1 Node의 DCGM Cache에 Xid 79 값을 넣거나 EC2 API로 Rank 1 Instance를 종료했습니다.
-        Instance 종료는 빈 Spare Node가 있는 경우와 교체 Node를 기다리는 경우로 나눴습니다.
-        GPU Node는 기본 3대였고 교체 대기 사례는 장애 주입 전에 2대로 줄여 시작했습니다.</p>
+        <p>저는 두 Rank를 함께 재시작해 EFS의 Checkpoint에서 재개하기로 정했습니다.
+        설계는 두 Rank가 모두 멈춘 것을 확인한 뒤에만 새 실행을 만든다는 조건을 둡니다.
+        2026-11-04 구현에서 이 확인이 빠져 있던 경로는 설계 절에 따로 적었습니다.</p>
+
+        <p>이 결정을 실험 3개(A, B, C)로 검증했습니다.
+        실험 A와 C는 EKS에서 돌렸고 실험 B는 한 대짜리 kind Cluster에서 돌렸습니다.
+        모두 실제 A10G를 썼습니다.
+        아래 표가 세 실험을 정의합니다.
+        실험 A는 2026-11-04에 GPU Node가 ap-northeast-2a에 있는 EKS에서 g5.xlarge Node로 2 Rank NCCL 학습 Job을 돌리며 장애 조건 4개마다 장애 주입 사례를 2건씩 실행했습니다.</p>
+
+        <ul><li>Rank 종료<ul><li>Checkpoint 저장 중 Trainer가 <code>SIGKILL</code>로 Rank 1 종료</li></ul></li><li>GPU 신호<ul><li>Rank 1 Node의 DCGM Cache에 Xid 79 값 주입</li></ul></li><li>Spare Node가 있는 Instance 종료<ul><li>빈 Spare Node가 있는 상태에서 EC2 API로 Rank 1 Instance 종료</li></ul></li><li>교체 Node를 기다리는 Instance 종료<ul><li>EC2 API로 Rank 1 Instance 종료</li><li>장애 주입 전 GPU Node를 기본 3대에서 2대로 줄여 시작</li></ul></li></ul>
 
         <p>8건 중 8건이 Checkpoint에서 재개했고 두 Rank의 최종 Parameter는 <span class="em-hot hl-good">모든 성분이 장애 없는 기준 실행 대비 1e-6 이내</span>였습니다.
         잃은 Step은 건마다 0 또는 1이었습니다.
@@ -145,11 +149,13 @@
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table class="data-table sticky-first">
           <caption class="sr-only">실험 A, B, C의 Workload, 규모, 장애 유형, 유형별 사례 수와 결과.</caption>
-          <thead><tr><th>실험</th><th>Workload</th><th>규모</th><th>장애 유형</th><th>유형별 사례</th><th>결과</th></tr></thead>
+          <thead><tr><th>실험</th><th>A (2026-11-04)</th><th>B (2026-11-01)</th><th>C (2026-12-13)</th></tr></thead>
           <tbody>
-            <tr><td>A (2026-11-04)</td><td>30 Step 테스트 Trainer와 2 Rank NCCL</td><td>g5.xlarge Node 3대에 Node마다 A10G 1장인 EKS (교체 대기 사례는 Node 2대)</td><td>Rank 종료, DCGM Xid 79 주입, Spare Node가 있는 Instance 종료, 교체 Node를 기다리는 Instance 종료</td><td>유형마다 2건 (모두 8건)</td><td><span class="em-hot hl-good">8건 중 8건 재개</span>; 최종 Parameter는 기준 실행 대비 1e-6 이내; 잃은 Step은 0 또는 1</td></tr>
-            <tr><td>B (2026-11-01)</td><td>학습 없음, Scheduling 확인용 BusyBox 테스트 Pod</td><td>A10G 1장이 있는 EC2 g5.2xlarge Spot Instance 1대 위의 kind</td><td>Xid 79, ECC double-bit, Single-bit ECC, 장애 없음 (DCGM 값 주입)</td><td>조건마다 5건 (모두 20건)</td><td>감지 상한 중앙값은 Xid 79 <span class="em-hot hl-good">1.634s</span>이고 ECC double-bit 1.666s; Single-bit ECC와 장애 없음은 무반응</td></tr>
-            <tr><td>C (2026-12-13)</td><td>300 Step의 nanoGPT와 2 Rank NCCL DDP</td><td>g5.xlarge Spot Node 2대에 Node마다 A10G 1장이고 Spare Node 없는 EKS</td><td>Rank 종료, 정지(stall), 교체 Node를 기다리는 Instance 종료</td><td>유형마다 3건 (모두 9건)</td><td><span class="em-hot hl-good">9건 모두 기준 실행과 동일</span>; 매 Step의 Loss와 최종 State dict digest 모두 일치; 복구 중앙값은 Rank 종료 11.7s와 정지 71.2s와 교체 대기 386.7s</td></tr>
+            <tr><td>Workload</td><td>30 Step 테스트 Trainer와 2 Rank NCCL</td><td>학습 없음, Scheduling 확인용 BusyBox 테스트 Pod</td><td>300 Step의 nanoGPT와 2 Rank NCCL DDP</td></tr>
+            <tr><td>규모</td><td>g5.xlarge Node 3대에 Node마다 A10G 1장인 EKS (교체 대기 사례는 Node 2대)</td><td>A10G 1장이 있는 EC2 g5.2xlarge Spot Instance 1대 위의 kind</td><td>g5.xlarge Spot Node 2대에 Node마다 A10G 1장이고 Spare Node 없는 EKS</td></tr>
+            <tr><td>장애 유형</td><td><ul><li>Rank 종료</li><li>DCGM Xid 79 주입</li><li>Spare Node가 있는 Instance 종료</li><li>교체 Node를 기다리는 Instance 종료</li></ul></td><td><ul><li>Xid 79용 DCGM 값 주입</li><li>ECC double-bit</li><li>Single-bit ECC</li><li>장애 없음</li></ul></td><td><ul><li>Rank 종료</li><li>정지(stall)</li><li>교체 Node를 기다리는 Instance 종료</li></ul></td></tr>
+            <tr><td>유형별 사례</td><td>유형마다 2건 (모두 8건)</td><td>조건마다 5건 (모두 20건)</td><td>유형마다 3건 (모두 9건)</td></tr>
+            <tr><td class="key">결과</td><td class="key"><ul><li><span class="em-hot hl-good">8건 중 8건 재개</span></li><li>최종 Parameter는 기준 실행 대비 1e-6 이내</li><li>잃은 Step은 0 또는 1</li></ul></td><td class="key"><ul><li>감지 상한 중앙값은 Xid 79 <span class="em-hot hl-good">1.634s</span></li><li>ECC double-bit 1.666s</li><li>Single-bit ECC와 장애 없음은 무반응</li></ul></td><td class="key"><ul><li><span class="em-hot hl-good">9건 모두 기준 실행과 동일</span></li><li>매 Step의 Loss와 최종 State dict digest 모두 일치</li><li>복구 중앙값<ul><li>Rank 종료 11.7s</li><li>정지 71.2s</li><li>교체 대기 386.7s</li></ul></li></ul></td></tr>
           </tbody>
         </table>
         </div>
@@ -484,7 +490,7 @@
         </table>
         </div>
         </div>
-        <p class="table-note">1e-6 이내는 두 Rank의 최종 Parameter의 모든 성분이 기준 실행 대비 1e-6 이내라는 뜻입니다. 기준 실행 1건과 RNG 제외 대조군 1건도 각자의 판정 조건을 충족했습니다.</p>
+        <p class="table-note">1e-6 이내는 두 Rank의 최종 Parameter의 모든 성분이 기준 실행 대비 1e-6 이내라는 뜻입니다. 기준 실행 1건과 RNG 제외 대조군 1건도 각자의 판정 조건을 충족했습니다. 강조한 복구 시간은 장애 사례 8건 중 가장 짧은 값(37.439s)과 가장 긴 값(411.693s)입니다.</p>
 
         <p>Rank 종료 사례는 Step 12의 Checkpoint 저장이 <code>fsync</code> 전에 중단되었기 때문에 Step 11에서 재개했고 1 Step씩 잃었습니다.
         나머지 장애는 Step 24나 25에서 재개했습니다. 장애 8건 모두 <span class="em-hot hl-good">최종 Parameter가 기준 실행 대비 1e-6 이내</span>였습니다.</p>
@@ -508,17 +514,17 @@
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table class="data-table sticky-first">
           <caption class="sr-only">Instance 종료 사례별 첫 terminated 읽기 시각, Fence 기록 시각, 복구 시각.</caption>
-          <thead><tr><th>사례</th><th class="n">첫 terminated 읽기</th><th class="n">Fence annotation 요청 완료</th><th class="n">복구</th><th class="n">Fence 뒤</th></tr></thead>
+          <thead><tr><th>사례</th><th class="n">첫 terminated 읽기</th><th class="n">Fence 완료</th><th class="n">복구</th><th class="n key">Fence 뒤</th></tr></thead>
           <tbody>
-            <tr><td>Spare가 있는 Instance 종료 1</td><td class="n"><span class="em-hot hl-key">345.4s</span></td><td class="n">346.2s</td><td class="n">351.1s</td><td class="n"><span class="pt">4.9s</span></td></tr>
-            <tr><td>Spare가 있는 Instance 종료 2</td><td class="n">336.3s</td><td class="n">336.8s</td><td class="n">341.5s</td><td class="n"><span class="pt">4.7s</span></td></tr>
-            <tr><td>교체 대기 종료 1</td><td class="n"><span class="em-hot hl-key">335.7s</span></td><td class="n">336.2s</td><td class="n">410.6s</td><td class="n"><span class="pt">74.4s</span></td></tr>
-            <tr><td>교체 대기 종료 2</td><td class="n">336.0s</td><td class="n">336.5s</td><td class="n">411.7s</td><td class="n"><span class="pt">75.2s</span></td></tr>
+            <tr><td>Spare가 있는 Instance 종료 1</td><td class="n"><span class="em-hot hl-key">345.4s</span></td><td class="n">346.2s</td><td class="n">351.1s</td><td class="n key"><span class="pt">4.9s</span></td></tr>
+            <tr><td>Spare가 있는 Instance 종료 2</td><td class="n">336.3s</td><td class="n">336.8s</td><td class="n">341.5s</td><td class="n key"><span class="pt">4.7s</span></td></tr>
+            <tr><td>교체 대기 종료 1</td><td class="n"><span class="em-hot hl-key">335.7s</span></td><td class="n">336.2s</td><td class="n">410.6s</td><td class="n key"><span class="pt">74.4s</span></td></tr>
+            <tr><td>교체 대기 종료 2</td><td class="n">336.0s</td><td class="n">336.5s</td><td class="n">411.7s</td><td class="n key"><span class="pt">75.2s</span></td></tr>
           </tbody>
         </table>
         </div>
         </div>
-        <p class="table-note">모든 시각은 Runner가 <code>terminate-instances</code> 호출 직전 남긴 기록부터의 경과 시간입니다. Fence 뒤는 복구 시간에서 Fence 기록 시각을 뺀 값입니다.</p>
+        <p class="table-note">모든 시각은 Runner가 <code>terminate-instances</code> 호출 직전 남긴 기록부터의 경과 시간입니다. Fence 뒤는 복구 시간에서 Fence 기록 시각을 뺀 값입니다. Fence 완료는 Fence annotation 요청이 끝난 시각입니다.</p>
 
 <figure class="diagram">
   <div class="diagram-scroll" tabindex="0" role="region" aria-label="스크롤 가능한 도해">
@@ -571,17 +577,20 @@
 <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
 <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
         <table class="data-table sticky-first">
-          <caption class="sr-only">Core limit별 d, Rank 종료 복구 시간, 남은 Rank의 종료 방식.</caption>
-          <thead><tr><th>Core limit</th><th class="n">사례</th><th class="n">d</th><th class="n">복구 중앙값</th><th class="n">복구 범위</th><th>남은 Rank의 종료</th></tr></thead>
+          <caption class="sr-only">Core limit별 d와 Rank 종료 복구 시간.</caption>
+          <thead><tr><th>Core limit</th><th class="n">사례</th><th class="n">d</th><th class="n key">복구 중앙값</th><th class="n">복구 범위</th></tr></thead>
           <tbody>
-            <tr><td>Node 기본값</td><td class="n">3</td><td class="n">39s, 38s, 38s</td><td class="n">46.9s</td><td class="n">45.8~47.3s</td><td>삭제 요청 약 30s 뒤 exit 137</td></tr>
-            <tr><td>0</td><td class="n">3</td><td class="n">1s, 1s, 0s</td><td class="n"><span class="em-hot hl-good">8.7s</span></td><td class="n">8.0~8.8s</td><td>장애 직후 exit 134</td></tr>
-            <tr class="chg"><td>변화</td><td class="n">-</td><td class="n">-</td><td class="n"><span class="dn">▼ 38.2s 짧아짐</span></td><td class="n">-</td><td>-</td></tr>
+            <tr><td>Node 기본값</td><td class="n">3</td><td class="n">39s, 38s, 38s</td><td class="n key">46.9s</td><td class="n">45.8~47.3s</td></tr>
+            <tr><td>0</td><td class="n">3</td><td class="n">1s, 1s, 0s</td><td class="n key"><span class="em-hot hl-good">8.7s</span></td><td class="n">8.0~8.8s</td></tr>
+            <tr class="chg"><td>변화</td><td class="n">-</td><td class="n">-</td><td class="n key"><span class="dn">▼ 38.2s 짧아짐</span></td><td class="n">-</td></tr>
           </tbody>
         </table>
         </div>
         </div>
         <p class="table-note">d는 <code>failureObservedAt</code>부터 <code>stopConfirmedAt</code>까지입니다. 남은 Rank의 종료 시각은 서로 동기화하지 않은 시계에서 기록했으므로 수십 초와 몇 초를 구분하는 용도로만 씁니다.</p>
+
+        <p>남은 Rank는 Core limit마다 다르게 종료했습니다.</p>
+        <ul><li>Node 기본값<ul><li>삭제 요청 약 30s 뒤 exit 137</li></ul></li><li>Core limit 0<ul><li>장애 직후 exit 134</li></ul></li></ul>
 
         <p>Core limit 0에서 <span class="em-hot hl-good">복구 중앙값이 46.9s에서 8.7s로 줄었습니다</span>.
         d는 Core limit 0에서 0~1s이었고 기본값에서 38~39s이었습니다. 사전에 정한 기준은 Core limit 0인 모든 사례에서 d가 15s 이하이고 기본값인 모든 사례에서 d가 30s 이상이어야 한다는 것이었고 결과는 이 기준을 충족했습니다.</p>
@@ -750,7 +759,7 @@
 
         <h2 id="한계">한계<a class="anchor" href="#한계" aria-label="이 절로 가는 링크">#</a></h2>
         <p>이 절에서는 30 Step짜리 Test Trainer를 쓴 실험 A와 B의 한계를 다룹니다. nanoGPT를 학습한 실험 C의 한계는 그 절 끝의 패널에 있습니다.</p>
-        <div class="cf-panel cf-panel--warning" aria-label="주의"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">실험 A와 B의 한계</p><ul><li>신뢰도<ul><li>실험 A의 장애 조건별 사례는 2건뿐이므로 성공률을 확정할 수 없음</li><li>Core limit 비교도 조건마다 3건</li></ul></li><li>실제 학습 부하<ul><li>30 Step짜리 Test Trainer</li></ul></li><li>실제 Hardware 장애와 Spot 회수<ul><li>실험 B의 장애는 DCGM Cache에 넣은 값</li><li>실험 A의 Instance 종료는 <code>terminate-instances</code> 호출</li></ul></li><li>설계 목표 전체<ul><li>2026-11-04 구현에 남아 있던 차이는 위 패널</li><li>8건은 Controller 재시작, 강제 삭제, 선점 경로를 지나지 않음</li></ul></li><li>실험 B의 시험 Pod 배치<ul><li>정상 GPU가 아니라 모의 GPU를 광고한 kind Node에 배치</li><li>실물 A10G의 CUDA 확인은 1건</li></ul></li><li>교체 Node의 Fence 뒤 75s<ul><li>Node 준비부터 학습 재개까지 단계별 시간은 측정하지 않음</li></ul></li><li>EC2 terminated 첫 읽기까지 335.7~345.4s<ul><li>Guest 종료, 상태 전환, API 지연, Polling 간격으로 나누지 않음</li></ul></li><li>2026-11-06 기본값 사례의 Core Dump 가설<ul><li>Host 쪽 기록 없음</li></ul></li><li>AZ 용량 부족과 EFS 장애에서의 복구<ul><li>ap-northeast-2a 한 곳에서만 실행</li></ul></li></ul></div>
+        <div class="cf-panel cf-panel--warning" aria-label="주의"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">실험 A와 B의 한계</p><dl><dt>사례 수</dt><dd><ul><li>신뢰도<ul><li>실험 A의 장애 조건별 사례는 2건뿐이므로 성공률을 확정할 수 없음</li><li>Core limit 비교도 조건마다 3건</li></ul></li></ul></dd><dt>Workload와 장애의 현실성</dt><dd><ul><li>실제 학습 부하<ul><li>30 Step짜리 Test Trainer</li></ul></li><li>실제 Hardware 장애와 Spot 회수<ul><li>실험 B의 장애는 DCGM Cache에 넣은 값</li><li>실험 A의 Instance 종료는 <code>terminate-instances</code> 호출</li></ul></li><li>실험 B의 시험 Pod 배치<ul><li>정상 GPU가 아니라 모의 GPU를 광고한 kind Node에 배치</li><li>실물 A10G의 CUDA 확인은 1건</li></ul></li></ul></dd><dt>설계와 환경 범위</dt><dd><ul><li>설계 목표 전체<ul><li>2026-11-04 구현에 남아 있던 차이는 위 패널</li><li>8건은 Controller 재시작, 강제 삭제, 선점 경로를 지나지 않음</li></ul></li><li>AZ 용량 부족과 EFS 장애에서의 복구<ul><li>ap-northeast-2a 한 곳에서만 실행</li></ul></li></ul></dd><dt>측정 시간의 분해</dt><dd><ul><li>교체 Node의 Fence 뒤 75s<ul><li>Node 준비부터 학습 재개까지 단계별 시간은 측정하지 않음</li></ul></li><li>EC2 terminated 첫 읽기까지 335.7~345.4s<ul><li>Guest 종료, 상태 전환, API 지연, Polling 간격으로 나누지 않음</li></ul></li><li>2026-11-06 기본값 사례의 Core Dump 가설<ul><li>Host 쪽 기록 없음</li></ul></li></ul></dd></dl></div>
 
 </article>
     </main>
@@ -761,7 +770,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=bf214db2da"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

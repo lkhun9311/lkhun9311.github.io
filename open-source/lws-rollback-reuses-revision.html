@@ -81,12 +81,12 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-            <li><a href="#problem">Problem</a></li>
-            <li><a href="#cause">Cause</a></li>
-            <li><a href="#alternatives-i-did-not-take">Alternatives I did not take</a></li>
-            <li><a href="#why-this-change">Why this change</a></li>
-            <li><a href="#verification-and-its-conditions">Verification and its conditions</a></li>
-            <li><a href="#what-this-does-not-claim">What this does not claim</a></li>
+            <li><a href="#problem">Problem: a rollback that creates a second revision for A</a></li>
+            <li><a href="#cause">Cause: a revision check against the current key only</a></li>
+            <li><a href="#alternatives-i-did-not-take">Alternatives not taken: new rollback planning and duplicate cleanup</a></li>
+            <li><a href="#why-this-change">Why this change: an existing revision reused under the updated key</a></li>
+            <li><a href="#verification-and-its-conditions">Verification: unit tests, integration tests and kind runs</a></li>
+            <li><a href="#what-this-does-not-claim">Not claimed: serving effects or a GPU workload</a></li>
             <li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
@@ -106,7 +106,7 @@
         handles differently and what the tests and the kind runs do and do not show. The merged diff
         adds 392 lines and removes 4, and 351 of the added lines are tests.</p>
 
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: a rollback that creates a second revision for A<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
         <p>Take a LeaderWorkerSet on template A and update it to template B. Revert it to A before the rolling update finishes. The controller created a new ControllerRevision for A even though A's
         revision still existed. Revisions are truncated only when an update completes.</p>
@@ -138,7 +138,7 @@
         interrupted rollback adds another copy and the duplicates last until an update to a different
         template completes.</p>
 
-        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: a revision check against the current key only<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The cause is in <code>Reconcile</code> for the default Ordinal identity and in
         <code>reconcileHash</code> for Hash. The controller reads the current revision through the key
@@ -158,7 +158,7 @@
           <figcaption>Revision names are from the reproduction on kind. B is truncated once the rollback completes. That leaves two revisions under A's key before the change and one after it. The cluster ran pause containers without GPUs.</figcaption>
         </figure>
 
-        <h2 id="alternatives-i-did-not-take">Alternatives I did not take<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">Alternatives not taken: new rollback planning and duplicate cleanup<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p><strong>Change how a rollback is planned.</strong> The change leaves <code>lwsUpdated</code>
         alone. So a rollback still goes through rollout planning as an update. The issue notes that
@@ -172,7 +172,7 @@
         <p>Reuse any revision with equal data. In the issue I proposed reusing a revision
         only when its data is equal and it records placement and leaving older revisions to the current path because <code>recordPlacementInRevision</code> handles those separately. That left a gap and review found it.</p>
 
-        <h2 id="why-this-change">Why this change<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Why this change: an existing revision reused under the updated key<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
         <p>Both <code>Reconcile</code> and <code>reconcileHash</code> now call
         <code>createUpdatedRevision</code>. The production change is 41 added and 4 removed lines in two
@@ -206,7 +206,7 @@
         The earlier <code>c69df9e</code> had added the event check that a review comment on 20 November
         asked for.</p>
 
-        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: unit tests, integration tests and kind runs<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
         <p>The checks live at three levels and each one answers a different question:</p>
 
@@ -248,19 +248,21 @@
           <caption class="sr-only">Revisions and error lines on kind after an A to B to A rollback with main versus the fix.</caption>
           <thead><tr><th scope="col">run on kind</th><th scope="col">main <code>b869a69</code></th><th scope="col">with the fix</th></tr></thead>
           <tbody>
-            <tr><td>LWS-owned revisions for A (Ordinal)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1 (<code>-1</code>)</td></tr>
-            <tr><td><code>CreatingRevision</code> events (Ordinal)</td><td>3 (A at creation, B, A again)</td><td>2 (A at creation, B)</td></tr>
-            <tr><td>Error lines on the lease holder after rollback and after a label change (Ordinal)</td><td>22 then 25 (standby 0)</td><td>0 then 0 (both pods)</td></tr>
-            <tr><td>LWS-owned revisions for A (Hash)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td>1</td></tr>
-            <tr><td>Error lines for <code>rbh</code> on the lease holder (Hash)</td><td>25</td><td>0</td></tr>
+            <tr><td>LWS-owned revisions for A (Ordinal)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td class="key">1 (<code>-1</code>)</td></tr>
+            <tr><td><code>CreatingRevision</code> events (Ordinal)</td><td>3 (A at creation, B, A again)</td><td class="key">2 (A at creation, B)</td></tr>
+            <tr><td>Error lines on the lease holder (Ordinal)</td><td>22 then 25 (standby 0)</td><td class="key">0 then 0 (both pods)</td></tr>
+            <tr><td>LWS-owned revisions for A (Hash groups)</td><td>2 (<code>-1</code> and <code>-3</code>)</td><td class="key">1</td></tr>
+            <tr><td><code>rbh</code> error lines on the lease holder (Hash groups)</td><td>25</td><td class="key">0</td></tr>
           </tbody>
         </table>
         </div>
         </div>
 
+        <p>In the Ordinal error line row the first count is after the rollback and the second after a label change.</p>
+
         <p>The with-fix run used the same scripts and the same cluster setup as the main run but on another new cluster.</p>
 
-        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Not claimed: serving effects or a GPU workload<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li><strong>No GPU and no real model server were involved.</strong> The kind runs used a
@@ -306,7 +308,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

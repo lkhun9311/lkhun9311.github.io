@@ -250,7 +250,7 @@ RES_ROWS = [
  ('Shared Redis bucket admitted 64 requests where memory buckets admitted 192', 'kind, CPU stub', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
  ('Injected Xid 79 and ECC double-bit signals detected in <span class="em-hot hl-good">5 of 5</span> repetitions each', 'A real A10G card (kind on EC2)', '<a href="{R}docs/03_GPU_NODE_LIFECYCLE.md" target="_blank" rel="noopener noreferrer">GPU node lifecycle</a>'),
  ('Training resumed from its checkpoint in <span class="em-hot hl-good">8 of 8</span> fault cases', 'EKS, three g5.xlarge with EFS', '<a href="{R}docs/19_PROJECT_RECORD.md" target="_blank" rel="noopener noreferrer">Project record</a>'),
- ('Highest stable pilot rate of 8req/s, which neither session <span class="em-hot hl-bad">sustained</span> through the 150s saturation stage', 'EKS, one g5.xlarge Spot A10G', '<a href="{R}docs/17_SERVING_RELEASE_AND_CAPACITY.md" target="_blank" rel="noopener noreferrer">Serving release and capacity</a>'),
+ ('Highest stable pilot rate of <span class="em-hot hl-bad">8req/s, which neither session sustained</span> through the 150s saturation stage', 'EKS, one g5.xlarge Spot A10G', '<a href="{R}docs/17_SERVING_RELEASE_AND_CAPACITY.md" target="_blank" rel="noopener noreferrer">Serving release and capacity</a>'),
 ]
 
 # Repository sources of each architecture section: drawing letter, drawing file and explanation page.
@@ -393,3 +393,37 @@ OB_STEPS_B = OB_STEPS[2:4]
 OB_CAP_A = 'Stream outcomes of the Gateway against a monthly budget. The figure is drawn from pull requests on main and not from a repository drawing.'
 OB_CAP_B = 'Trace export of the Gateway. The figure is drawn from pull requests on main and not from a repository drawing. The collector fault cell of the observe study is registered but its run is not stated.'
 del IN_STEPS, IN_CAP, RC_STEPS, RC_CAP, GO_STEPS, GO_CAP, OB_STEPS, OB_CAP
+
+
+# Short captions (owner 2026-12-28: captions under the figures were too long).
+# A caption says what the figure shows; the legend, the step list and the section source line carry the rest.
+OV_CAP = 'Drawing A shows the whole platform. The sections below explain its six stories one by one.'
+IN_CAP_B = 'Drawing B, second part: the Tenant boundary, the release path through Git and the Gateway HA profile.'
+DL_CAP_A = 'Model release through the Control API with its refusals in red. Each refusal is a documented branch without evidence that it was exercised.'
+DL_CAP_B = 'Delegated routing, model download and the Triton engine. The red refusal of a pool that crosses Tenants is a documented branch without evidence that it was exercised.'
+RC_CAP_A = 'Drawing C, first part: the serving lane.'
+RC_CAP_B = 'Drawing C, second part: the training lane, a recovery path independent of the serving lane.'
+US_CAP_A = 'Drawing D, first part: the usage path from the Gateway to the billing job.'
+US_CAP_B = 'Drawing D, second part: the invoice gate and the restart of a failed job instance. The restart lane has no badge because no source says where it ran.'
+US_CAP_C = 'Drawing D, third part: a Tenant reading its invoice and three failure cases kept apart. The invoice read lane has no badge for the same reason.'
+GO_CAP_A = 'Drawing E, first part: delivery from main through Git.'
+GO_CAP_B = 'Drawing E, second part: the stops on every paid GPU. The independent stops have no badge because the reaper is unit tested against fake clients and no run in AWS is stated.'
+OB_CAP_A = 'Stream outcomes of the Gateway against a monthly budget.'
+OB_CAP_B = 'Trace export of the Gateway. The collector fault cell of the observe study is registered without a stated run.'
+# The overview steps name each story in one line and point to the section that explains it.
+OV_STEPS = [
+ 'The Gateway request path from the API key through HoldCap to the shared vLLM Engine that streams over SSE (<code>EKS·GPU</code>).<br>Explained in <a href="#inference">Inference and tenancy</a>.',
+ 'Usage ingest from the ledger of the Gateway into the database of the Control API (<code>EKS·GPU</code>, one session on 2026-12-13).<br>Explained in <a href="#usage">Usage and invoice integrity</a>.',
+ 'Rating over the TLS gRPC port and the invoice gate (the port is <code>LOCAL</code> and the gate is <code>EKS·GPU</code> after a re-score on 2026-12-26).<br>Explained in <a href="#usage">Usage and invoice integrity</a>.',
+ 'Engine reconcile by the Operator with no badge because no recorded run used EKS with a GPU.<br>Training admission by Kueue with EFS checkpoints (<code>EKS·GPU</code>: in the 2026-11 study a two-rank job resumed after all eight fault cases).<br>Explained in <a href="#recovery">GPU workload recovery</a>.',
+ 'Image publish to ECR and GitOps sync through the NAT gateway with no badge because the deploy-branch push, the sync and the egress have not run.<br>Explained in <a href="#gitops">GitOps delivery and cost safety</a>.',
+ 'The EventBridge deadline that scales the GPU node group down and the Lambda reaper over session leases (no badge).<br>Explained in <a href="#gitops">GitOps delivery and cost safety</a>.',
+]
+
+# Badge table: one path per line in the third column (readability audit, 2026-12-28).
+BADGE_ROWS = [(b.replace('<code>', '<code class="nw">'), m, '<ul>' + ''.join(f'<li>{x}</li>' for x in items) + '</ul>') for (b, m, _), items in zip(BADGE_ROWS, [
+ ['Gateway request path with HoldCap or routing', 'The Tenant boundary contract run (PASS, 116)', 'The usage ledger and the invoice gate on one session', 'Serving replacement (NOT PASS, simulated Xid 79)', 'Training recovery', 'Delivery from main', 'Session guards'],
+ ['Tenant boundary attack suite on CPU nodes, which failed 88 of 92'],
+ ['The TLS signed-token gRPC port and the release API of Billing', 'Gateway HA profile', 'Release through Git', 'Rollback by revert', 'The fault-reaction run on a real A10G (kind on EC2)', 'The model release through the Control API', 'The model download', 'The cut-short and ingest-gap cases of the ledger', 'gRPC TLS and tokens'],
+ ['Co-hosting two engines', 'Delegated routing through the endpoint picker', 'The lost-record case of the ledger', 'The lost-stream budget alert', 'The Triton engine'],
+])]

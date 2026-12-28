@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-<li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+<li><a href="#problem">Problem: a bounded-LPM gate call of up to 202 ms</a></li><li><a href="#cause">Cause: token copies into Python tuples and a per-token loop</a></li><li><a href="#what-changed">What changed: a NumPy path for large int64 windows</a></li><li><a href="#how-the-review-shaped-it">Review: measurements for short shared prefixes and a TTFT outlier</a></li><li><a href="#verification-and-its-conditions">Verification: L4 runs with Qwen3-0.6B and 32 running requests</a></li><li><a href="#what-this-does-not-claim">Not claimed: an end-to-end gain or faster short windows</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -100,7 +100,7 @@ In PR #51644 I moved long windows of int64 tokens to NumPy.</p>
 The largest scheduler CPU time per step went from 182–219 ms to 30–31 ms.
 I did not establish a consistent end-to-end improvement.</p>
 
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: a bounded-LPM gate call of up to 202 ms<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
 <p>PR <a href="https://github.com/sgl-project/sglang/pull/48409">#48409</a> added the gate.
 It calls <code>competition_opportunity()</code> on the first 64 waiting requests.
@@ -119,7 +119,7 @@ The largest scheduler CPU time per step was 182 to 219 ms.</p>
 </figure>
 
 
-<h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+<h2 id="cause">Cause: token copies into Python tuples and a per-token loop<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
 <ul>
   <li>A copy of every token of the window into Python tuples
@@ -130,7 +130,7 @@ The largest scheduler CPU time per step was 182 to 219 ms.</p>
     <ul><li>Requests of one namespace are sorted by comparing token tuples</li></ul></li>
 </ul>
 
-<h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+<h2 id="what-changed">What changed: a NumPy path for large int64 windows<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
 <p>The change is in <code>lpm_opportunity.py</code> and its equivalence test.
 <a href="https://github.com/sgl-project/sglang/blob/9f00f1371846ea687d8e88c9380a9dcd7e9e3fe3/python/sglang/srt/managers/lpm_opportunity.py#L18-L33">A NumPy path <span class="em-hot">runs when</span> every request's <code>origin_input_ids</code> and <code>output_ids</code> is an exact <code>array('q')</code> or a 1-D int64 <code>ndarray</code>.</a>
@@ -178,7 +178,7 @@ No state is kept across calls.</p>
     <ul><li>Building arrays costs more than the tuple code for short windows</li></ul></li>
 </ul>
 
-<h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+<h2 id="how-the-review-shaped-it">Review: measurements for short shared prefixes and a TTFT outlier<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
 
 <p>thetumbled commented on Nov 20 with two concerns.
 thetumbled wrote that short shared-prefix cases get slower.
@@ -235,7 +235,7 @@ thetumbled replied "LGTM" on Nov 26.</p>
 It approved three times and xiezhq-hermann approved and merged on Dec 8.
 Before its second approval I added a test that checks int64 buffers reach the NumPy path and others fall back.</p>
 
-<h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+<h2 id="verification-and-its-conditions">Verification: L4 runs with Qwen3-0.6B and 32 running requests<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
 <p>The GPU runs used one L4 (g6.xlarge) with Qwen/Qwen3-0.6B and <code>--max-running-requests 32</code>.
 The cap keeps more than 128 requests waiting.
@@ -267,8 +267,9 @@ The largest additional time was about 1.3 ms per call.</p>
 Five test files gave 60 passed on CPU.
 Faults injected into the block scan, the tail scan and the ordering made the equivalence tests fail.</p>
 
-<h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+<h2 id="what-this-does-not-claim">Not claimed: an end-to-end gain or faster short windows<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
+<h3>Limits of the performance results</h3>
 <ul>
   <li>No consistent end-to-end gain
     <ul><li>ITL p50, TTFT p50 and output throughput ranges overlapped before and after in the one-prefix run</li></ul></li>
@@ -278,6 +279,10 @@ Faults injected into the block scan, the tail scan and the ordering made the equ
     <ul><li>The overlap scheduler may hide part of the gate CPU time</li><li>I did not measure how much</li></ul></li>
   <li>No speedup for short windows
     <ul><li>Windows under 32,768 tokens keep the tuple path</li><li>A window that is long in total but diverges early can be slower than base (0.18 ms to 0.24 ms in one comparison)</li></ul></li>
+</ul>
+
+<h3>State after the merge</h3>
+<ul>
   <li>The module path changed after the merge
     <ul><li>hnyls2002 moved the file to <code>schedule_policies/lpm_opportunity.py</code> in <a href="https://github.com/sgl-project/sglang/pull/51667">#51667</a>, merged Dec 10</li><li>The same PR changed the unit tests</li><li>The NumPy path is still in the moved file</li></ul></li>
 </ul>
@@ -300,7 +305,7 @@ Faults injected into the block scan, the tail scan and the ordering made the equ
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>

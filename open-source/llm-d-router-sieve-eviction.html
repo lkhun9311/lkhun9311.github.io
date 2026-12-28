@@ -81,7 +81,7 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul>
-<li><a href="#problem">Problem</a></li><li><a href="#cause">Cause</a></li><li><a href="#what-changed">What changed</a></li><li><a href="#how-the-review-shaped-it">How the review shaped it</a></li><li><a href="#verification-and-its-conditions">Verification and its conditions</a></li><li><a href="#what-this-does-not-claim">What this does not claim</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+<li><a href="#problem">Problem: index reads serialized by LRU promotion</a></li><li><a href="#cause">Cause: an LRU list that changes on every read</a></li><li><a href="#what-changed">What changed: SIEVE eviction with an atomic visited bit</a></li><li><a href="#how-the-review-shaped-it">Review: SIEVE in place of a reference bit on the LRU list</a></li><li><a href="#verification-and-its-conditions">Verification: Go benchmarks of reads, eviction and hit ratio</a></li><li><a href="#what-this-does-not-claim">Not claimed: routing latency, exact LRU order or faster contended lookups</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -105,7 +105,7 @@
         I implemented it, added an eviction bound and protection for the chain an Add inserts, and measured it against exact LRU.
         A read now only sets a bit on the keys it visits and takes no exclusive lock.</p>
 
-<h2 id="problem">Problem<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: index reads serialized by LRU promotion<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
         <p>The maintainer ahg-g filed issue <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a>.
         It lists hot-path costs in the router.
@@ -120,7 +120,7 @@
         With 8 readers and no writer the walk benchmark reported 75,952 ns/op on the old store.
         That figure is a parallel benchmark cost per operation. It is not the latency of one request.</p>
 
-        <h2 id="cause">Cause<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: an LRU list that changes on every read<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li>An LRU list that changes on every read
@@ -139,7 +139,7 @@
         </figure>
 
 
-        <h2 id="what-changed">What changed<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-changed">What changed: SIEVE eviction with an atomic visited bit<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
         <p><a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/lru_store.go#L25-L56">The store is now a <span class="em-hot">SIEVE list</span>.</a>
         Keys stay in insertion order and a read never moves them.
@@ -200,7 +200,7 @@
         </figure>
 
 
-        <h2 id="how-the-review-shaped-it">How the review shaped it<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+        <h2 id="how-the-review-shaped-it">Review: SIEVE in place of a reference bit on the LRU list<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
 
         <p>I opened the PR on Dec 20 with a smaller change.
         It kept the existing LRU list and replaced promotion on read with a reference bit.
@@ -224,7 +224,7 @@
         I re-ran the replay and memory benchmarks for exact LRU, clock and SIEVE on the same trace and posted the numbers.
         ahg-g approved on Dec 21 and the PR merged the same day.</p>
 
-        <h2 id="verification-and-its-conditions">Verification and its conditions<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: Go benchmarks of reads, eviction and hit ratio<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
         <p>All numbers come from Go benchmarks on my machine. None come from a GPU cluster.
         Read benchmarks are the median of 3 runs with <code>-benchtime=200ms</code> and a GOMAXPROCS of 64.
@@ -238,10 +238,24 @@
           <thead><tr><th>Concurrent read case</th><th>Exact LRU</th><th>SIEVE</th></tr></thead>
           <tbody>
             <tr><td>Walk, 8 readers, no writers</td><td>75,952 ns/op</td><td>4,464 ns/op</td></tr>
-            <tr><td>Walk, 8 readers, 4 writers</td><td>89,672 ns/op (about 104 writer batches/s)</td><td>25,012 ns/op (about 263 writer batches/s)</td></tr>
+            <tr><td>Walk, 8 readers, 4 writers</td><td>89,672 ns/op</td><td>25,012 ns/op</td></tr>
             <tr><td>Lookup, 8 readers, no writers</td><td>193,122 ns/op</td><td>95,376 ns/op</td></tr>
-            <tr><td>Lookup, 8 readers, 4 writers</td><td>348,123 ns/op (about 221 writer batches/s)</td><td>634,031 ns/op (about 653 writer batches/s)</td></tr>
+            <tr class="chg"><td>Lookup, 8 readers, 4 writers</td><td>348,123 ns/op</td><td>634,031 ns/op</td></tr>
             <tr><td>Eviction cycle</td><td>6,874 ns/op</td><td>6,230 ns/op</td></tr>
+          </tbody>
+        </table>
+</div>
+</div>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">Scroll sideways to see the rest</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollable table: scroll sideways to see the rest">
+        <table>
+          <caption>Writer batches per second completed in the same runs with 4 writers.</caption>
+          <thead><tr><th>Case with 4 writers</th><th>Exact LRU</th><th>SIEVE</th></tr></thead>
+          <tbody>
+            <tr><td>Walk, 8 readers</td><td>about 104 batches/s</td><td>about 263 batches/s</td></tr>
+            <tr><td>Lookup, 8 readers</td><td>about 221 batches/s</td><td>about 653 batches/s</td></tr>
           </tbody>
         </table>
 </div>
@@ -280,7 +294,7 @@
             <ul><li><code>go test -race -count=1 ./pkg/kvcache/...</code> passed</li><li>New store tests for second-chance eviction, wrap-around, the batch protection, the 1,024 bound and concurrent readers with a writer</li></ul></li>
         </ul>
 
-        <h2 id="what-this-does-not-claim">What this does not claim<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Not claimed: routing latency, exact LRU order or faster contended lookups<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li>No end-to-end routing latency measured
@@ -313,7 +327,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=bf214db2da"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
