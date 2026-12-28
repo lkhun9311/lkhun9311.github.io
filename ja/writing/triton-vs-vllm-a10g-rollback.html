@@ -72,7 +72,7 @@
           <h1>条件をそろえて再計測したTritonとvLLMのスループットの差</h1>
           <p class="article-date">2026年 12月</p>
         </section>
-    <details class="summary-panel" aria-label="概要">
+    <details class="summary-panel" open aria-label="概要">
       <summary class="sp-head"><span class="sp-title">概要</span></summary>
       <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>Gatewayの背後に配置するLLMサービングサーバー<ul><li>Triton 26.10のOpenAI互換FrontendとvLLM Backend</li><li>vLLM 0.31.0標準のOpenAI Server</li></ul></li><li>ap-northeast-2のEKS上のg5.2xlarge Spot 2台<ul><li>NodeごとにA10G 1枚</li><li>モデル<code>Qwen/Qwen2.5-3B-Instruct</code> 1つ</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>2026-12-08の初回測定でTritonの出力スループットが0.8~1.0%減少</li><li>初回測定の3つの制約<ul><li>TritonのSampling設定の未確認</li><li>両ラウンドでvLLMを先に実行</li><li>Cellごとに1回の測定</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>同時実行数1でのリクエストあたりの平均差約39ms<ul><li><span class="em-hot hl-key">平均TPOTの差0.29msに最初のToken以降の127区間を乗じた約37ms</span></li><li>残りの時間に相当する平均TTFTの差</li></ul></li><li>2つのコンテナ間のvLLM Buildの違いが原因である可能性（推定）<ul><li>Frontend、Backend、Buildのどこに起因するコストかの切り分けなし</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>再測定の条件<ul><li>両サーバーでGreedy DecodingとvLLMのデフォルト値を使用</li><li>2つのラウンドの間で両サーバーのNodeを入れ替え</li><li>Sweepごとの実行順序の交替</li><li>6回のSweepによる区間推定</li></ul></li><li>有料ロールバック実験前のCPU上でのTriton model controlの$0での確認</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>36個すべてのCellで200件中200件完了</li><li>Tritonの出力スループット<span class="em-hot hl-bad">1.80~1.85%減少</span><ul><li>初回測定より大きい差</li></ul></li><li>CPU確認の7つのGateのうちG4のみ失敗<ul><li>CPU上のPython Backend代替モデル<ul><li><span class="em-hot hl-bad">バージョン2がREADYになった後もOpenAI Frontendリクエスト3件すべてにバージョン1が応答</span></li><li>バージョン2のload成功とバージョン未指定のKServeリクエスト2件すべてへのバージョン2の応答</li></ul></li><li>upstreamへのtriton-inference-server/server#9108としての報告</li><li>有料GPUロールバック実験の保留</li></ul></li></ul></dd></div></dl>
     </details>
@@ -152,7 +152,7 @@
 
         <p>2026-12-09の再測定では初回測定の3つの制約に以下のように対処しました。
         両サーバーでtemperature 0の貪欲デコーディングを使用しました。モデルの<code>generation_config.json</code>ではなくvLLM独自のデフォルト設定（<code>generation_config=vllm</code>）を使用するように設定しました。
-        2ラウンドでそれぞれ3回のスイープを実行しました。ラウンド間で2台のサーバーが使用するノードを入れ替えました。
+        2ラウンドでそれぞれ3回のスイープを実行しました。ラウンド間で2台のサーバーが使用するNodeを入れ替えました。
         スイープごとに先に実行するサーバーを交替させました。各サーバーが全6回のスイープのうち3回ずつ先に実行されるようにしました。
         各スイープは3段階の同時実行数と2台のサーバーを組み合わせた6セルで構成されています。全6回のスイープで合計36セルです。</p>
 
@@ -183,7 +183,7 @@
 
         <h3 id="measurement-environment">測定環境</h3>
 
-        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">2026-12-09のGPU比較環境</span></summary><dl><dt>環境</dt><dd><ul><li>ap-northeast-2のEKS</li><li>2台のg5.2xlarge Spot Instance<ul><li>InstanceあたりA10G 1基</li><li>サーバーあたり1ノード</li></ul></li></ul></dd><dt>サーバー</dt><dd><ul><li>独自のOpenAI Serverを備えたvLLM 0.31.0<ul><li><code>vllm/vllm-openai</code>イメージ</li></ul></li><li>Triton 26.10<ul><li>Server 2.74.0</li><li>vLLM BackendとOpenAI互換のFrontend</li></ul></li><li>両イメージをダイジェストで固定</li></ul></dd><dt>モデル</dt><dd><ul><li><code>Qwen/Qwen2.5-3B-Instruct</code>モデル1つ</li><li>プレフィックスCacheの無効化</li></ul></dd><dt>負荷</dt><dd><ul><li><code>vllm bench serve</code></li><li>セルあたり200件のリクエスト</li><li>指定した入力長は1,024トークン</li><li>出力128トークン<ul><li><code>ignore_eos</code>で長さを固定</li></ul></li><li>同時実行数1、4、16</li></ul></dd><dt>反復測定</dt><dd><ul><li>2ラウンドでそれぞれ3回のスイープ<ul><li>合計36セル</li></ul></li><li>ラウンド間で2台のサーバーが使用するノードを入れ替え</li><li>スイープごとに先に実行するサーバーを交替</li></ul></dd><dt>サンプリング</dt><dd><ul><li>両サーバーでtemperature 0の貪欲デコーディング</li><li>vLLM独自のデフォルト設定を使用<ul><li><code>generation_config=vllm</code></li></ul></li></ul></dd></dl></details>
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">2026-12-09のGPU比較環境</span></summary><dl><dt>環境</dt><dd><ul><li>ap-northeast-2のEKS</li><li>2台のg5.2xlarge Spot Instance<ul><li>InstanceあたりA10G 1基</li><li>サーバーあたり1 Node</li></ul></li></ul></dd><dt>サーバー</dt><dd><ul><li>独自のOpenAI Serverを備えたvLLM 0.31.0<ul><li><code>vllm/vllm-openai</code>イメージ</li></ul></li><li>Triton 26.10<ul><li>Server 2.74.0</li><li>vLLM BackendとOpenAI互換のFrontend</li></ul></li><li>両イメージをダイジェストで固定</li></ul></dd><dt>モデル</dt><dd><ul><li><code>Qwen/Qwen2.5-3B-Instruct</code>モデル1つ</li><li>プレフィックスCacheの無効化</li></ul></dd><dt>負荷</dt><dd><ul><li><code>vllm bench serve</code></li><li>セルあたり200件のリクエスト</li><li>指定した入力長は1,024トークン</li><li>出力128トークン<ul><li><code>ignore_eos</code>で長さを固定</li></ul></li><li>同時実行数1、4、16</li></ul></dd><dt>反復測定</dt><dd><ul><li>2ラウンドでそれぞれ3回のスイープ<ul><li>合計36セル</li></ul></li><li>ラウンド間で2台のサーバーが使用するNodeを入れ替え</li><li>スイープごとに先に実行するサーバーを交替</li></ul></dd><dt>サンプリング</dt><dd><ul><li>両サーバーでtemperature 0の貪欲デコーディング</li><li>vLLM独自のデフォルト設定を使用<ul><li><code>generation_config=vllm</code></li></ul></li></ul></dd></dl></details>
 
         <h3 id="request-differences">残るリクエストの違いと未確認のトークン化</h3>
 
@@ -390,7 +390,7 @@
         <p>どちらのプローブでもモデルやその設定は変更していません。
         バージョンディレクトリからファイルを削除した際にも再起動が発生したのは削除によってディレクトリ自体の更新タイムスタンプが変化したためだと推測しています。
         最初のプローブではプロセス396の初期化が完了した後にプロセス73が解放されました。その間は両方のInstanceが存在していました。
-        GPU上でvLLMバックエンドを使用する場合は各Instanceが1つのvLLMエンジンに対応します。
+        GPU上でvLLMバックエンドを使用する場合は各Instanceが1つのv LLMEngineに対応します。
         そのためモデルリポジトリに誤って配置された1つのファイルによってリクエストを処理しているバージョンの重みと<a href="../notes/kv-cache.html">KV Cache</a>の追加コピーがGPU上で必要になる可能性があると推測しています。このコストは測定していません。</p>
 
         <p>一方でG5のどちらのロードでもモデルディレクトリに追加のファイルやディレクトリは残りませんでした。バージョン1はリリース後もロールバック後もプロセス73の最初のInstanceを保持していました。</p>
@@ -404,7 +404,7 @@
         削除されたバージョンで処理中だったリクエストはTritonのモデル管理ドキュメントに記載されているとおりに完了しました。</p>
 
         <p>この結果は4つの短時間のスタブストリームを対象とした1回の観測に基づいています。
-        アンロードがストリームの長さに関係なく完了を待つかどうかやTritonがvLLMエンジンを解放する際にエンジンのキューがどうなるかは確認できていません。</p>
+        アンロードがストリームの長さに関係なく完了を待つかどうかやTritonがvLLM Engineを解放する際にEngineのキューがどうなるかは確認できていません。</p>
 
         <h2 id="harness-defects">実行前に修正した検証ハーネスの5つの不具合<a class="anchor" href="#harness-defects" aria-label="このセクションへのリンク">#</a></h2>
 
@@ -446,7 +446,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=81c2be5795"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

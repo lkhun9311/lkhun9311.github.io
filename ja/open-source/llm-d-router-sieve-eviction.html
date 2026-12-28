@@ -87,7 +87,7 @@
 
       <article class="article-body">
 
-        <details class="summary-panel" aria-label="概要">
+        <details class="summary-panel" open aria-label="概要">
           <summary class="sp-head"><span class="sp-title">概要</span></summary>
           <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>llm-d Router の In-Memory KV Block Index<ul><li><code>InMemoryIndex</code> とその Store の <code>lruStore</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>読み取りの最後に LRU を更新する段階での並行 Index 読み取りの直列化<ul><li>Reader 8個の並行 Walk ベンチマークで <span class="em-hot hl-bad">75,952 ns/op</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">Exclusive Lock の下での訪問済み Key すべての LRU Promotion</span><ul><li><code>Lookup</code> と <code>WalkKeys</code> の最後に毎回走る <code>defer Promote</code></li><li>訪問した Key ごとにもう一度行う Map の検索</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>LRU リストから SIEVE Eviction への置き換え<ul><li>レビュアーの ahg-g が提案した設計</li><li>Reader が Exclusive Lock なしで立てる Atomic Visited Bit</li><li>Bit を消しながら進み Bit のない最初の Key を追い出す Eviction Hand</li></ul></li><li>1回の <code>Add</code> が挿入する Key の保護</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>Reader 8個で Writer なしの Walk<ul><li>75,952 → <span class="em-hot hl-good">4,464 ns/op に減少</span></li></ul></li><li>Key あたりのメモリ<ul><li>217.1 → 185.1 B に減少</li></ul></li><li>Hot Key のヒット率<ul><li>正確な LRU より 1.3～2.2 ポイント低下</li></ul></li></ul></dd></div></dl>
         </details>
@@ -143,7 +143,7 @@
 
         <p><a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/lru_store.go#L25-L56">Store はいま <span class="em-hot">SIEVE リストです</span>。</a>
         Key は挿入順に並んだままで読み取りは Key を動かしません。
-        ノードごとに <code>visited</code> Bit があります。</p>
+        Nodeごとに <code>visited</code> Bit があります。</p>
 
 <pre><code>type sieveNode struct {
 	key        BlockHash
@@ -156,7 +156,7 @@
         <p>複数の Reader が同時に Shared Lock を持ち同じ Bit を立てることがあります。
         そのためこの Bit は普通の <code>bool</code> の代わりに <code>atomic.Bool</code> です。
         Reader はまず値を読みまだ立っていないときだけ書きます。
-        すでに印のついた Hot なノードには書き込みが増えません。</p>
+        すでに印のついた Hot なNodeには書き込みが増えません。</p>
 
         <p><a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/lru_store.go#L222-L249"><span class="em-hot">Eviction は Hand が前回止まった位置から再開し新しい Key の方向へ進みます</span>。</a>
         最も新しい Key に着くと最も古い Key に戻ります。
@@ -165,8 +165,8 @@
         LRU と違い Cache Hit で Key が最も新しい側に移ることはありません。</p>
 
         <p><code>Lookup</code> はいま <code>Get</code> で読みます。
-        <code>Get</code> は Shared Lock を持ったままノードに印をつけます。
-        <a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/walk.go#L103-L114"><code>WalkKeys</code> は <code>PeekInto</code> が Lock を放したあとに <code>PeekInto</code> の返した<span class="em-hot">ノードに印をつけます</span>。</a>
+        <code>Get</code> は Shared Lock を持ったままNodeに印をつけます。
+        <a href="https://github.com/llm-d/llm-d-router/blob/8e7d926f6f81e3879b2df8dd6dbeedf1c1be46bb/pkg/kvcache/kvblock/walk.go#L103-L114"><code>WalkKeys</code> は <code>PeekInto</code> が Lock を放したあとに <code>PeekInto</code> の返した<span class="em-hot">Nodeに印をつけます</span>。</a>
         Atomic Bit なので Lock を取り直さなくても安全です。
         <code>Promote</code> はなくなりました。</p>
 
@@ -181,8 +181,8 @@
         検索は Prefix Chain で最初に欠けた Key に当たると止まります。
         Chain の最初の Block が追い出されると後ろの Block は Index に残っていても一致しません。
         Hand が Head のすぐ後ろにあると <code>Add</code> が次の Key を入れる途中で自分の Chain の最初の Key を追い出すことがありました。
-        私はノードごとに挿入の通し番号を持たせました。
-        <code>Add</code> は開始時の番号を渡し Hand はそれより古いノードが残っている間はそのあとに挿入されたノードを飛ばします。
+        私はNodeごとに挿入の通し番号を持たせました。
+        <code>Add</code> は開始時の番号を渡し Hand はそれより古いNodeが残っている間はそのあとに挿入されたNodeを飛ばします。
         Store 全体より大きい <code>Add</code> はそれでも自分が入れた Key のうち最も古いものを追い出します。
         <code>TestInMemoryIndexAddKeepsItsOwnChain</code> は <code>Add</code> の直後に新しい Chain を読んでこの動作を固定します。</p>
 
@@ -216,7 +216,7 @@
           <li><code>KeyWalker</code> と <code>WalkKeys</code> のコメントの書き直し
             <ul><li>位置の順に Promotion するという古い約束が残っていたこと</li></ul></li>
           <li>LRU リストから SIEVE リストと Eviction Hand への置き換え
-            <ul><li>Clock 版は1回しか読まれていない Key も Eviction のときに先頭に移していたこと</li><li>私の Replay ベンチマークでそのために Hot Key のヒット率が 2.7～4.2 ポイント下がったこと</li><li>LRU の Entry 80 Byte に対して SIEVE のノードは 48 Byte に収まること</li></ul></li>
+            <ul><li>Clock 版は1回しか読まれていない Key も Eviction のときに先頭に移していたこと</li><li>私の Replay ベンチマークでそのために Hot Key のヒット率が 2.7～4.2 ポイント下がったこと</li><li>LRU の Entry 80 Byte に対して SIEVE のNodeは 48 Byte に収まること</li></ul></li>
         </ul>
 
         <p>SIEVE はレビュアーの提案でした。
@@ -227,7 +227,7 @@
 
         <h2 id="verification-and-its-conditions">検証: 読み取り、Eviction、ヒット率の Go ベンチマーク<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのリンク">#</a></h2>
 
-        <p>数値はすべて GPU クラスタではなく私のマシンで動かした Go ベンチマークの結果です。
+        <p>数値はすべて GPU Clusterではなく私のマシンで動かした Go ベンチマークの結果です。
         読み取りのベンチマークは <code>-benchtime=200ms</code> と GOMAXPROCS 64 で3回動かした中央値です。
         Replay ベンチマークは Key 8,192個の Index と Seed を固定した Trace を使います。
         Trace は共有される Zipf の Prefix と1回だけ来る会話でできています。</p>
@@ -329,7 +329,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=81c2be5795"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

@@ -78,7 +78,7 @@
           <h1>Soft Delete 행과 Swap을 정리해 54s에서 1s가 된 Instance 조회</h1>
           <p class="article-date">2026년 09월</p>
         </section>
-        <details class="summary-panel" aria-label="요약">
+        <details class="summary-panel" open aria-label="요약">
       <summary class="sp-head"><span class="sp-title">요약</span></summary>
       <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>OpenStack Private Cloud 관리자 Console의 Instance 목록 화면<ul><li>삭제 표시가 없는 Instance Record 20개가 있는 QA Test 환경</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">Instance 목록 화면의 Timeout</span></li><li>CLI Instance 목록 요청에 54s 소요</li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>Controller Host의 Swap 사용 상태<ul><li><span class="em-hot hl-key">전체 8.0GiB 중 8.0GiB 사용</span></li><li>Swap에 있는 Page 접근으로 인한 MariaDB 읽기 지연 추정</li></ul></li><li>Nova <code>instances</code> Table<ul><li><span class="em-hot hl-key">삭제 표시가 없는 행 20개를 포함한 전체 행 1,041개</span></li><li>삭제 표시만 된 행 1,021개</li><li>행 개수가 Query 실행 시간에 미친 영향 추정</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>QA 환경의 긴급 정리 작업<ul><li><code>swapoff -a &amp;&amp; swapon -a</code> 실행</li><li>Soft Delete된 행의 수동 <code>DELETE</code></li></ul></li><li>1개월 뒤의 제안<ul><li>삭제 후 30일이 지난 행의 Archive</li><li>삭제 후 90일이 지난 Shadow Table 행의 Purge</li><li>cron을 통한 정기 실행</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>CLI 완료 시간 54s → <span class="em-hot hl-good">1.002s 감소</span><ul><li>조치 전 <code>--all-projects</code> 없이 실행</li><li>조치 후 <code>--all-projects</code>와 함께 실행</li></ul></li><li><code>instances</code> 행 개수 1,041개 → 20개 감소</li><li>RAM <code>available</code> 18GiB → <span class="em-hot hl-bad">10GiB 감소</span></li><li>두 가지 정리 작업의 개별 효과 미측정</li></ul></dd></div></dl>
     </details>
@@ -285,7 +285,7 @@ SET FOREIGN_KEY_CHECKS = 1;</code></pre>
         QA 환경에서 Dashboard를 사용할 수 없었으며 삭제된 데이터를 보존할 필요가 없다고 판단했습니다.
         그 판단이 옳았더라도 작업 방법은 안전하지 않았습니다.</p>
 
-        <div class="cf-panel cf-panel--error" aria-label="실패"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><p class="co-title">명령의 위험성</p><dl><dt><code>swapoff -a &amp;&amp; swapon -a</code></dt><dd><ul><li>일부 Swap Device만 비활성화되었을 때 0이 아닌 종료 코드 반환</li><li>부분 실패 이후 <code>swapon -a</code> 미실행<ul><li>활성 Swap 용량 감소 가능성</li></ul></li></ul></dd><dt><code>FOREIGN_KEY_CHECKS = 0</code></dt><dd><ul><li>해당 Session의 Foreign Key 제약 조건 검사 비활성화</li><li>검사를 다시 활성화한 이후에도 기존 데이터에 대한 소급 검사 미실행</li><li>누락된 하위 Table이나 동시 쓰기로 인한 참조 무결성 손상 가능성</li><li><code>nova_api</code> Database에 더 이상 유효하지 않은 Instance Mapping과 기타 Record가 남을 가능성</li></ul></dd><dt>Backup</dt><dd><ul><li>삭제 작업 전 Backup 미실행</li></ul></dd><dt>재발</dt><dd><ul><li>정리 작업 이후 Soft Delete된 행의 재누적</li></ul></dd></dl></div>
+        <div class="cf-panel cf-panel--error" aria-label="실패"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><p class="co-title">명령의 위험성</p><dl><dt><code>swapoff -a &amp;&amp; swapon -a</code></dt><dd><ul><li>일부 Swap Device만 비활성화되었을 때 0이 아닌 Exit Code 반환</li><li>부분 실패 이후 <code>swapon -a</code> 미실행<ul><li>활성 Swap 용량 감소 가능성</li></ul></li></ul></dd><dt><code>FOREIGN_KEY_CHECKS = 0</code></dt><dd><ul><li>해당 Session의 Foreign Key 제약 조건 검사 비활성화</li><li>검사를 다시 활성화한 이후에도 기존 데이터에 대한 소급 검사 미실행</li><li>누락된 하위 Table이나 동시 쓰기로 인한 참조 무결성 손상 가능성</li><li><code>nova_api</code> Database에 더 이상 유효하지 않은 Instance Mapping과 기타 Record가 남을 가능성</li></ul></dd><dt>Backup</dt><dd><ul><li>삭제 작업 전 Backup 미실행</li></ul></dd><dt>재발</dt><dd><ul><li>정리 작업 이후 Soft Delete된 행의 재누적</li></ul></dd></dl></div>
 
         <h2 id="the-real-answer">Archive와 Purge 제안<a class="anchor" href="#the-real-answer" aria-label="이 절로 가는 링크">#</a></h2>
 
@@ -426,7 +426,7 @@ sys     0m0.048s</code></pre>
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=81c2be5795"></script>
   <script src="../../assets/figplay.js?v=f9b8c34258"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>

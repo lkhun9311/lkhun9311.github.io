@@ -72,7 +72,7 @@
           <h1>Gatewayのholdとprefillの上限によって守ったpremiumのTTFT</h1>
           <p class="article-date">2026年 12月</p>
         </section>
-    <details class="summary-panel" aria-label="概要">
+    <details class="summary-panel" open aria-label="概要">
       <summary class="sp-head"><span class="sp-title">概要</span></summary>
       <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>EKS上で1枚のGPUを複数のTenantが共有するLLMサービング</li><li>1枚のA10G上で稼働する1つのvLLM Engineのpremiumとcontenderによる共有</li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>2026-10-01の共有診断<ul><li>premium TTFT p99 <span class="em-hot hl-bad">174ms → 3,998msに増加</span></li><li>premiumリクエストのみの場合の23.0倍</li><li>条件ごとの5個のp99値の中央値</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">長いpromptを含むリクエストとpremiumリクエストの間のEngine内の競合</span>と推定<ul><li>2026-10-01の共有診断では遅延要因を個別に未測定</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>HoldCap: Gateway holdとEngine capの組み合わせ<ul><li>GatewayによるService URLごとのstandardリクエストのprefill処理枠の同時割り当て数を1つに制限</li><li>Engineによる長いリクエストごとのprefill処理をscheduling stepあたり384 tokensに制限<ul><li>stepあたり512 tokensのbatch予算内の上限</li></ul></li><li>HoldCap Backendリクエストのfallbackの無効化</li><li>Engineのレプリカ数とGPU数がそれぞれ1以下の場合のみ許可</li></ul></li><li>InferenceDeploymentのadmissionフィールドへの移行<ul><li>OperatorによるvLLM Deploymentの作成</li><li>Argo CDによるGit宣言の同期</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>EKS上でtierの優先順位を設定したOffを基準とする比較<ul><li>premium TTFT p99 <span class="em-hot hl-good">Offの0.280~0.313倍に減少</span></li><li>contenderの完了遅延の中央値 <span class="em-hot hl-bad">0.76~1.92s増加</span></li><li>両セッションのcontender完了率100%</li><li>holdとcapの組み合わせによる効果<ul><li>それぞれの寄与の分離なし</li></ul></li></ul></li><li>判定範囲<ul><li>3つのblockすべてが基準を満たした2セッションの計6 block</li><li>残りの3セッションは判定不能</li></ul></li><li>実験履歴<ul><li>10月のrun 1と2は基準未達<ul><li>run 1: block 853で拒否が1件</li><li>run 2: block 852のcontenderの中央値がOffの1.505倍で上限1.5を超過</li></ul></li><li>run 3から比較対象を変更<ul><li>run 1と2のOffには優先度がなくそのときのpremium TTFT p99は6.2~10.0s</li><li>run 3からtier優先度を設定したOff</li></ul></li></ul></li><li>単独との差<ul><li>premium TTFT p99 <span class="em-hot hl-bad">単独の59.1~64.8msに対して415.2~446.0ms</span></li><li>1セッションで反復なしに単独の約7倍</li></ul></li></ul></dd></div></dl>
     </details>
@@ -84,7 +84,7 @@
           <ul class="toc-tree">
             <li><a href="#observed-behavior" title="観測された挙動: A10G共有時のpremium TTFT p99の174msから3,998msへの増加">観測された挙動</a>
               <ul>
-                <li><a href="#shared-engine-diagnostic-workload" title="Engine共有時の診断ワークロードの条件">Engine共有時の診断ワークロードの条件</a></li>
+                <li><a href="#shared-engine-diagnostic-workload" title="Engine共有時の診断ワークロードの条件">Engine共有時の診断Workloadの条件</a></li>
                 <li><a href="#shared-engine-diagnostic" title="Engine共有診断: ほぼ同じ出力スループットと長くなったpremiumの待機">スループットと待機時間</a></li>
               </ul></li>
             <li><a href="#options" title="選択肢: カードの分離、MIG、time-slicing、固定間隔、Engineの優先度のみ">改善</a>
@@ -109,7 +109,7 @@
               <ul>
                 <li><a href="#next-design" title="次の設計: 複数のGatewayレプリカによるadmission制御">次の設計</a></li>
                 <li><a href="#design-questions-for-sharing" title="Gatewayレプリカ間でadmission状態を共有するための設計課題">レプリカ間の状態共有</a></li>
-                <li><a href="#metrics-to-reassess-when" title="ワークロードの変化時に再評価するメトリクス">ワークロードの変更時に再評価する指標</a></li>
+                <li><a href="#metrics-to-reassess-when" title="ワークロードの変化時に再評価するメトリクス">Workloadの変更時に再評価する指標</a></li>
               </ul></li>
           </ul>
         </nav>
@@ -139,9 +139,9 @@
         <p>このセクションの数値はすべて2026-10-01のEngine共有診断に基づいています。ベースラインはpremiumだけがリクエストを送信する条件です。
         1つのvLLM Engineにpremiumだけがリクエストを送信する条件とcontenderもリクエストを送信する条件を比較しました。</p>
 
-        <h3 id="shared-engine-diagnostic-workload">Engine共有時の診断ワークロードの条件</h3>
+        <h3 id="shared-engine-diagnostic-workload">Engine共有時の診断Workloadの条件</h3>
 
-        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">2026-10-01のEngine共有診断</span></summary><dl><dt>測定対象</dt><dd><ul><li>premium TenantのTTFT p99</li></ul></dd><dt>環境</dt><dd><ul><li>レンタルしたNVIDIA A10G 1枚</li><li>vLLM Engine 1つ</li></ul></dd><dt>ワークロード</dt><dd><ul><li>premiumのプロンプト256トークン</li><li>contenderのプロンプト8,192トークン</li><li>記録されたワークロード設定は毎秒9.4045リクエスト</li><li>1回あたり505s</li><li>Timeout 60s</li></ul></dd><dt>繰り返し回数</dt><dd><ul><li>各条件で5回実行</li><li>5つのp99値の中央値を各条件の値として使用</li></ul></dd></dl></details>
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">2026-10-01のEngine共有診断</span></summary><dl><dt>測定対象</dt><dd><ul><li>premium TenantのTTFT p99</li></ul></dd><dt>環境</dt><dd><ul><li>レンタルしたNVIDIA A10G 1枚</li><li>vLLM Engine 1つ</li></ul></dd><dt>Workload</dt><dd><ul><li>premiumのプロンプト256トークン</li><li>contenderのプロンプト8,192トークン</li><li>記録されたWorkload設定は毎秒9.4045リクエスト</li><li>1回あたり505s</li><li>Timeout 60s</li></ul></dd><dt>繰り返し回数</dt><dd><ul><li>各条件で5回実行</li><li>5つのp99値の中央値を各条件の値として使用</li></ul></dd></dl></details>
 
         <h3 id="shared-engine-diagnostic">Engine共有診断: ほぼ同じ出力スループットと長くなったpremiumの待機</h3>
 
@@ -164,7 +164,7 @@
 
         <p>判断基準はカードの枚数を増やさずにpremiumのテールレイテンシを削減することでした。</p>
 
-        <div class="cf-panel cf-panel--decision" aria-label="決定"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">2つのTenantで1枚のカードを共有する方法</p><dl><dt>採用した方式</dt><dd><ul><li>GatewayのholdとEngineのcapを組み合わせたHoldCap</li><li>1枚のカードと1つのEngineの共有を維持</li></ul></dd><dt>採用理由</dt><dd><ul><li>ワークロードごとの間隔調整を必要としないポリシー</li><li>単一のInferenceDeploymentフィールドでモードを有効化または無効化</li></ul></dd><dt>採用しなかった方式</dt><dd><ul><li>time-slicing<ul><li>同じプロンプト長で測定を繰り返しましたが結果はINCONCLUSIVEでした</li><li>結論が得られなかったため今回の設計では採用しませんでした</li></ul></li><li>固定間隔<ul><li>別のラボ診断（Finding 9）ではそのワークロードに合わせて調整した固定間隔でのpremiumのテールレイテンシはHoldCapの結果に対して事前に定義した15%の範囲内でした</li><li>同じ間隔が他のワークロードでも有効かどうかは未検証です</li></ul></li><li>Tenantごとにカードを分離<ul><li>同じ時間だけ2枚目のカードを確保する構成</li><li>確保するGPU時間が2倍になり測定していません</li></ul></li><li>MIG<ul><li>A10GはMIGに対応していません</li></ul></li></ul></dd><dt>維持した対照条件</dt><dd><ul><li>Engineの優先度のみ<ul><li>本記事におけるOff</li><li>HoldCapとの比較用ベースライン</li></ul></li></ul></dd><dt>テストした構成</dt><dd><ul><li>prefill capを384トークンに設定し待機時間の上限を25sに設定した1構成</li><li>384は製品のEngineプロファイルにおける固定値</li></ul></dd></dl></div>
+        <div class="cf-panel cf-panel--decision" aria-label="決定"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M7.2 15V5.2M7.2 5.6h6.2l-1.6 2.5 1.6 2.5H7.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="co-title">2つのTenantで1枚のカードを共有する方法</p><dl><dt>採用した方式</dt><dd><ul><li>GatewayのholdとEngineのcapを組み合わせたHoldCap</li><li>1枚のカードと1つのEngineの共有を維持</li></ul></dd><dt>採用理由</dt><dd><ul><li>Workloadごとの間隔調整を必要としないポリシー</li><li>単一のInferenceDeploymentフィールドでモードを有効化または無効化</li></ul></dd><dt>採用しなかった方式</dt><dd><ul><li>time-slicing<ul><li>同じプロンプト長で測定を繰り返しましたが結果はINCONCLUSIVEでした</li><li>結論が得られなかったため今回の設計では採用しませんでした</li></ul></li><li>固定間隔<ul><li>別のラボ診断（Finding 9）ではそのWorkloadに合わせて調整した固定間隔でのpremiumのテールレイテンシはHoldCapの結果に対して事前に定義した15%の範囲内でした</li><li>同じ間隔が他のWorkloadでも有効かどうかは未検証です</li></ul></li><li>Tenantごとにカードを分離<ul><li>同じ時間だけ2枚目のカードを確保する構成</li><li>確保するGPU時間が2倍になり測定していません</li></ul></li><li>MIG<ul><li>A10GはMIGに対応していません</li></ul></li></ul></dd><dt>維持した対照条件</dt><dd><ul><li>Engineの優先度のみ<ul><li>本記事におけるOff</li><li>HoldCapとの比較用ベースライン</li></ul></li></ul></dd><dt>テストした構成</dt><dd><ul><li>prefill capを384トークンに設定し待機時間の上限を25sに設定した1構成</li><li>384は製品のEngineプロファイルにおける固定値</li></ul></dd></dl></div>
 
         <p>物理的なGPU分離を必要とするTenantにはカードの分離を検討します。
         今回は1つのEngineを共有しながらGatewayのholdとEngineのprefill capを組み合わせました。</p>
@@ -462,7 +462,7 @@
         計画した各セッションは3つのトレースをOffとHoldCapでそれぞれ1回ずつ実行する6つのCellで構成されます。
         Cellごとに新しいEngineを起動して再実行によるCellの置き換えは行いませんでした。</p>
 
-        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">EKS測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>EKS ap-northeast-2</li><li>セッションごとに新しいg5.xlarge Spot Instanceを1台使用<ul><li>A10G 1基</li></ul></li><li>Argo CDによるデプロイ</li><li>セッションごとにEKSクラスタを作成して削除</li></ul></dd><dt>Engine</dt><dd><ul><li>Qwen2.5-3B-Instruct</li><li>全5セッションで同じ<code>vllm/vllm-openai</code>イメージのダイジェストを使用</li><li>GatewayとOperatorは各セッションの実行時にデプロイされていたイメージを使用</li></ul></dd><dt>ワークロード</dt><dd><ul><li>3つの固定トレース<ul><li>block 851、852、853</li><li>blockあたり約420s</li><li>リクエスト数は4,019、4,143、4,102</li></ul></li><li>blockあたり3,833~3,917件のpremiumリクエスト<ul><li>出力上限は64トークン</li></ul></li><li>blockあたり185~232件のcontenderリクエスト<ul><li>長いプロンプトと16トークンの出力上限</li></ul></li></ul></dd><dt>比較</dt><dd><ul><li>Off<ul><li>Tier優先度のみ</li></ul></li><li>HoldCap<ul><li>同じ優先度</li><li>Gateway hold</li><li>Engine cap</li></ul></li></ul></dd></dl></details>
+        <details class="cf-panel cf-panel--note" aria-label="測定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">EKS測定環境</span></summary><dl><dt>環境</dt><dd><ul><li>EKS ap-northeast-2</li><li>セッションごとに新しいg5.xlarge Spot Instanceを1台使用<ul><li>A10G 1基</li></ul></li><li>Argo CDによるデプロイ</li><li>セッションごとにEKSClusterを作成して削除</li></ul></dd><dt>Engine</dt><dd><ul><li>Qwen2.5-3B-Instruct</li><li>全5セッションで同じ<code>vllm/vllm-openai</code>イメージのダイジェストを使用</li><li>GatewayとOperatorは各セッションの実行時にデプロイされていたイメージを使用</li></ul></dd><dt>Workload</dt><dd><ul><li>3つの固定トレース<ul><li>block 851、852、853</li><li>blockあたり約420s</li><li>リクエスト数は4,019、4,143、4,102</li></ul></li><li>blockあたり3,833~3,917件のpremiumリクエスト<ul><li>出力上限は64トークン</li></ul></li><li>blockあたり185~232件のcontenderリクエスト<ul><li>長いプロンプトと16トークンの出力上限</li></ul></li></ul></dd><dt>比較</dt><dd><ul><li>Off<ul><li>Tier優先度のみ</li></ul></li><li>HoldCap<ul><li>同じ優先度</li><li>Gateway hold</li><li>Engine cap</li></ul></li></ul></dd></dl></details>
 
         <p>HoldCapは各blockで以下の6つの基準をすべて満たす必要があります。</p>
 
@@ -472,7 +472,7 @@
           <li>Contender完了レイテンシの中央値がOffの1.5倍以下かつp95が25s以下</li>
           <li>リクエスト拒否が0件</li>
           <li>Premium content event間隔のp99がOffの1.25倍以下</li>
-          <li>プリエンプションが0件</li>
+          <li>Preemptionが0件</li>
         </ol>
 
         <p>これらの閾値は本実験の評価用に事前登録した基準でありサービスのSLOではありません。</p>
@@ -498,7 +498,7 @@
 
         <ol>
           <li>基準未達
-            <ul><li>測定証跡が完全なHoldCapのCellでリクエスト拒否またはプリエンプションが発生</li></ul></li>
+            <ul><li>測定証跡が完全なHoldCapのCellでリクエスト拒否またはPreemptionが発生</li></ul></li>
           <li>判定不能
             <ul><li>少なくとも1つのblockが評価不能</li><li>少なくとも1つのblockが無効</li><li>実行期限に達してblockが途中で終了</li></ul></li>
           <li>基準未達
@@ -507,7 +507,7 @@
             <ul><li>3つのblockすべてが6つの基準を満たす</li></ul></li>
         </ol>
 
-        <p>事前登録した手順では各Cellについて以下の条件を確認してからワークロードを送信します。</p>
+        <p>事前登録した手順では各Cellについて以下の条件を確認してからWorkloadを送信します。</p>
 
         <ul>
           <li><code>status.admission.mode</code>がCellのArmと一致し<code>observedGeneration</code>が現在の世代であること</li>
@@ -573,7 +573,7 @@
         <p>Premium TTFT p99はblockごとに<span class="em-hot hl-good">1,039.0~1,086.0ms減少しました</span>。
         Premium content event間隔のp99は10月のrun 3でOffの0.965~0.974倍であり12月のセッション4ではOffの0.960~0.975倍でした。
         2セッションの全12 Cellですべてのcontenderリクエストが完了しました。
-        HoldCapの6つのCellではリクエスト拒否もプリエンプションも発生しませんでした。</p>
+        HoldCapの6つのCellではリクエスト拒否もPreemptionも発生しませんでした。</p>
 
         <figure class="diagram">
           <img src="../../assets/figures/holdcap/premium-ratio.ja.svg" alt="ドットプロットです。block別のpremium TTFT p99のHoldCap / Off比は10月のrun 3で0.280、0.283、0.305であり12月のセッション4で0.287、0.296、0.313です。破線はTTFTの合格基準である0.85を示しています。" loading="lazy" width="720" height="330">
@@ -687,7 +687,7 @@
 
         <h2 id="limitations">制約事項<a class="anchor" href="#limitations" aria-label="このセクションへのリンク">#</a></h2>
 
-        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">測定範囲と制約事項</p><dl><dt>構成の範囲</dt><dd><ul><li>Gatewayレプリカ1つ<ul><li>HoldCapは単一レプリカ構成でのみサポート</li></ul></li><li>GPUの種類、モデル、ワークロードの種類はそれぞれ1つ<ul><li>g5.xlargeのA10G</li><li>3BモデルのQwen2.5-3B-Instruct</li><li>3つの固定トレース</li></ul></li></ul></dd><dt>根拠の強さ</dt><dd><ul><li>3つのblockすべてが基準を満たしたセッションは2つ<ul><li>成功率ではなく2回の観測結果</li><li>0.280~0.313は信頼区間ではなく観測値の範囲</li><li>セッションごとに異なるInstanceを使用しGPUのシリアル番号は未記録</li></ul></li></ul></dd><dt>測定していない効果</dt><dd><ul><li>holdとcapそれぞれの効果<ul><li>組み合わせた場合のみ測定</li></ul></li><li>EKSにおけるGPU全体の出力スループット<ul><li>OffとHoldCapの比較では未測定</li></ul></li><li>Contenderの最初のcontent eventのレイテンシ<ul><li>事前登録した合格基準なし</li><li>最初のcontent eventのレイテンシの中央値はOffの1.36~1.51倍でありこのメトリクスの評価基準は未定義</li></ul></li><li>HoldCapを無効化する際の移行区間<ul><li>待機中のリクエストがcapのないEngineに転送される可能性がある区間の長さは未測定</li></ul></li></ul></dd><dt>TTFTの定義</dt><dd><ul><li>TTFTの測定開始時点<ul><li>トレースで定義された送信予定時刻</li><li>Client側の送信遅延もTTFTに含まれる</li></ul></li></ul></dd></dl></div>
+        <div class="cf-panel cf-panel--warning" aria-label="注意"><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8 19.2 18H.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="15" r="1.1" fill="#fff"/></svg><p class="co-title">測定範囲と制約事項</p><dl><dt>構成の範囲</dt><dd><ul><li>Gatewayレプリカ1つ<ul><li>HoldCapは単一レプリカ構成でのみサポート</li></ul></li><li>GPUの種類、モデル、Workloadの種類はそれぞれ1つ<ul><li>g5.xlargeのA10G</li><li>3BモデルのQwen2.5-3B-Instruct</li><li>3つの固定トレース</li></ul></li></ul></dd><dt>根拠の強さ</dt><dd><ul><li>3つのblockすべてが基準を満たしたセッションは2つ<ul><li>成功率ではなく2回の観測結果</li><li>0.280~0.313は信頼区間ではなく観測値の範囲</li><li>セッションごとに異なるInstanceを使用しGPUのシリアル番号は未記録</li></ul></li></ul></dd><dt>測定していない効果</dt><dd><ul><li>holdとcapそれぞれの効果<ul><li>組み合わせた場合のみ測定</li></ul></li><li>EKSにおけるGPU全体の出力スループット<ul><li>OffとHoldCapの比較では未測定</li></ul></li><li>Contenderの最初のcontent eventのレイテンシ<ul><li>事前登録した合格基準なし</li><li>最初のcontent eventのレイテンシの中央値はOffの1.36~1.51倍でありこのメトリクスの評価基準は未定義</li></ul></li><li>HoldCapを無効化する際の移行区間<ul><li>待機中のリクエストがcapのないEngineに転送される可能性がある区間の長さは未測定</li></ul></li></ul></dd><dt>TTFTの定義</dt><dd><ul><li>TTFTの測定開始時点<ul><li>トレースで定義された送信予定時刻</li><li>Client側の送信遅延もTTFTに含まれる</li></ul></li></ul></dd></dl></div>
 
         <h2 id="next-design">次の設計: 複数のGatewayレプリカによるadmission制御<a class="anchor" href="#next-design" aria-label="このセクションへのリンク">#</a></h2>
 
@@ -710,7 +710,7 @@
             <ul><li>Premiumの処理経路をストアから独立させたままcontenderリクエストを遮断できるかどうか</li></ul></li>
         </ul>
 
-        <h3 id="metrics-to-reassess-when">ワークロードの変化時に再評価するメトリクス</h3>
+        <h3 id="metrics-to-reassess-when">Workloadの変化時に再評価するメトリクス</h3>
 
         <p>Contenderの割合、バースト、プロンプト長が変化した場合は以下のメトリクスを再評価する必要があります。</p>
 
@@ -730,7 +730,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=1334eb424f"></script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
   <script src="../../assets/content.js?v=81c2be5795"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
