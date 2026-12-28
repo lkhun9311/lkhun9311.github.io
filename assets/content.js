@@ -2295,7 +2295,7 @@
       /* The tags from the right rail also sit on each card, after where the work came from (user request, 2026-12-11). */
       '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span>" +
       /* The source is also the first tag, so it is skipped here to keep it from showing twice. */
-      (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">#' + esc(t) + "</span>"; }).join("") + "</div>" +
+      (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" +
       "</div></div>" +
@@ -3082,7 +3082,7 @@
       html += '<div class="aside-group"><p class="aside-label notranslate">' + esc(L.tags) + '</p><ul>' +
         tags.map(function (t) {
           return '<li><a class="notranslate" href="' + BASE + esc(loc(key + "/index.html")) + "?tag=" +
-            encodeURIComponent(t) + '">#' + esc(t) + "</a></li>";
+            encodeURIComponent(t) + '">' + esc(t) + "</a></li>";
         }).join("") + "</ul></div>";
     }
     /* Work pages list their tech stack under the tags (user request, 2026-12-26).
