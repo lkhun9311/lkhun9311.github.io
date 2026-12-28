@@ -44,7 +44,7 @@ def text(F, x, y, s, color=INK, anchor='middle', weight=''):
 def below(F, k, lines):
     """The y just under the label of node k with the given number of label lines."""
     cx, cy, sz = F.pos[k]
-    return cy + sz / 2 + 16 + 15.5 * (lines - 1) + 6
+    return cy + sz / 2 + 15 + LH * (lines - 1) + 6
 
 
 def done(F, w, h, base, title, desc=''):

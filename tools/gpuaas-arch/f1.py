@@ -17,11 +17,11 @@ def build(tr=lambda s: s, title='', desc='', P='ga1'):
     r1, r2, r3, r4 = 584, 708, 822, 924
     base = ''
     # Frames, outermost first, so every line drawn later stays on top of them.
-    base += F.box(96, 0, 404, 104, 'GitHub', 'scm-branch')
-    base += F.box(508, 0, W - 508, 104, 'Local PC', 'laptop')
+    base += F.box(96, 0, 404, 110, 'GitHub', 'scm-branch')
+    base += F.box(508, 0, W - 508, 110, 'Local PC', 'laptop')
     base += F.box(0, 120, W, 900, 'AWS account', AWSG + 'AWS-Account_32.svg', color='#232f3e', logo='square')
     base += F.box(8, 152, W - 16, 860, 'ap-northeast-2', AWSG + 'Region_32.svg', color=TEAL, dash=True, logo='square')
-    base += F.box(214, 186, 278, 186, 'Kept between sessions', 'bucket', dash=True)
+    base += F.box(208, 186, 284, 186, 'Kept between sessions', 'bucket', dash=True)
     base += F.box(516, 186, W - 532, 186, 'Built for a session', 'cloud', dash=True)
     base += F.box(16, 388, W - 32, 616, 'VPC', AWSG + 'Virtual-private-cloud-VPC_32.svg', color=PURP, logo='square')
     base += F.box(24, 482, 536, 514, 'CPU node zone', 'region', color=TEAL, dash=True)
@@ -84,7 +84,7 @@ def build(tr=lambda s: s, title='', desc='', P='ga1'):
         dd = ' stroke-dasharray="5 4"' if dashed else ''
         fx = fx_draw(story, delay) if story else ''
         return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}" marker-end="url(#{F.P}-{marker})"{dd}{fx}/>'
-    lab = lambda n: 50 + 15.5 * (n - 1)  # distance from an icon top to the bottom of its label
+    lab = lambda n: 51 + LH * (n - 1)  # distance from an icon top to the bottom of its label
     # Static paths: they belong to no story and stay faded while a story plays.
     base += C('s3', 'kms', 'l', 'r', color=CTRL)
     base += C('script', 'kubectl', 'l', 'r', color=CTRL)
@@ -125,13 +125,13 @@ def build(tr=lambda s: s, title='', desc='', P='ga1'):
     # Badges of the usage path sit above the arrow they describe, joined by a short stem.
     ya = cy('capi')
     m7, m8 = (c[1] + c[2]) / 2, (c[2] + c[3]) / 2
-    pills = (F.pill(m7 + 31, 794, 'LOCAL', steps='3') + F.pill(m8 + 43, 794, 'EKS·GPU', steps='3')
+    pills = (F.pill(m7 + 26, 794, 'LOCAL', steps='3') + F.pill(m8 + 47, 794, 'EKS·GPU', steps='3')
              + ''.join(f'<path data-f="3" d="M{x} 814 L{x} {ya - 3}" stroke="#545B64" stroke-width="1" fill="none"/>' for x in (m7, m8))
-             + f'<text data-f="4" x="632" y="453" font-size="13" fill="{INK}" text-anchor="end">{html.escape(tr("Checkpoints"), quote=False)}</text>'
+             + f'<text data-f="4" x="632" y="453" font-size="13" fill="{INK}" text-anchor="end" stroke="{HALO}" stroke-width="4" paint-order="stroke">{html.escape(tr("Checkpoints"), quote=False)}</text>'
              + f'<text data-f="6" x="730" y="420" font-size="13" fill="{INK}" text-anchor="end" stroke="{HALO}" stroke-width="4" paint-order="stroke">{html.escape(tr("Scale down"), quote=False)}</text>')
     base += pills
     # The training badge sits on the checkpoint lane and is drawn after the lines so the lane runs under it.
-    F.titles.append(F.pill(676 + 37, 438, 'EKS·GPU', steps='4').replace('data-fz="s:4"', 'data-f="4"'))
+    F.titles.append(F.pill(676 + 45, 438, 'EKS·GPU', steps='4').replace('data-fz="s:4"', 'data-f="4"'))
     steps = [s1, s2, s3, s4, s5, s6]
     return F.svg(f'-8 -8 800 {1020 + 16}', title, desc, steps, F.allmarkers(), base=base)
 

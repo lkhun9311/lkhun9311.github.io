@@ -19,15 +19,15 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
         ya = A + 36
         nodes += N('cl', a[0], ya, 'client', 'Caller', fx=fx_pulse(1, 0))
         nodes += N('tok', a[1], ya, 'key', 'Signed token', fx=fx_pulse(1, 300))
-        nodes += N('rapi', a[2], ya, 'grpc', 'Release API', fx=fx_pulse(1, 600))
-        nodes += N('chk', a[3], ya, 'checklist', 'Expected object\nand owner', fx=fx_pulse(2, 0))
+        nodes += N('rapi', a[2] - 6, ya, 'grpc', 'Release API', fx=fx_pulse(1, 600))
+        nodes += N('chk', a[3] + 4, ya, 'checklist', 'Expected object\nand owner', fx=fx_pulse(2, 0))
         nodes += N('int', a[4], ya, 'ledger', 'Intent\nrecord', fx=fx_pulse(2, 400))
         nodes += N('idp', a[5], ya, 'crd', 'Inference\nDeployment', fx=fx_pulse(2, 800))
         nodes += N('adm', a[6], ya, 'shield', 'Admission\npolicy', fx=fx_pulse(2, 1200))
         nodes += N('out', a[7], ya, 'ledger', 'Outcome\nrecord', fx=fx_pulse(3, 0))
         yd = ya + 96
         nodes += N('d1', a[1], yd, 'warning', 'Plaintext or\ninvalid token', fx=fx_pulse(3, 300))
-        nodes += N('d2', a[3], yd, 'warning', 'Stale or\nrefused release', fx=fx_pulse(3, 600))
+        nodes += N('d2', a[3] + 4, yd, 'warning', 'Stale or\nrefused release', fx=fx_pulse(3, 600))
         nodes += N('d3', a[6], yd, 'warning', 'Admission\ndenied', fx=fx_pulse(3, 900))
     else:
         Cc = 288
@@ -50,11 +50,11 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
         nodes += N('rf', 330, 186, 'warning', '400 or 503,\nno fallback', fx=fx_pulse(1, 1500))
         m = spread(1, 520, 5)
         yc = Cc + 52
-        nodes += N('mop', m[0], yc, 'deploy', 'Operator\ns3:// + SHA256', fx=fx_pulse(3, 0))
-        nodes += N('mf', m[1], yc, 'pod', 'model-fetch\ninit container', fx=fx_pulse(3, 300))
-        nodes += N('cred', m[2], yc, 'secret', 'Credential,\nmodel-fetch only', fx=fx_pulse(3, 600))
-        nodes += N('s3', m[3], yc, 's3', 'Object store', fx=fx_pulse(3, 900))
-        nodes += N('eng', m[4], yc, 'vllm', 'Engine\nread-only files', fx=fx_pulse(3, 1500))
+        nodes += N('mop', m[0] + 5, yc, 'deploy', 'Operator\ns3:// + SHA256', fx=fx_pulse(3, 0))
+        nodes += N('mf', m[1] + 7, yc, 'pod', 'model-fetch\ninit container', fx=fx_pulse(3, 300))
+        nodes += N('cred', m[2] + 15, yc, 'secret', 'Credential,\nmodel-fetch only', fx=fx_pulse(3, 600))
+        nodes += N('s3', m[3] + 15, yc, 's3', 'Object store', fx=fx_pulse(3, 900))
+        nodes += N('eng', m[4] + 3, yc, 'vllm', 'Engine\nread-only files', fx=fx_pulse(3, 1500))
         t = spread(529, 258, 3)
         nodes += N('spec', t[0], yc, 'crd', 'engine:\ntriton', fx=fx_pulse(4, 0))
         nodes += N('pin', t[1], yc, 'deploy', 'Controller', fx=fx_pulse(4, 300))
@@ -64,9 +64,10 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
     C = F.conn
     def mid(a_, b_, dy=0, dx=0):
         return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
+    nl = lambda s: len(F.tr(s).split('\n'))
     def drop(a_, b_, lines, k, d):
         x = P_[a_][0]
-        y1 = P_[a_][1] + 17 + 15 + 14 * (lines - 1) + 3
+        y1 = P_[a_][1] + 17 + 15 + LH * (lines - 1) + 6
         y2 = P_[b_][1] - 17 - 3
         return (f'<path d="M{x:.1f} {y1:.1f} L{x:.1f} {y2:.1f}" fill="none" stroke="{BLOCK}" stroke-width="1.6" marker-end="url(#{F.P}-blk)"' + fx_draw(k, d) + '/>')
     if part == 'a':
@@ -74,7 +75,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga6'):
         s2 = (C('rapi', 'chk', color=CTRL, fx=fx_draw(2, 0)) + C('chk', 'int', color=CTRL, fx=fx_draw(2, 300)) + C('int', 'idp', color=CTRL, fx=fx_draw(2, 600))
               + C('idp', 'adm', color=STATE, fx=fx_draw(2, 900)) + F.num(*mid('chk', 'int'), 2))
         s3 = (C('adm', 'out', color=STATE, fx=fx_draw(3, 0)) + F.num(*mid('adm', 'out'), 3)
-              + drop('tok', 'd1', 1, 3, 300) + drop('chk', 'd2', 2, 3, 600) + drop('adm', 'd3', 2, 3, 900))
+              + drop('tok', 'd1', nl('Signed token'), 3, 300) + drop('chk', 'd2', nl('Expected object\nand owner'), 3, 600) + drop('adm', 'd3', nl('Admission\npolicy'), 3, 900))
         return F.svg('-8 -8 800 224', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
     yc = Cc + 52
     F.pos['poolf'] = (613, 150, 30)

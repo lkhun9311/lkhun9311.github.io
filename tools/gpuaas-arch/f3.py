@@ -8,19 +8,23 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga3'):
     """part 'a' draws the fault signal and the serving lane, 'b' the fault signal and the training lane."""
     F = Fig(P, tr)
     base = ''
-    base += F.box(1, 1, 300 if part == 'a' else 196, 214 if part == 'a' else 170, 'Fault signal', 'eye', badge='LOCAL')
+    base += F.box(1, 1, 300 if part == 'a' else 196, 214 if part == 'a' else 176, 'Fault signal', 'eye', badge='LOCAL')
     N = F.node
     C = F.conn
     ym, yt, yb = 65, 30, 100
-    nodes = N('dcgm', 55, ym, 'ds', 'DCGM exporter', fx=fx_pulse(1, 0) if part == 'a' else '')
-    nodes += N('nh', 148, ym, 'deploy', 'NodeHealth', fx=fx_pulse(1, 500) if part == 'a' else '')
+    if part == 'a':
+        nodes = N('dcgm', 55, ym, 'ds', 'DCGM exporter', fx=fx_pulse(1, 0))
+    else:
+        # The narrow training-side frame stacks the exporter name on two lines and keeps both labels off the exit line.
+        nodes = N('dcgm', 52, ym, 'ds', 'DCGM\nexporter')
+    nodes += N('nh', 148 if part == 'a' else 138, ym, 'deploy', 'NodeHealth', fx=fx_pulse(1, 500) if part == 'a' else '')
     if part == 'a':
         from f7 import card
         base += F.box(309, 1, 475, 214, 'Serving: move the Engine', 'cube', badge='EKS·GPU', note='NOT PASS')
         ym2, yt2, yb2 = 88, 30, 142
         nodes = N('dcgm', 55, ym2, 'ds', 'DCGM\nexporter', fx=fx_pulse(1, 0))
         nodes += N('nh', 148, ym2, 'deploy', 'NodeHealth', fx=fx_pulse(1, 500))
-        b = [250, 362, 470, 586, 686]
+        b = [250, 362, 470, 584, 686]
         nodes += N('q', b[0], ym2, 'tag', 'Quarantine\n(taint)', fx=fx_pulse(1, 900))
         nodes += N('dis', b[1], ym2, 'pod', 'Displace\n(opt-in flag)', fx=fx_pulse(2, 0))
         nodes += N('sur', b[2], yt2, 'refresh', 'Roll\n(1 replica,\nsurge first)', fx=fx_pulse(2, 500))
@@ -48,14 +52,14 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga3'):
               + C('evi', 'vl', 'r', 'l', color=CTRL, fx=fx_draw(2, 800), via=[(bx('evi', 'vl'), P_['evi'][1]), (bx('evi', 'vl'), P_['vl'][1])])
               + res + F.num(327, P_['dis'][1], 2))
         s3 = (C('gw', 'es', 'l', 't', color=REQ, fx=fx_draw(3, 0), via=[(P_['es'][0], P_['gw'][1])])
-              + C('es', 'vl', 'l', 'r', color=REQ, fx=fx_draw(3, 500), via=[(P_['vl'][0] + 40, P_['es'][1]), (P_['vl'][0] + 40, P_['vl'][1])])
+              + C('es', 'vl', 'l', 'r', color=REQ, fx=fx_draw(3, 500), via=[(P_['vl'][0] + 50, P_['es'][1]), (P_['vl'][0] + 50, P_['vl'][1])])
               + F.num(P_['es'][0], (P_['gw'][1] + P_['es'][1] - 34) / 2, 3))
         return F.svg('-8 -8 800 358', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
-    base += F.box(205, 1, 582, 170, 'Training: retire and re-admit', 'gpu-sync', badge='EKS·GPU')
+    base += F.box(205, 1, 582, 176, 'Training: retire and re-admit', 'gpu-sync', badge='EKS·GPU')
     c = spread(205, 582, 6)
     nodes += N('rf', c[0], yt, 'warning', 'Rank fault', fx=fx_pulse(1, 0))
     nodes += N('dw', c[0], yb, 'warning', 'Workload\nevicted', fx=fx_pulse(1, 300))
-    nodes += N('ret', c[1], ym, 'job', 'Retire attempt', fx=fx_pulse(1, 500))
+    nodes += N('ret', c[1], ym, 'job', 'Retire\nattempt', fx=fx_pulse(1, 500))
     nodes += N('stop', c[2], ym, 'hourglass', 'Stop barrier', fx=fx_pulse(1, 1000))
     nodes += N('fen', c[3], ym, 'shield', 'Fencing', fx=fx_pulse(2, 0))
     nodes += N('rea', c[4], ym, 'kueue', 'Re-admit', fx=fx_pulse(2, 500))
@@ -66,13 +70,13 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga3'):
         return ((P_[a][0] + P_[d][0]) / 2 + dx, P_[a][1] + dy)
     base += C('dcgm', 'nh', color=BLOCK)
     xm = (P_['rf'][0] + P_['ret'][0]) / 2
-    s1 = (C('nh', 'dw', 'r', 'l', color=CTRL, fx=fx_draw(1, 0), via=[(186, P_['nh'][1]), (186, P_['dw'][1])])
+    s1 = (C('nh', 'dw', 'r', 'l', color=CTRL, fx=fx_draw(1, 0), via=[(201, P_['nh'][1]), (201, P_['dw'][1])])
           + C('rf', 'ret', 'r', 'l', color=CTRL, fx=fx_draw(1, 600), via=[(xm, P_['rf'][1]), (xm, P_['ret'][1])])
           + C('dw', 'ret', 'r', 'l', color=CTRL, fx=fx_draw(1, 600), via=[(xm, P_['dw'][1]), (xm, P_['ret'][1])])
           + C('ret', 'stop', color=CTRL, fx=fx_draw(1, 1000)) + F.num(*mid('ret', 'stop'), 1))
     s2 = (C('stop', 'fen', color=CTRL, fx=fx_draw(2, 0)) + C('fen', 'rea', color=CTRL, fx=fx_draw(2, 400)) + C('rea', 'res', color=STATE, fx=fx_draw(2, 800))
           + F.num(*mid('fen', 'rea'), 2))
-    return F.svg('-8 -8 800 190', title, desc, [s1, s2], F.allmarkers(), base=base)
+    return F.svg('-8 -8 800 196', title, desc, [s1, s2], F.allmarkers(), base=base)
 
 def build(tr=lambda s: s, title='', desc='', P='ga3'):
     return build_part('a', tr, title, desc, P)

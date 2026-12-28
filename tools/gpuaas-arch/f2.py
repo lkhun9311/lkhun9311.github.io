@@ -18,10 +18,10 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga2'):
         nodes += N('key', 175, my, 'key', 'API key', fx=fx_pulse(1, 300))
         nodes += N('pol', 280, my, 'bucket', 'Tenant policy', fx=fx_pulse(1, 600))
         nodes += N('cap', 385, my, 'filter', 'In-flight cap', fx=fx_pulse(1, 900))
-        nodes += N('hold', 500, 45, 'holdcap', 'HoldCap profile', fx=fx_pulse(2, 0))
+        nodes += N('hold', 500, 45, 'holdcap', 'HoldCap\nprofile', fx=fx_pulse(2, 0))
         nodes += N('svc1', 600, 45, 'svc', 'Shared Engine\nService')
         nodes += N('vl1', 700, 45, 'vllm', 'vLLM', fx=fx_pulse(2, 900))
-        nodes += N('rte', 500, 175, 'route', 'Routing profile', fx=fx_pulse(3, 0))
+        nodes += N('rte', 500, 175, 'route', 'Routing\nprofile', fx=fx_pulse(3, 0))
         nodes += N('svcA', 600, 150, 'svc', 'Engine A')
         nodes += N('vlA', 700, 150, 'vllm', 'vLLM A', fx=fx_pulse(3, 900))
         nodes += N('svcB', 600, 215, 'svc', 'Engine B')
@@ -53,7 +53,8 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga2'):
         w = 376
         base += (f'<rect x="{x0}" y="36" width="{w}" height="126" rx="6" fill="none" stroke="{SITE}" stroke-width="1.2" stroke-dasharray="6 4"/>'
                  f'<text x="{x0 + 10}" y="54" font-size="13" font-weight="600" fill="{INK}">{html.escape(tr(name), quote=False)}</text>')
-        xs = spread(x0, w, 5)
+        # Uneven columns: the three-line Network Policy label needs the widest column.
+        xs = [x0 + d for d in (50, 130, 204, 268, 332)]
         for i, (k, ic, nm) in enumerate(bundle):
             nodes += N(k + str(t), xs[i], ty, ic, nm, fx=fx_pulse(1, 250 * i))
     res = (card(132, 176, 316, 48, [tr('Contract run'), tr('2026-12-13, PASS, 116')], color='#3F8624')

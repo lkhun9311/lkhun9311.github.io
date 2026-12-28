@@ -1,5 +1,5 @@
 """Helpers for the GPUaaS architecture article figures (v9 style) built on the shared v9lib."""
-import sys, os, re, html, json
+import sys, os, re, html, json, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v9lib
 from v9lib import Fig as _Fig, INK, GRAY, BADGE, MONO, LINE
@@ -26,6 +26,21 @@ BADGES = {'EKS·GPU': ('#3F8624', '#FFFFFF', None), 'EKS·CPU': ('#ED7100', '#FF
           'LOCAL': ('#1A73E8', '#FFFFFF', None), 'DESIGN': ('#FFFFFF', '#545B64', '3 2')}
 
 SHARED = {}
+
+# Pill widths at the floor size: the text plus about 9 units each side.
+PILLW = {'EKS·GPU': 82, 'EKS·CPU': 82, 'LOCAL': 64, 'DESIGN': 74}
+
+# Text floor: 12.5px at the 715px column the figures render in, so 14 units in an 800 wide viewBox (owner rule 12.5).
+COL = 715
+LH = 16.5  # line pitch of a two line node label at the floor size
+
+def floor_for(vbw):
+    return math.ceil(12.5 * vbw / COL * 10 - 1e-6) / 10
+
+def _floor(svg):
+    vbw = float(re.search(r'viewBox="[^"]*?\s[^\s"]+\s([\d.]+)', svg).group(1))
+    fl = floor_for(vbw)
+    return re.sub(r'font-size="([\d.]+)"', lambda m: f'font-size="{max(float(m.group(1)), fl):g}"', svg)
 
 def reset_shared():
     SHARED.clear()
@@ -75,7 +90,7 @@ class Fig(_Fig):
         lines = self.tr(name).split('\n')
         txt = ''
         for i, ln in enumerate(lines):
-            txt += f'<text x="{cx}" y="{y+size+16+i*15.5}"{fam} fill="{tcol}" text-anchor="middle">{html.escape(ln, quote=False)}</text>'
+            txt += f'<text x="{cx}" y="{y+size+15+i*LH}"{fam} fill="{tcol}" text-anchor="middle">{html.escape(ln, quote=False)}</text>'
         g = f'<g data-fk="{key}">{use}{txt}</g>'
         return f'<g opacity="0.5">{g}</g>' if fade else g
 
@@ -88,22 +103,24 @@ class Fig(_Fig):
             out = out[:m.start()]
         # badge is one kind or a tuple of kinds drawn from the right; note is a short red text left of the pills.
         kinds = [badge] if isinstance(badge, str) else list(badge or [])
-        for i, kind in enumerate(kinds):
-            out += self.pill(x + w - 8 - 80 * i, y + 4, kind, area=(x, y, w, h))
+        xr = x + w - 8
+        for kind in kinds:
+            out += self.pill(xr, y + 4, kind, area=(x, y, w, h))
+            xr -= PILLW[kind] + 6
         if note:
-            out += (f'<text x="{x + w - 8 - 80 * len(kinds)}" y="{y + 18}" font-size="13" font-weight="700" fill="{BLOCK}" '
+            out += (f'<text x="{xr}" y="{y + 18}" font-size="13" font-weight="700" fill="{BLOCK}" '
                     f'text-anchor="end">{html.escape(self.tr(note), quote=False)}</text>')
         return f'<g opacity="0.5">{out}</g>' if fade else out
 
     def pill(self, xr, y, kind, steps=None, area=None):
         """A badge pill; its focus steps are given by steps or taken from the nodes inside area."""
         fill, ink, dash = BADGES[kind]
-        w, h = 74, 20
+        w, h = PILLW[kind], 21
         x = xr - w
         d = f' stroke="#545B64" stroke-width="1" stroke-dasharray="{dash}"' if dash else ''
         spec = f's:{steps}' if steps is not None else ('b:%g,%g,%g,%g' % area if area else 's:')
         return (f'<g data-fz="{spec}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}"{d}/>'
-                f'<text x="{x+w/2}" y="{y+14.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{kind}</text></g>')
+                f'<text x="{x+w/2}" y="{y+15.2}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{kind}</text></g>')
 
     def edge(self, a, b, side_a='r', side_b='l', gap=4):
         """Anchor points on two nodes for a connector."""
@@ -175,9 +192,9 @@ def _legend(self, vb, body):
             x, y = xr, top
         fill, ink, dash = BADGES[k]
         d = f' stroke="#545B64" stroke-width="1" stroke-dasharray="{dash}"' if dash else ''
-        out += (f'<rect x="{x}" y="{y-2}" width="74" height="20" rx="8" fill="{fill}"{d}/>'
-                f'<text x="{x+37}" y="{y+12.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{k}</text>'
-                f'<text x="{x+84}" y="{y+12.4}">{html.escape(self.tr(t), quote=False)}</text>')
+        out += (f'<rect x="{x}" y="{y-2}" width="82" height="21" rx="8" fill="{fill}"{d}/>'
+                f'<text x="{x+41}" y="{y+12.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{k}</text>'
+                f'<text x="{x+92}" y="{y+12.4}">{html.escape(self.tr(t), quote=False)}</text>')
         y += row + 2
     right_h = y - top if lines else 0
     if not lines:
@@ -228,8 +245,8 @@ def _svg(self, vb, title, desc, steps, extra_defs='', base=''):
     body = base + ''.join(f'<g data-s="{i+1}">{g}</g>' for i, g in enumerate(steps)) + ''.join(self.titles)
     leg, vb = _legend(self, vb, body)
     body += leg
-    return _place_badges(f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'
-            f'<defs>{extra_defs}</defs><g font-family="Inter, sans-serif">{body}</g></svg>', self.P, title)
+    return _place_badges(_floor(f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'
+            f'<defs>{extra_defs}</defs><g font-family="Inter, sans-serif">{body}</g></svg>'), self.P, title)
 Fig.svg = _svg
 
 # Step badges sit next to the label they number or on the step's line (owner 2026-12-28).

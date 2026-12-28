@@ -24,20 +24,20 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
         nodes += N('sql', g[2], ny(R1), 'db', 'SQLite ledger', fx=fx_pulse(1, 800))
         nodes += N('exp', g[3], ny(R1), 'watermark', 'Export with\nwatermark', fx=fx_pulse(2, 0))
         nodes += N('pull', c[0], ny(R1), 'sync', 'UsagePuller', fx=fx_pulse(2, 500))
-        nodes += N('api', c[1], ny(R1), 'deploy', 'Control API\ncursor per\nsource', fx=fx_pulse(2, 900))
-        nodes += N('pgl', c[2], ny(R1), 'postgres', 'PostgreSQL', fx=fx_pulse(2, 1300))
-        nodes += N('us', c[3], ny(R1), 'grpc', 'UsageService\nTLS, signed\ntokens', fx=fx_pulse(3, 0))
-        nodes += N('tp', p[0], ny(R2) + 8, 'tag', 'token_prices\n(versioned)')
-        nodes += N('fx', p[1], ny(R2) + 8, 'money', 'fx_rates')
+        nodes += N('api', c[1] - 4, ny(R1), 'deploy', 'Control API\ncursor per\nsource', fx=fx_pulse(2, 900))
+        nodes += N('pgl', c[2] - 8, ny(R1), 'postgres', 'PostgreSQL', fx=fx_pulse(2, 1300))
+        nodes += N('us', c[3] - 8, ny(R1), 'grpc', 'UsageService\nTLS, signed\ntokens', fx=fx_pulse(3, 0))
+        nodes += N('tp', p[0] + 6, ny(R2) + 8, 'tag', 'token_prices\n(versioned)')
+        nodes += N('fx', p[1] + 14, ny(R2) + 8, 'money', 'fx_rates')
         nodes += N('cj', p[2], ny(R2), 'cronjob', 'billing-rate')
         nodes += N('job', b[0], ny(R2), 'kotlin', 'rateUsageJob\none closed\nwindow', fx=fx_pulse(3, 700))
         nodes += N('pgi', b[1], ny(R2), 'postgres', 'PostgreSQL', fx=fx_pulse(3, 1100))
         nodes += N('inv', b[2], ny(R2), 'invoice', 'Invoice lines\nand invoice', fx=fx_pulse(3, 1500))
         nodes += N('pay', b[3], ny(R2), 'money', 'USD then KRW')
     elif part == 'b':
-        R3, R5 = 1, 205
-        base += F.box(1, R3, 786, 196, 'Invoice gate: checks in order', 'checklist', badge='EKS·GPU', note='Re-scored 2026-12-26')
-        base += F.box(1, R5, 786, 104, 'Relaunch and record', 'refresh')
+        R3, R5 = 1, 211
+        base += F.box(1, R3, 786, 202, 'Invoice gate: checks in order', 'checklist', badge='EKS·GPU', note='Re-scored 2026-12-26')
+        base += F.box(1, R5, 786, 110, 'Relaunch and record', 'refresh')
         gx = spread(1, 786, 6)
         top, bot = ny(R3), ny(R3) + 92
         checks = [('w', 'invoice', 'Window closed'), ('cu', 'timer', 'Caught up'), ('cr', 'calc', 'Counts resolved'),
@@ -59,9 +59,9 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
     else:
         R5, R4 = 1, 181
         base += F.box(1, R5, 786, 170, 'Invoice read', 'api')
-        base += F.box(1, R4, 257, 104, 'Cut short', 'scissors', badge='LOCAL')
-        base += F.box(265, R4, 257, 104, 'Lost record', 'warning', badge='DESIGN')
-        base += F.box(529, R4, 258, 104, 'Ingest gap', 'watermark', badge='LOCAL')
+        base += F.box(1, R4, 257, 110, 'Cut short', 'scissors', badge='LOCAL')
+        base += F.box(265, R4, 257, 110, 'Lost record', 'warning', badge='DESIGN')
+        base += F.box(529, R4, 258, 110, 'Ingest gap', 'watermark', badge='LOCAL')
         y5 = ny(R5)
         v5 = spread(1, 786, 3)
         nodes += N('tn', v5[0], y5 + 34, 'client', 'Tenant', fx=fx_pulse(1, 0))
@@ -89,7 +89,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
               + C('us', 'job', 'r', 't', color=U, fx=fx_draw(3, 400), via=[(778, P_['us'][1]), (778, R2 - 8), (P_['job'][0] + 18, R2 - 8), (P_['job'][0] + 18, P_['job'][1] - 21)]).replace(f'L{P_["job"][0]:.1f} {P_["job"][1]-21:.1f}"', '"')
               + C('job', 'pgi', color=U, fx=fx_draw(3, 900)) + C('pgi', 'inv', color=U, fx=fx_draw(3, 1300)) + C('inv', 'pay', color=U, fx=fx_draw(3, 1700))
               + C('cj', 'job', color=CTRL, fx=fx_draw(3, 300)) + F.num(*mid('pgl', 'us'), 3)
-              + F.pill(P_['us'][0] + 37, 122, 'LOCAL', steps='3'))
+              + F.pill(P_['us'][0] + 32, 122, 'LOCAL', steps='3'))
         lane = R2 + 27
         s3 += (f'<path d="M{P_["tp"][0]} {P_["tp"][1] - 21} L{P_["tp"][0]} {lane} L{P_["job"][0] - 12} {lane} L{P_["job"][0] - 12} {P_["job"][1] - 21}" fill="none" stroke="{U}" stroke-width="1.6" marker-end="url(#{F.P}-use)"' + fx_draw(3, 300) + '/>'
                + f'<path d="M{P_["fx"][0]} {P_["fx"][1] - 21} L{P_["fx"][0]} {lane}" fill="none" stroke="{U}" stroke-width="1.6"' + fx_draw(3, 300) + '/>')
@@ -112,8 +112,8 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
         s2 += F.num(P_['o1'][0] - 34, P_['o1'][1] - 14, 2)
         s3 = (C('ro', 'rl', color=BLOCK, fx=fx_draw(3, 0)) + C('rl', 'rr', color=CTRL, fx=fx_draw(3, 400)) + C('rr', 'rc2', color=CTRL, fx=fx_draw(3, 800))
               + C('rc2', 'irc', color=STATE, fx=fx_draw(3, 1200)) + F.num(*mid('rl', 'rr'), 3))
-        return F.svg('-8 -8 800 318', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
-    xm = (P_['iap'][0] + P_['tiv'][0]) / 2
+        return F.svg('-8 -8 800 330', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
+    xm = P_['iap'][0] + 62  # near Invoice API so the red note has room before the warning icon
     s1 = (C('tn', 'iap', color=REQ, fx=fx_draw(1, 0)) + f'<path d="M{P_["iap"][0] + 21} {P_["iap"][1]} L{xm} {P_["iap"][1]} L{xm} {P_["tiv"][1]} L{P_["tiv"][0] - 21:.1f} {P_["tiv"][1]}" fill="none" stroke="{REQ}" stroke-width="1.6" marker-end="url(#{F.P}-req)"{fx_draw(1, 400)}/>'
           + f'<path d="M{xm} {P_["iap"][1]} L{xm} {P_["dn"][1]} L{P_["dn"][0] - 21:.1f} {P_["dn"][1]}" fill="none" stroke="{BLOCK}" stroke-width="1.6" marker-end="url(#{F.P}-blk)"{fx_draw(1, 800)}/>'
           + f'<text x="{(P_["tn"][0] + P_["iap"][0]) / 2}" y="{P_["iap"][1] - 16}" font-size="12.8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="{INK}" text-anchor="middle">GET /invoices/{{tenant}}</text>'
@@ -122,7 +122,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
           + F.num(*mid('tn', 'iap'), 1))
     s2 = (C('f1a', 'f1b', color=STATE, fx=fx_draw(2, 0)) + C('f2a', 'f2b', color=BLOCK, fx=fx_draw(2, 0)) + C('f3a', 'f3b', color=BLOCK, fx=fx_draw(2, 0))
           + F.num(*mid('f1a', 'f1b'), 2) + F.num(*mid('f2a', 'f2b'), 2) + F.num(*mid('f3a', 'f3b'), 2))
-    return F.svg('-8 -8 800 294', title, desc, [s1, s2], F.allmarkers(), base=base)
+    return F.svg('-8 -8 800 300', title, desc, [s1, s2], F.allmarkers(), base=base)
 
 def build(tr=lambda s: s, title='', desc='', P='ga4a'):
     return build_part('a', tr, title, desc, P)
