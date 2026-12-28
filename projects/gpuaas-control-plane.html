@@ -89,6 +89,7 @@
             <li><a href="#serving" title="Serving and GPU sharing">Serving and GPU sharing</a></li>
             <li><a href="#isolation" title="Tenant isolation and quota">Tenant isolation and quota</a></li>
             <li><a href="#training-and-nodes" title="Training and node state">Training and node state</a></li>
+            <li><a href="#usage" title="Usage and invoice integrity">Usage and invoice integrity</a></li>
             <li><a href="#verification" title="Verification and experiment operations">Verification and experiment operations</a></li>
           </ul>
         </nav>
@@ -131,8 +132,26 @@
 
         <h2 id="serving">Serving and GPU sharing<a class="anchor" href="#serving" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/B-inference-tenancy-release.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/B-inference-tenancy-release.svg" alt="Inference tenancy and release diagram" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../assets/figures/gpuaas-project/serving-overview.en.svg" alt="Overview of serving: a Tenant request passes the API key, the Tenant policy and the in-flight cap in the Gateway, then reaches either a HoldCap gate with one shared vLLM Engine or a routing policy with Engines A and B." loading="lazy" width="768" height="310" style="width:100%;height:auto" />
+          <figcaption>Overview of serving. A Tenant request passes the Gateway checks and then one of two serving profiles.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/serving-admission.en.svg" alt="The Gateway checks in order: API key, Tenant policy and in-flight cap." loading="lazy" width="768" height="142" style="width:100%;height:auto" />
+          <figcaption>Gateway admission in order.</figcaption>
+        </figure>
+        <ol>
+          <li>The API key resolves to a Tenant.</li>
+          <li>The Tenant's token bucket limits the request rate.</li>
+          <li>The per-Tenant in-flight cap limits concurrent requests.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/serving-profiles.en.svg" alt="The shared Engine profile with HoldCap in front of one vLLM process on one A10G, and the multi-engine profile with a routing policy in front of Engines A and B on their own A10G." loading="lazy" width="768" height="418" style="width:100%;height:auto" />
+          <figcaption>The two serving profiles. The dashed gray line shows the GPU that each vLLM process runs on.</figcaption>
+        </figure>
+        <ol>
+          <li>Shared Engine profile: HoldCap holds a Standard request while another Standard request on that Engine is in prefill.<br>It refuses the request if the hold exceeds maxHold.</li>
+          <li>Multi-engine profile: a routing policy picks one of several Engines.<br>Each Engine runs on its own A10G.</li>
+        </ol>
         <ul>
           <li>Architecture explained: <a href="../writing/gpuaas-platform-architecture.html#inference">Inference and tenancy</a></li>
           <li>Design document: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/05_LLM_SERVING_GATEWAY.md" target="_blank" rel="noopener">05 LLM Serving Gateway</a></li>
@@ -147,8 +166,19 @@
         </ul>
         <h2 id="isolation">Tenant isolation and quota<a class="anchor" href="#isolation" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/D-usage-and-invoice-integrity.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/D-usage-and-invoice-integrity.svg" alt="Usage and invoice integrity diagram" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../assets/figures/gpuaas-project/isolation-overview.en.svg" alt="Tenant A and Tenant B Namespaces each carry a default-deny NetworkPolicy, Pod Security baseline, ResourceQuota, RBAC Role and admission policy. Traffic between them is blocked." loading="lazy" width="768" height="312" style="width:100%;height:auto" />
+          <figcaption>Overview of the Tenant boundary. Every Tenant Namespace carries the same objects and traffic between Tenants is denied.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/isolation-bundle.en.svg" alt="A Git template renders one Tenant bundle grouped as network, resources, permissions and admission." loading="lazy" width="768" height="160" style="width:100%;height:auto" />
+          <figcaption>The boundary is one bundle rendered from one template for each Tenant and committed to Git.</figcaption>
+        </figure>
+        <ol>
+          <li>Network: a default-deny NetworkPolicy.</li>
+          <li>Resources: a ResourceQuota for the Tenant.</li>
+          <li>Permissions: an RBAC Role scoped to the Tenant.</li>
+          <li>Admission: an admission policy and the Pod Security baseline standard.</li>
+        </ol>
         <ul>
           <li>Architecture explained: <a href="../writing/gpuaas-platform-architecture.html#inference">Inference and tenancy</a></li>
           <li>Design document: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/04_GPU_GOVERNANCE_AND_ISOLATION.md" target="_blank" rel="noopener">04 GPU Governance and Isolation</a></li>
@@ -163,8 +193,29 @@
         </ul>
         <h2 id="training-and-nodes">Training and node state<a class="anchor" href="#training-and-nodes" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/C-gpu-workload-recovery.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/C-gpu-workload-recovery.svg" alt="GPU workload recovery diagram" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../assets/figures/gpuaas-project/recovery-overview.en.svg" alt="The DCGM exporter and NodeHealth feed two lanes: the serving lane quarantines, displaces and starts an Engine on a healthy A10G, and the training lane retires the attempt, fences, re-admits through Kueue and resumes from a checkpoint." loading="lazy" width="768" height="388" style="width:100%;height:auto" />
+          <figcaption>Overview of GPU workload recovery. One fault signal feeds a serving lane and a training lane.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/recovery-serving.en.svg" alt="Serving lane from NodeHealth through quarantine and displacement to a new vLLM Engine on a healthy A10G that the Gateway sends requests to." loading="lazy" width="768" height="308" style="width:100%;height:auto" />
+          <figcaption>Serving lane.</figcaption>
+        </figure>
+        <ol>
+          <li>NodeHealth latches a DCGM fault signal such as Xid 79 and taints the node.<br>Pods without a matching toleration are no longer scheduled there.</li>
+          <li>Behind the opt-in <code>--gpu-fault-evict-serving</code> flag NodeHealth moves the serving Engine off the node.<br>A single-replica Deployment is rolled with a surge Pod and any other Deployment has the faulted Pod evicted.</li>
+          <li>The new Engine starts on a healthy A10G.</li>
+          <li>Once the new Engine is ready the Gateway sends requests to it.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/recovery-training.en.svg" alt="Training lane: a rank fault or a deactivated Workload retires the attempt, then a stop barrier, fencing, Kueue re-admission and resume from checkpoint." loading="lazy" width="768" height="298" style="width:100%;height:auto" />
+          <figcaption>Training lane. It is an independent recovery path and not a step after the serving lane.</figcaption>
+        </figure>
+        <ol>
+          <li>A rank fault or a Workload deactivated by NodeHealth ends the training attempt.<br>NodeHealth deactivates Workloads only behind the opt-in <code>--gpu-fault-evict-workloads</code> flag.</li>
+          <li>A stop barrier waits until every rank has stopped.</li>
+          <li>External fencing records that the machine is off.</li>
+          <li>Kueue re-admits the job and the new attempt resumes from the latest checkpoint on EFS.</li>
+        </ol>
         <ul>
           <li>Architecture explained: <a href="../writing/gpuaas-platform-architecture.html#recovery">GPU workload recovery</a></li>
           <li>Design document: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/03_GPU_NODE_LIFECYCLE.md" target="_blank" rel="noopener">03 GPU Node Lifecycle</a></li>
@@ -175,10 +226,57 @@
             </ul>
           </li>
         </ul>
+        <h2 id="usage">Usage and invoice integrity<a class="anchor" href="#usage" aria-label="Link to this section">#</a></h2>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/usage-overview.en.svg" alt="Usage records go from the Gateway SQLite ledger to the Control API PostgreSQL, the billing job and an invoice, then through five invoice gate checks to FINAL." loading="lazy" width="768" height="284" style="width:100%;height:auto" />
+          <figcaption>Overview of usage and invoicing. Usage records flow from the Gateway to billing and an invoice gate decides whether an invoice becomes final.</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/usage-ledger.en.svg" alt="Usage record, optional disk spool, SQLite ledger and watermark export in the Gateway, then UsagePuller, PostgreSQL and UsageService in the Control API." loading="lazy" width="768" height="140" style="width:100%;height:auto" />
+          <figcaption>Usage ledger.</figcaption>
+        </figure>
+        <ol>
+          <li>The Gateway writes one usage record per request of an identified Tenant.<br>The record passes an optional disk spool into a SQLite ledger.</li>
+          <li>The ledger is exported with a watermark.</li>
+          <li>The Control API pulls the records and stores them in PostgreSQL.</li>
+          <li>The Control API serves totals over gRPC and accepts only TLS connections and signed tokens.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/usage-rating.en.svg" alt="rateUsageJob reads totals from UsageService and rates them with token_prices and fx_rates into invoice lines and an invoice." loading="lazy" width="768" height="248" style="width:100%;height:auto" />
+          <figcaption>Rating.</figcaption>
+        </figure>
+        <ol>
+          <li>The billing job reads the totals of one closed window from UsageService.</li>
+          <li>rateUsageJob rates the window with versioned token prices and dated FX rates.</li>
+          <li>The job writes invoice lines and an invoice.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/usage-gate.en.svg" alt="Invoice gate checks in order: window closed, caught up, counts resolved, billed equals metered and FX rate fresh. Failed checks lead to OPEN, MISMATCH or not final; passing all leads to an immutable final invoice." loading="lazy" width="768" height="328" style="width:100%;height:auto" />
+          <figcaption>Invoice gate.</figcaption>
+        </figure>
+        <ol>
+          <li>The gate checks window closure, ingest completion, engine token counts, billed against metered totals and FX rate freshness in that order.</li>
+          <li>A failed check leaves the invoice OPEN, fails the run with a MISMATCH or leaves it reconciled but not final.</li>
+          <li>Only a reconciled invoice with every figure pinned becomes final.<br>A final invoice is immutable.</li>
+        </ol>
+        <ul>
+          <li>Architecture explained: <a href="../writing/gpuaas-platform-architecture.html#usage">Usage and invoice integrity</a></li>
+          <li>Design document: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/superpowers/specs/2026-12-12-billing-service-design.md" target="_blank" rel="noopener">Billing service design</a></li>
+        </ul>
         <h2 id="verification">Verification and experiment operations<a class="anchor" href="#verification" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/E-gitops-delivery-and-cost-safety.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/E-gitops-delivery-and-cost-safety.svg" alt="GitOps delivery and cost safety diagram" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../assets/figures/gpuaas-project/cost-overview.en.svg" alt="Session guards: session lease, TTL kill switch, GPU deadline, GPU work, destroy and residue census. Independent stops in AWS: EventBridge schedule with a Lambda reaper, a Scheduler deadline with an IAM role that scales the GPU group to zero, and AWS Budgets alerts." loading="lazy" width="768" height="270" style="width:100%;height:auto" />
+          <figcaption>Overview of cost safety for paid GPU sessions. Session guards run around GPU work and independent stops run in AWS.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/gpuaas-project/cost-session.en.svg" alt="Before GPU work a session lease, TTL kill switch and GPU deadline are set. After GPU work the cluster root is destroyed and a residue census decides between disarm and stays armed." loading="lazy" width="768" height="328" style="width:100%;height:auto" />
+          <figcaption>Session guards.</figcaption>
+        </figure>
+        <ol>
+          <li>Before any GPU work the session writes a lease, arms a TTL kill switch and sets a GPU deadline.</li>
+          <li>After GPU work the cluster root is destroyed.</li>
+          <li>A residue census queries every resource kind it covers.<br>The guards disarm only when every required check completes and finds nothing left.<br>Otherwise they stay armed.</li>
+        </ol>
         <ul>
           <li>Architecture explained: <a href="../writing/gpuaas-platform-architecture.html#gitops">GitOps delivery and cost safety</a></li>
           <li>Design document: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/09_AWS_INFRA_ARCHITECTURE.md" target="_blank" rel="noopener">09 AWS Infra Architecture</a></li>
@@ -194,6 +292,7 @@
           </li>
         </ul>
 
+        <p class="fig-credit"><small>Icons: AWS Architecture Icons; Kubernetes Icons Set (CC BY 4.0); NVIDIA GUI Icons (CC BY 4.0); CNCF artwork; techicons.dev.</small></p>
       </article>
     </main>
     <footer class="notranslate">

@@ -90,6 +90,7 @@
             <li><a href="#서빙" title="서빙과 GPU 공유">서빙과 GPU 공유</a></li>
             <li><a href="#격리" title="Tenant 격리와 Quota">Tenant 격리와 Quota</a></li>
             <li><a href="#학습과-node" title="학습과 Node 상태">학습과 Node 상태</a></li>
+            <li><a href="#사용량" title="사용량과 Invoice 무결성">사용량과 Invoice 무결성</a></li>
             <li><a href="#검증" title="검증과 실험 운영">검증과 실험 운영</a></li>
           </ul>
         </nav>
@@ -132,8 +133,26 @@
 
         <h2 id="서빙">서빙과 GPU 공유<a class="anchor" href="#서빙" aria-label="이 절로 가는 링크">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/B-inference-tenancy-release.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/B-inference-tenancy-release.svg" alt="추론 테넌시와 릴리스 그림" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../../assets/figures/gpuaas-project/serving-overview.svg" alt="Serving 개요입니다. Tenant 요청이 Gateway의 API key, Tenant 정책, In-flight 상한을 지나 HoldCap 게이트와 공유 vLLM Engine 하나 또는 Routing 정책과 Engine A와 B 중 한쪽으로 갑니다." loading="lazy" width="768" height="310" style="width:100%;height:auto" />
+          <figcaption>Serving 개요. Tenant 요청은 Gateway 검사를 지나 두 serving profile 중 하나로 간다.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/serving-admission.svg" alt="Gateway가 API key, Tenant 정책, In-flight 상한 순서로 검사합니다." loading="lazy" width="768" height="142" style="width:100%;height:auto" />
+          <figcaption>Gateway의 순서대로 하는 승인 검사.</figcaption>
+        </figure>
+        <ol>
+          <li>API key로 Tenant를 찾는다.</li>
+          <li>Tenant의 token bucket이 요청 속도를 제한한다.</li>
+          <li>Tenant별 In-flight 상한이 동시 요청 수를 제한한다.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/serving-profiles.svg" alt="A10G 하나의 vLLM 프로세스 하나 앞에 HoldCap을 둔 공유 Engine profile과 각자 A10G를 쓰는 Engine A와 B 앞에 Routing 정책을 둔 다중 Engine profile입니다." loading="lazy" width="768" height="418" style="width:100%;height:auto" />
+          <figcaption>두 serving profile. 회색 점선은 각 vLLM 프로세스가 도는 GPU를 가리킨다.</figcaption>
+        </figure>
+        <ol>
+          <li>공유 Engine profile: 같은 Engine에서 다른 Standard 요청이 prefill 중이면 HoldCap이 Standard 요청을 붙잡아 둔다.<br>붙잡은 시간이 maxHold를 넘으면 요청을 거절한다.</li>
+          <li>다중 Engine profile: Routing 정책이 여러 Engine 중 하나를 고른다.<br>Engine마다 전용 A10G에서 돈다.</li>
+        </ol>
         <ul>
           <li>아키텍처 설명: <a href="../writing/gpuaas-platform-architecture.html#inference">추론과 Tenant 관리</a></li>
           <li>설계 문서: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/05_LLM_SERVING_GATEWAY.md" target="_blank" rel="noopener">05 LLM Serving Gateway</a></li>
@@ -148,8 +167,19 @@
         </ul>
         <h2 id="격리">Tenant 격리와 Quota<a class="anchor" href="#격리" aria-label="이 절로 가는 링크">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/D-usage-and-invoice-integrity.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/D-usage-and-invoice-integrity.svg" alt="사용량과 청구서 무결성 그림" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../../assets/figures/gpuaas-project/isolation-overview.svg" alt="Tenant A와 Tenant B의 Namespace에 각각 기본 거부 NetworkPolicy, Pod Security baseline, ResourceQuota, RBAC Role, Admission 정책이 있고 둘 사이 트래픽은 막힙니다." loading="lazy" width="768" height="312" style="width:100%;height:auto" />
+          <figcaption>Tenant 경계 개요. Tenant마다 Namespace에 같은 객체가 놓이고 Tenant 간 트래픽은 거부된다.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/isolation-bundle.svg" alt="Git 템플릿이 네트워크, 자원, 권한, Admission으로 묶인 Tenant 묶음 하나를 만듭니다." loading="lazy" width="768" height="160" style="width:100%;height:auto" />
+          <figcaption>경계는 Tenant마다 같은 템플릿 하나로 만들어 Git에 커밋하는 묶음이다.</figcaption>
+        </figure>
+        <ol>
+          <li>네트워크: 기본 거부 NetworkPolicy.</li>
+          <li>자원: Tenant의 ResourceQuota.</li>
+          <li>권한: Tenant 범위의 RBAC Role.</li>
+          <li>Admission: Admission 정책과 Pod Security baseline 표준.</li>
+        </ol>
         <ul>
           <li>아키텍처 설명: <a href="../writing/gpuaas-platform-architecture.html#inference">추론과 Tenant 관리</a></li>
           <li>설계 문서: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/04_GPU_GOVERNANCE_AND_ISOLATION.md" target="_blank" rel="noopener">04 GPU Governance and Isolation</a></li>
@@ -164,8 +194,29 @@
         </ul>
         <h2 id="학습과-node">학습과 Node 상태<a class="anchor" href="#학습과-node" aria-label="이 절로 가는 링크">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/C-gpu-workload-recovery.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/C-gpu-workload-recovery.svg" alt="GPU 워크로드 복구 그림" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../../assets/figures/gpuaas-project/recovery-overview.svg" alt="DCGM exporter와 NodeHealth가 두 lane으로 이어집니다. Serving lane은 격리하고 옮겨 정상 A10G에 Engine을 띄우고 Training lane은 시도를 끝내고 Fencing 후 Kueue로 재승인해 checkpoint에서 재개합니다." loading="lazy" width="768" height="388" style="width:100%;height:auto" />
+          <figcaption>GPU Workload 복구 개요. 장애 신호 하나가 Serving lane과 Training lane으로 이어진다.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/recovery-serving.svg" alt="NodeHealth에서 격리와 이동을 거쳐 정상 A10G의 새 vLLM Engine으로 가고 Gateway가 그 Engine으로 요청을 보내는 Serving lane입니다." loading="lazy" width="768" height="308" style="width:100%;height:auto" />
+          <figcaption>Serving lane.</figcaption>
+        </figure>
+        <ol>
+          <li>NodeHealth가 Xid 79 같은 DCGM 장애 신호를 붙잡아 두고 Node에 taint를 단다.<br>맞는 toleration이 없는 Pod는 더 이상 그 Node에 배치되지 않는다.</li>
+          <li>opt-in <code>--gpu-fault-evict-serving</code> flag가 켜져 있으면 NodeHealth가 serving Engine을 그 Node에서 옮긴다.<br>replica가 하나인 Deployment는 surge Pod로 교체하고 그 밖의 Deployment는 장애 Pod를 evict한다.</li>
+          <li>새 Engine이 정상 A10G에서 뜬다.</li>
+          <li>새 Engine이 준비되면 Gateway가 그 Engine으로 요청을 보낸다.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/recovery-training.svg" alt="Rank 장애나 비활성화된 Workload가 시도를 끝내고 Stop barrier, Fencing, Kueue 재승인, checkpoint 재개로 이어지는 Training lane입니다." loading="lazy" width="768" height="298" style="width:100%;height:auto" />
+          <figcaption>Training lane. Serving lane 다음 단계가 아니라 따로 도는 복구 경로다.</figcaption>
+        </figure>
+        <ol>
+          <li>Rank 장애나 NodeHealth가 비활성화한 Workload가 학습 시도를 끝낸다.<br>NodeHealth는 opt-in <code>--gpu-fault-evict-workloads</code> flag가 켜져 있을 때만 Workload를 비활성화한다.</li>
+          <li>Stop barrier가 모든 rank가 멈출 때까지 기다린다.</li>
+          <li>외부 Fencing이 그 machine이 꺼졌다는 기록을 남긴다.</li>
+          <li>Kueue가 job을 재승인하고 새 시도는 EFS의 최신 checkpoint에서 재개한다.</li>
+        </ol>
         <ul>
           <li>아키텍처 설명: <a href="../writing/gpuaas-platform-architecture.html#recovery">GPU Workload 복구</a></li>
           <li>설계 문서: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/03_GPU_NODE_LIFECYCLE.md" target="_blank" rel="noopener">03 GPU Node Lifecycle</a></li>
@@ -176,10 +227,57 @@
             </ul>
           </li>
         </ul>
+        <h2 id="사용량">사용량과 Invoice 무결성<a class="anchor" href="#사용량" aria-label="이 절로 가는 링크">#</a></h2>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/usage-overview.svg" alt="사용량 기록이 Gateway의 SQLite 원장에서 Control API의 PostgreSQL, Billing job, Invoice로 가고 Invoice 게이트의 다섯 검사를 지나 FINAL이 됩니다." loading="lazy" width="768" height="284" style="width:100%;height:auto" />
+          <figcaption>사용량과 Invoice 개요. 사용량 기록은 Gateway에서 Billing으로 흐르고 Invoice 게이트가 Invoice를 FINAL로 할지 정한다.</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/usage-ledger.svg" alt="Gateway의 사용량 기록, 선택적 Disk spool, SQLite 원장, watermark Export와 Control API의 UsagePuller, PostgreSQL, UsageService입니다." loading="lazy" width="768" height="140" style="width:100%;height:auto" />
+          <figcaption>사용량 원장.</figcaption>
+        </figure>
+        <ol>
+          <li>Gateway가 식별된 Tenant의 요청마다 사용량 기록을 하나 쓴다.<br>기록은 선택적인 Disk spool을 거쳐 SQLite 원장에 들어간다.</li>
+          <li>원장은 watermark와 함께 Export된다.</li>
+          <li>Control API가 기록을 가져와 PostgreSQL에 저장한다.</li>
+          <li>Control API는 gRPC로 합계를 제공하고 TLS 연결과 서명 토큰만 받는다.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/usage-rating.svg" alt="rateUsageJob이 UsageService에서 합계를 읽고 token_prices와 fx_rates로 요율을 매겨 Invoice line과 Invoice를 만듭니다." loading="lazy" width="768" height="248" style="width:100%;height:auto" />
+          <figcaption>요율 계산.</figcaption>
+        </figure>
+        <ol>
+          <li>Billing job이 닫힌 기간 하나의 합계를 UsageService에서 읽는다.</li>
+          <li>rateUsageJob이 버전이 붙은 token 가격과 날짜가 붙은 환율로 그 기간에 요율을 매긴다.</li>
+          <li>job이 Invoice line과 Invoice를 쓴다.</li>
+        </ol>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/usage-gate.svg" alt="Invoice 게이트는 기간 마감, 수집 완료, Count 확인, 청구와 계량 일치, 환율 최신을 순서대로 검사합니다. 실패하면 OPEN, MISMATCH, FINAL 아님 중 하나가 되고 모두 통과하면 변경할 수 없는 FINAL Invoice가 됩니다." loading="lazy" width="768" height="328" style="width:100%;height:auto" />
+          <figcaption>Invoice 게이트.</figcaption>
+        </figure>
+        <ol>
+          <li>게이트는 기간 마감, 수집 완료, Engine token count, 청구 합계와 계량 합계의 일치, 환율의 최신 여부를 이 순서로 검사한다.</li>
+          <li>검사에 실패하면 Invoice가 OPEN으로 남거나 실행이 MISMATCH로 실패하거나 대사는 됐지만 FINAL이 아닌 상태로 남는다.</li>
+          <li>모든 값이 고정되고 대사를 마친 Invoice만 FINAL이 된다.<br>FINAL Invoice는 바꿀 수 없다.</li>
+        </ol>
+        <ul>
+          <li>아키텍처 설명: <a href="../writing/gpuaas-platform-architecture.html#usage">사용량과 Invoice 무결성</a></li>
+          <li>설계 문서: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/superpowers/specs/2026-12-12-billing-service-design.md" target="_blank" rel="noopener">Billing service design</a></li>
+        </ul>
         <h2 id="검증">검증과 실험 운영<a class="anchor" href="#검증" aria-label="이 절로 가는 링크">#</a></h2>
         <figure class="diagram">
-          <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/architecture/E-gitops-delivery-and-cost-safety.svg" target="_blank" rel="noopener"><img src="https://raw.githubusercontent.com/lkhun9311/gpu-platform-control-plane/main/docs/architecture/E-gitops-delivery-and-cost-safety.svg" alt="GitOps 배포와 비용 안전 그림" loading="lazy" style="width:100%;height:auto" /></a>
+          <img src="../../assets/figures/gpuaas-project/cost-overview.svg" alt="Session 가드는 Session lease, TTL kill switch, GPU 마감 시각, GPU 작업, 삭제, 잔여 자원 조사입니다. AWS 독립 정지 장치는 EventBridge 스케줄과 Lambda reaper, Scheduler 마감 시각과 GPU group을 0으로 줄이는 IAM role, AWS Budgets 알림입니다." loading="lazy" width="768" height="270" style="width:100%;height:auto" />
+          <figcaption>유료 GPU Session의 비용 보호 개요. Session 가드는 GPU 작업 앞뒤로 돌고 독립 정지 장치는 AWS에서 돈다.</figcaption>
         </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/gpuaas-project/cost-session.svg" alt="GPU 작업 전에 Session lease, TTL kill switch, GPU 마감 시각을 두고 GPU 작업 후 클러스터 root를 삭제한 다음 잔여 자원 조사로 해제와 계속 대기 중 하나를 정합니다." loading="lazy" width="768" height="328" style="width:100%;height:auto" />
+          <figcaption>Session 가드.</figcaption>
+        </figure>
+        <ol>
+          <li>GPU 작업 전에 Session이 lease를 쓰고 TTL kill switch를 걸고 GPU 마감 시각을 정한다.</li>
+          <li>GPU 작업이 끝나면 클러스터 root를 삭제한다.</li>
+          <li>잔여 자원 조사가 다루는 모든 자원 종류를 조회한다.<br>필수 검사가 모두 끝나고 남은 것이 없을 때만 가드를 해제한다.<br>그렇지 않으면 가드는 계속 대기한다.</li>
+        </ol>
         <ul>
           <li>아키텍처 설명: <a href="../writing/gpuaas-platform-architecture.html#gitops">GitOps 배포와 비용 보호</a></li>
           <li>설계 문서: <a href="https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/docs/09_AWS_INFRA_ARCHITECTURE.md" target="_blank" rel="noopener">09 AWS Infra Architecture</a></li>
@@ -195,6 +293,7 @@
           </li>
         </ul>
 
+        <p class="fig-credit"><small>아이콘: AWS Architecture Icons; Kubernetes Icons Set (CC BY 4.0); NVIDIA GUI Icons (CC BY 4.0); CNCF artwork; techicons.dev.</small></p>
       </article>
     </main>
     <footer class="notranslate">
