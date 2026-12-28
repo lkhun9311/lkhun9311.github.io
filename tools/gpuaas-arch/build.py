@@ -46,8 +46,10 @@ def zoom_html(key, C, ztr=lambda s: s):
         return ''
     out = f'<!-- fz:{key} -->'
     for (ns, svg), t in zip(fz.zooms(key, ztr), C.ZOOM_TEXT[key]):
-        nums = ''.join(f'<span class="fs-n">{n}</span>' for n in ns)
-        out += f'\n        <p class="fs-text">{nums}<span>{t}</span></p>\n        <figure class="diagram fs-frame">\n{svg}\n        </figure>'
+        # The zoom names the steps of the large figure it enlarges in words, so a bare coloured number is not left to explain itself (user question, 2026-12-29).
+        ns = [str(n) for n in ns]
+        lab = ztr('Step {n}').format(n=ns[0]) if len(ns) == 1 else ztr('Steps {a} and {b}').format(a=', '.join(ns[:-1]), b=ns[-1])
+        out += f'\n        <p class="fs-text"><span class="fs-step">{lab}</span><span>{t}</span></p>\n        <figure class="diagram fs-frame">\n{svg}\n        </figure>'
     return out + f'\n        <!-- /fz:{key} -->'
 
 def table(caption, head, rows, hot=None):
