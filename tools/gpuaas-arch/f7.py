@@ -1,53 +1,86 @@
 from lib import *
+from v9lib import LINE
 
-def spread(x, w, n, pad=10):
-    inner = w - 2 * pad
-    return [x + pad + inner / n * (i + 0.5) for i in range(n)]
+def card(x, y, w, h, lines, color=SITE, fs=13, bold_first=True, fx='', dash=False):
+    """A rounded card with centred lines of text; the first line is the name, the rest are values."""
+    d = ' stroke-dasharray="5 4"' if dash else ''
+    out = f'<g{fx}><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="#ffffff" stroke="{color}" stroke-width="1.4"{d}/>'
+    n = len(lines)
+    top = y + h / 2 - (n - 1) * 8.5 + 4.5
+    for i, t in enumerate(lines):
+        wgt = ' font-weight="600"' if (i == 0 and bold_first) else ''
+        out += f'<text x="{x + w / 2}" y="{top + i * 17}" font-size="{fs}"{wgt} fill="{INK}" text-anchor="middle">{html.escape(t, quote=False)}</text>'
+    return out + '</g>'
 
 def build_part(part, tr=lambda s: s, title='', desc='', P='ga7'):
-    """part 'a' draws the stream outcomes against a monthly budget, 'b' the exported trace spans and their alerts."""
+    """part 'a' draws the stream outcomes against two 30-day objectives, 'b' the exported trace spans and their alerts."""
     F = Fig(P, tr)
     base = ''
-    base += F.box(1, 1, 106, 170, 'Gateway', 'route', badge=None)
     N = F.node
     C = F.conn
-    ym, yt, yb = 65, 30, 100
-    nodes = N('gw', 54, ym, 'deploy', 'Gateway', fx=fx_pulse(1, 0))
-    a = spread(115, 672, 4)
-    xs = 111
+    T = lambda s: tr(s)
     if part == 'a':
-        base += F.box(115, 1, 672, 170, 'Lost streams against a monthly budget', 'bell', badge='DESIGN')
-        nodes += N('ser', a[0], ym, 'ledger', 'stream_outcomes_total', mono=True, fx=fx_pulse(1, 300))
-        nodes += N('pr', a[1], ym, 'prom', 'Prometheus', fx=fx_pulse(1, 600))
-        nodes += N('o1', a[2], yt, 'checklist', 'Completion\nobjective', fx=fx_pulse(2, 0))
-        nodes += N('o2', a[2], yb, 'timer', 'First-content\nobjective', fx=fx_pulse(2, 300))
-        nodes += N('al1', a[3], ym, 'bell', 'Budget burn\nalert', fx=fx_pulse(2, 700))
-        base += nodes
+        base += F.box(0, 0, 330, 236, 'Gateway', 'route')
+        base += F.box(346, 0, 438, 236, 'Prometheus rules', 'bell', badge='DESIGN')
+        base += N('gw', 56, 46, 'deploy', 'Gateway')
+        base += N('ser', 228, 46, 'ledger', 'gpuaas_gateway_\nstream_outcomes_total', mono=True, fs=12.8)
+        base += N('pr', 404, 96, 'prom', 'Prometheus')
+        # Outcome chips: a stream cut after its first token is now a lost stream.
+        oy = 150
+        chips = (card(110, oy, 92, 34, [T('completed')], color=SITE, bold_first=False)
+                 + card(218, oy, 92, 34, [T('lost stream')], color=BLOCK, bold_first=False)
+                 + f'<text x="264" y="{oy + 54}" font-size="13" fill="{BLOCK}" text-anchor="middle">{html.escape(T("200 sent, then cut"), quote=False)}</text>'
+                 + f'<text x="264" y="{oy + 70}" font-size="13" fill="{BLOCK}" text-anchor="middle">{html.escape(T("after the first token"), quote=False)}</text>')
+        # Two objectives over the same 30-day window, shown by one bracket.
+        cx0, cw = 476, 196
+        objs = (card(cx0, 36, cw, 50, [T('Completion'), T('99% target')])
+                + card(cx0, 106, cw, 50, [T('First content'), T('within 1.5s')]))
+        by = 172
+        brk = (f'<path d="M{cx0} {by - 6} L{cx0} {by} L{cx0 + cw} {by} L{cx0 + cw} {by - 6}" fill="none" stroke="#6b4a94" stroke-width="1.2"/>'
+               f'<text x="{cx0 + cw / 2}" y="{by + 18}" font-size="13" fill="#6b4a94" text-anchor="middle">{html.escape(T("over 30 days"), quote=False)}</text>')
+        base += N('al', 728, 78, 'bell', 'Budget burn\nalert', color=BLOCK)
         P_ = F.pos
-        def mid(a_, b_, dy=-14, dx=0):
-            return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
-        s1 = (C('gw', 'ser', 'r', 'l', color=USAGE, fx=fx_draw(1, 0)) + C('ser', 'pr', color=USAGE, fx=fx_draw(1, 400))
-              + F.num(*mid('ser', 'pr'), 1))
-        xb = (P_['pr'][0] + P_['o1'][0]) / 2
-        xc = (P_['o1'][0] + P_['al1'][0]) / 2
-        s2 = (C('pr', 'o1', 'r', 'l', color=USAGE, fx=fx_draw(2, 0), via=[(xb, P_['pr'][1]), (xb, P_['o1'][1])])
-              + C('pr', 'o2', 'r', 'l', color=USAGE, fx=fx_draw(2, 0), via=[(xb, P_['pr'][1]), (xb, P_['o2'][1])])
-              + C('o1', 'al1', 'r', 'l', color=BLOCK, fx=fx_draw(2, 500), via=[(xc, P_['o1'][1]), (xc, P_['al1'][1])])
-              + C('o2', 'al1', 'r', 'l', color=BLOCK, fx=fx_draw(2, 500), via=[(xc, P_['o2'][1]), (xc, P_['al1'][1])])
-              + F.num(xb + 14, P_['o1'][1] - 14, 2))
-        return F.svg('-8 -8 800 190', title, desc, [s1, s2], F.allmarkers(), base=base)
-    base += F.box(115, 1, 672, 170, 'Exported trace spans', 'trace')
-    nodes += N('otc', a[1] - 20, yt, 'otel', 'OTel collector', fx=fx_pulse(1, 0))
-    nodes += N('cnt', a[1] - 20, yb, 'pulse', 'Span counters', fx=fx_pulse(1, 300))
-    nodes += N('al2', a[2] + 40, yb, 'bell', 'Span export\nalerts', fx=fx_pulse(2, 0))
-    base += nodes
-    P_ = F.pos
-    xs2 = 165
-    s1 = (C('gw', 'otc', 'r', 'l', color=USAGE, fx=fx_draw(1, 0), via=[(xs2, P_['gw'][1]), (xs2, P_['otc'][1])])
-          + C('gw', 'cnt', 'r', 'l', color=USAGE, fx=fx_draw(1, 300), via=[(xs2, P_['gw'][1]), (xs2, P_['cnt'][1])])
-          + F.num(xs2 + 34, P_['otc'][1] - 14, 1))
-    s2 = C('cnt', 'al2', color=BLOCK, fx=fx_draw(2, 0)) + F.num((P_['cnt'][0] + P_['al2'][0]) / 2, P_['cnt'][1] - 14, 2)
-    return F.svg('-8 -8 800 190', title, desc, [s1, s2], F.allmarkers(), base=base)
+        # The chips and objectives join the focus map through invisible anchors at their centres.
+        F.pos['chips'] = (210, oy + 17, 34)
+        F.pos['obj'] = (cx0 + cw / 2, 96, 40)
+        s1 = (f'<path d="M{56 + 21} 63 L{228 - 21} 63" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 0)}/>'
+              + f'<path d="M228 {46 + 34 + 31 + 6} L228 {oy - 14} L156 {oy - 14} L156 {oy - 4}" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 300)}/>'
+              + f'<path d="M228 {oy - 14} L264 {oy - 14} L264 {oy - 4}" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 300)}/>'
+              + f'<path d="M{228 + 21} 63 L{360} 63 L{360} 113 L{404 - 25} 113" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 600)}/>'
+              + chips + F.num(142, 63, 1))
+        s2 = (f'<path d="M{404 + 21} 113 L{452} 113 L{452} 61 L{cx0 - 4} 61" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(2, 0)}/>'
+              + f'<path d="M{452} 113 L{452} 131 L{cx0 - 4} 131" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(2, 0)}/>'
+              + objs + brk
+              + f'<path d="M{cx0 + cw + 4} 61 L{690} 61 L{690} 95 L{728 - 25} 95" fill="none" stroke="{BLOCK}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-blk)"{fx_draw(2, 500)}/>'
+              + f'<text x="728" y="170" font-size="13" fill="{INK}" text-anchor="middle">{html.escape(T("if lost streams"), quote=False)}</text>'
+              + f'<text x="728" y="187" font-size="13" fill="{INK}" text-anchor="middle">{html.escape(T("spend the"), quote=False)}</text>'
+              + f'<text x="728" y="204" font-size="13" fill="{INK}" text-anchor="middle">{html.escape(T("budget too fast"), quote=False)}</text>'
+              + F.num(438, 113, 2))
+        return F.svg('-8 -8 800 252', title, desc, [s1, s2], F.allmarkers(), base=base)
+    base += F.box(0, 0, 330, 236, 'Gateway', 'route')
+    base += F.box(346, 0, 438, 236, 'Collector and configured alerts', 'trace')
+    base += N('gw', 56, 52, 'deploy', 'Gateway')
+    base += N('otc', 420, 52, 'otel', 'OTel collector')
+    # Three span counters: ended, exported and failed to export.
+    cy0 = 150
+    ctr = (f'<rect x="96" y="{cy0 - 30}" width="226" height="88" rx="8" fill="none" stroke="{LINE}" stroke-width="1.2"/>'
+           + card(102, cy0 - 18, 64, 36, [T('ended')], bold_first=False)
+           + card(172, cy0 - 18, 78, 36, [T('exported')], bold_first=False)
+           + card(256, cy0 - 18, 60, 36, [T('failed')], bold_first=False, color=BLOCK)
+           + f'<text x="212" y="{cy0 + 44}" font-size="13" fill="{INK}" text-anchor="middle">{html.escape(T("span counters"), quote=False)}</text>')
+    ax = 548
+    rules = (card(ax, 96, 236 - 8, 46, [T('failed > 0'), T('over 5 minutes')], color=BLOCK, dash=True)
+             + card(ax, 156, 236 - 8, 62, [T('ended − (exported + failed)'), T('> 2,560'), T('over 10 minutes')], color=BLOCK, dash=True))
+    F.pos['ctr'] = (212, cy0, 40)
+    s1 = (f'<path d="M{56 + 21} 69 L{420 - 25} 69" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 0)}/>'
+          + f'<path d="M56 {52 + 34 + 22} L56 {cy0} L{96 - 4} {cy0}" fill="none" stroke="{USAGE}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 300)}/>'
+          + f'<text x="150" y="60" font-size="13" fill="{INK}" text-anchor="middle">{html.escape(T("exported spans"), quote=False)}</text>'
+          + ctr + F.num(236, 69, 1))
+    tx = ax - 40
+    s2 = (f'<path d="M{322 + 4} {cy0 + 14} L{tx} {cy0 + 14} L{tx} 119 L{ax - 4} 119" fill="none" stroke="{BLOCK}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-blk)"{fx_draw(2, 0)}/>'
+          + f'<path d="M{tx} {cy0 + 14} L{tx} 187 L{ax - 4} 187" fill="none" stroke="{BLOCK}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-blk)"{fx_draw(2, 300)}/>'
+          + rules + F.num((322 + tx) / 2, cy0 + 14, 2))
+    return F.svg('-8 -8 800 252', title, desc, [s1, s2], F.allmarkers(), base=base)
 
 def build(tr=lambda s: s, title='', desc='', P='ga7'):
     return build_part('a', tr, title, desc, P)

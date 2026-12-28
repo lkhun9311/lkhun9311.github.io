@@ -2,7 +2,7 @@
 import sys, os, re, html
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v9lib
-from v9lib import Fig as _Fig, INK, GRAY, BADGE, MONO
+from v9lib import Fig as _Fig, INK, GRAY, BADGE, MONO, LINE
 
 STORAGE = v9lib.STORAGE
 ARCH = os.path.join(STORAGE, 'gpuaas/architecture/2026-12-13-v9/src/arch.py')
@@ -19,7 +19,8 @@ ICONS = _ns['ICONS']
 ICONS['kotlin'] = os.path.join(STORAGE, 'gpuaas/architecture/2026-12-13-v9/src/kotlin.svg')
 
 REQ, USAGE, CTRL, BLOCK, STATE = '#1A73E8', '#ED7100', '#8C4FFF', '#D13212', '#01A88D'
-SITE = '#1f5fa8'
+SITE = '#326ce5'
+HALO = '#fdf9f3'
 FADE_INK = '#7d7589'
 BADGES = {'EKS·GPU': ('#3F8624', '#FFFFFF', None), 'EKS·CPU': ('#ED7100', '#FFFFFF', None),
           'LOCAL': ('#1A73E8', '#FFFFFF', None), 'DESIGN': ('#FFFFFF', '#545B64', '3 2')}
@@ -39,6 +40,23 @@ class Fig(_Fig):
         self.syms = SHARED
         self.pos = {}
         self.tr = tr
+        self.titles = []
+
+    def sym(self, name, color=SITE):
+        """A symbol whose dark generic ink is repainted in the meaning colour (icons are never left dark)."""
+        key = (name, color)
+        if key in self.syms:
+            return self.syms[key][0]
+        sid = super().sym(name, color)
+        body = self.syms[key][1]
+        for ink in ('#232F3D', '#232F3E', '#242F3E', '#232f3e', '#3a3340', '#3A3340'):
+            body = body.replace(ink, color)
+        self.syms[key] = (sid, body)
+        return sid
+
+    def badge(self, x, y, n):
+        return (f'<g data-badge="{n}"><circle cx="{x}" cy="{y}" r="11" fill="{BADGE}"/>'
+                f'<text x="{x}" y="{y+4.6}" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">{n}</text></g>')
 
     def ic(self, name):
         v = ICONS.get(name, name)
@@ -46,34 +64,46 @@ class Fig(_Fig):
             return v[3:]
         return v
 
-    def node(self, key, cx, y, icon, name, sub='', fade=False, fx='', size=34, fs=12, mono=False):
+    def node(self, key, cx, y, icon, name, sub='', fade=False, fx='', size=34, fs=13, mono=False, color=None):
         """An icon node; the centre of its icon is kept under key so lines can join it."""
         self.pos[key] = (cx, y + size / 2, size)
         v = self.ic(icon)
-        col = INK
+        col = color or (BLOCK if icon == 'warning' else SITE)
         use = f'<use href="#{self.sym(v, col)}" x="{cx-size/2}" y="{y}" width="{size}" height="{size}"{fx}/>'
         fam = f' font-family="{MONO}" font-size="{fs-0.5}"' if mono else f' font-size="{fs}"'
         tcol = FADE_INK if fade else INK
         lines = self.tr(name).split('\n')
         txt = ''
         for i, ln in enumerate(lines):
-            txt += f'<text x="{cx}" y="{y+size+15+i*14}"{fam} fill="{tcol}" text-anchor="middle">{html.escape(ln, quote=False)}</text>'
-        g = f'<g>{use}{txt}</g>'
+            txt += f'<text x="{cx}" y="{y+size+16+i*15.5}"{fam} fill="{tcol}" text-anchor="middle">{html.escape(ln, quote=False)}</text>'
+        g = f'<g data-fk="{key}">{use}{txt}</g>'
         return f'<g opacity="0.5">{g}</g>' if fade else g
 
-    def box(self, x, y, w, h, title, icon, color=SITE, fade=False, dash=False, logo=False, badge=None):
+    def box(self, x, y, w, h, title, icon, color=SITE, fade=False, dash=False, logo=False, badge=None, note=None):
         out = self.frame(x, y, w, h, color, self.ic(icon), self.tr(title), dash=dash, logo=logo)
-        if badge:
-            out += self.pill(x + w - 8, y + 5, badge)
+        # The frame title is drawn last with a halo, so a line that passes behind it never runs through the letters.
+        m = re.search(r'<text x="[^"]+" y="[^"]+" font-size="13" fill="[^"]+"><tspan font-weight="600">.*?</tspan></text>$', out)
+        if m and not fade:
+            self.titles.append(m.group(0).replace('<text ', f'<text stroke="{HALO}" stroke-width="5" stroke-linejoin="round" paint-order="stroke" ', 1))
+            out = out[:m.start()]
+        # badge is one kind or a tuple of kinds drawn from the right; note is a short red text left of the pills.
+        kinds = [badge] if isinstance(badge, str) else list(badge or [])
+        for i, kind in enumerate(kinds):
+            out += self.pill(x + w - 8 - 80 * i, y + 4, kind, area=(x, y, w, h))
+        if note:
+            out += (f'<text x="{x + w - 8 - 80 * len(kinds)}" y="{y + 18}" font-size="13" font-weight="700" fill="{BLOCK}" '
+                    f'text-anchor="end">{html.escape(self.tr(note), quote=False)}</text>')
         return f'<g opacity="0.5">{out}</g>' if fade else out
 
-    def pill(self, xr, y, kind):
+    def pill(self, xr, y, kind, steps=None, area=None):
+        """A badge pill; its focus steps are given by steps or taken from the nodes inside area."""
         fill, ink, dash = BADGES[kind]
-        w, h = 56, 16
+        w, h = 74, 20
         x = xr - w
         d = f' stroke="#545B64" stroke-width="1" stroke-dasharray="{dash}"' if dash else ''
-        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}"{d}/>'
-                f'<text x="{x+w/2}" y="{y+11.2}" font-size="9.5" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{kind}</text>')
+        spec = f's:{steps}' if steps is not None else ('b:%g,%g,%g,%g' % area if area else 's:')
+        return (f'<g data-fz="{spec}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}"{d}/>'
+                f'<text x="{x+w/2}" y="{y+14.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{kind}</text></g>')
 
     def edge(self, a, b, side_a='r', side_b='l', gap=4):
         """Anchor points on two nodes for a connector."""
@@ -107,23 +137,78 @@ def fx_pulse(k, d=0):
 LEGEND = [(REQ, 'Request'), (USAGE, 'Data or usage record'), (CTRL, 'Control or recovery action'),
           (BLOCK, 'Fault or refusal'), (STATE, 'Recorded state')]
 
+BADGE_LEGEND = [('EKS·GPU', 'Ran on EKS with a GPU'), ('EKS·CPU', 'Ran on EKS with CPU nodes only'),
+                ('LOCAL', 'Ran on kind on one machine'), ('DESIGN', 'Built or registered, not run end to end')]
+
 def _legend(self, vb, body):
-    """A one-row legend of the connector colours the figure uses, drawn below it."""
+    """A vertical legend below the figure: the connector colours the figure uses, then the badges it shows."""
     used = [(c, t) for c, t in LEGEND if f'stroke="{c}"' in body]
+    kinds = [(k, t) for k, t in BADGE_LEGEND if f'>{k}</text>' in body]
     x0, y0, w, h = [float(v) for v in vb.split()]
-    y = y0 + h + 4
-    out = f'<g font-size="11" fill="{INK}" opacity="0.9">'
+    row = 21
+    y = y0 + h + 8
+    out = f'<g font-size="13" fill="{INK}">'
     x = 4
+    mk = {REQ: "req", USAGE: "use", CTRL: "ctl", BLOCK: "blk", STATE: "sta"}
     for c, t in used:
-        lab = self.tr(t)
-        out += f'<path d="M{x} {y+6} L{x+22} {y+6}" stroke="{c}" stroke-width="1.8" fill="none" marker-end="url(#{self.P}-{ {REQ:"req",USAGE:"use",CTRL:"ctl",BLOCK:"blk",STATE:"sta"}[c] })"/>'
-        out += f'<text x="{x+28}" y="{y+10}">{html.escape(lab, quote=False)}</text>'
-        x += 28 + sum(11.5 if ord(ch) > 0x2e80 else 6.2 for ch in lab) + 16
+        out += f'<path d="M{x} {y+7} L{x+30} {y+7}" stroke="{c}" stroke-width="1.8" fill="none" marker-end="url(#{self.P}-{mk[c]})"/>'
+        out += f'<text x="{x+42}" y="{y+11.5}">{html.escape(self.tr(t), quote=False)}</text>'
+        y += row
+    for k, t in kinds:
+        fill, ink, dash = BADGES[k]
+        d = f' stroke="#545B64" stroke-width="1" stroke-dasharray="{dash}"' if dash else ''
+        out += (f'<rect x="{x}" y="{y-2}" width="74" height="20" rx="8" fill="{fill}"{d}/>'
+                f'<text x="{x+37}" y="{y+12.4}" font-size="12.8" font-weight="700" fill="{ink}" text-anchor="middle" letter-spacing="0.2">{k}</text>'
+                f'<text x="{x+84}" y="{y+12.4}">{html.escape(self.tr(t), quote=False)}</text>')
+        y += row + 2
+    if 'stroke-dasharray="5 4"' in body:
+        out += (f'<path d="M{x} {y+7} L{x+24} {y+7}" stroke="{LINE}" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>'
+                f'<path d="M{x+24} {y+3} L{x+31} {y+7} L{x+24} {y+11} Z" fill="{LINE}"/>')
+        out += f'<text x="{x+42}" y="{y+11.5}">{html.escape(self.tr("Dashed arrow: conditional path"), quote=False)}</text>'
+        y += row
+        used = used + [None]
     out += '</g>'
-    return out, f'{x0:g} {y0:g} {w:g} {h+26:g}'
+    return out, f'{x0:g} {y0:g} {w:g} {h + 14 + row * len(used) + (row + 2) * len(kinds):g}'
+
+def _path_ends(d):
+    nums = [float(v) for v in re.findall(r'-?\d+(?:\.\d+)?', d)]
+    pts = list(zip(nums[0::2], nums[1::2]))
+    return (pts[0], pts[-1]) if pts else ()
+
+def _focus_map(self, steps):
+    """For each node key, the steps whose arrows start or end at it (the arrow ends are matched against the node boxes)."""
+    hit = {k: set() for k in self.pos}
+    for i, g in enumerate(steps):
+        for d in re.findall(r'<path d="([^"]+)"[^>]*marker-end', g):
+            for px, py in _path_ends(d):
+                for k, (cx, cy, sz) in self.pos.items():
+                    if abs(px - cx) <= sz / 2 + 10 and abs(py - cy) <= sz / 2 + 10:
+                        hit[k].add(i + 1)
+    return hit
+
+def _tag_focus(self, base, steps):
+    """Marks every static node, label, pill and connector with data-f so that figplay dims them except while their steps play."""
+    hit = _focus_map(self, steps)
+    fmt = lambda st: ' '.join(str(v) for v in sorted(st)) or ''
+    base = re.sub(r'data-fk="([^"]+)"', lambda m: f'data-f="{fmt(hit.get(m.group(1), set()))}"', base)
+    def pill(m):
+        spec = m.group(1)
+        if spec.startswith('s:'):
+            return f'data-f="{spec[2:].strip()}"'
+        x, y, w, h = [float(v) for v in spec[2:].split(',')]
+        st = set()
+        for k, (cx, cy, sz) in self.pos.items():
+            if x <= cx <= x + w and y <= cy <= y + h:
+                st |= hit[k]
+        return f'data-f="{fmt(st)}"'
+    base = re.sub(r'data-fz="([^"]+)"', pill, base)
+    # A connector with no step belongs to no story and dims with the unused nodes.
+    base = re.sub(r'<path (?![^>]*data-f)(?![^>]*data-draw)([^>]*marker-end)', r'<path data-f="" \1', base)
+    return base
 
 def _svg(self, vb, title, desc, steps, extra_defs='', base=''):
-    body = base + ''.join(f'<g data-s="{i+1}">{g}</g>' for i, g in enumerate(steps))
+    base = _tag_focus(self, base, steps)
+    body = base + ''.join(f'<g data-s="{i+1}">{g}</g>' for i, g in enumerate(steps)) + ''.join(self.titles)
     leg, vb = _legend(self, vb, body)
     body += leg
     return (f'<svg viewBox="{vb}" role="img" aria-labelledby="{self.P}-t {self.P}-d" class="figure-svg"><title id="{self.P}-t">{title}</title><desc id="{self.P}-d">{desc}</desc>'

@@ -24,7 +24,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga5'):
         nodes += N('gha', a[2], ny(R1), 'gha', 'GitHub Actions', fx=fx_pulse(1, 700))
         nodes += N('role', a[3], ny(R1), 'iamrole', 'Push role', fx=fx_pulse(1, 1000))
         nodes += N('ecr', a[4], ny(R1), 'ecr', 'ECR', fx=fx_pulse(1, 1300))
-        nodes += N('pin', a[5] + 14, ny(R1), 'commit', 'Digest pin\n(deploy branch)', fx=fx_pulse(2, 0))
+        nodes += N('pin', a[5] + 14, ny(R1), 'commit', 'Digests\n(deploy branch)', fx=fx_pulse(2, 0))
         nodes += N('argo', a[6], ny(R1), 'argo', 'Argo CD', fx=fx_pulse(2, 500))
         nodes += N('eks', a[7], ny(R1), 'eks', 'EKS cluster', fx=fx_pulse(2, 1000))
         r = spread(1, 490, 3)
@@ -36,7 +36,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga5'):
         nodes += N('pod', q[1], ny(R2), 'pod', 'Running Pod', fx=fx_pulse(3, 1200))
         base += nodes
         P_ = F.pos
-        def mid(a_, b_, dy=-14, dx=0):
+        def mid(a_, b_, dy=0, dx=0):
             return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
         s1 = (C('dev', 'gh', color=D, fx=fx_draw(1, 0)) + C('gh', 'gha', color=D, fx=fx_draw(1, 300)) + C('gha', 'role', color=D, fx=fx_draw(1, 700))
               + C('role', 'ecr', color=D, fx=fx_draw(1, 1000)) + F.num(*mid('dev', 'gh'), 1))
@@ -45,42 +45,58 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga5'):
         s3 = (C('ca', 'cb', color=D, fx=fx_draw(3, 0)) + C('cb', 'rev', color=D, fx=fx_draw(3, 400)) + C('rev', 'ar2', color=D, fx=fx_draw(3, 800))
               + C('ar2', 'pod', color=D, fx=fx_draw(3, 1200)) + F.num(*mid('cb', 'rev'), 3))
         return F.svg('-8 -8 800 236', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
-    R3, R4 = 1, 173
-    base += F.box(1, R3, 400, 104, 'Session guards: before GPU work', 'timer', badge='EKS·GPU')
-    base += F.box(408, R3, 379, 164, 'Session guards: after GPU work', 'timer')
-    base += F.box(1, R4, 786, 104, 'Independent safeguards in AWS', 'power')
-    s = spread(1, 400, 4)
-    top = ny(R3)
-    nodes = N('ls', s[0], top, 'ssm', 'Session lease', fx=fx_pulse(1, 0))
-    nodes += N('ks', s[1], top, 'timer', 'Kill switch', fx=fx_pulse(1, 400))
-    nodes += N('dl', s[2], top, 'scheduler', 'GPU deadline', fx=fx_pulse(1, 800))
-    nodes += N('gw', s[3], top, 'g5', 'GPU work', fx=fx_pulse(1, 1200))
-    u = spread(408, 379, 3)
-    nodes += N('des', u[0], top, 'terraform', 'Destroy', fx=fx_pulse(2, 0))
-    nodes += N('cen', u[1], top, 'search', 'Residue census', fx=fx_pulse(2, 500))
-    nodes += N('dis', u[2], top, 'checklist', 'Pass: Disarm', fx=fx_pulse(2, 1000))
-    nodes += N('arm', u[2], top + 70, 'warning', 'Fail: Stays armed', fx=fx_pulse(2, 1300))
-    i = spread(1, 786, 7)
-    iy = ny(R4)
-    nodes += N('evb', i[0], iy, 'evrule', 'EventBridge', fx=fx_pulse(3, 0))
-    nodes += N('rea', i[1], iy, 'lambda', 'Session reaper', fx=fx_pulse(3, 400))
-    nodes += N('lea', i[2], iy, 'leases', 'Leases expired', fx=fx_pulse(3, 800))
-    nodes += N('bud', i[3], iy, 'budgets', 'AWS Budgets\n(notify only)', fx=fx_pulse(3, 1200))
-    nodes += N('sch', i[4], iy, 'scheduler', 'Scheduler', fx=fx_pulse(3, 0))
-    nodes += N('iam', i[5], iy, 'iamrole', 'IAM role', fx=fx_pulse(3, 400))
-    nodes += N('ngz', i[6], iy, 'ng', 'GPU group to zero', fx=fx_pulse(3, 800))
+    # Part b: the guards of one session around its paid GPU time, then three stops in AWS that work without the session.
+    from f7 import card
+    T = tr
+    base += F.box(0, 0, 784, 196, 'Session script', 'cronjob')
+    base += F.box(10, 36, 280, 150, 'Before GPU work', 'timer', badge='EKS·GPU')
+    base += F.box(424, 36, 350, 150, 'After GPU work', 'timer')
+    top = 92
+    nodes = N('ls', 60, top, 'ssm', 'Session lease', fx=fx_pulse(1, 0))
+    nodes += N('ks', 150, top, 'timer', 'TTL kill\nswitch', fx=fx_pulse(1, 400))
+    nodes += N('dl', 240, top, 'scheduler', 'GPU deadline', fx=fx_pulse(1, 800))
+    nodes += N('gw', 357, top, 'gpucard', 'Paid GPU\nwork', fx=fx_pulse(1, 1200))
+    nodes += N('des', 472, top, 'terraform', 'Destroy\ncluster root', fx=fx_pulse(2, 0))
+    nodes += N('cen', 556, top, 'search', 'Residue\ncensus', fx=fx_pulse(2, 400))
+    nodes += N('dis', 742, 48, 'checklist', 'Disarm', fx=fx_pulse(2, 800))
+    nodes += N('arm', 742, 108, 'warning', 'Stays\narmed', fx=fx_pulse(2, 1100))
+    # Three independent stops, one per row, each ending in what it does.
+    R = 212
+    base += F.box(0, R, 784, 196, 'Independent stops in AWS', 'power')
+    base += F.box(0, R + 208, 784, 96, 'Notification only', 'bell')
+    xs = [80, 340, 600]
+    ya, yb, yc = R + 40, R + 122, R + 242
+    nodes += N('evb', xs[0], ya, 'evrule', 'EventBridge', fx=fx_pulse(3, 0))
+    nodes += N('rea', xs[1], ya, 'lambda', 'Session reaper', fx=fx_pulse(3, 200))
+    nodes += N('lea', xs[2], ya, 'leases', 'Expired leases', fx=fx_pulse(3, 400))
+    nodes += N('sch', xs[0], yb, 'scheduler', 'Scheduler\ndeadline', fx=fx_pulse(3, 600))
+    nodes += N('iam', xs[1], yb, 'iamrole', 'IAM role', fx=fx_pulse(3, 800))
+    nodes += N('ngz', xs[2], yb, 'ng', 'GPU group\nto zero', fx=fx_pulse(3, 1000))
+    nodes += N('bud', xs[0], yc, 'budgets', 'AWS Budgets', fx=fx_pulse(3, 1200))
     base += nodes
     P_ = F.pos
-    def mid(a_, b_, dy=-14, dx=0):
+    def mid(a_, b_, dy=0, dx=0):
         return ((P_[a_][0] + P_[b_][0]) / 2 + dx, P_[a_][1] + dy)
+    # Outcome text sits to the right of each row, where the row says what it stops.
+    out = lambda y, t: f'<text x="420" y="{y}" font-size="13" fill="{INK}">{html.escape(T(t), quote=False)}</text>'
+    F.pos['bcard'] = (430, yc + 17, 40)
+    yd = (P_['dis'][1] + P_['arm'][1]) / 2
+    fork = P_['cen'][0] + 40
     s1 = (C('ls', 'ks', color=D, fx=fx_draw(1, 0)) + C('ks', 'dl', color=D, fx=fx_draw(1, 400)) + C('dl', 'gw', color=D, fx=fx_draw(1, 800))
           + F.num(*mid('ls', 'ks'), 1))
-    s2 = (C('gw', 'des', color=D, fx=fx_draw(2, 0)) + C('des', 'cen', color=D, fx=fx_draw(2, 400)) + C('cen', 'dis', color=D, fx=fx_draw(2, 800))
-          + f'<path d="M{(P_["cen"][0] + P_["dis"][0]) / 2} {P_["cen"][1]} L{(P_["cen"][0] + P_["dis"][0]) / 2} {P_["arm"][1]} L{P_["arm"][0] - 25} {P_["arm"][1]}" fill="none" stroke="{BLOCK}" stroke-width="1.6" marker-end="url(#{F.P}-blk)"{fx_draw(2, 1200)}/>'
+    s2 = (C('gw', 'des', color=D, fx=fx_draw(2, 0)) + C('des', 'cen', color=D, fx=fx_draw(2, 300))
+          + f'<path d="M{P_["cen"][0] + 21} {P_["cen"][1]} L{fork} {P_["cen"][1]} L{fork} {P_["dis"][1]} L{P_["dis"][0] - 25} {P_["dis"][1]}" fill="none" stroke="{D}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-ctl)"{fx_draw(2, 600)}/>'
+          + f'<path d="M{fork} {P_["cen"][1]} L{fork} {P_["arm"][1]} L{P_["arm"][0] - 25} {P_["arm"][1]}" fill="none" stroke="{BLOCK}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-blk)"{fx_draw(2, 900)}/>'
+          + f'<text x="{fork + 8}" y="{P_["dis"][1] + 17}" font-size="13" fill="{INK}">{html.escape(T("every check done,"), quote=False)}</text>'
+          + f'<text x="{fork + 8}" y="{P_["dis"][1] + 33}" font-size="13" fill="{INK}">{html.escape(T("nothing left"), quote=False)}</text>'
+          + f'<text x="{fork + 8}" y="{P_["arm"][1] + 17}" font-size="13" fill="{BLOCK}">{html.escape(T("otherwise"), quote=False)}</text>'
           + F.num(*mid('des', 'cen'), 2))
-    s3 = (C('evb', 'rea', color=D, fx=fx_draw(3, 0)) + C('rea', 'lea', color=D, fx=fx_draw(3, 400)) + C('sch', 'iam', color=D, fx=fx_draw(3, 800))
-          + C('iam', 'ngz', color=D, fx=fx_draw(3, 1200)) + F.num(*mid('evb', 'rea'), 3))
-    return F.svg('-8 -8 800 296', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
+    s3 = (C('evb', 'rea', color=D, fx=fx_draw(3, 0)) + C('rea', 'lea', color=D, fx=fx_draw(3, 200))
+          + C('sch', 'iam', color=D, fx=fx_draw(3, 600)) + C('iam', 'ngz', color=D, fx=fx_draw(3, 800))
+          + f'<path d="M{xs[0] + 25} {P_["bud"][1]} L{250 - 4} {P_["bud"][1]}" fill="none" stroke="{D}" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#{F.P}-ctl)"{fx_draw(3, 1200)}/>'
+          + card(250, P_['bud'][1] - 25, 330, 50, [T('Alerts at 10, 80 and 100%'), T('of $30 a month')], color=D, dash=True)
+          + F.num(*mid('evb', 'rea'), 3) + F.num(*mid('sch', 'iam'), 3))
+    return F.svg('-8 -8 800 532', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
 
 def build(tr=lambda s: s, title='', desc='', P='ga5'):
     return build_part('a', tr, title, desc, P)

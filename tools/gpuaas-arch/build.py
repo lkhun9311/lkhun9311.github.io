@@ -150,7 +150,7 @@ def assemble(lang, C, figs, body, out_path, tpl_path, old):
     open(out_path, 'w', encoding='utf-8').write(t)
 
 FIGMETA = [
-    (f1, 'ga1', 'The GPUaaS platform: tenants, the Gateway, the Control API, Billing, the Operator, Kueue and the managed services in one AWS account', 'Six numbered paths of the platform overview: the request path, usage ingest, rating and the invoice gate, engine reconcile and training admission, image publish and GitOps sync, and the GPU deadline.'),
+    (f1, 'ga1', 'The GPUaaS platform in one AWS account: one cluster per session, the CPU and GPU node zones, and the services kept between sessions', 'Six stories in turn: the Gateway request path, usage ingest, rating and the invoice gate, engine reconcile and training admission, image publish with GitOps sync and NAT egress, and the GPU deadline.'),
     (f2, 'ga2', 'Two serving profiles behind one Gateway', 'A request passes the API key, token bucket and in-flight cap and then either a HoldCap prefill gate before one shared vLLM Engine or a routing policy over several Engines.'),
     (f3, 'ga3', 'A GPU fault signal and the serving lane that quarantines the node and replaces the Engine', 'A DCGM fatal signal is latched by NodeHealth, which taints the node. The serving lane displaces Pods and surges a new Engine on a healthy A10G before traffic returns.'),
     (f4, 'ga4a', 'From a usage record to the billing job and its invoice', 'The Gateway writes usage records through a spool into a SQLite ledger, the Control API pulls them into PostgreSQL and Billing rates a closed window with the versioned prices and writes an invoice.'),
@@ -161,7 +161,7 @@ FIGMETA = [
     (f6b, 'ga6b', 'Delegated routing through an endpoint picker, model download and a Triton engine', 'A Gateway asks an endpoint picker that the Operator manages for the Engine Pod to dial. A model-fetch container downloads a Tenant model with a credential the Engine never holds. The controller renders a Triton engine as a Deployment, and no such engine has run on a GPU.'),
     (f7, 'ga7', 'Gateway stream outcomes with a monthly budget alert', 'The Gateway counts streams by outcome against two objectives and a burn alert.'),
  (f2b, 'ga2b', 'The Tenant boundary, release through Git and the Gateway HA profile', 'A Tenant boundary bundle, a release path through Git with a canary split and an SLO gate that promotes or rejects, and a Redis shared bucket profile for three Gateway replicas.'),
- (f3b, 'ga3b', 'A GPU fault signal and the training lane that retires and re-admits the job', 'A training attempt retires on a rank fault or on Workloads that NodeHealth deactivated. A stop barrier waits for every rank, external fencing records that the machine is off, Kueue re-admits the job and it resumes from a checkpoint on EFS.'),
+ (f3b, 'ga3b', 'A GPU fault signal and the training lane that retires and re-admits the job', 'A training attempt retires on a rank fault or on Workloads that NodeHealth evicted. A stop barrier waits for every rank, external fencing records that the machine is off, Kueue re-admits the job and it resumes from a checkpoint on EFS.'),
  (f5b, 'ga5b', 'The stops on every paid GPU', 'Session guards arm before GPU work and a residue census follows the destroy. Independent stops in AWS back them up.'),
  (f7b, 'ga7b', 'Exported trace spans with export alerts', 'The Gateway counts the trace spans it exports to an OpenTelemetry collector with two alerts on failed or missing exports.'),
 ]
