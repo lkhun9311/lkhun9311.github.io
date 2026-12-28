@@ -29,7 +29,7 @@ def panel(kind, aria, title, rows):
     return out + '</dl></div>'
 
 def summary(rows, label='Summary'):
-    out = f'<details class="summary-panel" open aria-label="{label}">\n      <summary class="sp-head"><span class="sp-title">{label}</span></summary>\n      <dl>'
+    out = f'<details class="summary-panel" aria-label="{label}">\n      <summary class="sp-head"><span class="sp-title">{label}</span></summary>\n      <dl>'
     for dt, items in rows:
         out += f'<div class="sp-row"><dt>{dt}</dt><dd>{ul(items)}</dd></div>'
     return out + '</dl>\n    </details>'
