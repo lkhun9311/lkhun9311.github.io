@@ -3,7 +3,7 @@ SLUG = 'gpuaas-platform-architecture'
 REPO = 'https://github.com/lkhun9311/gpu-platform-control-plane/blob/main/'
 PIN = 'https://github.com/lkhun9311/gpu-platform-control-plane/blob/298c451fdbe8afa9a7e24e69f838b3c683b52067/'
 
-TITLE = 'How Is the GPUaaS Control Plane Put Together?'
+TITLE = 'The architecture of a GPUaaS control plane that manages GPUs as tenant resources'
 DESC = ('GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources. '
         'Seven views follow its repository: the overall layout, inference and tenancy, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. '
         'The drawings are a composite of separately tested paths, and a badge on each path says where it ran.')
