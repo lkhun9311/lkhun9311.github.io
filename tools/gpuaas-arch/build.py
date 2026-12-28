@@ -2,6 +2,7 @@ import re, sys, html, importlib
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import f1, f2, f2b, f3, f3b, f4, f4b, f4c, f5, f5b, f6, f6b, f7, f7b
+import fz
 
 WT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'
 ICON = {k: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'icon_{k}.svg')).read() for k in ('note', 'warning', 'decision')}
@@ -39,6 +40,16 @@ def figure(svg, steps, cap, labels):
             f'<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="{labels[0]}" data-play="{labels[1]}" aria-pressed="true">{labels[0]}</button><button type="button" class="fp-reset" hidden>{labels[2]}</button></div>\n'
             f'<ol class="fp-steps">{lis}</ol>\n<figcaption>{cap}</figcaption>\n        </figure>')
 
+def zoom_html(key, C, ztr=lambda s: s):
+    """The zoom figures after a large figure: for each, the step numbers and one or two sentences, then the small figure."""
+    if key not in getattr(C, 'ZOOM_TEXT', {}):
+        return ''
+    out = f'<!-- fz:{key} -->'
+    for (ns, svg), t in zip(fz.zooms(key, ztr), C.ZOOM_TEXT[key]):
+        nums = ''.join(f'<span class="fs-n">{n}</span>' for n in ns)
+        out += f'\n        <p class="fs-text">{nums}<span>{t}</span></p>\n        <figure class="diagram fs-frame">\n{svg}\n        </figure>'
+    return out + f'\n        <!-- /fz:{key} -->'
+
 def table(caption, head, rows, hot=None):
     out = ('<div class="table-scroll" data-setup>\n          <p class="table-scroll-hint">{hint}</p>\n'
            '          <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="{aria}">\n          <table>\n            <caption class="sr-only">' + caption + '</caption>\n')
@@ -50,7 +61,7 @@ def table(caption, head, rows, hot=None):
 def paras(ps, R):
     return '\n\n'.join(f'        <p>{p.replace("{R}", R)}</p>' for p in ps)
 
-def build_en(figs, C=None, U=None):
+def build_en(figs, C=None, U=None, ztr=lambda s: s):
     if C is None:
         import content_en as C
     U = U or UI['en']
@@ -94,12 +105,15 @@ def build_en(figs, C=None, U=None):
     b.append(src('delivery'))
     b.append(paras(C.DL_P, R))
     b.append(figure(figs[7], C.DL_STEPS_A, C.DL_CAP_A, L))
+    b.append(zoom_html('ga6a', C, ztr))
     b.append(figure(figs[8], C.DL_STEPS_B, C.DL_CAP_B, L))
+    b.append(zoom_html('ga6b', C, ztr))
     b.append(paras(C.DL_P2, R))
     b.append(sec('recovery', C.H2['recovery']))
     b.append(src('recovery'))
     b.append(paras(C.RC_P, R))
     b.append(figure(figs[2], C.RC_STEPS_A, C.RC_CAP_A, L))
+    b.append(zoom_html('ga3', C, ztr))
     b.append(figure(figs[11], C.RC_STEPS_B, C.RC_CAP_B, L))
     b.append(paras(C.RC_P2, R))
     b.append(sec('usage', C.H2['usage']))
@@ -108,6 +122,7 @@ def build_en(figs, C=None, U=None):
     b.append(figure(figs[3], C.US_STEPS_A, C.US_CAP_A, L))
     b.append(paras(C.US_P[1:], R))
     b.append(figure(figs[4], C.US_STEPS_B, C.US_CAP_B, L))
+    b.append(zoom_html('ga4b', C, ztr))
     b.append(figure(figs[5], C.US_STEPS_C, C.US_CAP_C, L))
     b.append('        ' + panel('decision', U['decision'], *C.US_DECISION))
     b.append(paras(C.US_P2, R))
@@ -115,6 +130,7 @@ def build_en(figs, C=None, U=None):
     b.append(src('gitops'))
     b.append(paras(C.GO_P[:1], R))
     b.append(figure(figs[6], C.GO_STEPS_A, C.GO_CAP_A, L))
+    b.append(zoom_html('ga5', C, ztr))
     b.append(paras(C.GO_P[1:], R))
     b.append(figure(figs[12], C.GO_STEPS_B, C.GO_CAP_B, L))
     b.append('        ' + panel('decision', U['decision'], *C.GO_DECISION1))

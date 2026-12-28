@@ -427,3 +427,60 @@ BADGE_ROWS = [(b.replace('<code>', '<code class="nw">'), m, '<ul>' + ''.join(f'<
  ['The TLS signed-token gRPC port and the release API of Billing', 'Gateway HA profile', 'Release through Git', 'Rollback by revert', 'The fault-reaction run on a real A10G (kind on EC2)', 'The model release through the Control API', 'The model download', 'The cut-short and ingest-gap cases of the ledger', 'gRPC TLS and tokens'],
  ['Co-hosting two engines', 'Delegated routing through the endpoint picker', 'The lost-record case of the ledger', 'The lost-stream budget alert', 'The Triton engine'],
 ])]
+
+# One large figure, then small zoom figures (owner 2026-12-28: 하나의 큰 그림 보여주고 쪼개서 설명).
+# Each long step is cut to one line under the large figure.
+# What the step used to say now sits in a zoom figure (fz.py) or in the one or two sentences above it.
+LKK = '<a href="{P}1003" target="_blank" rel="noopener noreferrer">#1003</a>'
+DL_STEPS_A = [
+ 'A caller presents a signed token to the TLS gRPC port of the Release API (<code>LOCAL</code>).',
+ 'The Release API refuses a stale release and records an intent before the update (<code>LOCAL</code> on kind).',
+ 'An admission policy keeps other writers off the release fields and <code>release.outcome</code> completes the record.',
+]
+DL_STEPS_B = [
+ 'With <code>endpointSelection: Delegated</code> the Gateway dials the Pod that the endpoint picker names (' + LKD + ').',
+ 'The Operator renders an <code>InferencePool</code> with one endpoint picker bound to it (' + LKE + ' and ' + LKF + ').',
+ 'A model-fetch init container downloads the Tenant model with a credential that the Engine never holds (' + LKG + ').',
+ 'The controller renders a Triton engine as a Deployment (' + LKT + ', <code>DESIGN</code>).',
+]
+RC_STEPS_A = [
+ 'NodeHealth latches a DCGM fault signal and taints the node (<code>LOCAL</code>).',
+ 'Behind the opt-in <code>--gpu-fault-evict-serving</code> flag NodeHealth moves a Deployment-owned serving Engine off the node (<code>EKS·GPU</code>, NOT PASS).',
+ 'Once the new Engine is ready the intended path sends requests from the Gateway through the Engine Service to it.',
+]
+US_STEPS_B = [
+ 'The invoice gate checks five conditions in order (<code>EKS·GPU</code>).',
+ 'A failed check leaves the invoice OPEN, fails the run with a MISMATCH or leaves it reconciled but not final.',
+ 'A job instance with a FAILED execution can be launched again with the same parameters.',
+]
+GO_STEPS_A = [
+ 'A merge to main makes CI build the image and push it to ECR.',
+ 'CI records the image digests on the <code>deploy</code> branch and Argo CD is set to sync from that pin (<code>DESIGN</code>).',
+ 'Rollback is a git revert of the deployment commit (<code>LOCAL</code>).',
+]
+# The sentences above each zoom figure, in the order of fz.ZOOMS.
+ZOOM_TEXT = {
+ 'ga6a': [
+  'The port takes only signed tokens bound to a known caller (' + LKA + '). Every token failure ends with the same code.',
+  'The Release API writes only after these checks (' + LKB + '). The crash between intent and update is tested with Testcontainers and not on kind.',
+  'Only the release API may change the release fields of a marked deployment (' + LKC + '). A reconciler settles a call whose answer was lost as one of three results.',
+ ],
+ 'ga6b': [
+  'Both parts are <code>DESIGN</code> because no recorded run sends platform traffic through the endpoint picker.',
+  'Setting <code>spec.model.manifestSHA256</code> on an <code>s3://</code> model address adds the init container. A run on a cluster is not confirmed.',
+  'The controller deploys a new model through a Pod rollout. No engine it rendered has run on a GPU.',
+ ],
+ 'ga3': [
+  'The repository drawing marks this <code>EKS·GPU</code>. This figure marks it <code>LOCAL</code> because the run that recorded 5 of 5 reactions used kind on EC2.',
+  'Each Deployment takes only one of the two branches. The failover study in the result cards ran once on two A10G Spot nodes.',
+ ],
+ 'ga4b': [
+  'The gate passed only after a re-score on 2026-12-26 that followed four HARNESS_ERROR repetitions. Only a reconciled invoice with every figure pinned becomes final.',
+  'Each attempt is recorded in its own transaction so that a MISMATCH survives the failure of the job. This lane is not in the repository drawing.',
+ ],
+ 'ga5': [
+  'Pull request #1003 records that the images from the last <code>main</code> build are in ECR. The drawing carries no badge because it names no cluster.',
+  'CI records the digests on a branch because <code>main</code> now requires a pull request (' + LKK + '). Argo CD had synced from <code>main</code> on EKS in the earlier cycles.',
+  'The recording and rollback scripts ran against local repositories. The revert does not roll back persistent state or database migrations.',
+ ],
+}

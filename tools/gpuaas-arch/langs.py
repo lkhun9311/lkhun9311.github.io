@@ -14,7 +14,7 @@ import lib, f1, f2, f2b, f3, f3b, f4, f5, f5b, f6, f7, f7b
 import build as B
 import content_en as CE
 
-SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ', 'LKR', 'LKT'}
+SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ', 'LKR', 'LKT', 'LKK'}
 
 def walk(o, f):
     if isinstance(o, str): return f(o)
@@ -75,7 +75,7 @@ def run(lang):
     lib.reset_shared()
     figs = [m.build(tr=tr, title=ti, desc=de, P=p) for (m, _, _, _), (p, ti, de) in zip(figure_meta(), C.FIGMETA)]
     U = B.UI[lang]
-    body = B.build_en(figs, C=C, U=U)
+    body = B.build_en(figs, C=C, U=U, ztr=tr)
     body = lib.sprite() + '\n\n' + body
     out = os.environ.get("ARCH_OUT") or os.path.join(B.WT, lang, "writing", CE.SLUG + ".html")
     tpl = os.path.join(B.WT, lang, 'writing', 'tenant-isolation-contract-eks.html')
