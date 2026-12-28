@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thread Pool 포화 | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/thread-pool.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/thread-pool.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/thread-pool.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/thread-pool.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/thread-pool.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Thread Pool은 Worker Thread 묶음을 두고 작업을 넘겨줍니다. Worker가 모두 바쁘고 Queue까지 차면 Pool이 포화되고 새 작업은 기다리거나 거절되거나 호출자 Thread에서 돕니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Thread Pool 포화" />
+  <meta property="og:description" content="Thread Pool은 Worker Thread 묶음을 두고 작업을 넘겨줍니다. Worker가 모두 바쁘고 Queue까지 차면 Pool이 포화되고 새 작업은 기다리거나 거절되거나 호출자 Thread에서 돕니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/thread-pool.html", "ko": "thread-pool.html", "ja": "../../ja/notes/thread-pool.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Thread Pool 포화</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="thread-pool"></aside>
+        <nav class="article-toc" aria-label="목차">
+          <p class="toc-label">목차</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#order">새 작업이 겪는 순서</a></li>
+            <li><a href="#saturation">포화</a></li>
+            <li><a href="#shared">여러 경로가 쓰는 Pool 하나</a></li>
+            <li><a href="#misconception">흔한 오해</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p class="term-oneline"><strong>Thread Pool은 Worker Thread 묶음을 두고 작업을 넘겨줍니다.
+        Worker가 모두 바쁘고 Queue까지 차면 Pool이 포화된 것입니다.
+        그러면 새 작업은 기다리거나 거절되거나 작업을 넘긴 Thread에서 돕니다.</strong></p>
+
+        <p>작업마다 Thread를 새로 띄우면 느리고 메모리를 씁니다.
+        Pool은 Worker를 한 번 띄우고 다시 씁니다.
+        동시에 도는 작업 수에도 상한을 두므로 몰림이 Thread를 만 개씩 띄우지 못합니다.
+        Server는 들어오는 요청, 다른 Service 호출, 뒤에서 도는 작업에 Pool을 씁니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 360" role="img" aria-labelledby="ntp-t ntp-d" class="figure-svg"><title id="ntp-t">Core 2, Queue 3, 최대 4인 Thread Pool이 새 작업을 다루는 순서</title><desc id="ntp-d">처음 두 작업은 각각 Core Worker를 하나씩 띄웁니다. 그다음 새 작업은 용량 3인 Queue에서 기다립니다. Queue가 차면 Pool은 Worker를 넷까지 늘립니다. 넷이 모두 바쁘고 Queue도 차면 다음 작업은 거절 정책으로 가고 정책은 오류를 던지거나 작업을 호출자 Thread에서 돌립니다. 크기는 예시입니다.</desc><defs><marker id="ntp-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="ntp-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="ntp-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="ntp-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntp-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="ntp-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="ntp-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="ntp-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="ntp-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="ntp-i2" viewBox="0 0 16 16"><path fill="#a9b8e8" d="M6.817 2.117a6 6 0 0 1 2.366 0l.372.074.125 1.633c.396.16.765.374 1.095.633l1.477-.707.25.284c.521.59.928 1.285 1.185 2.049l.121.359-1.352.926a4.5 4.5 0 0 1 0 1.264l1.352.926-.121.359a6 6 0 0 1-1.185 2.05l-.25.283-1.477-.707c-.33.259-.699.473-1.095.633l-.125 1.633-.372.074a6 6 0 0 1-2.366 0l-.372-.074-.125-1.633a4.5 4.5 0 0 1-1.095-.633l-1.477.707-.25-.283a6 6 0 0 1-1.185-2.05l-.121-.359 1.352-.926a4.5 4.5 0 0 1 0-1.264l-1.352-.926.121-.359a6 6 0 0 1 1.185-2.049l.25-.284 1.477.707c.33-.259.699-.473 1.095-.633l.125-1.633Zm.566.921L7.266 4.56l-.322.102c-.49.155-.935.415-1.306.755l-.249.228-1.378-.66a5 5 0 0 0-.618 1.067l1.261.864-.072.329a3.5 3.5 0 0 0 0 1.51l.072.329-1.261.864q.244.575.618 1.067l1.378-.66.249.228c.371.34.816.6 1.306.755l.322.102.117 1.522a5 5 0 0 0 1.234 0l.117-1.522.322-.102c.49-.155.935-.415 1.306-.755l.249-.228 1.378.66q.373-.492.618-1.067l-1.261-.864.072-.329a3.5 3.5 0 0 0 0-1.51l-.072-.329 1.261-.864a5 5 0 0 0-.618-1.067l-1.378.66-.249-.228c-.371-.34-.816-.6-1.306-.755l-.322-.102-.117-1.522a5 5 0 0 0-1.234 0M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><text x="60" y="34" font-size="13" fill="#6b6474" text-anchor="middle">새 작업</text><rect x="20" y="50" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="50" y="50" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="80" y="50" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="176" y="120" width="150" height="50" rx="8" fill="#f7f3fc" stroke="#a58fe0" stroke-width="1.2"/><text x="251" y="110" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">Queue (용량 3)</text><rect x="400" y="20" width="236" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="400" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntp-i0" x="405" y="25" width="16" height="16"/><text x="434" y="38" font-size="13" fill="#3a3340" font-weight="600">Thread Pool</text><text x="518" y="74" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">Core Worker (2)</text><rect x="420" y="84" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2"/><use href="#ntp-i1" x="430" y="94" width="24" height="24"/><text x="460" y="111" font-size="12.5" fill="#3a3340" text-anchor="start">W1</text><rect x="524" y="84" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2"/><use href="#ntp-i1" x="534" y="94" width="24" height="24"/><text x="564" y="111" font-size="12.5" fill="#3a3340" text-anchor="start">W2</text><text x="518" y="168" font-size="12.5" fill="#6b6474" text-anchor="middle">추가 Worker, 최대 4</text><rect x="420" y="178" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2" stroke-dasharray="5 4"/><use href="#ntp-i2" x="430" y="188" width="24" height="24"/><text x="460" y="205" font-size="12.5" fill="#6b6474" text-anchor="start">W3</text><rect x="524" y="178" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2" stroke-dasharray="5 4"/><use href="#ntp-i2" x="534" y="188" width="24" height="24"/><text x="564" y="205" font-size="12.5" fill="#6b6474" text-anchor="start">W4</text><g data-s="1"><path d="M110 63 C 250 63, 330 80, 416 104" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ntp-b)" data-draw="1:330"/><rect x="482" y="93" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><g data-badge="1"><circle cx="250" cy="52" r="10" fill="#5b2a86"/><text x="250" y="56.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="586" y="93" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="186" y="132" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="232" y="132" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="278" y="132" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><path d="M100 78 C 120 110, 150 140, 172 145" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ntp-b)" data-draw="2:120"/><g data-badge="2"><circle cx="140" cy="152" r="10" fill="#5b2a86"/><text x="140" y="156.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><rect x="420" y="178" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2"/><rect x="524" y="178" width="92" height="44" rx="8" fill="#fff" stroke="#a9b8e8" stroke-width="1.2"/><use href="#ntp-i1" x="430" y="188" width="24" height="24"/><use href="#ntp-i1" x="534" y="188" width="24" height="24"/><rect x="482" y="187" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><rect x="586" y="187" width="26" height="26" rx="5" fill="#7266bc" stroke="#fff" stroke-width="1.2"/><text x="460" y="205" font-size="12.5" fill="#3a3340" text-anchor="start">W3</text><text x="564" y="205" font-size="12.5" fill="#3a3340" text-anchor="start">W4</text><path d="M96 78 C 120 250, 340 240, 416 202" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ntp-b)" data-draw="3:120"/><g data-badge="3"><circle cx="336" cy="248" r="10" fill="#5b2a86"/><text x="336" y="252.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="176" y="286" width="460" height="64" rx="8" fill="#fff" stroke="#cc0022" stroke-width="1.2" stroke-dasharray="5 4"/><text x="192" y="308" font-size="13" fill="#cc0022" text-anchor="start" font-weight="600">거절 정책</text><text x="192" y="334" font-size="12.5" fill="#3a3340" text-anchor="start">오류 던지기</text><text x="420" y="334" font-size="12.5" fill="#3a3340" text-anchor="start">호출자 Thread에서 실행</text><path d="M404 318 v 22" stroke="#e3d8f1"/><path d="M60 80 C 60 200, 100 300, 172 316" fill="none" stroke="#cc0022" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ntp-r)" data-draw="4:280"/><g data-badge="4"><circle cx="108" cy="236" r="10" fill="#5b2a86"/><text x="108" y="240.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="651" y="112" font-size="12.5" fill="#c2185b" text-anchor="start" font-weight="600">바쁨</text><text x="651" y="206" font-size="12.5" fill="#c2185b" text-anchor="start" font-weight="600">바쁨</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Pool에 Core Worker가 다 차기 전에는 새 작업마다 Core Worker를 하나씩 새로 띄웁니다.</span></li><li><span>Core Worker가 다 차면 새 작업은 Queue에서 기다립니다.</span></li><li><span>Queue가 차면 Pool은 최대 크기까지 Worker를 더 띄웁니다.</span></li><li><span>Worker가 모두 바쁘고 Queue도 차면 Pool이 포화된 것입니다.<br>다음 작업은 거절 정책으로 갑니다.</span></li></ol>
+<figcaption>표준 Java ThreadPoolExecutor의 순서입니다. 크기는 예시입니다.</figcaption>
+</figure>
+
+        <h2 id="order">새 작업이 겪는 순서<a class="anchor" href="#order" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>Java의 <code>ThreadPoolExecutor</code>에는 새 작업의 운명을 정하는 설정 네 개가 있습니다.
+        Spring의 <code>ThreadPoolTaskExecutor</code>도 같은 Class를 감쌉니다.</p>
+
+        <ul>
+          <li><strong>Core 크기</strong>는 놀고 있어도 남겨 두는 Worker 수입니다.
+          그 수만큼 Worker가 생길 때까지는 새 작업마다 Worker를 새로 띄웁니다.</li>
+          <li><strong>Queue</strong>는 Core Worker가 다 찬 뒤의 새 작업을 담고 Worker 하나가 놀고 있어도 그렇습니다.
+          용량 0은 Queue가 아예 없다는 뜻입니다.</li>
+          <li><strong>최대 크기</strong>는 상한입니다.
+          Core를 넘는 Worker는 Queue가 찬 뒤에야 뜹니다.</li>
+          <li><strong>거절 정책</strong>은 아무도 작업을 받을 수 없을 때 할 일을 정합니다.
+          기본값은 예외를 던집니다.
+          <code>CallerRunsPolicy</code>는 작업을 넘긴 Thread에서 작업을 돌립니다.</li>
+        </ul>
+
+        <p>이 순서는 흔히 예상과 다릅니다.
+        Queue가 크면 몰림을 Queue가 먼저 받아 내므로 Pool은 Core 크기를 거의 넘지 않습니다.</p>
+
+        <h2 id="saturation">포화<a class="anchor" href="#saturation" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>포화된 Pool은 오류보다 지연으로 먼저 드러납니다.
+        작업이 Queue에서 기다리고 요청마다 시간이 더 걸립니다.
+        Queue에 상한이 없으면 메모리가 바닥날 때까지 커집니다.</p>
+
+        <p>Caller-runs에도 대가가 있습니다.
+        작업을 넘기는 Thread는 대개 요청 Thread입니다.
+        작업을 돌리는 동안 다른 일을 하지 못하므로 느린 작업이 그 작업을 넘긴 요청을 붙잡습니다.
+        작업을 넘기는 쪽이 느려지는 것이 이 정책의 목적이지만 기다림이 잘 보이지 않는 곳으로 옮겨 가기도 합니다.</p>
+
+        <h2 id="shared">여러 경로가 쓰는 Pool 하나<a class="anchor" href="#shared" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <p>여러 Code 경로가 함께 쓰는 Pool은 그 경로들을 묶어 버립니다.
+        느린 외부 호출이 Pool을 채우면 같은 Pool을 쓰는 빠른 경로도 늦어집니다.
+        그러면 한 화면을 더 병렬로 만들었는데 다른 화면이 느려질 수 있습니다.
+        일의 종류마다 한도가 따로 있는 Pool을 두면 느린 경로 하나가 나머지를 굶기지 못합니다.</p>
+
+        <p>요청만 보지 말고 Pool도 봅니다.
+        활성 Thread 수, Queue 길이, 거절되거나 호출자에서 돈 작업 수가 포화를 바로 보여 줍니다.
+        이런 숫자를 모으는 방식은 <a href="time-series-metrics.html">시계열 Metric</a>에 있습니다.</p>
+
+        <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 링크">#</a></h2>
+
+        <ul>
+          <li><strong>병렬 호출을 늘리면 언제나 더 빨리 끝난다.</strong>
+          Pool과 그 뒤의 Service에 여유가 있을 때까지만입니다.
+          그 선을 넘으면 줄을 서고 가장 느린 요청이 더 느려집니다.</li>
+          <li><strong>작업이 쌓이면 최대 크기가 바로 쓰인다.</strong>
+          추가 Worker는 Queue가 찬 뒤에야 뜹니다.</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

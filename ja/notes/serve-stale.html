@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Serve-stale Cache | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/serve-stale.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/serve-stale.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/serve-stale.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/serve-stale.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/serve-stale.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <meta name="description" content="Serve-stale Cache は値が更新の時期を過ぎても手元の値で先に答えます。新しい値は裏で取得するのでどのリクエストも遅い元のデータを待ちません。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Serve-stale Cache" />
+  <meta property="og:description" content="Serve-stale Cache は値が更新の時期を過ぎても手元の値で先に答えます。新しい値は裏で取得するのでどのリクエストも遅い元のデータを待ちません。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=d498a63605" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へスキップ</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/serve-stale.html", "ko": "../../ko/notes/serve-stale.html", "ja": "serve-stale.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Serve-stale Cache</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="serve-stale"></aside>
+        <nav class="article-toc" aria-label="目次">
+          <p class="toc-label">目次</p>
+          <ul>
+            <li><a href="#overview">概要</a></li>
+            <li><a href="#compare">期限切れで待つか裏で更新するか</a></li>
+            <li><a href="#cost">支払う代償</a></li>
+            <li><a href="#where">向いている場面</a></li>
+            <li><a href="#misconception">よくある誤解</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのリンク">#</a></h2>
+
+        <p class="term-oneline"><strong>Serve-stale Cache は値が更新の時期を過ぎても手元の値で答え続けます。
+        新しい値は裏で取得するのでどのリクエストも遅い元のデータを待ちません。</strong></p>
+
+        <p>Cache は遅い呼び出しの結果を保存し次の呼び出し元がその呼び出しを省けるようにします。
+        Cache に置いた値にはいつ古すぎるとみなすかの規則が必要です。
+        よく使われる規則は <a href="ttl.html">TTL</a> です。
+        問題は TTL が過ぎた直後に届いたリクエストをどう扱うかです。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 290" role="img" aria-labelledby="nss-t nss-d" class="figure-svg"><title id="nss-t">更新時刻を過ぎてから届いたリクエスト</title><desc id="nss-d">Cache の値は 5 s まで最新です。6 s に届いたリクエストは値が更新の時期を過ぎているのを見ます。期限切れで待つ Cache はリクエストに遅い API を約 3 s 待たせます。Serve-stale Cache は古い値をすぐ返し裏で更新します。次のリクエストは新しい値を受け取ります。時間は例です。</desc><defs><marker id="nss-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8f86a0"/></marker><marker id="nss-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nss-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="nss-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nss-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><pattern id="nss-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#deddf2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#a9a3dc" stroke-width="2"/></pattern><pattern id="nss-hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde9ec"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ef99ad" stroke-width="2"/></pattern><symbol id="nss-i0" viewBox="0 0 16 16"><path fill="#ef99ad" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol><symbol id="nss-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M150 260 H 766" stroke="#6b4a94" stroke-width="1.2"/><path d="M150 260 v 5" stroke="#6b4a94"/><text x="150" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0 s</text><path d="M206 260 v 5" stroke="#6b4a94"/><text x="206" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1</text><path d="M262 260 v 5" stroke="#6b4a94"/><text x="262" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">2</text><path d="M318 260 v 5" stroke="#6b4a94"/><text x="318" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">3</text><path d="M374 260 v 5" stroke="#6b4a94"/><text x="374" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4</text><path d="M430 260 v 5" stroke="#6b4a94"/><text x="430" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">5</text><path d="M486 260 v 5" stroke="#6b4a94"/><text x="486" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">6</text><path d="M542 260 v 5" stroke="#6b4a94"/><text x="542" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7</text><path d="M598 260 v 5" stroke="#6b4a94"/><text x="598" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8</text><path d="M654 260 v 5" stroke="#6b4a94"/><text x="654" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">9</text><path d="M710 260 v 5" stroke="#6b4a94"/><text x="710" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">10</text><path d="M766 260 v 5" stroke="#6b4a94"/><text x="766" y="280" font-size="12.5" fill="#7d5fa3" text-anchor="middle">11 s</text><use href="#nss-i0" x="16" y="74" width="24" height="24"/><text x="48" y="92" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">期限切れで待つ</text><use href="#nss-i1" x="16" y="174" width="24" height="24"/><text x="48" y="192" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Serve-stale</text><g data-s="1"><rect x="150" y="70" width="280" height="32" rx="4" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="290.0" y="91" font-size="12.5" fill="#3a3340" text-anchor="middle">5 s まで最新</text><rect x="150" y="170" width="280" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="290.0" y="191" font-size="12.5" fill="#3a3340" text-anchor="middle">5 s まで最新</text><g data-badge="1"><circle cx="407.59999999999997" cy="54" r="10" fill="#5b2a86"/><text x="407.59999999999997" y="58.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M486 46 V 106" stroke="#4f5bd5" stroke-width="1.6"/><text x="486" y="40" font-size="12.5" fill="#4f5bd5" text-anchor="middle" font-weight="600">リクエスト</text><rect x="486" y="70" width="168" height="32" rx="0" fill="url(#nss-hp)" stroke="#ef99ad" stroke-width="1.2"/><text x="570.0" y="122" font-size="12.5" fill="#c2185b" text-anchor="middle" font-weight="600">3 s 待つ</text><path d="M654 86 H 654" /><rect x="654" y="70" width="112" height="32" rx="4" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="710" y="91" font-size="12.5" fill="#3a3340" text-anchor="middle">新しい値</text><g data-badge="2"><circle cx="434" cy="36" r="10" fill="#5b2a86"/><text x="434" y="40.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M486 146 V 206" stroke="#4f5bd5" stroke-width="1.6"/><text x="486" y="140" font-size="12.5" fill="#4f5bd5" text-anchor="middle" font-weight="600">リクエスト</text><rect x="430" y="170" width="56" height="32" rx="4" fill="#f1eef6" stroke="#cfc3e3" stroke-width="1.2"/><text x="494" y="224" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">古い値をすぐ返す</text><path d="M486 186 H 654" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4"/><text x="570.0" y="180" font-size="12.5" fill="#7266bc" text-anchor="middle">裏で更新</text><g data-badge="3"><circle cx="434" cy="136" r="10" fill="#5b2a86"/><text x="434" y="140.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="654" y="170" width="112" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="710" y="191" font-size="12.5" fill="#3a3340" text-anchor="middle">新しい値</text><path d="M670.8000000000001 146 V 206" stroke="#4f5bd5" stroke-width="1.6"/><text x="670.8000000000001" y="140" font-size="12.5" fill="#4f5bd5" text-anchor="middle" font-weight="600">リクエスト</text><g data-badge="4"><circle cx="736.8000000000001" cy="136" r="10" fill="#5b2a86"/><text x="736.8000000000001" y="140.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>値は 0 s に読み込まれ 5 s まで最新とみなします。</span></li><li><span>6 s に届いたリクエストが値の更新の時期が過ぎたのを見ます。<br>期限切れで待つ Cache はリクエストを遅い API の前で待たせます。</span></li><li><span>Serve-stale Cache は古い値ですぐに答えます。<br>裏で一回の呼び出しが新しい値を取得します。</span></li><li><span>次のリクエストは新しい値を受け取ります。</span></li></ol>
+<figcaption>Serve-stale は待ち時間をリクエストの経路の外に移し数秒古い値かもしれないという代償を払います。時間は例です。</figcaption>
+</figure>
+
+        <h2 id="compare">期限切れで待つか裏で更新するか<a class="anchor" href="#compare" aria-label="この節へのリンク">#</a></h2>
+
+        <p>期限切れで待つ Cache は古い値を消すか無視します。
+        次に届いたリクエストが遅い元のデータを呼びその答えを待ちます。
+        リクエストが一度に集まると全員が元のデータを呼ぶことがあります。
+        この集中は <a href="cache-stampede.html">Cache Stampede</a> で扱います。</p>
+
+        <p>Serve-stale Cache は古い値を残したまま更新の時期になったと印を付けます。
+        次に届いたリクエストは古い値をすぐに受け取ります。
+        Cache は新しい値を取得する呼び出しを裏で一つ始めます。
+        その呼び出しの間に届いたリクエストも古い値を受け取ります。
+        呼び出しが終わると新しい値が古い値に置き換わります。</p>
+
+        <p>HTTP にも <code>stale-while-revalidate</code> という名前で同じ考え方があります。
+        Java の Caffeine ライブラリはこれを <code>refreshAfterWrite</code> として提供します。
+        <code>expireAfterWrite</code> は期限切れで待つ方式です。</p>
+
+        <h2 id="cost">支払う代償<a class="anchor" href="#cost" aria-label="この節へのリンク">#</a></h2>
+
+        <p>代償は鮮度です。
+        呼び出し元は更新時刻より古い値を見ることがあります。
+        更新は誰かが尋ねたときに始まります。
+        1 時間誰も読まなかったキーは最初の読み手に 1 時間前の値を返しその後で更新します。</p>
+
+        <p>更新が失敗したときの扱いも決めておく必要があります。
+        多くの設計は古い値を返し続け後で再試行します。
+        更新時刻の上に強制的な期限切れの時刻をもう一つ置くと答えがどれだけ古くなりうるかに上限ができます。</p>
+
+        <h2 id="where">向いている場面<a class="anchor" href="#where" aria-label="この節へのリンク">#</a></h2>
+
+        <p>Serve-stale は定期的に再取得する画面とゆっくり変わる一覧に向いています。
+        数秒前の値を見る利用者はたいてい困りません。
+        更新のたびに数秒待たされる利用者は困ります。</p>
+
+        <p>答えが今の値でなければならないときには向きません。
+        権限の確認、残高、判断の根拠になる値は古い値から出してはいけません。</p>
+
+        <h2 id="misconception">よくある誤解<a class="anchor" href="#misconception" aria-label="この節へのリンク">#</a></h2>
+
+        <ul>
+          <li><strong>更新時刻はスケジュールである。</strong>
+          時刻が過ぎても自動で動くものはありません。
+          更新は次の読み取りを待ちます。</li>
+          <li><strong>Serve-stale は遅い元のデータを隠す。</strong>
+          利用者から待ち時間を隠すだけです。
+          遅い呼び出しは今も動き今も <a href="timeout.html">Timeout</a> が必要です。</li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=8f5e187197"></script>
+  <script src="../../assets/content.js?v=fcfd4b7cfd"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>
