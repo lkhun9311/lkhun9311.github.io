@@ -1589,8 +1589,8 @@
         },
         {
           title: "What actually happened to the Kueue borrower workload thought to have been preempted",
-          title_ko: "선점된 줄 알았던 Kueue 차용자 작업의 실제 동작",
-          title_ja: "プリエンプションされたと思われていたKueueの借用側Workloadの実際の挙動",
+          title_ko: "선점된 줄 알았던 Kueue Borrower Workload의 실제 동작",
+          title_ja: "Preemptされたと思われていたKueue Borrower Workloadの実際の挙動",
           url: "writing/gpu-quota-control-plane.html",
           homeRank: 1,
           source: "side", sourceLabel: "Personal Project",
@@ -2295,7 +2295,7 @@
       /* The tags from the right rail also sit on each card, after where the work came from (user request, 2026-12-11). */
       '<div class="card-chips"><span class="card-source author notranslate">' + esc(it.authors) + "</span>" +
       /* The source is also the first tag, so it is skipped here to keep it from showing twice. */
-      (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">' + esc(t) + "</span>"; }).join("") + "</div>" +
+      (it.tags || []).filter(function (t) { return t !== it.authors; }).map(function (t) { return '<span class="kind-pill notranslate">#' + esc(t) + "</span>"; }).join("") + "</div>" +
       '<h3 class="card-title notranslate">' + title + "</h3>" +
       '<span class="card-date notranslate">' + esc(dateLabel(it, true)) + phaseTag(it.phase) + "</span>" +
       "</div></div>" +
