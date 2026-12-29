@@ -1006,7 +1006,7 @@
           date: "2026-09-22", dateLabel: "Sep 22, 2026",
           desc: "A shared-cache refactor that made partial failures robust created a cold-start state where node was filled but instance was empty; the front end read that empty half as the source for project boxes and the REST fallback that should have saved it had been a self-assignment no-op for years.",
           desc_ja: "部分障害への耐性を高める共有Cacheのリファクタリングによってcold start時にnodeにはデータが入りinstanceは空になる状態が生じました。フロントエンドは空のinstanceをプロジェクトボックスのデータソースとして参照していました。本来この状態に対処するはずのRESTへのフォールバック処理は何年も前から自己代入によるno-opになっていました。",
-          desc_ko: "부분 실패에 강하게 만든 공유 Cache 리팩터가 cold에서 node는 채우고 instance는 비운 반쪽 상태를 만들었습니다. 프론트가 그 빈 목록을 프로젝트 박스 소스로 읽었습니다. 살렸어야 할 REST Fallback은 자기대입 no-op으로 죽어 있었습니다. 결정론적 재현으로 단일 소스 수정을 검증했습니다.",
+          desc_ko: "부분 실패에 강하게 만든 공유 Cache 리팩터가 cold에서 node는 채우고 instance는 비운 반쪽 상태를 만들었습니다. 프론트가 그 빈 목록을 프로젝트 박스 소스로 읽었습니다. 이 상태를 처리할 REST Fallback은 자기대입 no-op 때문에 동작하지 않았습니다. 결정론적 재현으로 단일 소스 수정을 검증했습니다.",
           tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
@@ -1028,9 +1028,9 @@
           url: "writing/what-recovery-leaves-behind.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-21", dateLabel: "Sep 21, 2026",
-          desc: "Part 8 of the Instance HA design series. A successful move makes recovery look finished. An allocation stays where the instance left. The failed node's compute service is still off. A shared state file can be overwritten and the agent may not come back. The next recovery is the one that fails for it.",
-          desc_ko: "Instance HA 설계 8편. 옮기는 데 성공하면 끝난 것처럼 보이지만 떠난 자리에 자원 할당이 남고 장애 Node의 Compute 서비스는 꺼진 채이며 공유된 상태 파일이 덮어써지기도 하고 Agent가 돌아오지 않기도 합니다. 그 대가는 다음 복구가 치릅니다.",
-          desc_ja: "Instance HA 設計の第8編。移すのに成功すると終わったように見えます。しかし去った場所には資源の割り当てが残ります。障害Nodeの Compute サービスは切れたままです。共有された状態ファイルが上書きされることもあります。Agent が戻らないこともあります。その代償は次の復旧が払います。",
+          desc: "Part 8 of the Instance HA design series. A successful move makes recovery look finished. An allocation stays where the instance left. The failed node's compute service is still off. A shared state file was likely overwritten and the agent may not come back. A leftover allocation can make the next recovery fail.",
+          desc_ko: "Instance HA 설계 8편. 옮기는 데 성공하면 끝난 것처럼 보이지만 떠난 자리에 자원 할당이 남고 장애 Node의 Compute 서비스는 꺼진 채이며 공유된 상태 파일은 덮어써진 것으로 추정되고 Agent가 돌아오지 않기도 합니다. 남은 할당을 정리하지 않으면 다음 복구가 실패할 수 있습니다.",
+          desc_ja: "Instance HA 設計の第8編。移すのに成功すると終わったように見えます。しかし去った場所には資源の割り当てが残ります。障害Nodeの Compute サービスは切れたままです。共有された状態ファイルは上書きされたと推定されます。Agent が戻らないこともあります。残った割り当てを片付けないと次の復旧が失敗することがあります。",
           tags: ["IaaS", "Backend", "Reliability", "Operations", "Control Plane"]
         },
         {
@@ -1202,20 +1202,20 @@
           tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
         {
-          title: "Active users forced out by [Log out on failed validation]",
-          title_ko: "[검증 실패 시 로그아웃]에 밀려나는 활성 사용자",
-          title_ja: "[検証失敗時にログアウト]によって締め出されるアクティブなユーザー",
+          title: "[Log out on failed validation] rejected because it may evict active users first",
+          title_ko: "활성 사용자를 먼저 내보낼 수 있어 기각한 [검증 실패 시 로그아웃]",
+          title_ja: "アクティブなユーザーを先に締め出すおそれがあり却下した[検証失敗時にログアウト]",
           url: "writing/validation-failed-is-not-invalid.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-13", dateLabel: "Sep 13, 2026",
-          desc: "An upstream identity portal returned 500 while pushing a session-expired notice and users were thrown out in silence. The prescription that followed (log out when validation fails) would have evicted only the users still working: the browser drives the polling and so it stops exactly when the risk is real.",
-          desc_ko: "상위 인증 Portal이 500을 내면서 Session 만료를 밀어 보냈고 사용자가 조용히 튕겼습니다. 뒤이어 나온 처방 「검증이 안 되면 로그아웃」은 계속 쓰고 있는 사용자만 쫓아냅니다. Polling을 브라우저가 돌리므로 위험이 진짜인 순간에 오히려 멈추기 때문입니다.",
-          desc_ja: "上位の認証ポータルが 500 を返しながらセッション満了を押し出してユーザーが静かに弾き出されました。続いて出た処方「検証できなければログアウト」は使い続けている人だけを追い出します。ポーリングを回すのはブラウザなので危険が本物になる瞬間にこそ止まるからです。",
+          desc: "Users were sent back to an upstream identity portal with no message after it pushed a session-expired notice while returning 500. A proposed rule to log out after failed validation was rejected because browser-driven polling may evict active users first. Every forced exit caused by the portal now waits for a confirmation.",
+          desc_ko: "상위 인증 Portal이 500을 내던 시각에 Session 만료 통보를 보냈고 사용자가 안내 없이 Portal로 되돌아갔습니다. 검증 실패 시 로그아웃하자는 제안은 브라우저가 돌리는 Polling 때문에 활성 사용자를 먼저 내보낼 수 있어 기각했습니다. Portal에 의한 모든 강제 이탈은 이제 확인 뒤에만 화면을 이동합니다.",
+          desc_ja: "上位の認証ポータルが 500 を返していた時刻にセッション満了通知を送りユーザーが案内なしにポータルへ戻されました。検証失敗時にログアウトする案はブラウザが回すポーリングのためにアクティブなユーザーを先に締め出すおそれがあり却下しました。ポータルによる強制退出はすべて確認のあとにだけ画面を遷移します。",
           tags: ["IaaS", "Backend", "Reliability"]
         },
         {
           title: "Run history omitted executions stopped by a deleted target",
-          title_ko: "대상이 삭제돼 멈춘 실행이 이력에서 빠지던 문제",
+          title_ko: "대상이 삭제되어 멈춘 실행이 이력에서 빠지던 문제",
           title_ja: "対象の削除によって中断された実行が履歴に残らなかった問題",
           url: "writing/the-history-tab-that-had-a-hole.html",
           source: "company", sourceLabel: "Company Work",
