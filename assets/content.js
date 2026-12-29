@@ -1369,10 +1369,10 @@
           title_ja: "3つのCacheを統合したことで消えた別画面の最終値",
           url: "writing/monitoring-one-shared-cache.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "세 화면이 같은 원천을 따로 수집하고 있어 Cache 셋을 하나로 합쳤습니다. 합치자마자 한 화면만 열어 두면 다른 화면의 마지막 값이 사라지는 회귀가 나왔습니다. 분리된 Cache가 암묵적으로 지키던 규칙이 사라진 것이고 아무도 그것을 적어 둔 적이 없었습니다. 연작 ‘통합 Monitoring’ ⑤ 마지막 편.",
-          desc_ja: "三画面が同じ源を別々に収集していたので Cache 三つを一つにまとめました。まとめた直後に一つの画面だけ開いていると別の画面の最後の値が消える回帰が出ました。分離された Cache が黙って持っていた契約が消えたのであって誰もそれを書き残していませんでした。連載「統合Monitoring」⑤ 最終編。",
+          desc_ko: "세 화면이 같은 원천을 따로 수집하고 있어 Cache 셋을 하나로 합쳤습니다. 합치자마자 한 화면만 열어 두면 다른 화면의 마지막 값이 사라지는 회귀가 나왔습니다. 분리된 Cache가 암묵적으로 지키던 규칙이 사라진 것이고 아무도 그것을 적어 둔 적이 없었습니다. 연작 ‘통합 Monitoring’의 마지막 편입니다.",
+          desc_ja: "三画面が同じ源を別々に収集していたので Cache 三つを一つにまとめました。まとめた直後に一つの画面だけ開いていると別の画面の最後の値が消える回帰が出ました。分離された Cache が黙って持っていた規則が消えたのです。誰もそれを書き残していませんでした。連載「統合Monitoring」の最終編です。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "The three screens were collecting the same source separately. The three caches therefore became one. Merging produced a regression at once: with only one screen open another screen's last value disappeared. The contract the separated caches had been keeping silently was gone and nobody had ever written it down. Part five and last of Unified Monitoring. Also in Korean and Japanese.",
+          desc: "The three screens were collecting the same source separately. The three caches therefore became one. Merging produced a regression at once: with only one screen open another screen's last value disappeared. The rule the separated caches had been keeping silently was gone and nobody had ever written it down. Part five and last of Unified Monitoring. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Concurrency", "Reliability"]
         },
         {
