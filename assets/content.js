@@ -2054,10 +2054,11 @@
 
   // A post's source (Company Work, Personal Project) is a tag too, so the #Company Work tag in an article's rail filters the Writing list (user request, 2026-12-09).
   // It goes first because the source is the first thing a reader asks about a post.
+  // Personal Project is not a tag on posts; the project name tag already says it (user request, 2026-12-29).
   DATA.writing.items.forEach(function (it) {
-    if (it.sourceLabel && (it.tags || []).indexOf(it.sourceLabel) === -1) it.tags = [it.sourceLabel].concat(it.tags || []);
+    if (it.sourceLabel && it.sourceLabel !== "Personal Project" && (it.tags || []).indexOf(it.sourceLabel) === -1) it.tags = [it.sourceLabel].concat(it.tags || []);
   });
-  DATA.writing.tagGroups = Object.assign({ "Source": ["Company Work", "Personal Project"] }, DATA.writing.tagGroups);
+  DATA.writing.tagGroups = Object.assign({ "Source": ["Company Work"] }, DATA.writing.tagGroups);
 
   // Work pages follow the same structure, so the source is the first tag in a project's rail too (user request, 2026-12-16).
   DATA.projects.items.forEach(function (it) {
@@ -3088,6 +3089,10 @@
        The page keeps its plain label for readers without JavaScript. */
     if ((key === "writing" || key === "projects") && me && me.sourceLabel) {
       var srcTag = document.querySelector(".hero-top .source-tag");
+      if (srcTag && key === "writing" && me.sourceLabel === "Personal Project") {
+        srcTag.parentNode.removeChild(srcTag);
+        srcTag = null;
+      }
       if (srcTag) {
         var link = document.createElement("a");
         link.className = "project-tag notranslate";
