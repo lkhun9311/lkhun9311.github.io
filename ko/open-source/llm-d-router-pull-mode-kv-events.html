@@ -91,11 +91,11 @@
         Pull Mode에서는 Picker가 직접 Pod를 찾고 조건에 맞는 각 Pod에 대한 구독을 시작합니다.</p>
                 <p>Simulator Pod 3개로 구성한 kind Cluster에서 Picker가 시작되고 오류도 보고하지 않았지만 구독을 하나도 시작하지 않는 설정 2개를 발견했습니다.
         모든 정밀 점수는 0에 머물렀습니다.
-        로그에는 그 이유가 기록되지 않았습니다.</p>
+        Log에는 그 이유가 기록되지 않았습니다.</p>
 
                 <p>이 글에서는 장애 증상부터 병합된 단일 Method 수정까지의 과정을 따라갑니다. 선택하지 않은 대안과 Test와 kind 실행으로 확인한 것과 확인하지 못한 것도 설명합니다.
-        수정으로 파일 1개에 21줄이 추가되었고 Test가 135줄 추가되었습니다.</p>
-<h2 id="problem">문제: Subscriber 없이 시작하는 Pull Mode 설정<a class="anchor" href="#problem" aria-label="이 절로 가는 링크">#</a></h2>
+        수정으로 File 1개에 21줄이 추가되었고 Test가 135줄 추가되었습니다.</p>
+<h2 id="problem">문제: Subscriber 없이 시작하는 Pull Mode 설정<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
                 <p>Pull Mode는 <code>kvEventsConfig.discoverPods</code>가 활성화되어 있고(기본값) Pod Discovery 설정이 존재하며 전역 <code>zmqEndpoint</code>가 설정되지 않은 경우를 말합니다.
         이 Mode에서는 다음 2가지 설정으로 시작했을 때 구독자가 없었습니다.</p>
@@ -106,16 +106,16 @@
                 <p>main <code>93d930f5</code>에서 Port 5557로 KV Event를 발행하는 llm-d-inference-sim v1.2.0 Pod 3개를 사용하여 kind(Node Image <code>kindest/node:v1.31.12</code>, kind v0.24.0, CPU만 사용)에서 두 경우를 모두 재현했습니다.
         두 설정에서 동일한 결과가 나왔습니다.</p>
                 <ul>
-                  <li>Producer의 Plugin 상태에 <code>"subscribers": []</code>가 표시되었습니다. Source가 전혀 없는 실행에서는 시작 로그에 <code>endpointSources: 0</code>도 표시되었습니다.</li>
+                  <li>Producer의 Plugin 상태에 <code>"subscribers": []</code>가 표시되었습니다. Source가 전혀 없는 실행에서는 시작 Log에 <code>endpointSources: 0</code>도 표시되었습니다.</li>
                   <li>Index에 등록된 항목이 없었습니다.</li>
                   <li>한 Pod에서 직접 Prefix를 미리 Cache에 저장한 다음 Gateway를 거쳐 요청했을 때 해당 Pod의 점수가 0을 초과한 경우는 요청 3건 중 0건이었습니다.</li>
-                  <li>로그에는 구독 누락에 관한 내용이 기록되지 않았습니다.</li>
+                  <li>Log에는 구독 누락에 관한 내용이 기록되지 않았습니다.</li>
                 </ul>
                 <p>Simulator는 Publisher의 Bind를 완료한 상태였습니다.
         동일한 kind 환경에서 앞서 <code>3d0b21d5</code>를 실행할 때는 저장소 자체의 e2e 설정(<code>test/e2e/artifacts/config/epp-precise-prefix-cache-config.yaml</code>)에 정의된 연결 방식을 사용했고 Pod당 구독자 1개가 유지되었습니다.
         이는 Pod가 아니라 연결 설정에 문제가 있음을 보여 주었고 Code에서 그 이유를 확인했습니다.</p>
 
-                <h2 id="cause">원인: 선언하지 않은 endpoint-notification Source 의존성<a class="anchor" href="#cause" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="cause">원인: 선언하지 않은 endpoint-notification Source 의존성<a class="anchor" href="#cause" aria-label="이 절로 가는 Link">#</a></h2>
                 <p><code>precise-prefix-cache-producer</code>는 자체 <code>Extract</code> Method에서 Pod에 대한 구독을 시작하며 <code>Extract</code>를 호출하는 것은 endpoint-notification Source뿐입니다.
         따라서 Producer가 동작하려면 해당 Source가 존재하고 Producer가 그 Source의 Extractor 목록에 포함되어 있어야 합니다.</p>
                 <p>Producer는 이 의존성을 선언하지 않았습니다.
@@ -130,7 +130,7 @@
                   <ol class="fp-steps"><li><span>수정 전에는 Producer에 연결된 endpoint-notification Source가 설정에 없습니다.<br>수정 후에는 <code>RegisterDependencies</code>가 기본 Source를 지정해 Runtime에 Source를 요청합니다.</span></li><li><span>수정 전에는 <code>Extract</code>에 도달하는 화살표가 없고 호출도 없습니다.<br>수정 후에는 Source가 <code>Extract</code>를 호출합니다.</span></li><li><span>수정 전에는 구독자 수가 0입니다.<br>수정 후에는 CPU만 사용한 kind 실행에서 Producer가 Simulator Pod 3개를 각각 구독했습니다.</span></li></ol>
                   <figcaption>변경 전후에 Producer가 endpoint-notification Source를 얻는 방식입니다.</figcaption>
                 </figure>
-                <h2 id="alternatives-i-did-not-take">채택하지 않은 대안: 시작 시 설정 거부와 모든 Mode에서의 등록<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="alternatives-i-did-not-take">채택하지 않은 대안: 시작 시 설정 거부와 모든 Mode에서의 등록<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 Link">#</a></h2>
                 <p><strong>시작 시 설정을 거부합니다.</strong>
         Issue에서 이 방법도 허용할 수 있는 대안으로 제시했고 Maintainer가 이 방향을 선호하면 PR을 변경하겠다고 제안했습니다.
         이 방법을 사용하면 연결 누락이 드러나지만 연결을 생략한 설정에는 여전히 수동으로 추가해야 합니다.
@@ -139,16 +139,16 @@
         공개 논의에는 이 선택에 대한 Maintainer의 댓글이 없습니다.
         PR은 등록 방식으로 승인되었습니다.</p>
                 <p><strong>모든 Mode에서 Source를 등록합니다.</strong>
-        첫 로컬 버전은 이 방식으로 구현했습니다.
+        첫 Local Version은 이 방식으로 구현했습니다.
         전역 <code>zmqEndpoint</code>가 있더라도 <code>test/e2e/artifacts/config/sim-epp-kvcache-config.yaml</code>에서와 같이 <code>discoverPods</code>는 기본값인 <code>true</code>를 유지합니다.
         그 경우에도 등록하면 해당 Mode가 사용하도록 설계된 Bind된 단일 Socket 외에 Pod별 구독까지 추가됩니다.
-        병합된 버전은 <code>zmqEndpoint</code>가 설정되어 있으면 등록하지 않습니다.
+        병합된 Version은 <code>zmqEndpoint</code>가 설정되어 있으면 등록하지 않습니다.
         전역 Socket을 사용하고 다른 Plugin에 대해서만 Source가 설정되어 있을 때 Producer가 아무것도 구독하지 않는지 Test에서 확인합니다.</p>
                 <p>Runtime이 Extractor의 Code 등록보다 기존의 명시적 연결 설정을 우선하도록 변경합니다.
         이는 Producer 1개의 수정이 아니라 이 방식으로 등록하는 모든 Plugin에 영향을 주는 Runtime 변경입니다.
         그래서 별도 Issue에서 다루기로 했습니다.</p>
 
-                <h2 id="why-this-change">변경 이유: Pull Mode에서 의존성으로 등록하는 Source<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="why-this-change">변경 이유: Pull Mode에서 의존성으로 등록하는 Source<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
                 <p>Producer는 이제 <code>RegisterDependencies</code>를 구현합니다.
         Pod Discovery가 활성화되어 있고 Pod Discovery 설정이 존재하며 전역 <code>zmqEndpoint</code>가 설정되지 않은 경우에는 기본 Instance를 지정하여 endpoint-notification Source를 등록합니다.
         그 외에는 아무것도 등록하지 않습니다.</p>
@@ -193,9 +193,9 @@
                 </ul>
                 <p>저장소 내 설정에는 이러한 경우가 없습니다.</p>
 
-                <h2 id="verification-and-its-conditions">검증: 의존성 Test와 kind의 Simulator Pod 3개<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 링크">#</a></h2>
-                <p>한 그룹의 Test는 <code>RegisterDependencies</code>를 직접 호출하여 선언 내용을 기록합니다.
-        다른 그룹은 <code>Runtime.Configure</code>를 통해 Runtime을 구성하고 각 경우에 새 Endpoint 1개를 추가한 후 가짜 Subscriber Manager의 호출 횟수를 셉니다.</p>
+                <h2 id="verification-and-its-conditions">검증: 의존성 Test와 kind의 Simulator Pod 3개<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 Link">#</a></h2>
+                <p>한 Group의 Test는 <code>RegisterDependencies</code>를 직접 호출하여 선언 내용을 기록합니다.
+        다른 Group은 <code>Runtime.Configure</code>를 통해 Runtime을 구성하고 각 경우에 새 Endpoint 1개를 추가한 후 가짜 Subscriber Manager의 호출 횟수를 셉니다.</p>
                 <ul>
                   <li>Source가 없는 Pull Mode에서 Endpoint를 1회 구독합니다.</li>
                   <li>Source가 선언되었지만 연결되지 않은 Pull Mode에서 Endpoint를 1회 구독합니다.</li>
@@ -215,8 +215,8 @@
         PR의 이후 Commit은 주석과 Test만 변경합니다.
         '예측'은 요청 3건에서 미리 Cache에 저장한 Prefix를 보유한 Pod에 Picker가 0을 초과하는 점수를 매긴 것을 의미합니다.</p>
                 <div class="table-scroll">
-        <p class="table-scroll-hint">가로로 스크롤하면 나머지가 보입니다</p>
-        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다">
+        <p class="table-scroll-hint">가로로 Scroll하면 나머지가 보입니다</p>
+        <div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scroll 가능한 표: 가로로 Scroll하면 나머지가 보입니다">
                 <table>
                   <caption class="sr-only">Simulator Pod 3개를 사용한 kind 환경에서 수정 전후 구독자 및 예측 결과</caption>
                   <thead><tr><th scope="col">Mode와 설정</th><th scope="col">main <code>93d930f5</code></th><th scope="col">수정 <code>75040b24</code></th></tr></thead>
@@ -236,9 +236,9 @@
                 presubmit</code>는 <code>verify-review-playbook</code>을 제외하고 통과했습니다.
         수정하지 않은 main에서도 같은 방식으로 실패했습니다.</p>
                 <p><a href="https://github.com/llm-d/llm-d-router/commit/7ad29f1fa86c56765201dbbe344db7a5b401cd5e">ahg-g는 2026년 11월 18일 PR을 승인했고 같은 날 <code>7ad29f1</code><span class="em-hot">로 병합했습니다</span>.</a>
-        리뷰에서 작성된 댓글은 없습니다.</p>
+        Review에서 작성된 댓글은 없습니다.</p>
 
-                <h2 id="what-this-does-not-claim">주장하지 않는 것: GPU 실행과 실제 Model Server<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="what-this-does-not-claim">주장하지 않는 것: GPU 실행과 실제 Model Server<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 Link">#</a></h2>
                 <ul>
                   <li><strong>GPU와 실제 Model Server는 사용하지 않았습니다.</strong> 표의 구독자 수와 미리 Cache에 저장한 Prefix에 대한 결과는 CPU만 사용하는 kind Cluster의 llm-d-inference-sim v1.2.0 Pod 3개에서 얻은 것입니다. Unit Test의 호출 횟수는 가짜 Subscriber Manager에서 얻었습니다. 0/3과 3/3은 Picker가 미리 Cache에 저장한 Prefix를 확인했는지만 나타냅니다. Cache Hit Rate, Latency, Throughput 결과가 아닙니다.</li>
                   <li>각 0/3 또는 3/3은 단일 실행의 요청 3건을 집계한 값이며 분포가 아닙니다.</li>
@@ -246,7 +246,7 @@
                   <li>설정을 거부하는 대신 등록하기로 한 것은 PR 작성자인 제 결정입니다. 공개 기록에서 확인할 수 있는 것은 Maintainer의 승인뿐이며 두 방식 중 어느 쪽을 선호하는지 명시한 내용은 없습니다.</li>
                 </ul>
                 <div class="wrapup">
-                <h2 id="wrapping-up">마치며<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 링크">#</a></h2>
+                <h2 id="wrapping-up">마치며<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 Link">#</a></h2>
                 <ul>
                   <li>Producer는 설정에서만 제공하는 Source에 의존했습니다. 따라서 설정에서 한 줄이 누락되면 구독과 오류가 모두 없는 Picker가 생성되었습니다.</li>
                   <li>이번 수정은 다른 Plugin 2개가 이미 사용하던 방식으로 Code에 의존성을 선언하며 해당 의존성이 필요한 Mode에서만 등록합니다.</li>

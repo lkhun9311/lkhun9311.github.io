@@ -22,7 +22,7 @@
  * -----------
  *   <a data-i18n="nav.about">About</a>          텍스트를 바꾼다
  *   <p data-i18n-html="home.aboutP1">…</p>      HTML 을 바꾼다(강조·줄바꿈이 있는 문장)
- *   <a data-i18n-attr="title:a11y.home">        속성을 바꾼다. "속성:키" 를 세미콜론으로 여러 개
+ *   <a data-i18n-attr="title:a11y.home">        속성을 바꾼다. "속성:Key" 를 세미콜론으로 여러 개
  *   <html data-i18n-full="ko ja">               이 페이지는 그 언어들에서 **위젯이 필요 없다**
  *
  * HTML 에는 **영어 원문을 그대로 남긴다.** 자바스크립트가 죽어도 페이지는 영어로 읽히고,
@@ -36,27 +36,27 @@ var I18N = (function () {
   var DICT = {
     ko: {
       "a11y.email": "이메일",
-      "a11y.filterTag": "태그로 거르기",
+      "a11y.filterTag": "Tag로 거르기",
       "a11y.home": "이광훈 홈",
       "a11y.lang": "언어 선택",
       "a11y.nav": "주 메뉴",
       "home.about1": "GPU 자원 관리부터 LLM Inference까지 AI Workload가 빠르고 안정적으로 동작하는 AI Infrastructure를 개발하고 있습니다.",
       "home.highlights": "요즘 하는 일",
       "home.hl1": "Kubernetes 기반 GPUaaS Platform Control Plane을 만들고 있습니다.",
-      "home.hl2": "GPU Scheduling과 추론 서빙에 대한 노트를 씁니다.",
-      "home.hl3": "AI 인프라 포트폴리오 프로젝트를 준비하고 있습니다."
+      "home.hl2": "GPU Scheduling과 추론 Serving에 대한 Note를 씁니다.",
+      "home.hl3": "AI Infrastructure Portfolio Project를 준비하고 있습니다."
     },
     ja: {
-      "a11y.email": "メール",
-      "a11y.filterTag": "タグで絞り込む",
+      "a11y.email": "Email",
+      "a11y.filterTag": "Tagで絞り込む",
       "a11y.home": "イ グァンフン ホーム",
       "a11y.lang": "言語を選ぶ",
       "a11y.nav": "メインメニュー",
-      "home.about1": "GPU のリソース管理から LLM Inference まで AI Workload が速く安定して動く AI Infrastructure を開発しています。",
+      "home.about1": "GPU のResource管理から LLM Inference まで AI Workload が速く安定して動く AI Infrastructure を開発しています。",
       "home.highlights": "いま取り組んでいること",
-      "home.hl1": "Kubernetes ネイティブな GPUaaS コントロールプレーンを作っています。",
-      "home.hl2": "GPU スケジューリングと推論サービングのノートを書いています。",
-      "home.hl3": "AI インフラのポートフォリオを準備しています。"
+      "home.hl1": "Kubernetes Nativeな GPUaaS Control Planeを作っています。",
+      "home.hl2": "GPU Schedulingと推論ServingのNoteを書いています。",
+      "home.hl3": "AI InfrastructureのPortfolioを準備しています。"
     }
   };
 
