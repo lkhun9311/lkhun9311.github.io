@@ -1046,9 +1046,9 @@
           tags: ["IaaS", "Backend", "Reliability", "GPU", "Control Plane"]
         },
         {
-          title: "The owner's wait decreased only when the borrower honored the termination signal",
-          title_ko: "빌려 쓴 작업이 SIGTERM을 받고 끝나야 Kueue 선점이 대기를 23초에서 3초로 줄였다",
-          title_ja: "借り手がSIGTERMを受けて終了するとKueueのプリエンプションで待ち時間は23秒から3秒に縮んだ",
+          title: "The owner's wait fell from 23s to 3s only when the borrower honored the termination signal",
+          title_ko: "빌려 쓴 작업이 종료 신호를 받고 끝날 때만 23초에서 3초로 줄어든 빌려준 쪽의 대기",
+          title_ja: "借り手が終了信号を受けて終了したときだけ23秒から3秒に縮んだ貸し手の待ち時間",
           url: "writing/twenty-three-runs-one-condition.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-09", dateLabel: "Sep 2026",
