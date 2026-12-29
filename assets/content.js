@@ -771,18 +771,18 @@
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Go", "go"], ["Python", "python"]]
         },
         {
-          title: "Robot System Runtime: Virtual CANopen Drives and a ROS 2 HAL",
-          title_ja: "Robot System Runtime: Virtual CANopen Drives and a ROS 2 HAL",
-          title_ko: "Robot System Runtime: Virtual CANopen Drives and a ROS 2 HAL",
+          title: "Robot System Runtime: Leased Motion, Proven Stops",
+          title_ja: "Robot System Runtime: Leased Motion, Proven Stops",
+          title_ko: "Robot System Runtime: Leased Motion, Proven Stops",
           authors: "Personal Project",
           date: "2026-11-13",
           dateLabel: "Nov 13, 2026",
           phase: "ongoing",
           url: "projects/robotics.html",
           github: "https://github.com/lkhun9311/robotics",
-          desc: "A simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm. ROS-free C++ command and permit contracts, a HAL with two backends, and six virtual CANopen drives on Linux vcan checked against the Lely and CANopenNode stacks. MuJoCo checks run apart from the drives. No part runs on real hardware.",
-          desc_ko: "UR5e 형상의 가상 6축 Arm을 위한 Simulation 기반 Robot System Runtime입니다. ROS 없는 C++ Command와 Permit 계약과 Backend 두 개를 둔 HAL을 만들었습니다. Linux vcan 위 가상 CANopen Drive 6개는 Lely와 CANopenNode Stack에 맞춰 검사했습니다. MuJoCo 검사는 Drive와 별도로 돌고 실제 Hardware에서 도는 부분은 없습니다.",
-          desc_ja: "UR5e形状の仮想6軸ArmのためのSimulationベースのRobot System Runtimeです。ROSなしのC++ CommandとPermitの契約とBackendを2つ持つHALを作りました。Linux vcan上の仮想CANopen Drive 6つはLelyとCANopenNodeのStackと照合しました。MuJoCo検査はDriveとは別に動きます。実Hardwareで動く部分はありません。",
+          desc: "Virtual CANopen drives and a ROS 2 HAL. A simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm. ROS-free C++ command and permit contracts, a HAL with two backends, and six virtual CANopen drives on Linux vcan checked against the Lely and CANopenNode stacks. MuJoCo checks run apart from the drives. No part runs on real hardware.",
+          desc_ko: "가상 CANopen Drive와 ROS 2 HAL입니다. UR5e 형상의 가상 6축 Arm을 위한 Simulation 기반 Robot System Runtime입니다. ROS 없는 C++ Command와 Permit 계약과 Backend 두 개를 둔 HAL을 만들었습니다. Linux vcan 위 가상 CANopen Drive 6개는 Lely와 CANopenNode Stack에 맞춰 검사했습니다. MuJoCo 검사는 Drive와 별도로 돌고 실제 Hardware에서 도는 부분은 없습니다.",
+          desc_ja: "仮想CANopen DriveとROS 2 HALです。UR5e形状の仮想6軸ArmのためのSimulationベースのRobot System Runtimeです。ROSなしのC++ CommandとPermitの契約とBackendを2つ持つHALを作りました。Linux vcan上の仮想CANopen Drive 6つはLelyとCANopenNodeのStackと照合しました。MuJoCo検査はDriveとは別に動きます。実Hardwareで動く部分はありません。",
           tags: ["Robotics", "ROS 2", "Simulation"],
           /* Each entry checked against the repository's dev branch (CMake C++20, the dev image and its CI workflow). */
           stacks: [["C++20", "cpp"], ["ROS 2 Jazzy", "ros"], ["ros2_control", "ros2control"], ["CANopen", "canopen"], ["SocketCAN", "socketcan"], ["MuJoCo", "mujoco"], ["Python", "python"], ["Docker", "docker"], ["GitHub Actions", "githubactions"]]
