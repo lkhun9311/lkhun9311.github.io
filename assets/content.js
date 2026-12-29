@@ -1058,9 +1058,9 @@
           tags: ["GPUaaS Platform Control Plane", "Observability", "Reliability"]
         },
         {
-          title: "A GPU experiment harness that rejected all runs because four validity gates were missing",
-          title_ko: "유효성 Gate 4개가 빠져 모든 실행을 거절한 GPU 실험 Harness",
-          title_ja: "有効性Gate 4つの欠落によってすべての実行を拒否したGPU実験Harness",
+          title: "A GPU experiment harness that rejected all non-preview runs because 4 validity gates were missing",
+          title_ko: "유효성 Gate 4개가 빠져 Preview가 아닌 모든 실행을 거절한 GPU 실험 Harness",
+          title_ja: "有効性Gate 4つの欠落によってプレビュー以外のすべての実行を拒否したGPU実験Harness",
           url: "writing/refusal-paths-exercised-for-real.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-09", dateLabel: "Sep 2026",
@@ -1275,7 +1275,7 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Performance"]
         },
         {
-          title: "Four ways to bypass the GPU quota guard found using kubectl",
+          title: "4 ways to bypass the GPU quota guard found using kubectl",
           title_ko: "kubectl로 직접 찾은 GPU Quota Guard 우회 경로 4개",
           title_ja: "kubectlで直接発見したGPU Quota Guardの4つの回避経路",
           url: "writing/every-guarantee-ends-at-a-writable-field.html",
@@ -1576,7 +1576,7 @@
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Design", "Verification"]
         },
         {
-          title: "Four stages of validation caught two defects before GPU allocation",
+          title: "4 stages of validation caught 2 defects before GPU allocation",
           title_ja: "4段階の事前検証でGPU割り当て前に発見した2件の不具合",
           title_ko: "4단계 점검으로 GPU 할당 전에 찾은 결함 2건",
           url: "writing/paid-gpu-run-staged-checks.html",
