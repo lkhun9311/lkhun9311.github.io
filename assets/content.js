@@ -1461,11 +1461,13 @@
         },
         /* unlisted 2026-11-23: slow-screens-4-client-per-loop
         {
-          title: "Why Did a Monitoring Screen Authenticate Once Per Project on Load?",
+          title: "Cutting Keystone authentications on a monitoring screen load from one per project to one per request",
+          title_ko: "Client를 반복문 밖에서 만들어 Project마다 하던 인증이 요청당 1회가 된 Monitoring 화면",
+          title_ja: "ClientをLoopの外で作りProjectごとの認証がRequestあたり1回になったMonitoring画面",
           url: "writing/slow-screens-4-client-per-loop.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "시계열 Graph를 그리는 화면이라 Query를 의심했는데 아니었습니다. 초기 Load가 Project마다 Client를 새로 만들고 있었고 우리가 쓰던 팩터리는 Client를 줄 때마다 Keystone에 인증합니다. 다만 이 글에는 전후를 잰 숫자가 없습니다. 왜 없는지가 글의 절반입니다.",
-          desc_ja: "時系列Graphを描く画面なのでQueryを疑いましたが違いました。初期LoadがProjectごとに Client を作り直していて使っていたFactoryは Client を渡すたびに Keystone へ認証します。ただしこの記事には前後を測った数値がありません。なぜ無いのかが記事の半分です。連載「遅い画面」④。",
+          desc_ja: "時系列Graphを描く画面なのでQueryを疑いましたが違いました。初期LoadがProjectごとに Client を作り直していて使っていたFactoryは Client を渡すたびに Keystone へ認証します。ただしこの記事には前後を測った数値がありません。なぜ無いのかが記事の半分です。",
           date: "2026-09", dateLabel: "Sep 2026",
           desc: "It draws time-series graphs and so the query looked like the suspect. It was not. The initial load built a new client per project and that factory authenticates to Keystone every time it hands one out. This article has no before-and-after numbers and why it does not is half the story. Part four of Slow Screens. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Performance"]
