@@ -2100,7 +2100,13 @@
     if (!it.source || !it.sourceLabel) return "";
     /* The project chip shows the repository as GitHub writes it, owner/repo, read from the pull request link. */
     var repo = it.project && /github\.com\/([^\/]+\/[^\/]+)/.exec(it.github || "");
-    return '<span class="card-chips"><span class="card-source ' + esc(it.source) + ' notranslate">' + esc(it.sourceLabel) + "</span>" +
+    /* A Personal Project post shows its project name (the first tag after the source) instead of the generic label (user request, 2026-12-29). */
+    var label = it.sourceLabel;
+    if (it.source === "side" && !it.project && !it.authors) {
+      var own = (it.tags || []).filter(function (t) { return t !== it.sourceLabel; })[0];
+      if (own) label = own;
+    }
+    return '<span class="card-chips"><span class="card-source ' + esc(it.source) + ' notranslate">' + esc(label) + "</span>" +
       (it.project ? '<span class="card-source project p-' + esc(it.project.toLowerCase().replace(/[^a-z0-9]+/g, "-")) + ' notranslate">' + esc(repo ? repo[1] : it.project) + "</span>" : "") + "</span>";
   }
 
