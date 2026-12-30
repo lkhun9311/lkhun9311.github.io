@@ -95,11 +95,11 @@
         </nav>
 
         <article class="article-body">
-        <p>UR5e形状の仮想6軸ArmのためのSimulationベースのRobot System Runtimeを個人Projectとして作っています。<br>実機UR5eのDriverではなく実Hardwareで動く部分はありません。<br>ArmがCoffeeを淹れるCaféの場面は計画中です。<br>現在はSimulationで色付きBlockを箱に仕分けます。</p>
+        <p>UR5e形状の仮想6軸ArmのためのSimulationベースのRobot System Runtimeを個人Projectとして作っています。<br>実機UR5eのDriverではなく実Hardwareで動く部分はありません。<br>ArmがCoffeeを淹れるCaféの場面は計画中です。<br>現在はSimulationのBlock taskがCube 1つをつかむGraspをCubeのPoseで判定します。<br>色付きBlockを箱に仕分けるSort taskはOpen中のPRです。</p>
 
         <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="このSectionへのLink">#</a></h2>
         <figure class="diagram">
-          <img src="../../assets/figures/robotics-project/overview.ja.svg" alt="Docker dev imageの中に実行環境が4つあります。ROS 2 control host Processには進行中のManager fixtureとPermit trajectory controller、HAL guardを持つarm_hwとBackend 2つがあります。Linux vcanにはbus_fault_proxy、1つのProcessにDrive 6つを置いたvdrive_bank、Test peer、計画中のplantdがあります。Logic timeの契約検査とPython judge、vcan経路とは別のMuJoCo検査があります。" loading="lazy" width="768" height="664" style="width:100%;height:auto" />
+          <img src="../../assets/figures/robotics-project/overview.ja.svg" alt="Docker dev imageの中に実行環境が4つあります。Manager fixtureはROS 2 control host Processの隣にある別Processです。Host Processには進行中のPermit trajectory controller、arm_hw Plugin、HAL、Backend 2つがあります。Linux vcanにはvcan_hostとvcan_deviceのLink、その間のbus_fault_proxy、1つのProcessにDrive 6つを置いたvdrive_bank、Test peer 3つ、計画中のplantdがあります。Logic timeにはPython judgeと23 Caseの契約Suiteがあります。MuJoCoはvcan経路とは別にE2 BaselineとBlock taskを動かします。" loading="lazy" width="768" height="786" style="width:100%;height:auto" />
           <figcaption>Runtimeの概要。すべてLocal PCとCIの同じDocker dev imageで動く。MuJoCo検査はまだ仮想Driveの後ろでは動かない。</figcaption>
         </figure>
         <ul>
@@ -119,14 +119,15 @@
         </ul>
         <h2 id="motion-authority">Motion権限と停止<a class="anchor" href="#motion-authority" aria-label="このSectionへのLink">#</a></h2>
         <figure class="diagram">
-          <img src="../../assets/figures/robotics-project/guards.ja.svg" alt="Manager、Controller、HAL guard、Drive、静止したJointが一列に並びます。generationと期限を持つMotionPermit、採用generationとSetpoint、permitとnow + 48 msの早い方であるvalid_until、tagとseqが対になった有効なLease、Commandが期限切れ、欠落、衝突のときの10 rad/s²のQuick stopです。" loading="lazy" width="768" height="238" style="width:100%;height:auto" />
-          <figcaption>Motion権限を検査する場所。破線の部分は進行中。</figcaption>
+          <img src="../../assets/figures/robotics-project/guards.ja.svg" alt="Manager、Controller、HAL、Drive、Joint modelが一列に並びます。Commandは番号付きの4段階で右へ進みFeedbackは5番目の段階でManagerへ戻ります。各段階の赤い矢印が拒否か停止を示します。Permitを更新しない、Manager Linkが切れたら権限を取り消す、HALがWriteを拒否する、Driveが10 rad/s²のQuick stopを始める、最後のCommandから最大0.097 radで静止するの5つです。" loading="lazy" width="768" height="380" style="width:100%;height:auto" />
+          <figcaption>Motion権限を検査する場所と検査が失敗したときに各段階がすること。破線の部分は進行中。</figcaption>
         </figure>
         <ol>
           <li>ManagerがArm Session、Execution generation、期限を持つMotionPermitを発行する。<br>観測したControllerの進行と新しいFeedbackがあるときだけPermitを更新する。</li>
           <li>ControllerがSetpointと採用したgenerationを1つのSnapshotとしてHALに渡す。</li>
           <li>HALはinhibit、identity、重複、逆行を検査してからguardを通す。<br>Commandのvalid_untilはPermitの期限とnow + 48 msの早い方になる。</li>
           <li>Driveが駆動するのはLeaseがまだ有効で2つのFragmentのtagとSequence番号が同じCommandだけである。<br>期限切れ、欠落、衝突のCommandは10 rad/s²のQuick stopを始める。<br>Policy stopは明示的なPolicy resetまでかかったまま残る。</li>
+          <li>FeedbackはDriveからHALとControllerを通ってManagerへ戻る。<br>Controllerの進行か新しいFeedbackがなければManagerはPermitを更新しない。</li>
         </ol>
         <ul>
           <li>記録された結果
@@ -146,8 +147,8 @@
         </ul>
         <h2 id="bus">Busと独立Peer<a class="anchor" href="#bus" aria-label="このSectionへのLink">#</a></h2>
         <figure class="diagram">
-          <img src="../../assets/figures/robotics-project/bus.ja.svg" alt="Proxyを通るLinux vcan上の3つの組み合わせです。障害Ruleのある自作Driveと CLI Processの自作Master、Ruleの有無が異なる自作DriveとLely Master、RuleのないCANopenNodeと自作Masterです。" loading="lazy" width="768" height="342" style="width:100%;height:auto" />
-          <figcaption>vcan上の3つの組み合わせ。両側を順に独立実装へ置き換える。</figcaption>
+          <img src="../../assets/figures/robotics-project/bus.ja.svg" alt="2つのvcan Linkとその間のbus_fault_proxyを通る番号付きの3つの組み合わせです。Armの後に障害Ruleを置いた自作DriveとCLI Processの自作Master (X1〜X7の行)、Ruleのありとなしの自作DriveとLely 2.3.5 Master (M1〜M6、F1〜F7、R1の行)、RuleのないCANopenNode v4.1と自作Master (N1〜N7の行)です。両方のLinkのCaptureはjudgeへ行きjudgeは壊した写しも受け取ります。" loading="lazy" width="768" height="568" style="width:100%;height:auto" />
+          <figcaption>vcan上の3つの組み合わせ。両側を順に独立実装へ置き換えjudgeは両方のLinkのCaptureを読む。</figcaption>
         </figure>
         <ol>
           <li>自作MasterをProcessとして自作Driveと組んでArmの後に障害Ruleをかける: X1〜X7の行。</li>
@@ -171,10 +172,18 @@
           </li>
         </ul>
         <h2 id="simulation">SimulationとManipulation<a class="anchor" href="#simulation" aria-label="このSectionへのLink">#</a></h2>
+        <figure class="diagram">
+          <img src="../../assets/figures/robotics-project/simulation.ja.svg" alt="枠が2つあります。ros2_controlのE2 BaselineはWaypoint 5つを通る1つのGoal、stock JTC 4.42.1、mujoco_ros2_control 0.1.2、MuJoCoのMenagerie UR5e、500 HzのJoint位置を読むSimulation検査へ続きPermitとgenerationの保証はありません。vcan上の仮想Driveは自作Master、bus_fault_proxy、vdrive_bankでDriveの後ろの計画中のplantdとMuJoCoは破線です。" loading="lazy" width="768" height="464" style="width:100%;height:auto" />
+          <figcaption>現在MuJoCoが動く場所。仮想Driveの後ろのPlantは計画である (E5)。</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/robotics-project/manipulation.ja.svg" alt="Block taskはblock_task.py HarnessがMuJoCoで2本指のJawを付けたUR5eと0.05 mのCubeを動かしblock_judgeがBlock PoseとPose書き込み回数を読んで開始位置18通り中17がPASSです。同じSceneのNegative controlはすべてFAILになるべきです。dev BranchのStage 0は破線でPinch pose、Pinch-site IK、Joint target、監査Harness、Robotiq 2F-85を付けたUR5eへ続きます。Sort taskはOpen中のPRで学習PolicyとGPU学習の実行は計画です。" loading="lazy" width="768" height="570" style="width:100%;height:auto" />
+          <figcaption>READMEに結果があるBlock task、dev BranchのStage 0、その後の計画。</figcaption>
+        </figure>
         <ul>
           <li>E2: Menagerie UR5eをros2_controlとstock JointTrajectoryControllerでMuJoCo上で動かす。<br>Pick-and-place形のGoalが5つのWaypointそれぞれに0.05 rad以内で到達した。<br>この経路にはPermitやgenerationの保証はない。</li>
           <li>Block task: 自由に動く0.05 mのCubeとPython Harnessが動かす2本指のJaw。<br>judgeはBlockのPose、Harnessが数えたPose書き込み回数、Sample Streamを読む。<br>開始位置18通りのうちPASS 17、FAIL 1、INCONCLUSIVE 0。</li>
-          <li>進行中: Simulation上のRobotiq 2F-85、Pinch-site IK Solver、監査Harnessがdev Branchにある。<br>READMEの表はまだ2本指Jawの結果である。</li>
+          <li>進行中: Simulation上のRobotiq 2F-85、Pinch-site IK Solver、監査Harnessがdev Branchにある。<br>READMEの表はまだ2本指Jawの結果である。<br>色付きBlock 6つと箱3つのSort taskはOpen中のPRでdev Branchにはない。</li>
           <li>計画: judgeと事前に決めたSeedを持つManipulation Task、Behaviour cloningから始める学習Policy、GPU学習の実行。<br>GPU実行ごとに<a href="../notes/spot-instance.html">Spot Instance</a>を1つ使う。<br>費用は先に承認してもらう。</li>
           <li>README
             <ul>
@@ -184,17 +193,29 @@
           </li>
         </ul>
         <h2 id="verification">検証<a class="anchor" href="#verification" aria-label="このSectionへのLink">#</a></h2>
+        <figure class="diagram">
+          <img src="../../assets/figures/robotics-project/verification.ja.svg" alt="Local PCとGitHub Actions CIの両方がDocker dev imageでrun_checks.shを始めます。FormatからThreadSanitizerまで12のStageが順に走ります。下限より少ないTest数、SkipしたTest、実行できないvcan Stageはそれぞれ実行を失敗させすべてのStageが通ればすべての検査が通過です。" loading="lazy" width="768" height="472" style="width:100%;height:auto" />
+          <figcaption>1つのScriptがLocal PCとCIで同じStageを走らせる。失敗したTestがなくても3つの条件は実行を失敗させる。</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../../assets/figures/robotics-project/judges.ja.svg" alt="3列に7行あります。試験対象、それとCodeを共有しないjudge、judgeが検出すべきわざと入れた欠陥です。行はC++の契約、Object dictionary、自作Drive、自作Master、2つのBackend、Block taskのGrasp、Threadです。" loading="lazy" width="768" height="506" style="width:100%;height:auto" />
+          <figcaption>層ごとにCodeを共有しないjudgeがありわざと入れた欠陥でjudgeが失敗を出せることを確かめる。</figcaption>
+        </figure>
         <ul>
           <li>1つのScript tools/ci/run_checks.shがdev imageの中でLocal PCとGitHub Actionsに同じ検査を走らせる。</li>
-          <li>段階: Format、Build、Unit Test (GoogleTest)、Simulation検査 (pytest、Headless MuJoCo)、clang-tidy、ASanとUBSanとCoverage、Python Test、Harnessに対する<a href="../notes/test-oracle.html">Oracle</a>、vcan統合、ThreadSanitizer。</li>
+          <li>段階: Format、Release Build、Runtime imageの設定のBuild、Exported target、Unit Test (GoogleTest)、Simulation検査 (pytest、Headless MuJoCo)、clang-tidy、ASanとUBSanとCoverage、Python Test、Harnessに対する<a href="../notes/test-oracle.html">Oracle</a>、vcan統合、ThreadSanitizer。</li>
           <li>見つかったTest数が下限より少ないと失敗する。<br>SkipしたTestがあると失敗する。<br>vcan段階を走らせられないとNOT_RUNを残して失敗する。</li>
           <li>記録した観測はvcanなしで再判定する。<br>FAILかINCONCLUSIVEになるべき<a href="../notes/mutation-testing.html">わざと壊した写し</a>も一緒に判定する。</li>
           <li>README: <a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#run-everything" target="_blank" rel="noopener">Run everything</a></li>
         </ul>
         <h2 id="status">進捗と限界<a class="anchor" href="#status" aria-label="このSectionへのLink">#</a></h2>
+        <figure class="diagram">
+          <img src="../../assets/figures/robotics-project/status.ja.svg" alt="Runtimeの段階E0〜E5とReal-time Loopの測定が一列に並びます。E0は一部完了、E1とE2は完了、E3は進行中、残りは計画です。E3は完了のE3a〜E3cと進行中のE3dに分かれます。Manipulation SuiteはBlock taskが完了、Stage 0とSort taskが進行中、学習PolicyとGPU学習の実行が計画です。" loading="lazy" width="768" height="532" style="width:100%;height:auto" />
+          <figcaption>dev Branch時点の進捗。E3dとStage 0はdevにCodeがありREADMEの結果はまだない。</figcaption>
+        </figure>
         <ul>
           <li>完了: E0の一部、E1、E2、E3a〜E3c。</li>
-          <li>進行中: E3d (Permit trajectory controllerとManager IPC)、Manipulation SuiteのStage 0。</li>
+          <li>進行中: E3d (Permit trajectory controllerとManager IPC)、Manipulation SuiteのStage 0。<br>E3d-1のCodeとStage 0はdev BranchにありREADMEの結果はまだない。<br>Sort taskはOpen中のPRである。</li>
           <li>計画: E4の明示的な復旧、E5のPlantが報告する適用、Real-time Loopの測定。</li>
           <li>限界: E1と契約SuiteはLogic timeで動く。<br>MuJoCoのTimingはSimulatorのものである。<br>vcanにはArbitrationとBit timingがない。<br>Timingは共有Hostでの測定値であり実際のCAN Busの性能ではない。<br>数値の限界はProjectが決めた値であり業界基準ではない。</li>
           <li>README
@@ -215,7 +236,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../../";</script>
-  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/i18n.js?v=1334eb424f"></script>
   <script src="../../assets/content.js?v=7821603aca"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

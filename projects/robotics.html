@@ -95,11 +95,11 @@
         </nav>
 
         <article class="article-body">
-        <p>A personal project: a simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm.<br>It is not a driver for a real UR5e and no part of it runs on real hardware.<br>The café scene where the arm makes coffee is planned.<br>Today the arm sorts colored blocks into bins in simulation.</p>
+        <p>A personal project: a simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm.<br>It is not a driver for a real UR5e and no part of it runs on real hardware.<br>The café scene where the arm makes coffee is planned.<br>Today a block task in simulation judges a grasp of one cube from the cube&#39;s pose.<br>The task that sorts colored blocks into bins is an open pull request.</p>
 
         <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <img src="../assets/figures/robotics-project/overview.en.svg" alt="A Docker dev image holds four run environments: a ROS 2 control host process with the manager fixture and permit trajectory controller in progress, arm_hw with the HAL guard and two backends; Linux vcan with bus_fault_proxy, vdrive_bank with six drives in one process, test peers and a planned plantd; a logic-time contract check with a Python judge; and MuJoCo checks apart from the vcan path." loading="lazy" width="768" height="664" style="width:100%;height:auto" />
+          <img src="../assets/figures/robotics-project/overview.en.svg" alt="A Docker dev image holds four run environments. The manager fixture is its own process next to the ROS 2 control host process, which holds the permit trajectory controller in progress, the arm_hw plugins, the HAL and two backends. Linux vcan has the links vcan_host and vcan_device with bus_fault_proxy between them, vdrive_bank with six drives in one process, three test peers and the planned plantd. Logic time has the Python judge and the contract suite of 23 cases. MuJoCo runs the E2 baseline and the block task apart from the vcan path." loading="lazy" width="768" height="786" style="width:100%;height:auto" />
           <figcaption>Overview of the runtime. Everything runs in one Docker dev image on the local PC and in CI. The MuJoCo checks do not yet run behind the virtual drives.</figcaption>
         </figure>
         <ul>
@@ -119,14 +119,15 @@
         </ul>
         <h2 id="motion-authority">Motion authority and stops<a class="anchor" href="#motion-authority" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <img src="../assets/figures/robotics-project/guards.en.svg" alt="Manager, controller, HAL guard, drive and joint at rest in a row: MotionPermit with generation and expiry, setpoint with the adopted generation, valid_until as the earlier of the permit and now plus 48 ms, a lease that is open with tag and sequence paired, and a quick stop at 10 rad/s² when a command is expired, lost or conflicting." loading="lazy" width="768" height="238" style="width:100%;height:auto" />
-          <figcaption>Where motion authority is checked. The dashed part is in progress.</figcaption>
+          <img src="../assets/figures/robotics-project/guards.en.svg" alt="Manager, controller, HAL, drive and joint model in a row. Commands go right in four numbered steps and feedback returns to the manager as step five. A red arrow at each stage shows its refusal or stop: the permit is not renewed, authority is revoked when the manager link drops, the HAL refuses the write, the drive starts a quick stop at 10 rad/s² and the joint is at rest at most 0.097 rad after the last command." loading="lazy" width="768" height="380" style="width:100%;height:auto" />
+          <figcaption>Where motion authority is checked and what each stage does when a check fails. The dashed part is in progress.</figcaption>
         </figure>
         <ol>
           <li>The manager issues a MotionPermit with an arm session, an execution generation and an expiry.<br>It renews the permit only on observed controller progress and fresh feedback.</li>
           <li>The controller hands the HAL one snapshot of the setpoint and the generation it adopted.</li>
           <li>The HAL runs inhibit, identity, duplicate and regression checks and then its guard.<br>A command&#39;s valid_until is the earlier of the permit&#39;s expiry and now + 48 ms.</li>
           <li>The drive actuates only a command whose lease is still open and whose two fragments carry the same tag and sequence number.<br>An expired, lost or conflicting command starts a quick stop at 10 rad/s².<br>A policy stop stays latched until an explicit policy reset.</li>
+          <li>Feedback returns from the drive through the HAL and the controller to the manager.<br>Without controller progress or fresh feedback the manager does not renew the permit.</li>
         </ol>
         <ul>
           <li>Recorded results
@@ -146,8 +147,8 @@
         </ul>
         <h2 id="bus">Bus and independent peers<a class="anchor" href="#bus" aria-label="Link to this section">#</a></h2>
         <figure class="diagram">
-          <img src="../assets/figures/robotics-project/bus.en.svg" alt="Three pairings on Linux vcan through the proxy: our master as a CLI process against our drives with fault rules, the Lely master against our drives with or without rules, and our master against CANopenNode with no rules." loading="lazy" width="768" height="342" style="width:100%;height:auto" />
-          <figcaption>Three pairings on vcan. Each side is replaced by an independent implementation in turn.</figcaption>
+          <img src="../assets/figures/robotics-project/bus.en.svg" alt="Three numbered pairings across the two vcan links with bus_fault_proxy between them: our master as a CLI process against our drives with fault rules after arming (rows X1 to X7), the Lely 2.3.5 master against our drives with or without rules (rows M1 to M6, F1 to F7, R1) and our master against CANopenNode v4.1 with no rules (rows N1 to N7). Captures of both links go to judges that also receive broken copies." loading="lazy" width="768" height="568" style="width:100%;height:auto" />
+          <figcaption>Three pairings on vcan. Each side is replaced by an independent implementation in turn and the judges read captures of both links.</figcaption>
         </figure>
         <ol>
           <li>Our master runs as a process against our drives, with fault rules applied after arming: rows X1 to X7.</li>
@@ -171,10 +172,18 @@
           </li>
         </ul>
         <h2 id="simulation">Simulation and manipulation<a class="anchor" href="#simulation" aria-label="Link to this section">#</a></h2>
+        <figure class="diagram">
+          <img src="../assets/figures/robotics-project/simulation.en.svg" alt="Two frames. The E2 baseline under ros2_control: one goal through five waypoints, the stock JTC 4.42.1, mujoco_ros2_control 0.1.2, the Menagerie UR5e in MuJoCo and a simulation check of 500 Hz joint positions, with no permit or generation guarantee. The virtual drives on vcan: our master, bus_fault_proxy and vdrive_bank, with the planned plantd and MuJoCo behind the drives drawn dashed." loading="lazy" width="768" height="464" style="width:100%;height:auto" />
+          <figcaption>Where MuJoCo runs today. The plant behind the virtual drives is planned (E5).</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/robotics-project/manipulation.en.svg" alt="The block task: the block_task.py harness drives a UR5e with a two-finger jaw and a 0.05 m cube in MuJoCo, block_judge reads the block pose and the pose-write count and 17 of 18 starts PASS, while negative controls on the same scene must each FAIL. Stage 0 on the dev branch is dashed: pinch pose, pinch-site IK, joint targets, auditing harness and the UR5e with a Robotiq 2F-85. The sort task is an open pull request and learned policies and GPU training runs are planned." loading="lazy" width="768" height="570" style="width:100%;height:auto" />
+          <figcaption>The block task with a README result, stage 0 on the dev branch and what is planned after it.</figcaption>
+        </figure>
         <ul>
           <li>E2: the Menagerie UR5e in MuJoCo under ros2_control with the stock JointTrajectoryController.<br>A pick-and-place-shaped goal reached each of its five waypoints within 0.05 rad.<br>This path carries no permit or generation guarantee.</li>
           <li>Block task: a free 0.05 m cube and a two-finger jaw driven by the Python harness.<br>The judge reads the block pose, the harness&#39;s count of pose writes and the sample stream.<br>17 of 18 starts PASS, 1 FAIL and 0 INCONCLUSIVE.</li>
-          <li>In progress: a simulated Robotiq 2F-85, a pinch-site IK solver and an auditing harness are on the dev branch.<br>The README table still shows the two-finger jaw.</li>
+          <li>In progress: a simulated Robotiq 2F-85, a pinch-site IK solver and an auditing harness are on the dev branch.<br>The README table still shows the two-finger jaw.<br>The sort task of six colored blocks and three bins is an open pull request and not on the dev branch.</li>
           <li>Planned: manipulation tasks with judges and precommitted seeds, learned policies starting with behaviour cloning and GPU training runs.<br>Each GPU run uses one <a href="../notes/spot-instance.html">Spot instance</a> and is approved with its cost first.</li>
           <li>README
             <ul>
@@ -184,17 +193,29 @@
           </li>
         </ul>
         <h2 id="verification">Verification<a class="anchor" href="#verification" aria-label="Link to this section">#</a></h2>
+        <figure class="diagram">
+          <img src="../assets/figures/robotics-project/verification.en.svg" alt="The local PC and GitHub Actions CI both start run_checks.sh in the Docker dev image. Twelve stages run in order from format to ThreadSanitizer. Fewer tests than the floor, a skipped test or a vcan stage that cannot run each fail the run; when every stage passes all checks passed." loading="lazy" width="768" height="472" style="width:100%;height:auto" />
+          <figcaption>One script runs the same stages on the local PC and in CI. Three conditions fail a run even when no test failed.</figcaption>
+        </figure>
+        <figure class="diagram">
+          <img src="../assets/figures/robotics-project/judges.en.svg" alt="Three columns with seven rows: what is under test, the judge that shares no code with it and the deliberate defect the judge must catch. The rows are the C++ contracts, the object dictionary, our drives, our master, the two backends, the block task grasp and the threads." loading="lazy" width="768" height="506" style="width:100%;height:auto" />
+          <figcaption>Each layer has a judge that shares no code with it and a deliberate defect that shows the judge can fail.</figcaption>
+        </figure>
         <ul>
           <li>One script, tools/ci/run_checks.sh, runs the same checks on the local PC and in GitHub Actions inside the dev image.</li>
-          <li>Stages: format, builds, unit tests (GoogleTest), simulation checks (pytest, headless MuJoCo), clang-tidy, ASan and UBSan with coverage, Python tests, the <a href="../notes/test-oracle.html">oracle</a> against the harness, vcan integration and ThreadSanitizer.</li>
+          <li>Stages: format, a release build, a build with the runtime image&#39;s configuration, exported targets, unit tests (GoogleTest), simulation checks (pytest, headless MuJoCo), clang-tidy, ASan and UBSan with coverage, Python tests, the <a href="../notes/test-oracle.html">oracle</a> against the harness, vcan integration and ThreadSanitizer.</li>
           <li>A run that discovers fewer tests than its floor fails.<br>A skipped test fails.<br>A vcan stage that cannot run writes NOT_RUN and fails.</li>
           <li>Recorded observations are judged again without vcan together with <a href="../notes/mutation-testing.html">deliberately broken copies</a> that must FAIL or be INCONCLUSIVE.</li>
           <li>README: <a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#run-everything" target="_blank" rel="noopener">Run everything</a></li>
         </ul>
         <h2 id="status">Status and limits<a class="anchor" href="#status" aria-label="Link to this section">#</a></h2>
+        <figure class="diagram">
+          <img src="../assets/figures/robotics-project/status.en.svg" alt="Runtime stages E0 to E5 and the real-time loop measurement in a row: E0 done in part, E1 and E2 done, E3 in progress, the rest planned. E3 splits into E3a to E3c done and E3d in progress. The manipulation suite: the block task done, stage 0 and the sort task in progress, learned policies and GPU training runs planned." loading="lazy" width="768" height="532" style="width:100%;height:auto" />
+          <figcaption>Status on the dev branch. E3d and stage 0 have code on dev and no README result yet.</figcaption>
+        </figure>
         <ul>
           <li>Done: E0 in part, E1, E2 and E3a to E3c.</li>
-          <li>In progress: E3d (permit trajectory controller and manager IPC) and stage 0 of the manipulation suite.</li>
+          <li>In progress: E3d (permit trajectory controller and manager IPC) and stage 0 of the manipulation suite.<br>The E3d-1 code and stage 0 are on the dev branch and have no README result yet.<br>The sort task is an open pull request.</li>
           <li>Planned: E4 explicit recovery, E5 plant application reported by the plant and real-time loop measurement.</li>
           <li>Limits: E1 and the contract suite run in logic time.<br>MuJoCo timing is the simulator&#39;s.<br>vcan has no arbitration or bit timing.<br>Its timings are measurements on shared hosts and not real CAN bus performance.<br>The numeric limits are project-declared, not industry values.</li>
           <li>README
@@ -215,7 +236,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=7821603aca"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>

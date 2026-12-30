@@ -771,9 +771,9 @@
           stacks: [["Java", "java"], ["Spring Boot", "spring"], ["OpenStack", "openstack"], ["Kubernetes", "kubernetes"], ["Go", "go"], ["Python", "python"]]
         },
         {
-          title: "Robot System Runtime: A Robot Arm Who Makes Coffee in a Café",
-          title_ja: "Robot System Runtime: A Robot Arm Who Makes Coffee in a Café",
-          title_ko: "Robot System Runtime: A Robot Arm Who Makes Coffee in a Café",
+          title: "Robot System Runtime: A Simulated 6-Axis Arm on Virtual CANopen Drives",
+          title_ja: "Robot System Runtime: A Simulated 6-Axis Arm on Virtual CANopen Drives",
+          title_ko: "Robot System Runtime: A Simulated 6-Axis Arm on Virtual CANopen Drives",
           authors: "Personal Project",
           date: "2026-11-13",
           dateLabel: "Nov 13, 2026",
