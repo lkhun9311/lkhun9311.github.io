@@ -19,7 +19,9 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga3'):
     lab = lambda n: 51 + LH * (n - 1)
     if part == 'a':
         from f7 import card
-        # Top: what the Operator does. Middle: the two GPU nodes and the request path. Bottom: the failover study.
+        # Top: what the Operator does.
+        # Middle: the two GPU nodes and the request path.
+        # Bottom: the failover study.
         ya, yb, yn = 36, 118, 250
         base += F.box(1, 1, 208, 196, 'Fault signal', 'eye', badge='EKS·GPU')
         base += F.box(216, 1, 370, 196, 'Serving lane', 'cube', badge='EKS·GPU', note='NOT PASS')
