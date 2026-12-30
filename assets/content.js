@@ -3037,8 +3037,8 @@
        한국어판이 없는 영문 글을 볼 때 메뉴는 한국어인데 이 레일만 영어로 남는다. */
     var lang = LANG || (document.documentElement.lang || "en").slice(0, 2);
     var L = ({
-      ko: { tags: "Tag", more: "Related", stack: "기술 스택" },
-      ja: { tags: "Tag", more: "Related", stack: "技術Stack" }
+      ko: { tags: "Tags", more: "Related", stack: "Stack" },
+      ja: { tags: "Tags", more: "Related", stack: "Stack" }
     })[lang] || { tags: "Tags", more: "Related", stack: "Stack" };
 
     var html = "";
