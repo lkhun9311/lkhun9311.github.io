@@ -1589,9 +1589,9 @@
           url: "writing/gpuaas-platform-architecture.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
-          desc: "GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources. Seven views follow its repository: the overall layout, inference and tenancy, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. The drawings are a composite of separately tested paths, and a badge on each path says where it ran.",
-          desc_ja: "GPUaaS Platform Control PlaneはGPUをTenantのResourceとして扱うKubernetes Control Planeです。Repositoryに基づく7つの観点で全体構成、推論とTenancy、Model ReleaseとRouting、GPUWorkloadの復旧、使用量と請求書の整合性、GitOpsによるDeliveryとCost保護、StreamとTraceのSignalを示します。各図は個別にTestした経路を組み合わせたものであり各経路のBadgeはその実行環境を示します。",
-          desc_ko: "GPUaaS Platform Control Plane은 GPU를 Tenant의 자원으로 관리하는 Kubernetes Control Plane입니다. 저장소를 바탕으로 구성한 일곱 가지 관점은 전체 구조, 추론과 Tenant 관리, Model Release와 Routing, GPU 작업 복구, 사용량과 청구서의 정합성, GitOps 배포와 비용 안전장치, Stream과 Trace 지표를 보여 줍니다. 그림은 별도로 Test한 경로를 합친 것이며 각 경로의 배지는 해당 경로를 실행한 환경을 나타냅니다.",
+          desc: "GPUaaS Platform Control Plane is a Kubernetes control plane that treats GPUs as Tenant resources. Eight views follow its repository: the overall layout, inference and tenancy, quota and admission, model release and routing, GPU workload recovery, usage and invoice integrity, GitOps delivery with cost safety, and stream and trace signals. The drawings are a composite of separately tested paths. A badge on each path says where it ran.",
+          desc_ja: "GPUaaS Platform Control PlaneはGPUをTenantのResourceとして扱うKubernetes Control Planeです。Repositoryに基づく8つの観点で全体構成、推論とTenancy、QuotaとAdmission、Model ReleaseとRouting、GPUWorkloadの復旧、使用量と請求書の整合性、GitOpsによるDeliveryとCost保護、StreamとTraceのSignalを示します。各図は個別にTestした経路を組み合わせたものであり各経路のBadgeはその実行環境を示します。",
+          desc_ko: "GPUaaS Platform Control Plane은 GPU를 Tenant의 자원으로 관리하는 Kubernetes Control Plane입니다. 저장소를 바탕으로 구성한 여덟 가지 관점은 전체 구조, 추론과 Tenant 관리, Quota와 Admission, Model Release와 Routing, GPU 작업 복구, 사용량과 청구서의 정합성, GitOps 배포와 비용 안전장치, Stream과 Trace 지표를 보여 줍니다. 그림은 별도로 Test한 경로를 합친 것이며 각 경로의 Badge는 해당 경로를 실행한 환경을 나타냅니다.",
           tags: ["GPUaaS Platform Control Plane", "GPU", "Kubernetes", "AWS", "Design", "Verification"]
         },
         {

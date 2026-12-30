@@ -19,6 +19,9 @@ ICONS = _ns['ICONS']
 ICONS['kotlin'] = os.path.join(STORAGE, 'gpuaas/architecture/2026-12-13-v9/src/kotlin.svg')
 
 REQ, USAGE, CTRL, BLOCK, STATE = '#1A73E8', '#ED7100', '#8C4FFF', '#D13212', '#01A88D'
+# Telemetry lines (spans and metric scrapes) have a colour of their own, as in repository drawing A.
+TELE = '#5F6B7A'
+MK = {REQ: 'req', USAGE: 'use', CTRL: 'ctl', BLOCK: 'blk', STATE: 'sta', TELE: 'tel'}
 SITE = '#326ce5'
 HALO = '#fdf9f3'
 FADE_INK = '#7d7589'
@@ -135,12 +138,12 @@ class Fig(_Fig):
         (x1, y1), (x2, y2) = self.edge(a, b, sa, sb)
         pts = [(x1, y1)] + (via or []) + [(x2, y2)]
         d = 'M' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in pts)
-        mk = {REQ: 'req', USAGE: 'use', CTRL: 'ctl', BLOCK: 'blk', STATE: 'sta'}[color]
+        mk = MK[color]
         dd = ' stroke-dasharray="5 4"' if dashed else ''
         return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{width}" marker-end="url(#{self.P}-{mk})"{dd}{fx}/>'
 
     def allmarkers(self):
-        return self.markers(req=REQ, use=USAGE, ctl=CTRL, blk=BLOCK, sta=STATE)
+        return self.markers(req=REQ, use=USAGE, ctl=CTRL, blk=BLOCK, sta=STATE, tel=TELE)
 
     def num(self, x, y, n):
         return self.badge(x, y, n)
@@ -152,7 +155,7 @@ def fx_pulse(k, d=0):
     return f' data-pulse="{k}:{d}"'
 
 LEGEND = [(REQ, 'Request'), (USAGE, 'Data or usage record'), (CTRL, 'Control or recovery action'),
-          (BLOCK, 'Fault or refusal'), (STATE, 'Recorded state')]
+          (BLOCK, 'Fault or refusal'), (STATE, 'Recorded state'), (TELE, 'Telemetry')]
 
 BADGE_LEGEND = [('EKS·GPU', 'Ran on EKS with a GPU'), ('EKS·CPU', 'Ran on EKS with CPU nodes only'),
                 ('LOCAL', 'Ran on kind on one machine'), ('DESIGN', 'Built or registered, not run end to end')]
@@ -167,7 +170,7 @@ def _legend(self, vb, body):
     row = 21
     top = y0 + h + 8
     out = f'<g font-size="13" fill="{INK}">'
-    mk = {REQ: "req", USAGE: "use", CTRL: "ctl", BLOCK: "blk", STATE: "sta"}
+    mk = MK
     lines = len(used) + (1 if dashed else 0)
     # With only one kind of entry, split it over two columns too.
     x, y = 4, top

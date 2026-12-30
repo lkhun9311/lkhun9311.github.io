@@ -25,7 +25,7 @@ def card(F, x, y, w, lines, color=SITE, dash=False, bold_first=True):
 
 def arrow(F, pts, color, dashed=False):
     d = 'M' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in pts)
-    mk = {REQ: 'req', USAGE: 'use', CTRL: 'ctl', BLOCK: 'blk', STATE: 'sta'}[color]
+    mk = MK[color]
     dd = ' stroke-dasharray="5 4"' if dashed else ''
     return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.6" marker-end="url(#{F.P}-{mk})"{dd}/>'
 
@@ -130,7 +130,7 @@ def z6b1(tr):
 
 def z6b2(tr):
     F = Fig('gz6b2', tr); N = F.node; C = F.conn
-    b = F.box(1, 1, 786, 214, 'Model download with a store credential', 's3')
+    b = F.box(1, 1, 786, 214, 'Model download with a store credential', 's3', badge='LOCAL')
     b += N('s3', 330, 34, 's3', 'Tenant\nobject store')
     b += N('cred', 470, 34, 'secret', 'Store credential,\nmodel-fetch only')
     b += N('spec', 80, 130, 'crd', 'manifestSHA256 set\non an s3:// address')
@@ -163,7 +163,7 @@ def z6b3(tr):
 
 def z3a1(tr):
     F = Fig('gz3a1', tr); N = F.node; C = F.conn
-    b = F.box(1, 1, 786, 146, 'Fault signal and quarantine', 'eye', badge='LOCAL')
+    b = F.box(1, 1, 786, 146, 'Fault signal and quarantine', 'eye', badge='EKS·GPU')
     b += N('sig', 75, 40, 'warning', 'Xid 79 or a\nnonzero double-bit\nECC count')
     b += N('dc', 240, 40, 'ds', 'DCGM exporter')
     b += N('nh', 405, 40, 'deploy', 'NodeHealth\nlatches it')

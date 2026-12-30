@@ -7,14 +7,14 @@ tm_<lang>.json holds {"strings": {english: translation}, "labels": {english: tra
 A string the memory does not hold is listed by `missing` so only new or changed text goes to the translator.
 Translations come from ChatGPT and are checked with tools/check-translation.py.
 """
-import json, os, re, sys, types
+import json, os, re, subprocess, sys, types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import lib, f1, f2, f2b, f3, f3b, f4, f5, f5b, f6, f7, f7b
+import lib, fz, f1, f2, f2b, f3, f3b, f4, f5, f5b, f6, f7, f7b
 import build as B
 import content_en as CE
 
-SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ', 'LKR', 'LKT', 'LKK'}
+SKIP = {'REPO', 'PIN', 'PRURL', 'TOC_TITLE', 'SLUG', 'LKA', 'LKB', 'LKC', 'LKD', 'LKE', 'LKF', 'LKG', 'LKH', 'LKI', 'LKJ', 'LKR', 'LKT', 'LKK', 'QA_SRC'}
 
 def walk(o, f):
     if isinstance(o, str): return f(o)
@@ -44,6 +44,10 @@ def label_strings():
     lib.reset_shared()
     for m, p, ti, de in figure_meta():
         m.build(tr=rec, title='', desc='', P=p)
+    # The zoom stills and their step labels are translated through the same table.
+    for key in fz.ZOOMS:
+        fz.zooms(key, rec)
+    seen += ['Step {n}', 'Steps {a} and {b}']
     return seen
 
 def tm(lang):
@@ -75,7 +79,7 @@ def run(lang):
     lib.reset_shared()
     figs = [m.build(tr=tr, title=ti, desc=de, P=p) for (m, _, _, _), (p, ti, de) in zip(figure_meta(), C.FIGMETA)]
     U = B.UI[lang]
-    body = B.build_en(figs, C=C, U=U, ztr=tr)
+    body = B.build_en(figs, C=C, U=U, ztr=tr, lang=lang, notes=False)
     body = lib.sprite() + '\n\n' + body
     out = os.environ.get("ARCH_OUT") or os.path.join(B.WT, lang, "writing", CE.SLUG + ".html")
     tpl = os.path.join(B.WT, lang, 'writing', 'tenant-isolation-contract-eks.html')
@@ -84,9 +88,17 @@ def run(lang):
     old_desc = re.search(r'<meta name="description" content="(.*?)" />', x).group(1)
     x = x.replace(old_title, C.TITLE).replace(old_desc, C.DESC)
     x = re.sub(r'<details class="summary-panel".*?</details>', lambda m: B.summary(C.SUMMARY, U['summary']), x, count=1, flags=re.S)
-    ids = ['badges', 'overview', 'inference', 'delivery', 'recovery', 'usage', 'gitops', 'observability', 'results', 'wrapping-up']
+    ids = B.TOC_IDS
     x = re.sub(r'<nav class="article-toc".*?</nav>', lambda m: B.toc(C.H2, ids, U['toc']), x, count=1, flags=re.S)
     x = re.sub(r'(<article class="article-body"[^>]*>).*?(</article>)', lambda m: m.group(1) + '\n\n' + body + '\n' + m.group(2), x, count=1, flags=re.S)
+    open(out, 'w', encoding='utf-8').write(x)
+    # Loanwords are written in Latin letters in ko and ja (owner decision 2026-12-29), so the glossary pass runs on every build.
+    r = subprocess.run([sys.executable, os.path.join(B.WT, 'tools', 'apply-loanwords.py'), '--write', out], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('apply-loanwords failed: ' + r.stderr[-400:])
+    # The note links go in after the glossary pass, so a converted word beside a linked term keeps its space.
+    x = open(out, encoding='utf-8').read()
+    x = re.sub(r'(<article class="article-body"[^>]*>)(.*?)(</article>)', lambda m: m.group(1) + B.link_notes(m.group(2), lang) + m.group(3), x, count=1, flags=re.S)
     open(out, 'w', encoding='utf-8').write(x)
     print('wrote', out)
 

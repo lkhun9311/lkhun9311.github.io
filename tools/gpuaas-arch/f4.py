@@ -44,6 +44,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
                   ('bm', 'reconcile', 'Billed = metered'), ('fr', 'money', 'FX rate fresh'), ('fin', 'checklist', 'FINAL')]
         for i, (k, ic, nm) in enumerate(checks):
             nodes += N(k, gx[i], top, ic, nm, fx=fx_pulse(1 if i < 5 else 2, 400 * i if i < 5 else 0))
+        nodes += N('w0', gx[0], bot, 'job', 'One closed\nwindow per run')
         nodes += N('o1', gx[1], bot, 'warning', 'OPEN\nledger behind')
         nodes += N('o2', gx[2], bot, 'warning', 'OPEN\ncounts missing')
         nodes += N('mm', gx[3], bot, 'warning', 'MISMATCH')
@@ -61,7 +62,7 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
         base += F.box(1, R5, 786, 170, 'Invoice read', 'api')
         base += F.box(1, R4, 257, 110, 'Cut short', 'scissors', badge='LOCAL')
         base += F.box(265, R4, 257, 110, 'Lost record', 'warning', badge='DESIGN')
-        base += F.box(529, R4, 258, 110, 'Ingest gap', 'watermark', badge='LOCAL')
+        base += F.box(529, R4, 258, 110, 'Ingest gap', 'watermark', badge='EKS·GPU')
         y5 = ny(R5)
         v5 = spread(1, 786, 3)
         nodes += N('tn', v5[0], y5 + 34, 'client', 'Tenant', fx=fx_pulse(1, 0))
@@ -96,22 +97,23 @@ def build_part(part, tr=lambda s: s, title='', desc='', P='ga4'):
         return F.svg('-8 -8 800 300', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
     if part == 'b':
         def branch(k, o, col, d):
-            xm = P_[k][0] + 58
-            x0 = P_[k][0] + 21 if k == 'fin' else xm
-            return (f'<path d="M{x0} {P_[k][1]} L{xm} {P_[k][1]} L{xm} {P_[o][1]} L{P_[o][0] + 21:.1f} {P_[o][1]}" fill="none" stroke="{col}" stroke-width="1.6" '
+            # A failed check drops straight to its own outcome, so the branch leaves the check and not the line after it.
+            x = P_[k][0]
+            return (f'<path d="M{x} {P_[k][1] + 38} L{x} {P_[o][1] - 21}" fill="none" stroke="{col}" stroke-width="1.6" '
                     f'marker-end="url(#{F.P}-{"blk" if col == BLOCK else "sta"})"{fx_draw(2, d)}/>')
         keys = ['w', 'cu', 'cr', 'bm', 'fr', 'fin']
         s1 = ''
         for i in range(5):
             s1 += C(keys[i], keys[i + 1], color=U, fx=fx_draw(1, 350 * i))
-        s1 += F.num(*mid('w', 'cu'), 1)
+        s1 += F.num(*mid('w', 'cu', dy=-16), 1)
         s2 = ''
         for i, (k, o) in enumerate([('cu', 'o1'), ('cr', 'o2'), ('bm', 'mm'), ('fr', 'rn')]):
             s2 += branch(k, o, BLOCK, 300 * i)
         s2 += branch('fin', 'fi', STATE, 1300)
-        s2 += F.num(P_['o1'][0] - 34, P_['o1'][1] - 14, 2)
+        s1 = (f'<path d="M{P_["w0"][0]} {P_["w0"][1] - 21} L{P_["w0"][0]} {P_["w"][1] + 38}" fill="none" stroke="{U}" stroke-width="1.6" marker-end="url(#{F.P}-use)"{fx_draw(1, 0)}/>') + s1
+        s2 += F.num(P_['o1'][0] - 16, (P_['cu'][1] + 38 + P_['o1'][1] - 21) / 2, 2)
         s3 = (C('ro', 'rl', color=BLOCK, fx=fx_draw(3, 0)) + C('rl', 'rr', color=CTRL, fx=fx_draw(3, 400)) + C('rr', 'rc2', color=CTRL, fx=fx_draw(3, 800))
-              + C('rc2', 'irc', color=STATE, fx=fx_draw(3, 1200)) + F.num(*mid('rl', 'rr'), 3))
+              + C('rc2', 'irc', color=STATE, fx=fx_draw(3, 1200)) + F.num(*mid('rl', 'rr', dy=-16), 3))
         return F.svg('-8 -8 800 330', title, desc, [s1, s2, s3], F.allmarkers(), base=base)
     xm = P_['iap'][0] + 62  # near Invoice API so the red note has room before the warning icon
     s1 = (C('tn', 'iap', color=REQ, fx=fx_draw(1, 0)) + f'<path d="M{P_["iap"][0] + 21} {P_["iap"][1]} L{xm} {P_["iap"][1]} L{xm} {P_["tiv"][1]} L{P_["tiv"][0] - 21:.1f} {P_["tiv"][1]}" fill="none" stroke="{REQ}" stroke-width="1.6" marker-end="url(#{F.P}-req)"{fx_draw(1, 400)}/>'

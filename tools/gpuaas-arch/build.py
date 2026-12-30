@@ -1,7 +1,7 @@
 import re, sys, html, importlib
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import f1, f2, f2b, f3, f3b, f4, f4b, f4c, f5, f5b, f6, f6b, f7, f7b
+import f1, f2, f2b, f3, f3b, f4, f4b, f4c, f5, f5b, f6, f6b, f7, f7b, f8, f8b
 import fz
 
 WT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/'
@@ -60,10 +60,55 @@ def table(caption, head, rows, hot=None):
         out += '<tr>' + ''.join(f'<td>{c}</td>' for c in r) + '</tr>'
     return out + '</tbody>\n          </table>\n          </div>\n        </div>'
 
+# Notes pages linked from the first paragraph that uses each term (beginner links, 2026-12-29).
+# One row per note: slug, then the term as it is written in en, ko and ja.
+# A fifth item is a lookbehind for the English page that picks the use to link when the first one is part of another word.
+NOTES = [
+ ('custom-resource', 'custom resources', 'Custom Resource', 'Custom Resource'),
+ ('prefill-decode', 'prefill', 'Prefill', 'Prefill'),
+ ('streaming-responses', 'streaming', 'Streaming', 'Streaming'),
+ ('ttft-throughput', 'TTFT', 'TTFT', 'TTFT'),
+ ('percentile', 'p99', 'p99', 'p99'),
+ ('labels-annotations', 'annotation', 'Annotation', 'Annotation'),
+ ('stub', 'stub', 'Stub', 'Stub'),
+ ('prefix-cache', 'prefix caching', 'Prefix Cache', 'Prefix Cache'),
+ ('pod-node-namespace', 'Pod', 'Pod', 'Pod', r'(?<=Engine )'),
+ ('inference-routing', 'endpoint picker', 'Endpoint Picker', 'Endpoint Picker'),
+ ('gpu-faults', 'DCGM', 'DCGM', 'DCGM'),
+ ('taint-toleration', 'taint', 'Taint', 'Taint'),
+ ('training-checkpoint', 'checkpoint', 'Checkpoint', 'Checkpoint'),
+ ('fencing', 'fencing', 'Fencing', 'Fencing'),
+ ('gitops', 'GitOps', 'GitOps', 'GitOps'),
+ ('ttl', 'TTL', 'TTL', 'TTL'),
+ ('spot-instance', 'Spot', 'Spot', 'Spot'),
+ ('time-series-metrics', 'Prometheus', 'Prometheus', 'Prometheus'),
+]
+
+def link_notes(body, lang):
+    """Link each note term once, at its first use in a body paragraph outside tags, links and code."""
+    col = {'en': 1, 'ko': 2, 'ja': 3}[lang]
+    pieces = re.split(r'(<p>.*?</p>)', body, flags=re.S)
+    for row in NOTES:
+        slug, term = row[0], row[col]
+        pat = re.compile((row[4] if len(row) > 4 and lang == 'en' else '') + r'(?<![A-Za-z0-9])' + re.escape(term) + r'(?![A-Za-z0-9])')
+        done = False
+        for i in range(1, len(pieces), 2):
+            toks = re.split(r'(<a\b.*?</a>|<code\b.*?</code>|<[^>]+>)', pieces[i], flags=re.S)
+            for j in range(0, len(toks), 2):
+                m = pat.search(toks[j])
+                if m:
+                    toks[j] = toks[j][:m.start()] + f'<a href="../notes/{slug}.html">{m.group(0)}</a>' + toks[j][m.end():]
+                    done = True
+                    break
+            if done:
+                pieces[i] = ''.join(toks)
+                break
+    return ''.join(pieces)
+
 def paras(ps, R):
     return '\n\n'.join(f'        <p>{p.replace("{R}", R)}</p>' for p in ps)
 
-def build_en(figs, C=None, U=None, ztr=lambda s: s):
+def build_en(figs, C=None, U=None, ztr=lambda s: s, lang='en', notes=True):
     if C is None:
         import content_en as C
     U = U or UI['en']
@@ -103,6 +148,13 @@ def build_en(figs, C=None, U=None, ztr=lambda s: s):
     b.append('        ' + panel('decision', U['decision'], *C.IN_DECISION1))
     b.append(paras(C.IN_P2, R))
     b.append(paras(C.IN_P3, R))
+    b.append(sec('quota', C.H2['quota']))
+    lkp = lambda p, base: f'<a href="{base}{p}" target="_blank" rel="noopener noreferrer">{p.rsplit("/", 1)[-1]}</a>'
+    b.append(paras([C.QA_SRC_TPL.format(D=', '.join(lkp(d, C.PIN) for d in C.QA_SRC[0]), E=', '.join(lkp(e, C.REPO) for e in C.QA_SRC[1]))], R))
+    b.append(paras(C.QA_P, R))
+    b.append(figure(figs[14], C.QA_STEPS_A, C.QA_CAP_A, L))
+    b.append(paras(C.QA_P2, R))
+    b.append(figure(figs[15], C.QA_STEPS_B, C.QA_CAP_B, L))
     b.append(sec('delivery', C.H2['delivery']))
     b.append(src('delivery'))
     b.append(paras(C.DL_P, R))
@@ -146,7 +198,9 @@ def build_en(figs, C=None, U=None, ztr=lambda s: s):
     b.append(sec('results', C.H2['results']))
     b.append(table(C.RES_CAPTION, C.RES_HEAD, [[c.replace('{R}', R) for c in r] for r in C.RES_ROWS]).replace('{hint}', hint).replace('{aria}', aria))
     b.append('        <div class="wrapup">\n\n' + sec('wrapping-up', C.H2['wrapping-up']) + '\n\n        ' + panel('warning', U['warning'], *C.WRAP) + '\n\n        </div>')
-    return '\n\n'.join(b).replace('{P}', C.PRURL)
+    out = '\n\n'.join(x for x in b if x).replace('{P}', C.PRURL)
+    out = out.replace('\n\n<!-- fz:', '\n        <!-- fz:')
+    return link_notes(out, lang) if notes else out
 
 def toc(H2, ids, label='Contents'):
     out = f'<nav class="article-toc" aria-label="{label}">\n          <p class="toc-label">{label}</p>\n          <ul class="toc-tree">\n'
@@ -163,25 +217,29 @@ def assemble(lang, C, figs, body, out_path, tpl_path, old):
         t = t.replace(a, html.escape(b, quote=False) if False else b)
     # summary panel
     t = re.sub(r'<details class="summary-panel".*?</details>', lambda m: summary(C.SUMMARY, C.SUMMARY_LABEL if hasattr(C, 'SUMMARY_LABEL') else 'Summary'), t, count=1, flags=re.S)
-    t = re.sub(r'<nav class="article-toc".*?</nav>', lambda m: toc(C.H2, ['badges', 'overview', 'inference', 'delivery', 'recovery', 'usage', 'gitops', 'observability', 'results', 'wrapping-up']), t, count=1, flags=re.S)
+    t = re.sub(r'<nav class="article-toc".*?</nav>', lambda m: toc(C.H2, TOC_IDS), t, count=1, flags=re.S)
     t = re.sub(r'(<article class="article-body"[^>]*>).*?(</article>)', lambda m: m.group(1) + '\n\n' + body + '\n' + m.group(2), t, count=1, flags=re.S)
     open(out_path, 'w', encoding='utf-8').write(t)
+
+TOC_IDS = ['badges', 'overview', 'inference', 'quota', 'delivery', 'recovery', 'usage', 'gitops', 'observability', 'results', 'wrapping-up']
 
 FIGMETA = [
     (f1, 'ga1', 'The GPUaaS platform in one AWS account: one cluster per session, the CPU and GPU node zones, and the services kept between sessions', 'Six stories in turn: the Gateway request path, usage ingest, rating and the invoice gate, engine reconcile and training admission, image publish with GitOps sync and NAT egress, and the GPU deadline.'),
     (f2, 'ga2', 'Two serving profiles behind one Gateway', 'A request passes the API key, token bucket and in-flight cap and then either a HoldCap prefill gate before one shared vLLM Engine or a routing policy over several Engines.'),
-    (f3, 'ga3', 'A GPU fault signal and the serving lane that quarantines the node and replaces the Engine', 'A DCGM fatal signal is latched by NodeHealth, which taints the node. The serving lane displaces Pods and surges a new Engine on a healthy A10G before traffic returns.'),
+    (f3, 'ga3', 'A GPU fault signal and the serving lane that quarantines the node and replaces the Engine', 'NodeHealth latches a DCGM fatal signal and taints the node. The serving lane displaces Pods and surges a new Engine on a healthy A10G before traffic returns.'),
     (f4, 'ga4a', 'From a usage record to the billing job and its invoice', 'The Gateway writes usage records through a spool into a SQLite ledger, the Control API pulls them into PostgreSQL and Billing rates a closed window with the versioned prices and writes an invoice.'),
     (f4b, 'ga4b', 'The invoice gate and the restart of a failed job', 'The invoice gate checks in order that the window is closed, that ingest has caught up, that engine token counts are resolved, that billed equals metered and that the FX rate is fresh. A failed check leaves the invoice open, mismatched or not final. A failed job instance is relaunched, the window is rated again and every attempt is recorded.'),
     (f4c, 'ga4c', 'A Tenant reading its invoice and three failure cases kept apart in the design', 'A Tenant reads its own invoice through the Invoice API and a request for another Tenant\'s invoice returns 403. Three failure cases are kept apart in the design: a cut-short request, a detected record loss and a replaced ledger.'),
     (f5, 'ga5', 'Delivery from main through Git and rollback', 'A merge to main builds an image, pushes it to ECR and pins the digest on the deploy branch for Argo CD. Rollback is a git revert.'),
-    (f6, 'ga6a', 'Model release through the Control API', 'A caller with a signed token releases a model through the Release API, which checks the expected object and owner, records an intent before the write and an outcome after it, and an admission policy keeps other writers off the release fields.'),
-    (f6b, 'ga6b', 'Delegated routing through an endpoint picker, model download and a Triton engine', 'A Gateway asks an endpoint picker that the Operator manages for the Engine Pod to dial. A model-fetch container downloads a Tenant model with a credential the Engine never holds. The controller renders a Triton engine as a Deployment, and no such engine has run on a GPU.'),
+    (f6, 'ga6a', 'Model release through the Control API', 'A caller with a signed token releases a model through the Release API. The Release API checks the expected object and owner and records an intent before the write and an outcome after it. An admission policy keeps other writers off the release fields.'),
+    (f6b, 'ga6b', 'Delegated routing through an endpoint picker, model download and a Triton engine', 'A Gateway asks an endpoint picker that the Operator manages for the Engine Pod to dial. A model-fetch container downloads a Tenant model with a credential the Engine never holds. The controller renders a Triton engine as a Deployment. No such engine has run on a GPU.'),
     (f7, 'ga7', 'Gateway stream outcomes with a monthly budget alert', 'The Gateway counts streams by outcome against two objectives and a burn alert.'),
  (f2b, 'ga2b', 'The Tenant boundary, release through Git and the Gateway HA profile', 'A Tenant boundary bundle, a release path through Git with a canary split and an SLO gate that promotes or rejects, and a Redis shared bucket profile for three Gateway replicas.'),
  (f3b, 'ga3b', 'A GPU fault signal and the training lane that retires and re-admits the job', 'A training attempt retires on a rank fault or on Workloads that NodeHealth evicted. A stop barrier waits for every rank, external fencing records that the machine is off, Kueue re-admits the job and it resumes from a checkpoint on EFS.'),
  (f5b, 'ga5b', 'The stops on every paid GPU', 'Session guards arm before GPU work and a residue census follows the destroy. Independent stops in AWS back them up.'),
  (f7b, 'ga7b', 'Exported trace spans with export alerts', 'The Gateway counts the trace spans it exports to an OpenTelemetry collector with two alerts on failed or missing exports.'),
+ (f8, 'ga8', 'One GPUQuotaPolicy and the objects that hold a Tenant GPU ceiling', 'A GPUQuotaPolicy owns a ResourceQuota for serving or a Kueue ClusterQueue and LocalQueue for training and feeds the Gateway token bucket. Admission webhooks refuse unaccounted GPU Pods and Jobs.'),
+ (f8b, 'ga8b', 'A training job from an empty GPU node group to an admitted Pod', 'Terraform creates the GPU node group empty and the session script scales it up. The device plugin advertises the card. An MLTrainingJob passes the admission webhooks and the ClusterQueue admits its Workload to the labelled GPU nodes.'),
 ]
 
 if __name__ == '__main__':
