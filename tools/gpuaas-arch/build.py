@@ -9,8 +9,8 @@ ICON = {k: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f'icon_
 
 UI = {
  'en': dict(pause='Pause', play='Play', restart='Restart', hint='Scroll sideways to see the rest', aria='Scrollable table: scroll sideways to see the rest', anchor='Link to this section', decision='Decision', warning='Caution', summary='Summary', toc='Contents'),
- 'ko': dict(pause='멈춤', play='재생', restart='처음부터', hint='가로로 스크롤하면 나머지가 보입니다', aria='스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다', anchor='이 절로 가는 링크', decision='결정', warning='주의', summary='요약', toc='목차'),
- 'ja': dict(pause='一時停止', play='再生', restart='最初から', hint='横にスクロールすると残りが見えます', aria='スクロールできる表: 横にスクロールすると残りが見えます', anchor='このセクションへのリンク', decision='決定', warning='注意', summary='概要', toc='目次'),
+ 'ko': dict(pause='멈춤', play='재생', restart='처음부터', hint='가로로 스크롤하면 나머지가 보입니다', aria='스크롤 가능한 표: 가로로 스크롤하면 나머지가 보입니다', anchor='이 절로 가는 링크', decision='결정', warning='주의', summary='요약', toc='Contents'),
+ 'ja': dict(pause='一時停止', play='再生', restart='最初から', hint='横にスクロールすると残りが見えます', aria='スクロールできる表: 横にスクロールすると残りが見えます', anchor='このセクションへのリンク', decision='決定', warning='注意', summary='概要', toc='Contents'),
 }
 
 def ul(items):
