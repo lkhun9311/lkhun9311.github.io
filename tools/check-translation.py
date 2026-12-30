@@ -131,7 +131,7 @@ def check(slug, root=ROOT):
         if oss:
             path = os.path.join(root, lang, slug + ".html")
         else:
-            path = os.path.join(root, "writing", "%s.%s.html" % (slug, lang))
+            path = os.path.join(root, lang, "writing", slug + ".html")
         if not os.path.exists(path) and not sitefiles.moved_target(os.path.relpath(path, root)):
             problems.append("%s: translation missing" % lang)
             continue
@@ -173,22 +173,23 @@ def self_test():
     }
     failures = []
     with tempfile.TemporaryDirectory() as d:
-        os.makedirs(os.path.join(d, "writing"))
+        for sub in ("writing", "ko/writing", "ja/writing"):
+            os.makedirs(os.path.join(d, sub))
 
         def write(name, body):
-            with io.open(os.path.join(d, "writing", name), "w", encoding="utf-8") as fh:
+            with io.open(os.path.join(d, name), "w", encoding="utf-8") as fh:
                 fh.write(body)
 
-        write("t.html", en)
-        write("t.ja.html", ko_ok)
-        write("t.ko.html", ko_ok)
+        write("writing/t.html", en)
+        write("ja/writing/t.html", ko_ok)
+        write("ko/writing/t.html", ko_ok)
         if check("t", d):
             failures.append("clean copy reported problems: %s" % check("t", d))
         for name, body in broken.items():
-            write("t.ko.html", body)
+            write("ko/writing/t.html", body)
             if not check("t", d):
                 failures.append("%s break was not reported" % name)
-        os.remove(os.path.join(d, "writing", "t.ko.html"))
+        os.remove(os.path.join(d, "ko", "writing", "t.html"))
         if not any("translation missing" in p for p in check("t", d)):
             failures.append("missing translation was not reported")
     if failures:

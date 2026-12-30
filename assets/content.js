@@ -1213,8 +1213,8 @@
           url: "writing/snapshot-history-result-model.html",
           source: "company", sourceLabel: "Company Work",
           date: "2026-09-16", dateLabel: "Sep 16, 2026",
-          desc: "The first article in a Korean series models snapshot creation counts separately from retention and local-save outcomes so that 2/2 and PARTIAL can both be true without contradiction.",
-          desc_ja: "韓国語Seriesの第1回ではSnapshotの作成数と保持数を維持するための削除処理およびLocal保存の結果を分けてModel化して2/2とPARTIALが矛盾せずに成立する設計を説明します。",
+          desc: "Part of the Snapshot execution history series. It models snapshot creation counts separately from retention and local-save outcomes so that 2/2 and PARTIAL can both be true without contradiction.",
+          desc_ja: "Snapshot実行履歴Seriesの1編です。Snapshotの作成数と保持数を維持するための削除処理およびLocal保存の結果を分けてModel化して2/2とPARTIALが矛盾せずに成立する設計を説明します。",
           desc_ko: "실행 이력 설계 상세 1편. Snapshot 생성 Count와 보관 정리 및 Local 저장 결과를 분리해 2/2와 일부 작업 실패가 모순 없이 함께 참이 되게 했습니다.",
           tags: ["IaaS", "Backend", "Observability", "Reliability"]
         },
@@ -1348,7 +1348,7 @@
           desc_ko: "Instance HA 설계 3편. 「정말 장애인가」와 「지금 실행해도 되는가」가 한 판정에 섞여 있어 Storage 장애가 Compute 장애로 읽혔습니다. 두 질문을 Phase 1과 Phase 2로 가르고 판정 순서를 의사코드로 고정했습니다. 같은 기준으로 Scenario 여덟 개를 판정하니 Fencing 1건에 Hold 7건이었습니다.",
           desc_ja: "Instance HA 設計の第3編。「本当に障害か」と「今実行してよいか」が一つの判定に混ざって Storage の障害が Compute の障害として読まれていました。二つを Phase 1 と Phase 2 に分けて判定順序を擬似Codeで固定しました。同じ基準で八つのScenarioを判定すると Fencing 1 件と Hold 7 件でした。",
           date: "2026-09-20", dateLabel: "Sep 20, 2026",
-          desc: "Part 3 of the Instance HA design series. Asking whether a node failed and whether recovery may run were welded into one verdict that let a storage fault read as a compute fault. Splitting them into Phase 1 and Phase 2 and pinning the order in pseudocode left one fencing and seven holds across eight scenarios. Also in Korean and Japanese.",
+          desc: "Part 3 of the Instance HA design series. Asking whether a node failed and whether recovery may run were combined into one verdict that let a storage fault read as a compute fault. Splitting them into Phase 1 and Phase 2 and pinning the order in pseudocode left one fencing and seven holds across eight scenarios. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Reliability", "Control Plane"]
         },
         /* unlisted 2026-11-23: four-fixes-that-were-not-there
@@ -1437,7 +1437,7 @@
         },
         /* unlisted 2026-11-23: slow-screens-7-nothing-to-fix
         {
-          title: "What Did the Decision Not to Fix Three Monitoring Screens Miss?",
+          title: "What Did the Decision Not to Fix 3 Monitoring Screens Miss?",
           url: "writing/slow-screens-7-nothing-to-fix.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "Monitoring 화면 3개를 검토했는데 새로 최적화할 근거를 못 찾았습니다. Cache를 더 넣으려던 자리는 줄일 것이 작아 보였고 과해 보이던 설정 하나는 화면 깜빡임을 막고 있었습니다. 부하 Test는 돌리지 않았고 왜 안 돌렸는지도 적었습니다.",
