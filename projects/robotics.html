@@ -86,147 +86,22 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#architecture" title="Architecture">Architecture</a></li>
-            <li><a href="#motion-authority" title="Motion authority and stops">Motion authority and stops</a></li>
-            <li><a href="#bus" title="Bus and independent peers">Bus and independent peers</a></li>
-            <li><a href="#simulation" title="Simulation and manipulation">Simulation and manipulation</a></li>
-            <li><a href="#verification" title="Verification">Verification</a></li>
-            <li><a href="#status" title="Status and limits">Status and limits</a></li>
+            <li><a href="#open-source" title="Open source">Open source</a></li>
           </ul>
         </nav>
 
         <article class="article-body">
-        <p>A personal project: a simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm.<br>It is not a driver for a real UR5e and no part of it runs on real hardware.<br>The café scene where the arm makes coffee is planned.<br>Today a block task in simulation judges a grasp of one cube from the cube&#39;s pose.<br>The task that sorts colored blocks into bins is an open pull request.</p>
+        <p>A personal project: a simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm.<br>It is not a driver for a real UR5e and no part of it runs on real hardware.</p>
 
         <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/overview.en.svg" alt="A Docker dev image holds four run environments. The manager fixture is its own process next to the ROS 2 control host process, which holds the permit trajectory controller in progress, the arm_hw plugins, the HAL and two backends. Linux vcan has the links vcan_host and vcan_device with bus_fault_proxy between them, vdrive_bank with six drives in one process, three test peers and the planned plantd. Logic time has the Python judge and the contract suite of 23 cases. MuJoCo runs the E2 baseline and the block task apart from the vcan path." loading="lazy" width="768" height="786" style="width:100%;height:auto" />
-          <figcaption>Overview of the runtime. Everything runs in one Docker dev image on the local PC and in CI. The MuJoCo checks do not yet run behind the virtual drives.</figcaption>
-        </figure>
         <ul>
-          <li>ROS 2 control host: the arm_hw plugins are thin shells over a ROS-free HAL that checks every command before it reaches one of two backends.<br>The manager fixture and the permit trajectory controller are on the dev branch but have no README result yet (E3d).</li>
-          <li>Linux vcan: our CANopen master inside CanopenBackend reaches six virtual drives through bus_fault_proxy.<br>The six drives share one vdrive_bank process, so killing it is a common failure of all six nodes.</li>
-          <li>Logic time: runtime_core holds the command and permit contracts.<br>A Python judge that does not import the C++ reads the traces.</li>
-          <li>MuJoCo: the UR5e runs under the stock JointTrajectoryController (E2) and the block task runs in a Python harness.<br>Neither path goes through the permits or the virtual drives yet.</li>
+          <li><a href="../writing/robotics-system-architecture.html">The architecture of a 6-axis arm runtime whose virtual CANopen drives stop when a command expires</a></li>
         </ul>
+        <h2 id="open-source">Open source<a class="anchor" href="#open-source" aria-label="Link to this section">#</a></h2>
         <ul>
-          <li>README
-            <ul>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#layout" target="_blank" rel="noopener">Layout</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#the-plugins-under-ros2_control" target="_blank" rel="noopener">The plugins under ros2_control</a></li>
-            </ul>
-          </li>
-          <li>Open Source: <a href="../open-source/ros2-control-int64-handles.html">ros2_control handles that hold 64-bit IDs without splitting them</a></li>
-        </ul>
-        <h2 id="motion-authority">Motion authority and stops<a class="anchor" href="#motion-authority" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/guards.en.svg" alt="Manager, controller, HAL, drive and joint model in a row. Commands go right in four numbered steps and feedback returns to the manager as step five. A red arrow at each stage shows its refusal or stop: the permit is not renewed, authority is revoked when the manager link drops, the HAL refuses the write, the drive starts a quick stop at 10 rad/s² and the joint is at rest at most 0.097 rad after the last command." loading="lazy" width="768" height="380" style="width:100%;height:auto" />
-          <figcaption>Where motion authority is checked and what each stage does when a check fails. The dashed part is in progress.</figcaption>
-        </figure>
-        <ol>
-          <li>The manager issues a MotionPermit with an arm session, an execution generation and an expiry.<br>It renews the permit only on observed controller progress and fresh feedback.</li>
-          <li>The controller hands the HAL one snapshot of the setpoint and the generation it adopted.</li>
-          <li>The HAL runs inhibit, identity, duplicate and regression checks and then its guard.<br>A command&#39;s valid_until is the earlier of the permit&#39;s expiry and now + 48 ms.</li>
-          <li>The drive actuates only a command whose lease is still open and whose two fragments carry the same tag and sequence number.<br>An expired, lost or conflicting command starts a quick stop at 10 rad/s².<br>A policy stop stays latched until an explicit policy reset.</li>
-          <li>Feedback returns from the drive through the HAL and the controller to the manager.<br>Without controller progress or fresh feedback the manager does not renew the permit.</li>
-        </ol>
-        <ul>
-          <li>Recorded results
-            <ul>
-              <li>E1: the judge returned FAIL for five deliberate defects and INCONCLUSIVE for a sixth.<br>It returned PASS for none of them.</li>
-              <li>E3a: the last command travelled at most 0.097 rad after it was sent, against an allowance of 0.100 rad.<br>The deadline was swept over 20 phases of one control tick.</li>
-              <li>E3c: one contract suite of 23 cases passes unchanged on DirectBackend and on CanopenBackend in logic time.</li>
-            </ul>
-          </li>
-          <li>README
-            <ul>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#what-e1-proves-today-logic-time-no-robot-no-ros" target="_blank" rel="noopener">What E1 proves today (logic time, no robot, no ROS)</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#e3a-wire-contract-and-drive-core" target="_blank" rel="noopener">E3a wire contract and drive core</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#one-contract-suite-two-backends" target="_blank" rel="noopener">One contract suite, two backends</a></li>
-            </ul>
-          </li>
-        </ul>
-        <h2 id="bus">Bus and independent peers<a class="anchor" href="#bus" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/bus.en.svg" alt="Three numbered pairings across the two vcan links with bus_fault_proxy between them: our master as a CLI process against our drives with fault rules after arming (rows X1 to X7), the Lely 2.3.5 master against our drives with or without rules (rows M1 to M6, F1 to F7, R1) and our master against CANopenNode v4.1 with no rules (rows N1 to N7). Captures of both links go to judges that also receive broken copies." loading="lazy" width="768" height="568" style="width:100%;height:auto" />
-          <figcaption>Three pairings on vcan. Each side is replaced by an independent implementation in turn and the judges read captures of both links.</figcaption>
-        </figure>
-        <ol>
-          <li>Our master runs as a process against our drives, with fault rules applied after arming: rows X1 to X7.</li>
-          <li>The Lely 2.3.5 master runs against our drives and checks the standard part of the wire: rows M1 to M6.<br>Fault rules add rows F1 to F7 and a restart replay adds row R1.</li>
-          <li>Our master runs against six CANopenNode nodes with no rules: rows N1 to N7.<br>In N7 activation is refused and the five missing capabilities are named.</li>
-        </ol>
-        <ul>
-          <li>Recorded results
-            <ul>
-              <li>Each row captures both vcan links and is judged from CiA 301 tables and an independent wire encoder.<br>No verdict reads the C++ under test.</li>
-              <li>E3b: <a href="https://github.com/lkhun9311/robotics/actions/runs/43657566327" target="_blank" rel="noopener">CI run 43657566327</a> passed 124 vcan tests and all 14 rows.</li>
-              <li>E3c: <a href="https://github.com/lkhun9311/robotics/actions/runs/43706394332" target="_blank" rel="noopener">CI run 43706394332</a> passed 484 vcan tests and all 14 rows.</li>
-              <li>Computed bus load: 44.94 % of 1 Mbit/s.<br>It is a computed bound because vcan has no arbitration.</li>
-            </ul>
-          </li>
-          <li>README
-            <ul>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#e3b-bus-processes-and-lely-interop" target="_blank" rel="noopener">E3b bus processes and Lely interop</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#master-fault-rows-and-the-canopennode-matrix" target="_blank" rel="noopener">Master fault rows and the CANopenNode matrix</a></li>
-            </ul>
-          </li>
-        </ul>
-        <h2 id="simulation">Simulation and manipulation<a class="anchor" href="#simulation" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/simulation.en.svg" alt="Two frames. The E2 baseline under ros2_control: one goal through five waypoints, the stock JTC 4.42.1, mujoco_ros2_control 0.1.2, the Menagerie UR5e in MuJoCo and a simulation check of 500 Hz joint positions, with no permit or generation guarantee. The virtual drives on vcan: our master, bus_fault_proxy and vdrive_bank, with the planned plantd and MuJoCo behind the drives drawn dashed." loading="lazy" width="768" height="464" style="width:100%;height:auto" />
-          <figcaption>Where MuJoCo runs today. The plant behind the virtual drives is planned (E5).</figcaption>
-        </figure>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/manipulation.en.svg" alt="The block task: the block_task.py harness drives a UR5e with a two-finger jaw and a 0.05 m cube in MuJoCo, block_judge reads the block pose and the pose-write count and 17 of 18 starts PASS, while negative controls on the same scene must each FAIL. Stage 0 on the dev branch is dashed: pinch pose, pinch-site IK, joint targets, auditing harness and the UR5e with a Robotiq 2F-85. The sort task is an open pull request and learned policies and GPU training runs are planned." loading="lazy" width="768" height="570" style="width:100%;height:auto" />
-          <figcaption>The block task with a README result, stage 0 on the dev branch and what is planned after it.</figcaption>
-        </figure>
-        <ul>
-          <li>E2: the Menagerie UR5e in MuJoCo under ros2_control with the stock JointTrajectoryController.<br>A pick-and-place-shaped goal reached each of its five waypoints within 0.05 rad.<br>This path carries no permit or generation guarantee.</li>
-          <li>Block task: a free 0.05 m cube and a two-finger jaw driven by the Python harness.<br>The judge reads the block pose, the harness&#39;s count of pose writes and the sample stream.<br>17 of 18 starts PASS, 1 FAIL and 0 INCONCLUSIVE.</li>
-          <li>In progress: a simulated Robotiq 2F-85, a pinch-site IK solver and an auditing harness are on the dev branch.<br>The README table still shows the two-finger jaw.<br>The sort task of six colored blocks and three bins is an open pull request and not on the dev branch.</li>
-          <li>Planned: manipulation tasks with judges and precommitted seeds, learned policies starting with behaviour cloning and GPU training runs.<br>Each GPU run uses one <a href="../notes/spot-instance.html">Spot instance</a> and is approved with its cost first.</li>
-          <li>README
-            <ul>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#e2-baseline" target="_blank" rel="noopener">E2 baseline</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#block-task-a-grasp-judged-from-the-blocks-pose-71" target="_blank" rel="noopener">Block task: a grasp judged from the block's pose (#71)</a></li>
-            </ul>
-          </li>
-        </ul>
-        <h2 id="verification">Verification<a class="anchor" href="#verification" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/verification.en.svg" alt="The local PC and GitHub Actions CI both start run_checks.sh in the Docker dev image. Twelve stages run in order from format to ThreadSanitizer. Fewer tests than the floor, a skipped test or a vcan stage that cannot run each fail the run; when every stage passes all checks passed." loading="lazy" width="768" height="472" style="width:100%;height:auto" />
-          <figcaption>One script runs the same stages on the local PC and in CI. Three conditions fail a run even when no test failed.</figcaption>
-        </figure>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/judges.en.svg" alt="Three columns with seven rows: what is under test, the judge that shares no code with it and the deliberate defect the judge must catch. The rows are the C++ contracts, the object dictionary, our drives, our master, the two backends, the block task grasp and the threads." loading="lazy" width="768" height="506" style="width:100%;height:auto" />
-          <figcaption>Each layer has a judge that shares no code with it and a deliberate defect that shows the judge can fail.</figcaption>
-        </figure>
-        <ul>
-          <li>One script, tools/ci/run_checks.sh, runs the same checks on the local PC and in GitHub Actions inside the dev image.</li>
-          <li>Stages: format, a release build, a build with the runtime image&#39;s configuration, exported targets, unit tests (GoogleTest), simulation checks (pytest, headless MuJoCo), clang-tidy, ASan and UBSan with coverage, Python tests, the <a href="../notes/test-oracle.html">oracle</a> against the harness, vcan integration and ThreadSanitizer.</li>
-          <li>A run that discovers fewer tests than its floor fails.<br>A skipped test fails.<br>A vcan stage that cannot run writes NOT_RUN and fails.</li>
-          <li>Recorded observations are judged again without vcan together with <a href="../notes/mutation-testing.html">deliberately broken copies</a> that must FAIL or be INCONCLUSIVE.</li>
-          <li>README: <a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#run-everything" target="_blank" rel="noopener">Run everything</a></li>
-        </ul>
-        <h2 id="status">Status and limits<a class="anchor" href="#status" aria-label="Link to this section">#</a></h2>
-        <figure class="diagram">
-          <img src="../assets/figures/robotics-project/status.en.svg" alt="Runtime stages E0 to E5 and the real-time loop measurement in a row: E0 done in part, E1 and E2 done, E3 in progress, the rest planned. E3 splits into E3a to E3c done and E3d in progress. The manipulation suite: the block task done, stage 0 and the sort task in progress, learned policies and GPU training runs planned." loading="lazy" width="768" height="532" style="width:100%;height:auto" />
-          <figcaption>Status on the dev branch. E3d and stage 0 have code on dev and no README result yet.</figcaption>
-        </figure>
-        <ul>
-          <li>Done: E0 in part, E1, E2 and E3a to E3c.</li>
-          <li>In progress: E3d (permit trajectory controller and manager IPC) and stage 0 of the manipulation suite.<br>The E3d-1 code and stage 0 are on the dev branch and have no README result yet.<br>The sort task is an open pull request.</li>
-          <li>Planned: E4 explicit recovery, E5 plant application reported by the plant and real-time loop measurement.</li>
-          <li>Limits: E1 and the contract suite run in logic time.<br>MuJoCo timing is the simulator&#39;s.<br>vcan has no arbitration or bit timing.<br>Its timings are measurements on shared hosts and not real CAN bus performance.<br>The numeric limits are project-declared, not industry values.</li>
-          <li>README
-            <ul>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#status" target="_blank" rel="noopener">Status</a></li>
-              <li><a href="https://github.com/lkhun9311/robotics/blob/dev/README.md#limits" target="_blank" rel="noopener">Limits</a></li>
-            </ul>
-          </li>
+          <li><a href="../open-source/ros2-control-int64-handles.html">ros2_control handles that hold 64-bit IDs without splitting them</a></li>
         </ul>
 
-        <p class="fig-credit"><small>Icons: NVIDIA GUI Icons (CC BY 4.0); techicons.dev.</small></p>
       </article>
     </main>
     <footer class="notranslate">
@@ -236,7 +111,7 @@
   </div>
 
   <script>window.CONTENT_BASE = "../";</script>
-  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/i18n.js?v=8f5e187197"></script>
   <script src="../assets/content.js?v=194c1cd691"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
