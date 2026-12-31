@@ -2516,7 +2516,7 @@
       '<div class="entry-wrap pr-row"><div class="entry-row">' +
       '<div class="entry-meta"><span class="card-chips"><span class="card-source project notranslate">' + esc(it.repo) + "</span>" + typeChip(it) +
       roleChip(it) + "</span></div>" +
-      '<div class="entry-main">' + prTitle(it, it.evidence, f(it, "title")) + prDate(it) +
+      '<div class="entry-main">' + prTitle(it, it.post || it.evidence, f(it, "title")) + prDate(it) +
       '<p class="entry-desc">' + esc(f(it, "desc")) + "</p></div></div></div>"
     );
   }
