@@ -782,7 +782,7 @@
           github: "https://github.com/lkhun9311/robotics",
           desc: "A simulation-based robot system runtime for a UR5e-shaped virtual 6-axis arm with ROS-free C++ command and permit contracts, ros2_control plugins over a HAL with two backends and six virtual CANopen drives on Linux vcan checked against the Lely and CANopenNode stacks. The café scene is planned and no part runs on real hardware.",
           desc_ko: "UR5e 형상의 가상 6축 Arm을 위한 Simulation 기반 Robot System Runtime Project입니다. ROS 없는 C++ Command와 Permit 계약, ros2_control Plugin 아래 Backend 두 개를 둔 HAL, Lely와 CANopenNode Stack에 맞춰 검사한 Linux vcan 위 가상 CANopen Drive 6개를 다룹니다. Café 장면은 계획이고 실제 Hardware에서 도는 부분은 없습니다.",
-          desc_ja: "UR5e形状の仮想6軸ArmのためのSimulationベースのRobot System RuntimeのProjectです。ROSなしのC++ CommandとPermitの契約、ros2_control Pluginの下にBackendを2つ持つHAL、LelyとCANopenNodeのStackと照合したLinux vcan上の仮想CANopen Drive 6つを扱います。Caféの場面は計画中で実Hardwareで動く部分はありません。",
+          desc_ja: "UR5e形状の仮想6軸ArmをSimulationで動かすRobot System Runtime Projectです。ROSなしのC++ CommandとPermitの契約、ros2_control Pluginの下にBackendを2つ持つHAL、LelyとCANopenNodeのStackと照合したLinux vcan上の仮想CANopen Drive 6つを扱います。Caféの場面は計画中で実Hardwareで動く部分はありません。",
           tags: ["Robotics", "ROS 2", "Simulation"],
           /* Each entry checked against the repository's dev branch (CMake C++20, the dev image and its CI workflow). */
           stacks: [["C++20", "cpp"], ["ROS 2 Jazzy", "ros"], ["ros2_control", "ros2control"], ["CANopen", "canopen"], ["SocketCAN", "socketcan"], ["MuJoCo", "mujoco"], ["Python", "python"], ["Docker", "docker"], ["GitHub Actions", "githubactions"]]
