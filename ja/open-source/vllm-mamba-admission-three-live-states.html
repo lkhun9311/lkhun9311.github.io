@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Async Scheduling で 3 つ生きている Mamba 状態を 2 つと数えた vLLM の Admission 上限 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/open-source/vllm-mamba-admission-three-live-states.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/vllm-mamba-admission-three-live-states.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/vllm-mamba-admission-three-live-states.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/vllm-mamba-admission-three-live-states.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/vllm-mamba-admission-three-live-states.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Async Scheduling で 3 つ生きている Mamba 状態を 2 つと数えた vLLM の Admission 上限 | Kwanghun Lee" />
+  <meta property="og:description" content="vllm-project/vllm #78274(cyliu0407 作成、Open)は Hybrid Request が Admission 時に持つ Mamba 状態の数の上限を決めます。私は main で Async Scheduling と進行中の Prefill Step 2 つがあると Prefix Cache を使う 60 Token の Request が状態を 3 つ持つことを測定しました。使える Block が 6 つなら Request は自分自身を 1 回 Preempt し 7 つなら Preempt しませんでした。私の読みでは PR の上限は 6 つでこの Request を受け入れていました。作成者はその後 1 + max_concurrent_batches 個の状態を数えるように変え Block 6 つで Request が待機する Test を追加しました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/vllm-mamba-admission-three-live-states.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Async Scheduling で 3 つ生きている Mamba 状態を 2 つと数えた vLLM の Admission 上限 | Kwanghun Lee" />
+  <meta name="twitter:description" content="vllm-project/vllm #78274(cyliu0407 作成、Open)は Hybrid Request が Admission 時に持つ Mamba 状態の数の上限を決めます。私は main で Async Scheduling と進行中の Prefill Step 2 つがあると Prefix Cache を使う 60 Token の Request が状態を 3 つ持つことを測定しました。使える Block が 6 つなら Request は自分自身を 1 回 Preempt し 7 つなら Preempt しませんでした。私の読みでは PR の上限は 6 つでこの Request を受け入れていました。作成者はその後 1 + max_concurrent_batches 個の状態を数えるように変え Block 6 つで Request が待機する Test を追加しました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="vllm-project/vllm #78274(cyliu0407 作成、Open)は Hybrid Request が Admission 時に持つ Mamba 状態の数の上限を決めます。私は main で Async Scheduling と進行中の Prefill Step 2 つがあると Prefix Cache を使う 60 Token の Request が状態を 3 つ持つことを測定しました。使える Block が 6 つなら Request は自分自身を 1 回 Preempt し 7 つなら Preempt しませんでした。私の読みでは PR の上限は 6 つでこの Request を受け入れていました。作成者はその後 1 + max_concurrent_batches 個の状態を数えるように変え Block 6 つで Request が待機する Test を追加しました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=fdadbe060f" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/vllm-mamba-admission-three-live-states.html", "ko": "../../ko/open-source/vllm-mamba-admission-three-live-states.html", "ja": "vllm-mamba-admission-three-live-states.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=vLLM">#vLLM</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Async Scheduling で 3 つ生きている Mamba 状態を 2 つと数えた vLLM の Admission 上限</h1>
+        <p class="article-date">2026年12月28日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/vllm-project/vllm/pull/78274" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>vllm-project/vllm#78274</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="vllm-mamba-admission-three-live-states"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">問題: Admission を通った後に自分自身を Preempt する Request</a></li><li><a href="#measurement">測定: main で生きている 3 つの Mamba 状態</a></li><li><a href="#response">作成者の変更: 1 + max_concurrent_batches 個の状態</a></li><li><a href="#not-claimed">主張しないこと: 修正、PR Branch の実行、GPU の数値</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="概要">
+          <summary class="sp-head"><span class="sp-title">概要</span></summary>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>cyliu0407 が作成した vLLM PR #78274<ul><li>Prefix Cache を使う Hybrid Mamba Request の Admission 上限</li><li>状態: Open</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li>使える Block 6 つで受け入れた Request<ul><li>Async Scheduling で <span class="em-hot hl-bad">main の自己 Preempt 1 回</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">進行中の Prefill Step 2 つで生きている Mamba 状態 3 つ</span><ul><li>Review 時点の PR の上限: 状態 2 つ</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>作成者の 352966e25<ul><li>Admission 上限に <code>1 + max_concurrent_batches</code> 個の状態</li><li><code>max_allocated_blocks_per_request</code> にも同じ数</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>Block 6 つでの作成者の Async Test<ul><li><span class="em-hot hl-good">Request が WAITING のまま</span></li></ul></li><li>私の担当<ul><li>main での測定と提案した Test</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>cyliu0407 が作成した PR #78274 は vLLM が Prefix Cache と一緒に Mamba Layer を使う Hybrid Request を受け入れる方法を直します。
+        Admission の確認は Prefill が最も多く使う時点の Block が空いているときだけ Request を始めるための仕組みです。
+        2026年12月31日時点で PR は Open です。
+        修正と Test は作成者の仕事です。
+        私の担当は main での測定を含む Review 1 回と短い追加 Comment でした。</p>
+
+        <h2 id="problem">問題: Admission を通った後に自分自身を Preempt する Request<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <p>Mamba Layer は Request ごとに Recurrent 状態を持ちます。
+        Chunked Prefill の間はある Chunk の前の状態をその状態を読む Chunk が終わるまで残す必要があります。
+        PR の最初の版はそのために生きている状態を 2 つと数えていました。
+        一度に 1 Step だけが動く場合は正しい数です。
+        PR の説明によると 16 Token の Block で 60 Token の Prompt を処理するには Full Attention の Block が 4 つ要ります。
+        状態 2 つを足すと使える Block が 6 つ要ります。</p>
+
+        <p><code>async_scheduling=True</code> だと Scheduler は前の Output が戻る前に次の Chunk を Schedule できます。
+        Scheduler は <code>remove_skipped_blocks</code> が古い状態を解放する前に進行中の Token を引きます。
+        そのため前の Chunk が進行中の間はさらにその前の状態が生きています。
+        新しい Chunk は 3 つ目の Block を取ります。</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 330" role="img" aria-labelledby="mb1-t mb1-d" class="figure-svg"><title id="mb1-t">進行中の Prefill Step 2 つで生きている Mamba 状態 3 つ</title><desc id="mb1-d">3 つの Mamba 状態の時間軸です。Chunk k-1 の前の状態は Chunk k-1 が確定するまで生きています。Chunk k-1 が書いた状態は Chunk k-1 が進行中の間生きています。Chunk k は Chunk k-1 の Output が戻る前に Schedule され 3 つ目の Block を取ります。ある区間では 3 つすべてが生きています。下は main での測定です。使える Block が 6 つでは自己 Preempt が 1 回で 7 つではありませんでした。Review 時点の PR の上限は状態を 2 つと数えていました。</desc><g font-family="Inter, sans-serif">
+        <text x="20" y="28" font-size="12" fill="#7d5fa3">Async Scheduling の Scheduler Step</text>
+        <line x1="190" y1="44" x2="740" y2="44" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="230" y="38" font-size="11" fill="#7d5fa3">Step n</text>
+        <text x="410" y="38" font-size="11" fill="#7d5fa3">Step n+1</text>
+        <text x="590" y="38" font-size="11" fill="#7d5fa3">Step n+2</text>
+        <rect x="360" y="52" width="170" height="150" fill="#ece3f7" opacity="0.7"/>
+        <text x="20" y="80" font-size="12" fill="#3a3340">Chunk k-1 の前の状態</text>
+        <rect x="190" y="66" width="340" height="22" rx="4" fill="#ef99ad"/>
+        <text x="20" y="124" font-size="12" fill="#3a3340">Chunk k-1 の状態</text>
+        <rect x="250" y="110" width="430" height="22" rx="4" fill="#7266bc"/>
+        <text x="20" y="168" font-size="12" fill="#3a3340">Chunk k の状態</text>
+        <rect x="360" y="154" width="370" height="22" rx="4" fill="#efdcae"/>
+        <text x="445" y="196" font-size="11" fill="#6b4a94" text-anchor="middle">状態 3 つが生きている</text>
+        <rect x="20" y="222" width="350" height="92" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="36" y="246" font-size="13" font-weight="700" fill="#3a3340">main 0aa7fa1d4 での私の測定</text>
+        <text x="36" y="270" font-size="12" fill="#3a3340">使える Block 6 つ: 自己 Preempt 1 回</text>
+        <text x="36" y="292" font-size="12" fill="#3a3340">使える Block 7 つ: 自己 Preempt 0 回</text>
+        <rect x="390" y="222" width="350" height="92" rx="10" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2"/>
+        <text x="406" y="246" font-size="13" font-weight="700" fill="#3a3340">PR の上限</text>
+        <text x="406" y="270" font-size="12" fill="#3a3340">Review 時点: 状態 2 つで 6 つでも受け入れ</text>
+        <text x="406" y="292" font-size="12" fill="#3a3340">352966e25: 1 + max_concurrent_batches</text>
+        </g></svg>
+        <figcaption>16 Token Block を使う 60 Token Prompt で生きている Mamba 状態 3 つ</figcaption>
+        </figure>
+
+        <h2 id="measurement">測定: main で生きている 3 つの Mamba 状態<a class="anchor" href="#measurement" aria-label="この節へのLink">#</a></h2>
+
+        <p>main の <code>0aa7fa1d4</code> で測定しました。
+        PR Branch は実行していません。</p>
+
+        <ul>
+          <li>設定
+            <ul><li>Prompt Token 60 個の Prefix Cache 付き Hybrid Request</li><li>16 Token の Scheduler Block と Mamba Block</li><li>Step ごとに 16 Token の Chunk 1 つ</li><li><code>async_scheduling=True</code> で Speculative Block なし</li></ul></li>
+          <li>観察
+            <ul><li>同時に生きている Mamba 状態は最大 3 つ</li><li>使える Block 6 つ(<code>num_blocks=7</code>): 自己 Preempt 1 回</li><li>使える Block 7 つ: 自己 Preempt なし</li></ul></li>
+          <li>その時点の PR についての私の読み
+            <ul><li>新しい上限は状態を 2 つと数え Block 6 つで Request を受け入れる</li></ul></li>
+        </ul>
+
+        <p>使える Block 6 つで前の Output を処理する前に次の Chunk を Schedule し Request が待機のまま残ることを確かめる Test を提案しました。</p>
+
+        <h2 id="response">作成者の変更: 1 + max_concurrent_batches 個の状態<a class="anchor" href="#response" aria-label="この節へのLink">#</a></h2>
+
+        <p>cyliu0407 は同じ日に指摘に同意しました。
+        352966e25 で作成者は Admission 上限と <code>MambaManager.max_allocated_blocks_per_request</code> の両方が生きている Recurrent 状態を <code>1 + max_concurrent_batches</code> 個と数えるように変えました。
+        全体の上限には該当する場合 Decode 保持用の Block と Speculative Block も加わります。
+        作成者は <code>async_scheduling=True</code> で 60 Token の Prompt と 16 Token の Block を使う Scheduler Test を追加しました。</p>
+
+        <ul>
+          <li>作成者の結果
+            <ul><li>使える Block 6 つ: Request は <code>WAITING</code> のままで Token を 1 つも Schedule しない</li><li>使える Block 7 つ: Preempt なしで Request が完了</li></ul></li>
+        </ul>
+
+        <p>私は変更を読み 2 つの数が今は一致することを Thread で確認しました。
+        実行はしていません。</p>
+
+        <h2 id="not-claimed">主張しないこと: 修正、PR Branch の実行、GPU の数値<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>修正と Test の作成者ではない
+            <ul><li>どちらも作成者の Commit</li></ul></li>
+          <li>PR Branch の実行なし
+            <ul><li>私の測定は main でのもの</li><li>追加 Comment は Code を読んだ結果</li></ul></li>
+          <li>Throughput や Latency の数値なし
+            <ul><li>測定は Preempt の回数だけを数えた</li></ul></li>
+          <li>Merge なし
+            <ul><li>PR は Open</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">まとめ<a class="anchor" href="#wrapping-up" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>進行中の Prefill Step 2 つは Mamba 状態を 3 つ生かしておくのに最初の上限は 2 つと数えていた</li>
+          <li>main での測定で境界が使える Block 6 つと 7 つの間にあると確認</li>
+          <li>作成者が数え方を変え Block 6 つの Test を追加</li>
+        </ul>
+
+        <p>すぐに直してくれた cyliu0407 に感謝します。</p>
+
+        <p>読んでいただきありがとうございます。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=9fbd2c51ea"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
