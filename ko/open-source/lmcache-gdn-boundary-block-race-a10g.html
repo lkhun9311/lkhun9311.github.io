@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A10G 1장에서 vLLM과 LMCache 사이의 GDN 경계 Block 재사용 Race 재현 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="A10G 1장에서 vLLM과 LMCache 사이의 GDN 경계 Block 재사용 Race 재현 | Kwanghun Lee" />
+  <meta property="og:description" content="cmartins88의 LMCache Issue #6778은 Hybrid GDN Model에서 드물게 Session이 조용히 망가진다고 보고합니다. A10G 1장으로 Upstream vLLM과 LMCache에서 그 경로를 재현했습니다. vLLM은 GDN 경계 Block을 해제하고 약 0.1ms 뒤 같은 요청에 돌려주는데 LMCache Store는 아직 그 Block을 목록에 들고 있습니다. 복사와 해제 사이에는 순서를 정하는 장치가 없습니다. Test 전용 500ms 지연에서 복원 3회 중 0회가 Cold 실행과 같았고 대조군은 3회 중 3회가 같았습니다. Race가 있다는 것은 보여 주지만 얼마나 자주 일어나는지는 보여 주지 않습니다." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ko/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="A10G 1장에서 vLLM과 LMCache 사이의 GDN 경계 Block 재사용 Race 재현 | Kwanghun Lee" />
+  <meta name="twitter:description" content="cmartins88의 LMCache Issue #6778은 Hybrid GDN Model에서 드물게 Session이 조용히 망가진다고 보고합니다. A10G 1장으로 Upstream vLLM과 LMCache에서 그 경로를 재현했습니다. vLLM은 GDN 경계 Block을 해제하고 약 0.1ms 뒤 같은 요청에 돌려주는데 LMCache Store는 아직 그 Block을 목록에 들고 있습니다. 복사와 해제 사이에는 순서를 정하는 장치가 없습니다. Test 전용 500ms 지연에서 복원 3회 중 0회가 Cold 실행과 같았고 대조군은 3회 중 3회가 같았습니다. Race가 있다는 것은 보여 주지만 얼마나 자주 일어나는지는 보여 주지 않습니다." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="cmartins88의 LMCache Issue #6778은 Hybrid GDN Model에서 드물게 Session이 조용히 망가진다고 보고합니다. A10G 1장으로 Upstream vLLM과 LMCache에서 그 경로를 재현했습니다. vLLM은 GDN 경계 Block을 해제하고 약 0.1ms 뒤 같은 요청에 돌려주는데 LMCache Store는 아직 그 Block을 목록에 들고 있습니다. 복사와 해제 사이에는 순서를 정하는 장치가 없습니다. Test 전용 500ms 지연에서 복원 3회 중 0회가 Cold 실행과 같았고 대조군은 3회 중 3회가 같았습니다. Race가 있다는 것은 보여 주지만 얼마나 자주 일어나는지는 보여 주지 않습니다." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=fdadbe060f" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/lmcache-gdn-boundary-block-race-a10g.html", "ko": "lmcache-gdn-boundary-block-race-a10g.html", "ja": "../../ja/open-source/lmcache-gdn-boundary-block-race-a10g.html"}'>
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=LMCache">#LMCache</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>A10G 1장에서 vLLM과 LMCache 사이의 GDN 경계 Block 재사용 Race 재현</h1>
+        <p class="article-date">2026년 11월 21일</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/LMCache/LMCache/issues/6778" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>LMCache/LMCache#6778</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="lmcache-gdn-boundary-block-race-a10g"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">문제: Hybrid Model에서 드물게 조용히 망가지는 Session</a></li><li><a href="#path">경로: 해제됐지만 Store 목록에 남은 Block</a></li><li><a href="#measurement">측정: 대조군과 지연군</a></li><li><a href="#fixes">수정 선택지: 두 방향</a></li><li><a href="#not-claimed">주장하지 않는 것: 빈도, 보고된 실패의 원인, 수정</a></li><li><a href="#wrapping-up">마무리</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="요약">
+          <summary class="sp-head"><span class="sp-title">요약</span></summary>
+          <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>cmartins88의 Issue #6778<ul><li>vLLM <code>mamba_cache_mode=align</code>과 함께 쓰는 LMCache MP Connector</li><li>상태: 2026년 12월 31일 기준 열림</li></ul></li></ul></dd></div><div class="sp-row"><dt>증상</dt><dd><ul><li>보고에서 다중 Turn Session 약 750개 중 1개가 조용히 망가짐</li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>제 재현<ul><li><span class="em-hot hl-key">해제됐지만 Store 목록에 남은 GDN 경계 Block</span></li><li>Server 복사와 해제 사이의 순서 보장 없음</li></ul></li></ul></dd></div><div class="sp-row"><dt>수정</dt><dd><ul><li>제안한 두 방향<ul><li>vLLM <code>boundary_state_offloads</code>에서 가져오는 경계 상태</li><li>Store가 끝날 때까지 재사용을 막는 해제된 Block</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>Cold 실행과 같은 복원<ul><li>대조군 3/3</li><li><span class="em-hot hl-bad">Test 전용 500ms 지연 0/3</span></li></ul></li><li>빈도 없이 Race의 존재만 확인</li></ul></dd></div></dl>
+        </details>
+
+        <p>cmartins88이 LMCache Issue #6778을 열었습니다.
+        GDN과 Full Attention을 섞은 Hybrid Model에서 다중 Turn Session 약 750개 중 1개가 조용히 망가졌습니다.
+        보고자가 추적한 한 사례에서 실패한 Turn은 Decoding이 시작된 뒤에 저장된 Chunk를 복원했습니다.
+        보고는 V100용 vLLM Fork에서 돌았습니다.
+        Issue는 2026년 12월 31일 기준 열려 있습니다.
+        제 몫은 Upstream Code에서 그 경로를 재현한 Comment 하나와 짧은 후속 Comment였습니다.</p>
+
+        <h2 id="problem">문제: Hybrid Model에서 드물게 조용히 망가지는 Session<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>보고
+            <ul><li>어떤 Turn부터 비거나 반복되는 답</li><li>아무 Log도 없음</li><li>Issue 작성자는 저장된 Recurrent 상태가 Chunk 경계의 상태와 다르다고 의심</li></ul></li>
+          <li>제 설정
+            <ul><li>vLLM <code>7fb48d1567</code> (main)과 LMCache <code>53bde913</code> (dev)</li><li>A10G 1장의 <code>Qwen/Qwen3.5-0.8B</code></li><li><code>mamba_cache_mode=align</code>, Block 크기 2048, <code>--separate-object-groups</code>, Chunk 크기 2048</li></ul></li>
+        </ul>
+
+        <h2 id="path">경로: 해제됐지만 Store 목록에 남은 Block<a class="anchor" href="#path" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>vLLM align Mode
+            <ul><li>마지막 GDN 상태만 유지</li><li>요청이 Chunk 경계를 지나면 경계 상태 Block을 해제</li><li>제 실행에서 해제된 Block은 약 0.1ms 뒤 같은 요청에 돌아감</li></ul></li>
+          <li>LMCache MP Connector
+            <ul><li>덧붙이기만 하는 Block ID 목록을 유지</li><li>경계의 Full Chunk Store가 해제된 ID를 여전히 들고 있음</li><li>여기서는 40960에서 끝나는 Chunk의 Store가 GDN Block 5, 6, 7을 들고 있었음</li></ul></li>
+          <li>순서
+            <ul><li>Server는 Forward 뒤 자기 Stream에서 복사</li><li>Engine은 Preemption 때만 그 복사를 기다림</li></ul></li>
+        </ul>
+
+        <h2 id="measurement">측정: 대조군과 지연군<a class="anchor" href="#measurement" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>실험군마다 새 Server와 Engine으로 3회 반복했습니다.
+        요청 A는 24×2048+11 Token의 Prompt였습니다.
+        요청 D는 LMCache에서 <code>[0, 40960)</code>을 복원했습니다.
+        지연군은 Server가 40960에서 끝나는 Chunk의 복사를 Queue에 넣기 바로 전에 Test 전용 500ms Sleep을 넣습니다.
+        Cold와 같다는 것은 D의 Greedy Token ID 64개가 LMCache 없는 실행과 같았다는 뜻입니다.</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-labelledby="lm54-t lm54-d" class="figure-svg"><title id="lm54-t">두 실험군의 Store 복사와 Block 해제 순서</title><desc id="lm54-d">vLLM은 GDN 경계 Block을 해제하고 약 0.1ms 뒤 같은 요청에 돌려주는데 그 Chunk의 LMCache Store는 아직 그 Block을 목록에 들고 있습니다. 대조군에서는 Server 복사가 해제 147ms 전에 끝났고 복원 출력은 반복 3회 중 3회 Cold 실행과 같았습니다. 지연군에서는 Test 전용 500ms Sleep 때문에 복사가 Block 재사용 약 240ms 뒤에 시작됐고 복원 출력은 3회 중 0회 Cold 실행과 같았습니다.</desc><g font-family="Inter, sans-serif">
+        <text x="16" y="24" font-size="12" fill="#7d5fa3">40960에서 끝나는 Chunk의 Store, A10G 1장의 Qwen3.5-0.8B</text>
+        <rect x="16" y="38" width="728" height="40" rx="8" fill="#ffffff" stroke="#6b4a94"/>
+        <text x="380" y="63" font-size="12" fill="#3a3340" text-anchor="middle">vLLM이 경계 Block을 해제하고 약 0.1ms 뒤 같은 요청에 재사용</text>
+        <rect x="16" y="96" width="356" height="120" rx="10" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="194" y="120" font-size="13" font-weight="700" fill="#3a3340" text-anchor="middle">대조군</text>
+        <text x="194" y="146" font-size="12" fill="#3a3340" text-anchor="middle">해제 147ms 전에 복사 완료</text>
+        <text x="194" y="176" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">D와 Cold 일치: 3/3</text>
+        <rect x="388" y="96" width="356" height="120" rx="10" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="566" y="120" font-size="13" font-weight="700" fill="#3a3340" text-anchor="middle">지연군, Test 전용 500ms</text>
+        <text x="566" y="146" font-size="12" fill="#3a3340" text-anchor="middle">재사용 약 240ms 뒤에 복사 시작</text>
+        <text x="566" y="176" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">D와 Cold 일치: 0/3</text>
+        <rect x="16" y="232" width="728" height="54" rx="10" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2"/>
+        <text x="380" y="255" font-size="12" fill="#3a3340" text-anchor="middle">지연은 일부러 틈을 넓힘</text>
+        <text x="380" y="273" font-size="12" fill="#6b6474" text-anchor="middle">Race의 존재만 보여 주고 빈도는 보여 주지 않음</text>
+        </g></svg>
+        <figcaption>두 실험군의 Store 복사와 Block 해제 순서</figcaption>
+        </figure>
+
+        <p>여섯 번의 반복 모두에서 Server는 40960 Token을 가져왔습니다.
+        지연 Patch 없이 한 이전 실행에서는 9회 중 9회가 같았습니다.
+        Block이 재사용된 뒤에 복사가 시작되면 복원된 GDN 상태는 요청이 이미 덮어쓴 Block에서 옵니다.
+        저는 이것을 보고된 현상의 그럴듯한 Mechanism이라고 했고 그 Workload에서의 Server 지연은 측정하지 않았다고 적었습니다.</p>
+
+        <h2 id="fixes">수정 선택지: 두 방향<a class="anchor" href="#fixes" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>제가 선호한 선택지 1
+            <ul><li>Full Chunk 경계 상태를 vLLM의 <code>boundary_state_offloads</code>에서 가져옴</li><li>Full이 아닌 Chunk의 경로는 이미 이렇게 함</li></ul></li>
+          <li>선택지 2
+            <ul><li>해제된 경계 GDN Block을 그것을 참조하는 Store가 끝날 때까지 재사용하지 않음</li></ul></li>
+        </ul>
+
+        <p>hyukjlee의 열린 PR #6707은 비동기 Store가 읽을 때까지 그런 Block을 살려 둡니다.
+        이후 Thread에서 uraniumchonk가 다른 요청의 KV를 담은 저장 Object를 보고했습니다.
+        Mengmj는 제 Model 구성에서 #6707의 CUDA A/B를 돌렸습니다.</p>
+
+        <h2 id="not-claimed">주장하지 않는 것: 빈도, 보고된 실패의 원인, 수정<a class="anchor" href="#not-claimed" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>빈도 없음
+            <ul><li>지연은 일부러 틈을 넓힘</li></ul></li>
+          <li>이 Race가 보고된 실패의 원인이라는 증명 없음
+            <ul><li>보고는 제가 돌리지 않은 MTP 포함 V100 Fork에서 돌았음</li></ul></li>
+          <li>제 수정 없음
+            <ul><li>Regression Test를 담은 PR을 제안함</li><li>별도의 수정 PR은 열지 않음</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">마무리<a class="anchor" href="#wrapping-up" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>Upstream vLLM과 LMCache에는 Store 복사와 Block 해제 사이에 순서가 없는 틈이 있음</li>
+          <li>Test 전용 지연이 일치하는 복원 3회 중 3회를 3회 중 0회로 바꿈</li>
+        </ul>
+
+        <p>자세히 보고해 준 cmartins88에게 감사드립니다.</p>
+
+        <p>읽어 주셔서 감사합니다.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=012546bfe3"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

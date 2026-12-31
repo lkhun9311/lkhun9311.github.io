@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G | Kwanghun Lee" />
+  <meta property="og:description" content="LMCache issue #6778 by cmartins88 reports rare silent session corruption on a hybrid GDN model. I reproduced the path on upstream vLLM and LMCache with one A10G. vLLM frees a GDN boundary block and gives it back to the same request about 0.1 ms later while the LMCache store still lists it. Nothing orders the copy against the free. With a test-only 500 ms delay 0 of 3 restores matched a cold run and the control matched 3 of 3. This shows the race exists but not how often it happens." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/lmcache-gdn-boundary-block-race-a10g.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G | Kwanghun Lee" />
+  <meta name="twitter:description" content="LMCache issue #6778 by cmartins88 reports rare silent session corruption on a hybrid GDN model. I reproduced the path on upstream vLLM and LMCache with one A10G. vLLM frees a GDN boundary block and gives it back to the same request about 0.1 ms later while the LMCache store still lists it. Nothing orders the copy against the free. With a test-only 500 ms delay 0 of 3 restores matched a cold run and the control matched 3 of 3. This shows the race exists but not how often it happens." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="LMCache issue #6778 by cmartins88 reports rare silent session corruption on a hybrid GDN model. I reproduced the path on upstream vLLM and LMCache with one A10G. vLLM frees a GDN boundary block and gives it back to the same request about 0.1 ms later while the LMCache store still lists it. Nothing orders the copy against the free. With a test-only 500 ms delay 0 of 3 restores matched a cold run and the control matched 3 of 3. This shows the race exists but not how often it happens." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=fdadbe060f" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "lmcache-gdn-boundary-block-race-a10g.html", "ko": "../ko/open-source/lmcache-gdn-boundary-block-race-a10g.html", "ja": "../ja/open-source/lmcache-gdn-boundary-block-race-a10g.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=LMCache">#LMCache</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G</h1>
+        <p class="article-date">Nov 21, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/LMCache/LMCache/issues/6778" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>LMCache/LMCache#6778</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="lmcache-gdn-boundary-block-race-a10g"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">Problem: rare silent corruption on a hybrid model</a></li><li><a href="#path">Path: a freed block still listed in a store</a></li><li><a href="#measurement">Measurement: control and delay arms</a></li><li><a href="#fixes">Fix options: two directions</a></li><li><a href="#not-claimed">Not claimed: frequency, cause of the report and a fix</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="Summary">
+          <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Issue #6778 by cmartins88<ul><li>LMCache MP connector with vLLM <code>mamba_cache_mode=align</code></li><li>State: open on Dec 31, 2026</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>About 1 multi-turn session in 750 silently corrupted in the report</li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li>My reproduction<ul><li><span class="em-hot hl-key">Freed GDN boundary block still listed in the store</span></li><li>No ordering between the server copy and the free</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Two directions proposed<ul><li>Boundary state from vLLM's <code>boundary_state_offloads</code></li><li>Retired blocks kept until the store settles</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Restore equal to a cold run<ul><li>Control 3/3</li><li><span class="em-hot hl-bad">Test-only 500 ms delay 0/3</span></li></ul></li><li>Race shown to exist without a frequency</li></ul></dd></div></dl>
+        </details>
+
+        <p>cmartins88 opened LMCache issue #6778.
+        On a hybrid GDN and full attention model about 1 multi-turn session in 750 was silently corrupted.
+        In the one occurrence the reporter traced the failing turn restored a chunk stored after decoding had started.
+        The report ran on a vLLM fork for V100.
+        The issue is open on Dec 31, 2026.
+        My part was one comment with a reproduction of the path on upstream code and a short follow-up.</p>
+
+        <h2 id="problem">Problem: rare silent corruption on a hybrid model<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Report
+            <ul><li>Empty or repeated replies from one turn on</li><li>Nothing logged</li><li>The issue author suspected the stored recurrent state was not the state at the chunk boundary</li></ul></li>
+          <li>My setup
+            <ul><li>vLLM <code>7fb48d1567</code> (main) and LMCache <code>53bde913</code> (dev)</li><li><code>Qwen/Qwen3.5-0.8B</code> on one A10G</li><li><code>mamba_cache_mode=align</code>, block size 2048, <code>--separate-object-groups</code>, chunk size 2048</li></ul></li>
+        </ul>
+
+        <h2 id="path">Path: a freed block still listed in a store<a class="anchor" href="#path" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>vLLM align mode
+            <ul><li>Keeps only the last GDN state</li><li>Frees the boundary state block once a request moves past a chunk boundary</li><li>In my runs the freed blocks went back to the same request about 0.1 ms later</li></ul></li>
+          <li>LMCache MP connector
+            <ul><li>Keeps an append-only block id list</li><li>The full-chunk store for the boundary still carries the freed ids</li><li>Here the store for the chunk ending at 40960 carried GDN blocks 5, 6 and 7</li></ul></li>
+          <li>Ordering
+            <ul><li>The server copies on its own stream after the forward</li><li>The engine waits for it only on preemption</li></ul></li>
+        </ul>
+
+        <h2 id="measurement">Measurement: control and delay arms<a class="anchor" href="#measurement" aria-label="Link to this section">#</a></h2>
+
+        <p>Each arm ran 3 repeats with a fresh server and engine.
+        Request A was a prompt of 24×2048+11 tokens.
+        Request D restored <code>[0, 40960)</code> from LMCache.
+        The delay arm adds a test-only 500 ms sleep right before the server enqueues the copy for the chunk ending at 40960.
+        "Equals cold" means D's 64 greedy token ids matched a run with no LMCache.</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-labelledby="lm54-t lm54-d" class="figure-svg"><title id="lm54-t">Order of the store copy and the block free in two arms</title><desc id="lm54-d">vLLM frees a GDN boundary block and gives it back to the same request about 0.1 ms later, while the LMCache store for that chunk still lists the block. In the control arm the server copy finished 147 ms before the free and the restored output equalled the cold run in 3 of 3 repeats. In the delay arm a test-only 500 ms sleep made the copy start about 240 ms after the block was reused and the restored output equalled the cold run in 0 of 3 repeats.</desc><g font-family="Inter, sans-serif">
+        <text x="16" y="24" font-size="12" fill="#7d5fa3">store for the chunk ending at 40960, Qwen3.5-0.8B on one A10G</text>
+        <rect x="16" y="38" width="728" height="40" rx="8" fill="#ffffff" stroke="#6b4a94"/>
+        <text x="380" y="63" font-size="12" fill="#3a3340" text-anchor="middle">boundary block freed by vLLM and reused for the same request about 0.1 ms later</text>
+        <rect x="16" y="96" width="356" height="120" rx="10" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="194" y="120" font-size="13" font-weight="700" fill="#3a3340" text-anchor="middle">CONTROL</text>
+        <text x="194" y="146" font-size="12" fill="#3a3340" text-anchor="middle">copy finished 147 ms before the free</text>
+        <text x="194" y="176" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">D equals cold: 3/3</text>
+        <rect x="388" y="96" width="356" height="120" rx="10" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="566" y="120" font-size="13" font-weight="700" fill="#3a3340" text-anchor="middle">DELAY, test-only 500 ms</text>
+        <text x="566" y="146" font-size="12" fill="#3a3340" text-anchor="middle">copy started about 240 ms after reuse</text>
+        <text x="566" y="176" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">D equals cold: 0/3</text>
+        <rect x="16" y="232" width="728" height="54" rx="10" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2"/>
+        <text x="380" y="255" font-size="12" fill="#3a3340" text-anchor="middle">window widened on purpose by the delay</text>
+        <text x="380" y="273" font-size="12" fill="#6b6474" text-anchor="middle">existence of the race only and no frequency</text>
+        </g></svg>
+        <figcaption>Store copy and block free order in the two arms</figcaption>
+        </figure>
+
+        <p>The server retrieved 40960 tokens in all six repeats.
+        An earlier run without the delay patch matched in 9 of 9.
+        When the copy starts after the block is reused the restored GDN state comes from a block the request has already overwritten.
+        I called this a plausible mechanism for the report and said I had not measured server delays under that workload.</p>
+
+        <h2 id="fixes">Fix options: two directions<a class="anchor" href="#fixes" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Option 1 as my preference
+            <ul><li>Take the full chunk boundary state from vLLM's <code>boundary_state_offloads</code></li><li>The path for chunks that are not full already does this</li></ul></li>
+          <li>Option 2
+            <ul><li>Keep retired boundary GDN blocks from reuse until the store that references them settles</li></ul></li>
+        </ul>
+
+        <p>hyukjlee's open PR #6707 keeps such blocks alive until async stores read them.
+        Later in the thread uraniumchonk reported a stored object with another request's KV.
+        Mengmj ran a CUDA A/B of #6707 on my model layout.</p>
+
+        <h2 id="not-claimed">Not claimed: frequency, cause of the report and a fix<a class="anchor" href="#not-claimed" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No frequency
+            <ul><li>The delay widens the window on purpose</li></ul></li>
+          <li>No proof that this race caused the reported failures
+            <ul><li>The report ran a V100 fork with MTP that I did not run</li></ul></li>
+          <li>No fix from me
+            <ul><li>I offered a PR with a regression test</li><li>I did not open a separate fix PR</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Upstream vLLM and LMCache have an unordered window between a store copy and a block free</li>
+          <li>A test-only delay turned 3 of 3 matching restores into 0 of 3</li>
+        </ul>
+
+        <p>Thanks to cmartins88 for the detailed report.</p>
+
+        <p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=012546bfe3"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script src="../assets/figplay.js?v=f9b8c34258"></script>
+  <script defer src="../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
