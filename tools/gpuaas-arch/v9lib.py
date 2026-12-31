@@ -5,7 +5,7 @@ STORAGE = os.environ.get('GPUAAS_ARCH_STORAGE', os.path.expanduser('~/workspace/
 # Set GPUAAS_ARCH_STORAGE when the storage checkout is elsewhere.
 NV = os.path.join(STORAGE, 'blog/icon-library/vendor/nvidia/x/package/assets/line/')
 V7 = os.path.join(STORAGE, 'gpuaas/architecture/2026-12-13-v9/src/sym/')
-INK, BLUE, GRAY, PINK, LINE, BADGE = '#3a3340', '#4f5bd5', '#8a8a8a', '#d62976', '#8f86a0', '#5b2a86'
+INK, BLUE, GRAY, PINK, LINE, BADGE = '#3a3340', '#4f5bd5', '#8a8a8a', '#d62976', '#7266bc', '#5b2a86'
 MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 
 AWSG = os.path.join(STORAGE, 'blog/icon-library/vendor/aws/x2026/Architecture-Group-Icons_07312026/')
