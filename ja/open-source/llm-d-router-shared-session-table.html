@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>llm-d EPP Replica間で共有するSessionごとのRevision割り当てTable | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=3" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/open-source/llm-d-router-shared-session-table.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/llm-d-router-shared-session-table.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/llm-d-router-shared-session-table.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/llm-d-router-shared-session-table.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/llm-d-router-shared-session-table.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="llm-d EPP Replica間で共有するSessionごとのRevision割り当てTable | Kwanghun Lee" />
+  <meta property="og:description" content="llm-d/llm-d-router #5496. Rollout中のEPP Screenerは状態を持たないWeighted Rendezvous HashingでSessionのRevisionを選ぶので新しいRevisionが進行中のSessionを移していました。このPRは基盤作業としてEPP ReplicaがCrossReplicaSyncerで共有するSession-to-Revision Tableを追加します。Tableは64個のShardで発行され決定的なKeyごとのMergeとredis-syncerでのBest-effortのGetOrSetによる調整を使います。Routingは変えません。接続は別のOpenなPRです。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/llm-d-router-shared-session-table.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="llm-d EPP Replica間で共有するSessionごとのRevision割り当てTable | Kwanghun Lee" />
+  <meta name="twitter:description" content="llm-d/llm-d-router #5496. Rollout中のEPP Screenerは状態を持たないWeighted Rendezvous HashingでSessionのRevisionを選ぶので新しいRevisionが進行中のSessionを移していました。このPRは基盤作業としてEPP ReplicaがCrossReplicaSyncerで共有するSession-to-Revision Tableを追加します。Tableは64個のShardで発行され決定的なKeyごとのMergeとredis-syncerでのBest-effortのGetOrSetによる調整を使います。Routingは変えません。接続は別のOpenなPRです。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="llm-d/llm-d-router #5496. Rollout中のEPP Screenerは状態を持たないWeighted Rendezvous HashingでSessionのRevisionを選ぶので新しいRevisionが進行中のSessionを移していました。このPRは基盤作業としてEPP ReplicaがCrossReplicaSyncerで共有するSession-to-Revision Tableを追加します。Tableは64個のShardで発行され決定的なKeyごとのMergeとredis-syncerでのBest-effortのGetOrSetによる調整を使います。Routingは変えません。接続は別のOpenなPRです。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=ca90c5aad2" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/llm-d-router-shared-session-table.html", "ko": "../../ko/open-source/llm-d-router-shared-session-table.html", "ja": "llm-d-router-shared-session-table.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=llm-d">#llm-d</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>llm-d EPP Replica間で共有するSessionごとのRevision割り当てTable</h1>
+        <p class="article-date">2026年12月30日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/llm-d/llm-d-router/pull/5496" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>llm-d/llm-d-router#5496</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-shared-session-table"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">問題: 新しいRevisionによって移動する進行中のSession</a></li><li><a href="#design">設計: 64個のShardで発行する共有Table</a></li><li><a href="#coordination">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式</a></li><li><a href="#bounds">上限: Idle TTL、伝播の余裕、MaxSessions</a></li><li><a href="#review">Review: 帯域、取り込んだ項目、時計、Testの量</a></li><li><a href="#verification">検証: Race Test、Lint、TestのCase</a></li><li><a href="#not-claimed">主張しないこと: Routing、Rolloutの結果、WireのCost</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="概要">
+          <summary class="sp-head"><span class="sp-title">概要</span></summary>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>llm-d router EPPのdisaggregatedset-rollout Screener<ul><li>Session Keyごとに選ぶRolloutのRevision</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li>新しいRevisionのPodがReadyになると進行中のSessionがそのRevisionへ移動<ul><li>Issue #5214で報告</li><li>移動したSessionは次のTurnでPrefix Cacheの再利用を失うことがある</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">状態を持たないWeighted Rendezvous Hashing</span><ul><li>Revisionの比率が変わると既存のSession Keyが移動しうる</li><li>SessionのTurnをまたいで保存される割り当てがない</li><li>SessionのRequestはどのEPP Replicaにも届きうる</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>ReplicaがCrossReplicaSyncerで共有するSession-to-Revision Table<ul><li>固定のShard ID 64個で発行</li><li>すべてのReplicaが同じ方法で計算するKeyごとのMerge</li><li>redis-syncerでのBest-effortのGetOrSetによる調整</li></ul></li><li>このPRにRoutingの変更なし<ul><li>Screenerへの接続は別のOpenなPR #5633</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>基盤作業として2026年12月30日にMerge<ul><li>ScreenerのPackageで<code>go test -race</code>が成功</li><li><code>golangci-lint</code>の指摘0件</li></ul></li><li>Review中のTestの削減<ul><li>12 Fileで4,238行 → <span class="em-hot hl-good">6 Fileで1,477行に減少</span></li><li>MergeされたVersionのTestは1,559行</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p><a href="../notes/inference-routing.html">EPP</a>はllm-d routerのEndpoint Pickerです。
+        1つのDeploymentで複数のEPP Replicaを動かせます。
+        Rollout中はdisaggregatedset-rollout ScreenerがRequestの行き先にできるModel ServerのRevisionを選びます。
+        Session KeyのあるRequestではKeyと現在のRevisionの比率からRevisionを計算します。
+        Revisionの比率が変わるとSessionの次のTurnが別のRevisionへ行くことがあります。
+        同じReplicaでも起こりえます。</p>
+
+        <p>PR #5496はSessionをRevisionに対応づけてReplica間で共有するTableを追加します。
+        これは基盤作業です。
+        このPRはRoutingを変えません。
+        TableをScreenerにつなぐのは続きのPR #5633です。
+        この記事の執筆時点ではまだOpenでした。
+        この記事は#5496でMergeされた内容だけを扱います。</p>
+
+        <h2 id="problem">問題: 新しいRevisionによって移動する進行中のSession<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <p>Issue #5214がこのCaseを説明しています。
+        Keyによる選択は状態を持たないWeighted Rendezvous Hashingです。
+        新しいRevisionの比率が0から<code>s</code>になると全Keyのうち<code>s</code>の割合がRevisionを変えます。
+        進行中のSessionも含まれます。
+        移動したSessionは次のTurnで<a href="../notes/prefix-cache.html">Prefix Cache</a>の再利用を失うことがあります。
+        IssueはSession Keyの最初の割り当てを保つよう求めています。</p>
+
+        <p>保つには保存された割り当てが必要です。
+        同じSessionのRequestはどのEPP Replicaにも届きえます。
+        その割り当てを持たないReplicaは現在の比率で選び直すしかありません。
+        そのため保存された割り当てをReplica間で共有する必要があります。</p>
+
+        <h2 id="design">設計: 64個のShardで発行する共有Table<a class="anchor" href="#design" aria-label="この節へのLink">#</a></h2>
+
+        <p>新しいPackage <code>stickytable</code>はEPP ReplicaごとのLocal Tableを定義します。
+        各Copyは既存の<code>CrossReplicaSyncer</code>を通じて固定のShard ID 64個で発行されます。
+        KeyはShard <code>key % 64</code>に入ります。</p>
+
+        <ul>
+          <li>Session Keyごとに1項目
+            <ul><li><code>Revision</code></li><li>Keyを強制的に選び直した回数である<code>Generation</code></li><li>割り当てたReplicaの<code>AssignedAt</code>とRandomな<code>Replica</code> ID</li><li>Keyの最後の既知の使用時刻である<code>UsedAt</code></li></ul></li>
+          <li>1つのKeyの2つのCopyのMerge
+            <ul><li>Generationが高い方が勝つ</li><li>次に先に割り当てた方</li><li>次に小さいReplica ID</li><li>その次に小さいRevision</li><li>結果は2つのうち遅い方の<code>UsedAt</code>を保持</li></ul></li>
+          <li>Mergeの性質
+            <ul><li>交換律、結合律、冪等性</li><li>同じ項目をどの順序で何回受け取ってもReplicaは同じ勝者を選ぶ</li></ul></li>
+        </ul>
+
+        <p>Generationが高ければ遅れて届いた古い割り当てがMergeで勝つことはありません。
+        Revision R1がCoverされなくなりあるReplicaがSessionをR2に選び直したとします。
+        選び直した割り当ては置き換えた項目よりGenerationが1つ高くなります。
+        Peerからまだ届く途中だったR1の項目の遅いCopyはMergeで負けます。
+        PRにはまさにこのCaseのTestがあります。</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 490" role="img" aria-labelledby="st1-t st1-d" class="figure-svg"><title id="st1-t">2つのEPP Replicaが1つのSession-to-Revision Tableを共有する仕組み</title><desc id="st1-d">2つのEPP ReplicaがそれぞれTableのCopyを持ちます。各CopyはCrossReplicaSyncerを通じてShard ID 64個で発行されます。全体Refreshの間には変わったShardと失敗したShardを送ります。全体Refreshごとに64個のShardをすべて送り既定の間隔は1秒です。ReplicaはPeerのKeyのCopyを自分のものとMergeします。Generationが高い方が勝ちます。次に先に割り当てた方が勝ちます。その次は小さいReplica IDとRevisionが勝ちます。遅い使用時刻は保持します。redis-syncerではGetOrSetが最初の割り当てと置き換えをBest-effortで調整します。p2p-syncerではReplicaはMergeだけに頼ります。このPRはRoutingを変えません。接続は別のOpenなPR 5633にあります。</desc><defs><marker id="st1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b4a94"/></marker></defs><g font-family="Inter, sans-serif">
+        <rect x="16" y="20" width="230" height="250" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.3"/>
+        <text x="131" y="46" font-size="14" font-weight="700" fill="#3a3340" text-anchor="middle">EPP Replica A</text>
+        <text x="131" y="66" font-size="12" fill="#7d5fa3" text-anchor="middle">自分のTableのCopy</text>
+        <rect x="32" y="82" width="198" height="40" rx="6" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="44" y="100" font-size="12.5" fill="#3a3340" font-weight="600">Session S → R1</text>
+        <text x="44" y="115" font-size="11.5" fill="#6b6474">gen 0で10:00に割り当て</text>
+        <rect x="32" y="130" width="198" height="40" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="44" y="148" font-size="12.5" fill="#3a3340" font-weight="600">Session T → R2</text>
+        <text x="44" y="163" font-size="11.5" fill="#6b6474">R1がCoverを失った後のgen 1</text>
+        <text x="131" y="200" font-size="12" fill="#3a3340" text-anchor="middle">Shard 00から3fまで</text>
+        <text x="131" y="218" font-size="12" fill="#6b6474" text-anchor="middle">key % 64でShardを決定</text>
+        <text x="131" y="246" font-size="12" fill="#6b6474" text-anchor="middle">MaxSessionsで上限</text>
+        <rect x="514" y="20" width="230" height="250" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.3"/>
+        <text x="629" y="46" font-size="14" font-weight="700" fill="#3a3340" text-anchor="middle">EPP Replica B</text>
+        <text x="629" y="66" font-size="12" fill="#7d5fa3" text-anchor="middle">自分のTableのCopy</text>
+        <rect x="530" y="82" width="198" height="40" rx="6" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="542" y="100" font-size="12.5" fill="#3a3340" font-weight="600">Session S → R1</text>
+        <text x="542" y="115" font-size="11.5" fill="#6b6474">Aから取り込み</text>
+        <rect x="530" y="130" width="198" height="40" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="542" y="148" font-size="12.5" fill="#3a3340" font-weight="600">Session T → R2</text>
+        <text x="542" y="163" font-size="11.5" fill="#6b6474">gen 1が遅いgen 0のCopyに勝つ</text>
+        <text x="629" y="200" font-size="12" fill="#3a3340" text-anchor="middle">Shard 00から3fまで</text>
+        <text x="629" y="218" font-size="12" fill="#6b6474" text-anchor="middle">key % 64でShardを決定</text>
+        <text x="629" y="246" font-size="12" fill="#6b6474" text-anchor="middle">MaxSessionsで上限</text>
+        <rect x="270" y="30" width="220" height="92" rx="10" fill="#f6f1fc" stroke="#a58fe0" stroke-width="1.3"/>
+        <text x="380" y="54" font-size="13.5" font-weight="700" fill="#3a3340" text-anchor="middle">CrossReplicaSyncer</text>
+        <text x="380" y="74" font-size="11.5" fill="#6b6474" text-anchor="middle">間には変わったShardと失敗したShard</text>
+        <text x="380" y="92" font-size="11.5" fill="#6b6474" text-anchor="middle">全体Refreshごとに64 Shardすべて</text>
+        <text x="380" y="110" font-size="11.5" fill="#6b6474" text-anchor="middle">既定のRefresh間隔1 s</text>
+        <path d="M246 66 H266" stroke="#6b4a94" stroke-width="1.6" fill="none" marker-end="url(#st1-a)"/>
+        <path d="M270 96 H250" stroke="#6b4a94" stroke-width="1.6" fill="none" marker-end="url(#st1-a)"/>
+        <path d="M490 66 H510" stroke="#6b4a94" stroke-width="1.6" fill="none" marker-end="url(#st1-a)"/>
+        <path d="M514 96 H494" stroke="#6b4a94" stroke-width="1.6" fill="none" marker-end="url(#st1-a)"/>
+        <rect x="270" y="140" width="220" height="130" rx="10" fill="#ffffff" stroke="#a58fe0" stroke-width="1.3"/>
+        <text x="380" y="162" font-size="13.5" font-weight="700" fill="#3a3340" text-anchor="middle">KeyごとのMerge</text>
+        <text x="284" y="184" font-size="12" fill="#3a3340">1. Generationが高い方</text>
+        <text x="284" y="202" font-size="12" fill="#3a3340">2. 次に先に割り当てた方</text>
+        <text x="284" y="220" font-size="12" fill="#3a3340">3. 次に小さいReplica ID</text>
+        <text x="284" y="238" font-size="12" fill="#3a3340">4. 次に小さいRevision</text>
+        <text x="284" y="258" font-size="12" fill="#6b6474">最も遅い使用時刻を保持</text>
+        <rect x="16" y="296" width="356" height="86" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="32" y="322" font-size="13" font-weight="700" fill="#3a3340">redis-syncer</text>
+        <text x="32" y="342" font-size="12" fill="#3a3340">最初の割り当てにBest-effortのGetOrSet</text>
+        <text x="32" y="358" font-size="12" fill="#3a3340">置き換えにもGetOrSet</text>
+        <text x="32" y="374" font-size="12" fill="#6b6474">呼び出しが失敗すると既知の割り当てを再確認</text>
+        <rect x="388" y="296" width="356" height="86" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="404" y="322" font-size="13" font-weight="700" fill="#3a3340">p2p-syncer</text>
+        <text x="404" y="342" font-size="12" fill="#3a3340">GetOrSetがないのでMergeだけに頼る</text>
+        <text x="404" y="358" font-size="12" fill="#6b6474">同じ項目を見るまで</text>
+        <text x="404" y="374" font-size="12" fill="#6b6474">Replica間で食い違うことがある</text>
+        <rect x="16" y="404" width="728" height="64" rx="10" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="6 4"/>
+        <text x="380" y="430" font-size="13" font-weight="700" fill="#7d5fa3" text-anchor="middle">このPRにないもの: Routing</text>
+        <text x="380" y="450" font-size="12" fill="#7d5fa3" text-anchor="middle">ScreenerはまだTableを読まず接続はPR #5633(Open)</text>
+        </g></svg>
+        <figcaption>2つのReplicaと2つのSessionで描いた例です。規則と上限はMergeされた<code>table.go</code>に従います。ピンクと紫は2つのRevision R1とR2を表します。</figcaption>
+        </figure>
+
+        <h2 id="coordination">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式<a class="anchor" href="#coordination" aria-label="この節へのLink">#</a></h2>
+
+        <p>MergeはReplicaが同じ項目を持った後に結果をそろえます。
+        その前に2つのReplicaが同じ新しいSessionについて別々に選ぶことは防げません。
+        そこでTableはSyncerが対応していればSyncerの<code>GetOrSet</code>を使います。</p>
+
+        <ul>
+          <li>redis-syncerでの<code>Assign</code>
+            <ul><li>Shardに空きがあれば<code>GetOrSet</code>が最初の割り当てを調整</li><li>Coverを失った後の置き換えも<code>GetOrSet</code>を通る</li><li>同じ項目を置き換えるReplicaは同じ調整用のKeyを使う</li><li>Tableは結果を使う前にCoverをもう一度確認</li><li>1回の<code>Assign</code>の中の<code>GetOrSet</code>呼び出しは1つのTimeoutの予算を共有</li></ul></li>
+          <li>呼び出しが失敗するかTimeoutした場合
+            <ul><li>Tableが使える割り当てを再確認</li><li>なければ自分の選択のRevisionがまだCoverされ次の順番であるときにその選択を保持</li><li>Storeがその選択をすでに受け入れている可能性あり</li></ul></li>
+          <li>p2p-syncerでの<code>Assign</code>
+            <ul><li>p2p-syncerは<code>GetOrSet</code>に<code>ErrCoordinationUnsupported</code>を返す</li><li>ReplicaはMergeだけに頼る</li></ul></li>
+          <li>Localでの決定
+            <ul><li>ShardごとのLockが1つのShardのKeyに対する決定の順序を決める</li><li><code>Assign</code>は<code>GetOrSet</code>の間Lockを放し取り直した後に状態を再確認</li></ul></li>
+        </ul>
+
+        <p>Review期間中に私は2つのReplicaが異なる置き換えを保持しうるCaseを見つけました。
+        <code>GetOrSet</code>の呼び出し中に選択がCoverを失うと起きていました。
+        Commit 8908f3ea7は置き換えも<code>GetOrSet</code>を通るようにしました。
+        Commit 9cc74d48dは失敗した呼び出しを扱いました。</p>
+
+        <h2 id="bounds">上限: Idle TTL、伝播の余裕、MaxSessions<a class="anchor" href="#bounds" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>Idleの期限切れ
+            <ul><li>使われていない割り当ては<code>IdleTTL + 2 × (RefreshInterval + Timeout)</code>の後に置き換え可能</li><li>追加の余裕はほかのReplicaでの使用が先に届くようにするため</li><li>Coverを失うともっと早く置き換えられることがある</li><li>満杯のShardは余裕なしに<code>IdleTTL</code>を過ぎた項目を回収できる</li></ul></li>
+          <li>Refresh
+            <ul><li><code>DefaultRefreshInterval</code>の1 sごとにすべてのShardを送信</li><li>Refreshの間は<code>Publish</code>が変わったShardを送り失敗した送信を再試行</li><li>使用だけなら次のRefreshまで待つ</li><li>TableはRefresh 3回分のState TTLを要求しredis-syncerはそれを最小値として扱う</li><li>p2p-syncerは既定2 sの自分の<code>stateTTL</code>を使う</li></ul></li>
+          <li>容量
+            <ul><li><code>MaxSessions</code>がReplicaごとの項目数を制限し64個のShardに分ける</li><li>満杯のShardの新しいKeyは<code>ErrFull</code>を受け取り保存されない</li><li>Peerの割り当ては最も長く使われていない項目の方が古ければその項目を追い出せる</li></ul></li>
+          <li>時計
+            <ul><li><code>AssignedAt</code>と<code>UsedAt</code>は異なるReplicaのWall-clock時刻</li><li>PackageのCommentにTableが時計の同期を前提とすると記載</li><li>進んだ時計はPeerがまだ使っている割り当てを置き換えうる</li><li>未来の時刻が付いた使用は項目を<code>IdleTTL</code>より長く残す</li></ul></li>
+        </ul>
+
+        <h2 id="review">Review: 帯域、取り込んだ項目、時計、Testの量<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
+
+        <p>kfirtoledoはSessionが65k以上のときにTableがPeerごとにどれだけ送るかを尋ねました。
+        PRにはそのための<code>BenchmarkPublishBytesPerPeer</code>があります。
+        BenchmarkはSessionごとに平均10 sに1回のRequestを模擬します。
+        結果は12月20日のReviewに投稿しました。</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 720 220" role="img" aria-labelledby="st2-t st2-d" class="figure-svg">
+<title id="st2-t">65,536 SessionでPeerごとに発行した直列化Byte</title>
+<desc id="st2-d">BenchmarkPublishBytesPerPeerの棒Graphです。既定の1 s RefreshではTableはPeerごとに毎秒約7.0 MBの直列化されたShardを渡しました。5 s Refreshでは毎秒4.4 MBでした。最初の発行の後にRefreshがない場合は毎秒3.8 MBでした。</desc>
+<g font-family="Inter, sans-serif"><line x1="200.0" y1="10" x2="200.0" y2="140" stroke="#ece3f7" stroke-width="1"/><text x="200.0" y="158" font-size="12" fill="#7d5fa3" text-anchor="middle">0</text><line x1="320.0" y1="10" x2="320.0" y2="140" stroke="#ece3f7" stroke-width="1"/><text x="320.0" y="158" font-size="12" fill="#7d5fa3" text-anchor="middle">2</text><line x1="440.0" y1="10" x2="440.0" y2="140" stroke="#ece3f7" stroke-width="1"/><text x="440.0" y="158" font-size="12" fill="#7d5fa3" text-anchor="middle">4</text><line x1="560.0" y1="10" x2="560.0" y2="140" stroke="#ece3f7" stroke-width="1"/><text x="560.0" y="158" font-size="12" fill="#7d5fa3" text-anchor="middle">6</text><line x1="680.0" y1="10" x2="680.0" y2="140" stroke="#ece3f7" stroke-width="1"/><text x="680.0" y="158" font-size="12" fill="#7d5fa3" text-anchor="middle">8 MB/s</text>
+<text x="0" y="38" font-size="13" fill="#4a4a4a">1 s Refresh(既定)</text><rect x="200" y="23" width="420" height="22" rx="4" fill="#ef99ad"/><text x="626" y="38" font-size="13" fill="#4a4a4a">7.0</text>
+<text x="0" y="78" font-size="13" fill="#4a4a4a">5 s Refresh</text><rect x="200" y="63" width="264" height="22" rx="4" fill="#ef99ad"/><text x="470" y="78" font-size="13" fill="#4a4a4a">4.4</text>
+<text x="0" y="118" font-size="13" fill="#4a4a4a">初回の後にRefreshなし</text><rect x="200" y="103" width="228" height="22" rx="4" fill="#ef99ad"/><text x="434" y="118" font-size="13" fill="#4a4a4a">3.8</text>
+<line x1="200" y1="10" x2="200" y2="140" stroke="#6b4a94" stroke-width="1.2"/>
+<text x="0" y="190" font-size="12.5" fill="#4a4a4a">1つのPeerに毎秒SetBatchで渡したShardのgobの大きさでWireのByteではない</text>
+<text x="0" y="208" font-size="12.5" fill="#4a4a4a">BenchmarkにはPeerがないので取り込んだ項目は含まない</text>
+<rect class="tip-hit" x="0" y="18" width="716" height="32" data-tip="1 s Refresh&#10;Peerごとに約7.0 MB/s"/><rect class="tip-hit" x="0" y="58" width="716" height="32" data-tip="5 s Refresh&#10;Peerごとに4.4 MB/s"/><rect class="tip-hit" x="0" y="98" width="716" height="32" data-tip="初回の発行の後にRefreshなし&#10;Peerごとに3.8 MB/s"/></g></svg>
+        <figcaption>65,536 Sessionと69,376項目を持つ状態です。3つのRunはRefreshの設定3種類を比べます。Refreshによって要求するState TTLも変わるので全体RefreshによるByteだけを切り分けてはいません。</figcaption>
+        </figure>
+
+        <ul>
+          <li>帯域
+            <ul><li>既定の1 s RefreshでPeerごとに直列化されたShardのDataが約7.0 MB/s</li><li>Warm-upの後は250 msのTickごとに新しい割り当てが64 Shardのうち10から16に印を付けた</li><li>項目ごとのDeltaはこのPRにない</li></ul></li>
+          <li>取り込んだ項目
+            <ul><li>意図して再送</li><li>取り込んだ割り当てはほかのReplicaが持っている間は元のReplicaより長く残りうる</li><li>そのため各Replicaは自分が持つ有効な項目の和集合を発行</li><li>そのCostは未測定</li></ul></li>
+          <li>Shardの複製中に持つLock
+            <ul><li><code>read</code>は<code>t.mu</code>を持ってShard全体を複製し<code>Assign</code>は保存時に<code>t.mu</code>を取る</li><li>65k Sessionで1つのShardは平均約1,100項目</li><li>保持時間は未測定</li></ul></li>
+          <li>記録の時点
+            <ul><li>kfirtoledoは続きのPRがRevisionが2つ以上あるときだけ記録するのかを質問</li><li>私は#5633が平常時も記録するので2つ目のRevisionがReadyになる前から進行中のSessionはすでに割り当てを持つと説明</li></ul></li>
+        </ul>
+
+        <p>niligはPackageのCommentに時計の前提を書くよう求めました。
+        niligは<code>Lookup</code>をTest以外で呼ぶ箇所がないことと<code>Assign</code>のたびにShard IDをFormatしていることも指摘しました。
+        私は<code>Lookup</code>を削除しました。
+        今は<code>New</code>がSpecを1回だけ作りTestがPeerの読み取りのAllocationが0であることを確認します。</p>
+
+        <p>kfirtoledoはTableが持つSessionのGaugeとTestの削減も求めました。
+        このPRは<code>IdleTTL</code>内に使われたSessionを数える<code>Table.Sessions()</code>を追加します。
+        OpenなPR #5633がその数をGaugeとして公開します。
+        その時点でTestは12 Fileの4,238行から6 Fileの1,477行に減りました。
+        MergeされたVersionには6 Fileに1,559行のTestがあり<code>table.go</code>は931行です。
+        niligがPRを承認し12月30日にMergeされました。</p>
+
+        <h2 id="verification">検証: Race Test、Lint、TestのCase<a class="anchor" href="#verification" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>PRに記載したCommand
+            <ul><li><code>go test -race ./pkg/epp/framework/plugins/requesthandling/screener/...</code>が成功</li><li><code>.golangci.yml</code>と<code>.golangci-security.yml</code>による<code>golangci-lint run</code>の指摘0件</li></ul></li>
+          <li>Testが扱うCase
+            <ul><li><code>GetOrSet</code>で共有される最初の割り当て</li><li>同じ割り当てを置き換える2つのReplicaの一致</li><li>選び直しが置き換えた割り当ての遅いCopyより優先</li><li>Localの選択がまだ有効な状態で失敗した<code>GetOrSet</code></li><li>応答の喪失を模擬した後に一致する2つのReplica</li><li>1つのKeyへの8つの同時Requestが1つのTableで一致</li><li>遅い<code>GetOrSet</code>が同じShardの別のSessionを止めない</li><li>Tableがちょうど<code>MaxSessions</code>個を持ち満杯のShardは新しいSessionを拒否</li><li>Refreshの間に変わったShardを送り送れなかったShardは再送</li></ul></li>
+        </ul>
+
+        <h2 id="not-claimed">主張しないこと: Routing、Rolloutの結果、WireのCost<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>Routingの変更なし
+            <ul><li>このPRではScreenerはTableを読まない</li><li>Issue #5214は#5633に委ねる</li></ul></li>
+          <li>Rolloutの結果なし
+            <ul><li>2つのEPP ReplicaでRevisionのRolloutを行った結果はこのPRにない</li></ul></li>
+          <li>強い一貫性なし
+            <ul><li>同じ有効な項目を見る前はReplicaが異なるRevisionを返しうる</li><li><code>GetOrSet</code>が失敗したときやCoverされたRevisionの見え方が異なるときも同様</li></ul></li>
+          <li>測定したWireのCostなし
+            <ul><li>BenchmarkはgobのByteを数え取り込んだ項目を含まない</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">まとめ<a class="anchor" href="#wrapping-up" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>#5496はEPP Replicaのために決定的なMergeを持つSession-to-Revision Tableを追加します</li>
+          <li>調整はredis-syncerではBest-effortでp2p-syncerではMergeだけです</li>
+          <li>残る問いは取り込んだ項目を含むWireの帯域とTableの接続後のPrefix Cacheの再利用への影響です</li>
+        </ul>
+
+        <p>Reviewしてくれたkfirtoledoとniligに感謝します。</p>
+
+        <p>読んでいただきありがとうございます。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=717f55715b"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

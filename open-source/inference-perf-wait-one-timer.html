@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Removing per-request wait logs and 60 s timer chunks from inference-perf | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=3" />
+  <link rel="canonical" href="https://lkhun9311.github.io/open-source/inference-perf-wait-one-timer.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/inference-perf-wait-one-timer.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/inference-perf-wait-one-timer.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/inference-perf-wait-one-timer.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/inference-perf-wait-one-timer.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Removing per-request wait logs and 60 s timer chunks from inference-perf | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/inference-perf #1323. A follow-up the reviewer asked for on my #1130 which stopped requests from leaving before their scheduled time. With DEBUG on every prefetched request with more than 1 s left logged its remaining wait and long waits ran in chunks of up to 60 s only to repeat that line. I removed the line and the 60 s cap so each timer covers the whole remaining time. The clock re-check and the millisecond rounding from #1130 stay." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/inference-perf-wait-one-timer.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Removing per-request wait logs and 60 s timer chunks from inference-perf | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/inference-perf #1323. A follow-up the reviewer asked for on my #1130 which stopped requests from leaving before their scheduled time. With DEBUG on every prefetched request with more than 1 s left logged its remaining wait and long waits ran in chunks of up to 60 s only to repeat that line. I removed the line and the 60 s cap so each timer covers the whole remaining time. The clock re-check and the millisecond rounding from #1130 stay." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/inference-perf #1323. A follow-up the reviewer asked for on my #1130 which stopped requests from leaving before their scheduled time. With DEBUG on every prefetched request with more than 1 s left logged its remaining wait and long waits ran in chunks of up to 60 s only to repeat that line. I removed the line and the 60 s cap so each timer covers the whole remaining time. The clock re-check and the millisecond rounding from #1130 stay." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=47d2853cb8" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "inference-perf-wait-one-timer.html", "ko": "../ko/open-source/inference-perf-wait-one-timer.html", "ja": "../ja/open-source/inference-perf-wait-one-timer.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=kubernetes-sigs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Removing per-request wait logs and 60 s timer chunks from inference-perf</h1>
+        <p class="article-date">Dec 28, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/inference-perf/pull/1323" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/inference-perf#1323</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="inference-perf-wait-one-timer"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#background">Background: the early dispatch fix in #1130</a></li><li><a href="#problem">Problem: repeated debug lines for prefetched requests</a></li><li><a href="#fix">Fix: removal of the log line and the 60 s cap</a></li><li><a href="#tests">Tests: prefetched waits on a fake clock</a></li><li><a href="#not-claimed">Not claimed: benchmark accuracy, throughput and end-to-end runs</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="Summary">
+          <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li><code>_wait_until</code> in the inference-perf load generator<ul><li>The wait for each request's scheduled time</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>With DEBUG on every prefetched request with more than 1 s left logged its remaining wait<ul><li>Again before each chunk of a long wait</li><li>No worker or stage in the line</li><li>One line even when the cancel event was already set and more than 1 s remained</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">A per-request log line added in #1130</span><ul><li>Workers prefetch future requests so each one runs its own wait</li><li>The 60 s cap existed only to repeat the line</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>The log line, the 60 s cap and their two constants removed<ul><li>Each timer covers the whole remaining time</li><li>Clock re-check after each wake kept</li><li>Rounding up to the next millisecond kept</li></ul></li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Example wait of 150 s with DEBUG on and timers waking on time<ul><li>3 timers → <span class="em-hot hl-good">1 timer decrease</span></li><li>3 log lines → <span class="em-hot hl-good">0 log lines decrease</span></li></ul></li><li>Diff of <code>load_generator.py</code><ul><li>2 added and 10 removed lines</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>inference-perf is a load generator for benchmarking inference servers.
+        It gives each request a scheduled time and waits until that time before it sends the request.
+        Workers prefetch future requests and wait for each one's scheduled time.</p>
+
+        <p>PR #1323 is a small cleanup.
+        It removes a debug log line and the 60 s chunking that existed only to repeat it.
+        Both came from my earlier PR #1130.
+        Bslabe123 reviewed #1130 and asked for this follow-up when approving it.
+        So this post gives the #1130 context first and then the cleanup.</p>
+
+        <h2 id="background">Background: the early dispatch fix in #1130<a class="anchor" href="#background" aria-label="Link to this section">#</a></h2>
+
+        <p>Issue #1104 reported that some requests left before their scheduled time.
+        They showed up as a negative minimum of <code>schedule_delay</code>.
+        Under uvloop a timer can wake early.
+        The worker sent its request as soon as the timed wait expired.</p>
+
+        <ul>
+          <li>Fix in #1130
+            <ul><li>A shared <code>_wait_until</code> helper used by the worker path and the in-process path</li><li>The helper re-checks <code>perf_counter()</code> after every wake and waits again until the deadline</li><li>Each wait is rounded up to the next millisecond because uvloop runs a delay of 0.5 ms or less at once</li></ul></li>
+          <li>Review of #1130 by Bslabe123
+            <ul><li>The reviewer found that the loop could spin when 0.5 ms or less remained</li><li>The reviewer proposed the millisecond ceiling and the shared helper</li></ul></li>
+          <li>My check on real uvloop
+            <ul><li>400 waits</li><li>At most 2 wakes in one call with the rounding and up to 400 without it</li></ul></li>
+        </ul>
+
+        <p>Before #1130 merged I added one more thing.
+        A wait with more than 1 s left logged its remaining time at DEBUG.
+        Long waits ran in chunks of up to 60 s.
+        Each chunk logged the remaining time if more than 1 s remained.
+        I wanted a request scheduled far ahead to show up in the logs.</p>
+
+        <h2 id="problem">Problem: repeated debug lines for prefetched requests<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <p>Bslabe123 pointed out the logging noise when approving #1130.
+        In normal multi-worker runs a worker prefetches up to <code>worker_max_concurrency</code> future requests at once.
+        Each of them runs its own wait.</p>
+
+        <ul>
+          <li>Effect with DEBUG on
+            <ul><li>Every prefetched request with more than 1 s left logged <code>waiting N.Ns more for a request's scheduled time</code></li><li>A long wait logged again before each chunk</li><li>The line named no worker or stage</li><li>Even a wait whose cancel event was already set logged once if more than 1 s remained</li></ul></li>
+          <li>Options in the review
+            <ul><li>Drop the per-request log and the 60 s chunking</li><li>Or gate it with worker and stage context and a higher threshold</li></ul></li>
+        </ul>
+
+        <h2 id="fix">Fix: removal of the log line and the 60 s cap<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
+
+        <p>I took the first option.
+        The 60 s cap was only there to repeat the log line so it went with the line.</p>
+
+        <ul>
+          <li>Removed from <code>load_generator.py</code>
+            <ul><li>The <code>logger.debug</code> call</li><li>The <code>min(..., 60.0)</code> cap on each timeout</li><li>The constants <code>_WAIT_LOG_AFTER_SEC</code> and <code>_WAIT_LOG_INTERVAL_SEC</code></li></ul></li>
+          <li>Kept
+            <ul><li>The clock re-check after each wake</li><li>The rounding up to the next millisecond</li><li>The early return when the cancel event is set</li></ul></li>
+        </ul>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 250" role="img" aria-labelledby="wu1-t wu1-d" class="figure-svg"><title id="wu1-t">Timers and log lines for one request scheduled 150 s ahead</title><desc id="wu1-d">Timeline from 0 to 150 seconds with DEBUG on and every timer waking on time. Before the change the wait ran as three timers of 60, 60 and 30 seconds with a debug line before each one. After the change it runs as one timer of 150 seconds with no log line. Both end at the same deadline and both re-check the clock after every wake.</desc><g font-family="Inter, sans-serif">
+        <line x1="150" y1="200" x2="730" y2="200" stroke="#6b4a94" stroke-width="1.2"/>
+        <line x1="150" y1="20" x2="150" y2="200" stroke="#ece3f7" stroke-width="1"/><text x="150" y="220" font-size="12" fill="#7d5fa3" text-anchor="middle">0 s</text>
+        <line x1="382" y1="20" x2="382" y2="200" stroke="#ece3f7" stroke-width="1"/><text x="382" y="220" font-size="12" fill="#7d5fa3" text-anchor="middle">60 s</text>
+        <line x1="614" y1="20" x2="614" y2="200" stroke="#ece3f7" stroke-width="1"/><text x="614" y="220" font-size="12" fill="#7d5fa3" text-anchor="middle">120 s</text>
+        <line x1="730" y1="20" x2="730" y2="200" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="5 4"/><text x="730" y="220" font-size="12" fill="#7d5fa3" text-anchor="middle">150 s deadline</text>
+        <text x="0" y="66" font-size="13" fill="#4a4a4a">before the change</text>
+        <rect x="150" y="50" width="230" height="24" rx="4" fill="#ef99ad"/>
+        <rect x="382" y="50" width="230" height="24" rx="4" fill="#ef99ad"/>
+        <rect x="614" y="50" width="116" height="24" rx="4" fill="#ef99ad"/>
+        <text x="265" y="66" font-size="12" fill="#3a3340" text-anchor="middle">timer 60 s</text>
+        <text x="497" y="66" font-size="12" fill="#3a3340" text-anchor="middle">timer 60 s</text>
+        <text x="672" y="66" font-size="12" fill="#3a3340" text-anchor="middle">timer 30 s</text>
+        <text x="152" y="40" font-size="11.5" fill="#6b6474">DEBUG 150.0s</text>
+        <text x="384" y="40" font-size="11.5" fill="#6b6474">DEBUG 90.0s</text>
+        <text x="616" y="40" font-size="11.5" fill="#6b6474">DEBUG 30.0s</text>
+        <text x="0" y="146" font-size="13" fill="#4a4a4a">after the change</text>
+        <rect x="150" y="130" width="580" height="24" rx="4" fill="#7266bc"/>
+        <text x="440" y="146" font-size="12" fill="#ffffff" text-anchor="middle">one timer 150 s with no log line</text>
+        <text x="0" y="244" font-size="12" fill="#4a4a4a">assumes DEBUG is on and every timer wakes on time without cancellation</text>
+        </g></svg>
+        <figcaption>One request scheduled 150 s ahead as an example. The 60 s cap set the chunk lengths and the 1 s threshold controlled the log line. Pink is before the change and violet after it. Both versions re-check the clock after every wake and wait again if time remains.</figcaption>
+        </figure>
+
+        <h2 id="tests">Tests: prefetched waits on a fake clock<a class="anchor" href="#tests" aria-label="Link to this section">#</a></h2>
+
+        <p>Two old tests pinned the log line and the 60 s chunks.
+        That is the behavior this PR removes so I replaced them.
+        The new tests use the fake clock of <code>test_wait_until.py</code>.</p>
+
+        <ul>
+          <li><code>test_prefetched_waits_log_nothing_and_use_one_timer_each</code>
+            <ul><li>32 waits start together with deadlines from 5 s to 160 s in 5 s steps</li><li>Run once through <code>sleep</code> and once through <code>wait_for</code> with one shared cancel event that is never set</li><li>With simulated on-time wakes each wait uses one timer and logs nothing also past 60 s</li></ul></li>
+          <li><code>test_cancel_event_already_set_returns_false_without_logging</code>
+            <ul><li>Deadline 3,600 s with the cancel event already set</li><li>Returns False with the clock unchanged and no log line</li></ul></li>
+        </ul>
+
+        <p>On main at <code>867ee5d</code> the new tests failed with <code>Unexpected logs found</code>.
+        With the change they passed and so did <code>pdm run validate</code> and <code>pdm run test</code>.
+        Bslabe123 approved it on Dec 28, 2026 and it merged the same day.</p>
+
+        <h2 id="not-claimed">Not claimed: benchmark accuracy, throughput and end-to-end runs<a class="anchor" href="#not-claimed" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No change to the early dispatch guard
+            <ul><li>The clock re-check from #1130 stays in place</li></ul></li>
+          <li>No performance measurement
+            <ul><li>The old cap split every wait longer than 60 s</li><li>How often such waits happen in real runs was not measured</li></ul></li>
+          <li>No local end-to-end run
+            <ul><li>I did not run <code>pdm run test:e2e</code> because <code>llm-d-inference-sim</code> was not installed</li></ul></li>
+          <li>Logging removed
+            <ul><li><code>_wait_until</code> no longer writes DEBUG lines</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>#1130 stopped requests from leaving before their scheduled time</li>
+          <li>#1323 removed the per-request debug line I had added there and the 60 s chunks it needed</li>
+          <li>Each timer now covers the whole remaining time and the deadline check and cancellation stay in place</li>
+        </ul>
+
+        <p>Thanks to Bslabe123 for both reviews and for asking for the follow-up.</p>
+
+        <p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=fa6fac24cf"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script src="../assets/figplay.js?v=f9b8c34258"></script>
+  <script defer src="../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
