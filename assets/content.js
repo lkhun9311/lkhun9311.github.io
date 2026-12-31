@@ -1456,9 +1456,9 @@
           tags: ["IaaS", "Backend", "Operations"]
         },
         {
-          title: "Instance HA 3. Why only one of eight failure scenarios requires fencing",
-          title_ko: "Instance HA 3. 장애 Scenario 8개 중 1개만 Fencing하는 이유",
-          title_ja: "Instance HA 3. 8つの障害Scenarioのうち1つだけをFencingの対象とする理由",
+          title: "Instance HA 3. Two-phase failure verdict that fences in one of eight scenarios",
+          title_ko: "Instance HA 3. 장애 Scenario 8개 중 1개만 Fencing하는 2단계 판정",
+          title_ja: "Instance HA 3. 8つの障害Scenarioのうち1つだけをFencingの対象とする2段階判定",
           url: "writing/seven-of-eight-should-not-recover.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "Instance HA 설계 3편. 「정말 장애인가」와 「지금 실행해도 되는가」가 한 판정에 섞여 있어 Storage 장애가 Compute 장애로 읽혔습니다. 두 질문을 Phase 1과 Phase 2로 가르고 판정 순서를 의사코드로 고정했습니다. 같은 기준으로 Scenario 여덟 개를 판정하니 Fencing 1건에 Hold 7건이었습니다.",
@@ -1564,15 +1564,15 @@
         },
         */
         {
-          title: "Overlapping prefetch and polling prevented the volume creation dialog from opening",
-          title_ko: "Prefetch와 Polling이 겹쳐 열리지 않던 Volume 생성 Modal",
-          title_ja: "PrefetchとPollingが重なって開かなかったVolume作成Modal",
+          title: "Restoring a volume creation dialog that would not open by cutting prefetch and pausing polling",
+          title_ko: "Prefetch를 줄이고 Polling을 멈춰 다시 열리게 된 Volume 생성 Modal",
+          title_ja: "Prefetchを減らしPollingを止めて再び開くようになったVolume作成Modal",
           url: "writing/slow-screens-6-polling-pileup.html",
           source: "company", sourceLabel: "Company Work",
-          desc_ko: "Volume 생성 Modal이 열리지 않았습니다. 안 고른 선택지까지 전부 미리 조회하는 Prefetch와 10s 넘는 목록을 5s마다 다시 부르는 Polling이 겹쳐 요청 적체를 만들었습니다. 그리고 그 5s가 Backend Cache 결정의 근거가 됐습니다. Volume/Snapshot 조회 성능 개선 연작 03.",
-          desc_ja: "Volume 作成 Modal が開きませんでした。選んでいない選択肢まで先に取る Prefetch と 10s を超える一覧を 5s ごとに取り直す Polling が重なって Request Pileup を作りました。そしてその 5s が Backend Cache の判断の根拠になりました。連載「遅い画面」⑥。",
+          desc_ko: "Volume 생성 Modal이 열리지 않았습니다. 안 고른 선택지까지 전부 미리 조회하는 Prefetch와 10s 넘는 목록을 5s마다 다시 부르는 Polling이 겹쳐 요청이 쌓였다고 추정했습니다. 그리고 그 5s가 Backend Cache 결정의 근거가 됐습니다. Volume/Snapshot 조회 성능 개선 연작 03.",
+          desc_ja: "Volume 作成 Modal が開きませんでした。選んでいない選択肢まで先に取る Prefetch と 10s を超える一覧を 5s ごとに取り直す Polling が重なって Request が滞留したと推定しました。そしてその 5s が Backend Cache の判断の根拠になりました。連載「遅い画面」⑥。",
           date: "2026-09", dateLabel: "Sep 2026",
-          desc: "The Volume create Modal would not open. A Prefetch that fetched every option no one had selected combined with Polling that re-ran a 10s list every 5s into a Request Pileup — and those 5s became the reason behind a Backend Cache setting. Part six of Slow Screens. Also in Korean and Japanese.",
+          desc: "The Volume create Modal would not open. A Prefetch that fetched every option no one had selected combined with Polling that re-ran a 10s list every 5s was the estimated cause of a Request Pileup. Those 5s became the reason behind a Backend Cache setting. Part six of Slow Screens. Also in Korean and Japanese.",
           tags: ["IaaS", "Backend", "Performance"]
         },
         /* unlisted 2026-11-23: slow-screens-4-client-per-loop
@@ -1590,9 +1590,9 @@
         },
         */
         {
-          title: "Cutting role lookup latency from 1,409ms to 250ms or less by eliminating repeated Keystone lookups",
-          title_ko: "Keystone 반복 조회를 없애 1,409ms에서 250ms 이하가 된 Role 조회",
-          title_ja: "Keystoneへの繰り返し問い合わせをなくして1,409msから250ms以下になったRole取得時間",
+          title: "Cutting role lookup latency from 1,409ms to 250ms by eliminating repeated Keystone lookups",
+          title_ko: "Keystone 반복 조회를 없애 1,409ms에서 250ms로 줄어든 Role 조회",
+          title_ja: "Keystoneへの繰り返し問い合わせをなくして1,409msから250msになったRole取得時間",
           url: "writing/slow-screens-3-role-lookup.html",
           source: "company", sourceLabel: "Company Work",
           desc_ko: "수정 전 실행 Log에서 사용자 Page의 Role 행 Loop는 1,409ms였습니다. 미해결 Project ID 6개가 각각 Keystone에서 전체 Project 목록을 다시 가져왔기 때문입니다. 수정 후 Loop는 Cache가 만료된 실행에서 250ms, Cache가 유효한 실행에서 1ms를 기록했습니다.",
@@ -1735,9 +1735,9 @@
           tags: ["Robotics", "ROS 2", "Simulation", "Design", "Verification"]
         },
         {
-          title: "Robot arm commands that act only under the current permit and expire within 48ms",
-          title_ja: "現在のPermitの下でのみ実行され48ms以内に失効するRobot ArmのCommand",
-          title_ko: "현재 유효한 Permit 아래에서만 실행되며 48ms 이내에 만료되는 Robot Arm Command",
+          title: "Simulated robot arm commands that act only under the current permit and expire within 48ms",
+          title_ja: "現在のPermitの下でのみ実行され48ms以内に失効するSimulation Robot ArmのCommand",
+          title_ko: "현재 유효한 Permit 아래에서만 실행되며 48ms 이내에 만료되는 Simulation Robot Arm Command",
           url: "writing/permit-bound-drive-commands.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
@@ -1748,8 +1748,8 @@
         },
         {
           title: "Our CANopen drive and master checked both ways against Lely and CANopenNode on virtual CAN",
-          title_ja: "仮想CAN上でLelyとCANopenNodeを用いた自作CANopen DriveとMasterの双方向検証",
-          title_ko: "가상 CAN에서 Lely와 CANopenNode를 이용한 자체 CANopen Drive와 Master의 양방향 검증",
+          title_ja: "仮想CAN上でLelyとCANopenNodeにより双方向検証した自作CANopen DriveとMaster",
+          title_ko: "가상 CAN에서 Lely와 CANopenNode로 양방향 검증한 자체 CANopen Drive와 Master",
           url: "writing/canopen-two-way-interop.html",
           source: "side", sourceLabel: "Personal Project",
           date: "2026-12", dateLabel: "Dec 2026",
