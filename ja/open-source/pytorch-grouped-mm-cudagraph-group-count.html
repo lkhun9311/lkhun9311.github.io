@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyTorch の Grouped GEMM の CUDA Graph 判定が見落とした cuBLASLt の Group 上限と Cache Key を Review 後に両方追加 | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="PyTorch の Grouped GEMM の CUDA Graph 判定が見落とした cuBLASLt の Group 上限と Cache Key を Review 後に両方追加 | Kwanghun Lee" />
+  <meta property="og:description" content="pytorch/pytorch #210049(pengyanai 作成で Open)は ATen が Offset を Host に Copy するときだけ _grouped_mm を CUDA Graph の外に置きます。Review で PR の判定を ATen の Kernel 選択と比べました。cuBLASLt は Group 1〜1024 しか受けないため CUDA 13.3 以降の sm90〜sm110 で Group 1025 の fp16 は Fallback に進み Offset を Copy するのに判定は安全としていました。2 回目の Review では FX Cache Key に欠けた Flag を尋ねました。作成者は両方を直し Test を加えました。私の Review は GPU で動かさずに Code を読んだものです。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/pytorch-grouped-mm-cudagraph-group-count.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PyTorch の Grouped GEMM の CUDA Graph 判定が見落とした cuBLASLt の Group 上限と Cache Key を Review 後に両方追加 | Kwanghun Lee" />
+  <meta name="twitter:description" content="pytorch/pytorch #210049(pengyanai 作成で Open)は ATen が Offset を Host に Copy するときだけ _grouped_mm を CUDA Graph の外に置きます。Review で PR の判定を ATen の Kernel 選択と比べました。cuBLASLt は Group 1〜1024 しか受けないため CUDA 13.3 以降の sm90〜sm110 で Group 1025 の fp16 は Fallback に進み Offset を Copy するのに判定は安全としていました。2 回目の Review では FX Cache Key に欠けた Flag を尋ねました。作成者は両方を直し Test を加えました。私の Review は GPU で動かさずに Code を読んだものです。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="pytorch/pytorch #210049(pengyanai 作成で Open)は ATen が Offset を Host に Copy するときだけ _grouped_mm を CUDA Graph の外に置きます。Review で PR の判定を ATen の Kernel 選択と比べました。cuBLASLt は Group 1〜1024 しか受けないため CUDA 13.3 以降の sm90〜sm110 で Group 1025 の fp16 は Fallback に進み Offset を Copy するのに判定は安全としていました。2 回目の Review では FX Cache Key に欠けた Flag を尋ねました。作成者は両方を直し Test を加えました。私の Review は GPU で動かさずに Code を読んだものです。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=7ba8997be1" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/pytorch-grouped-mm-cudagraph-group-count.html", "ko": "../../ko/open-source/pytorch-grouped-mm-cudagraph-group-count.html", "ja": "pytorch-grouped-mm-cudagraph-group-count.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=PyTorch">#PyTorch</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>PyTorch の Grouped GEMM の CUDA Graph 判定が見落とした cuBLASLt の Group 上限と Cache Key を Review 後に両方追加</h1>
+        <p class="article-date">2026年12月17日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/pytorch/pytorch/pull/210049" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>pytorch/pytorch#210049</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="pytorch-grouped-mm-cudagraph-group-count"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">問題: CUDA Graph の Capture を壊す Host への Copy</a></li><li><a href="#review">Review: cuBLASLt の Group 数</a></li><li><a href="#cache">続き: Cache Key に欠けた Flag</a></li><li><a href="#state">PR の状態</a></li><li><a href="#not-claimed">主張しないこと: 修正と GPU での実行</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="概要">
+          <summary class="sp-head"><span class="sp-title">概要</span></summary>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>PyTorch PR #210049(pengyanai 作成)<ul><li>Offset を使う <code>_grouped_mm</code> の CUDA Graph 判定</li><li>状態: 2026年12月31日時点で Open</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>CUDA 13.3 以降の sm90〜sm110 で Group 1025 の fp16<ul><li><span class="em-hot hl-bad">ATen が <code>offs</code> を Host に Copy するのに Capture は安全と判定</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">cuBLASLt は Group 1〜1024 に限定</span><ul><li>判定が Group 数を読まない</li></ul></li><li><span class="em-hot hl-key">FX Cache Key の外の <code>prefer_cublaslt_grouped_gemm</code></span></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>作成者の修正<ul><li><code>0a8addc04</code> の Group 数の境界</li><li>Test とともに <code>FxGraphHashDetails</code> に入れた Flag</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>変更後の判定<ul><li><span class="em-hot hl-good">Group 1025: 危険</span></li></ul></li><li>私の作業<ul><li>Code を読んだ Review</li></ul></li></ul></dd></div></dl>
+        </details>
+
+        <p>pengyanai の PR #210049 は PyTorch Inductor の Issue #209887 を直します。
+        ATen が Offset で同期するときだけ <code>_grouped_mm</code> を CUDA Graph の外に置きます。
+        2026年12月31日時点で PR は Open です。
+        修正と Test は作成者の作業です。
+        私の作業は Review 1 件と後続の質問 1 件です。</p>
+
+        <h2 id="problem">問題: CUDA Graph の Capture を壊す Host への Copy<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <p>ATen は GPU の Architecture と dtype と CUDA の Version と Group 数から <code>offs</code> を使う <code>_grouped_mm</code> の Kernel を選びます。
+        CUTLASS と cuBLASLt は Host への Copy を必要としません。
+        Fallback は <code>offs</code> を Host に Copy し Group ごとの Offset を読みます。
+        その Copy は CUDA Graph の Capture を失敗させます。
+        PR は ATen が Fallback に進むときだけ呼び出しを危険とする判定を加えます。</p>
+
+        <h2 id="review">Review: cuBLASLt の Group 数<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
+
+        <p>PR の <code>grouped_mm_needs_offsets_on_host</code> を main の <code>select_grouped_mm_kernel</code> と <code>should_use_cublaslt_grouped_gemm</code> と比べました。
+        判定は False を返すのに ATen はやはり Fallback に進む場合を 1 つ見つけました。</p>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 198" role="img" aria-labelledby="gm1-t gm1-d" class="figure-svg"><title id="gm1-t">Group 数ごとの ATen の経路と PR の CUDA Graph 判定</title><desc id="gm1-d">CUDA 13.3 以降の sm90〜sm110 で offs を使う _grouped_mm。sm90 か sm100 の bf16 は Host への Copy のない CUTLASS に進み変更の前後とも安全と判定。Group 1〜1024 の fp16 は Host への Copy のない cuBLASLt に進み変更の前後とも安全と判定。Group 1025 の fp16 は offs を Host に Copy する Fallback に進み Review 時点では安全で 0a8addc04 の後は危険と判定。</desc><g font-family="Inter, sans-serif">
+        <text x="32" y="28" font-size="12" font-weight="700" fill="#7d5fa3">場合</text>
+        <text x="292" y="28" font-size="12" font-weight="700" fill="#7d5fa3">ATen の経路</text>
+        <text x="532" y="28" font-size="12" font-weight="700" fill="#7d5fa3">判定: Review → 0a8addc04</text>
+        <rect x="20" y="44" width="250" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="32" y="69" font-size="12" fill="#3a3340">sm90 か sm100 の bf16</text>
+        <rect x="280" y="44" width="230" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="292" y="69" font-size="12" fill="#3a3340">CUTLASS: Host Copy なし</text>
+        <rect x="520" y="44" width="220" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="532" y="69" font-size="12" fill="#3a3340">安全 → 安全</text>
+        <rect x="20" y="92" width="250" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="32" y="117" font-size="12" fill="#3a3340">fp16 と Group 1〜1024</text>
+        <rect x="280" y="92" width="230" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="292" y="117" font-size="12" fill="#3a3340">cuBLASLt: Host Copy なし</text>
+        <rect x="520" y="92" width="220" height="40" rx="8" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.3"/>
+        <text x="532" y="117" font-size="12" fill="#3a3340">安全 → 安全</text>
+        <rect x="20" y="140" width="250" height="40" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="32" y="165" font-size="12" fill="#3a3340">fp16 と Group 1025</text>
+        <rect x="280" y="140" width="230" height="40" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="292" y="165" font-size="12" fill="#3a3340">Fallback: offs を Host へ</text>
+        <rect x="520" y="140" width="220" height="40" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/>
+        <text x="532" y="165" font-size="12" fill="#3a3340">安全 → 危険</text>
+        </g></svg>
+        <figcaption>CUDA 13.3 以降の sm90〜sm110 の Group 数と CUDA Graph 判定</figcaption>
+        </figure>
+
+        <ul>
+          <li>Group 数
+            <ul><li>cuBLASLt は Group 1〜<code>kMaxCublasGroupedBatchCount</code>(1024)でのみ使用</li><li>CUDA 13.3 以降の sm90〜sm110 で Group 1025 の fp16: Capture 中に Fallback と Host への Copy</li><li>数は FX の Metadata の <code>offs.size(0)</code> から取得可能</li><li>数が分かっているか範囲内に Guard されるときだけ安全</li></ul></li>
+          <li>Device
+            <ul><li>引数なしの <code>torch.cuda.get_device_capability()</code> は現在の Device を読む</li><li>提案: 入力の Device</li></ul></li>
+          <li>Test
+            <ul><li>bf16 だけのため Runner ごとに判定の片側だけを確認</li><li>提案: Group 1024 と 1025 の fp16 と fp32 の Case</li></ul></li>
+        </ul>
+
+        <p>作成者は翌日に <code>0a8addc04</code> を Push しました。
+        この Commit は Group 数を判定に渡し境界のない Unbacked の Symbolic な数は危険とみなします。
+        入力の Device も使います。</p>
+
+        <h2 id="cache">続き: Cache Key に欠けた Flag<a class="anchor" href="#cache" aria-label="この節へのLink">#</a></h2>
+
+        <p>その変更の後に Partition の判断は <code>torch.backends.cuda.matmul.prefer_cublaslt_grouped_gemm</code> を読むようになりました。
+        <code>FxGraphHashDetails</code> にはその Flag がありませんでした。
+        Flag が変わった後も sm110 の bf16 で Cache された Partition が再利用されうるかを尋ねました。
+        実際にそれが起きるかは確認していないと書き添えました。</p>
+
+        <p>作成者は同意しその Flag を <code>FxGraphHashDetails.cuda_matmul_settings</code> に入れました。
+        <code>test_hash_prefer_cublaslt_grouped_gemm_change</code> も加えました。
+        Force Push の後でその Commit はいま <code>b9efa0d5a</code> です。</p>
+
+        <h2 id="state">PR の状態<a class="anchor" href="#state" aria-label="この節へのLink">#</a></h2>
+
+        <p>私は PyTorch の Maintainer でないため保留中の CI Workflow を承認できません。
+        2026年12月30日に作成者は <code>d772dd433</code> で判定を Kernel 選択の後に移しました。
+        2026年12月31日時点で PR は Maintainer の Review と依頼した ciflow Workflow の承認を待っています。</p>
+
+        <h2 id="not-claimed">主張しないこと: 修正と GPU での実行<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>修正や Test の作者ではない
+            <ul><li>すべての Commit は作成者のもの</li></ul></li>
+          <li>GPU での実行なし
+            <ul><li>私の Review は Source Code の比較</li><li>PR の説明の Hardware の結果は作成者のもの</li></ul></li>
+          <li>Merge なし
+            <ul><li>PR は Open</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">まとめ<a class="anchor" href="#wrapping-up" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>判定は cuBLASLt の Group 1024 の上限を見落としていました</li>
+          <li>Partition を変える Flag が FX Cache Key に入っていませんでした</li>
+          <li>作成者は両方を Test とともに加えました</li>
+        </ul>
+
+        <p>素早く更新してくれた pengyanai に感謝します。</p>
+
+        <p>読んでいただきありがとうございます。</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=7f02cc2d4b"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
