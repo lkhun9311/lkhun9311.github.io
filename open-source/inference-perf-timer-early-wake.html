@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stopping inference-perf requests from leaving before their scheduled time on uvloop | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/open-source/inference-perf-timer-early-wake.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/inference-perf-timer-early-wake.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/inference-perf-timer-early-wake.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/inference-perf-timer-early-wake.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/inference-perf-timer-early-wake.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Stopping inference-perf requests from leaving before their scheduled time on uvloop | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/inference-perf #1130. Workers sent a request as soon as one uvloop timer fired. That timer can wake about 1 ms early. 32 and 44 of 100 requests started before their scheduled time in my two runs with 2 workers. Both dispatch paths now share _wait_until. It re-checks the clock after every wake and rounds each wait up to the next millisecond. The reviewer found a busy-spin in my first version and the rounding came from that review." />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/open-source/inference-perf-timer-early-wake.html" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Stopping inference-perf requests from leaving before their scheduled time on uvloop | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/inference-perf #1130. Workers sent a request as soon as one uvloop timer fired. That timer can wake about 1 ms early. 32 and 44 of 100 requests started before their scheduled time in my two runs with 2 workers. Both dispatch paths now share _wait_until. It re-checks the clock after every wake and rounds each wait up to the next millisecond. The reviewer found a busy-spin in my first version and the rounding came from that review." />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/inference-perf #1130. Workers sent a request as soon as one uvloop timer fired. That timer can wake about 1 ms early. 32 and 44 of 100 requests started before their scheduled time in my two runs with 2 workers. Both dispatch paths now share _wait_until. It re-checks the clock after every wake and rounds each wait up to the next millisecond. The reviewer found a busy-spin in my first version and the rounding came from that review." />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../assets/styles.css?v=767a605ce7" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "inference-perf-timer-early-wake.html", "ko": "../ko/open-source/inference-perf-timer-early-wake.html", "ja": "../ja/open-source/inference-perf-timer-early-wake.html"}'>
+          <option value="en" selected>English</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="../open-source/index.html?tag=Kubernetes%20SIGs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>Stopping inference-perf requests from leaving before their scheduled time on uvloop</h1>
+        <p class="article-date">Dec 2, 2026</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/inference-perf/pull/1130" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/inference-perf#1130</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="inference-perf-timer-early-wake"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">Problem: requests sent before their scheduled time</a></li><li><a href="#fix">Fix: a shared wait that re-checks the clock</a></li><li><a href="#review">Review: a busy-spin I had missed</a></li><li><a href="#tests">Tests: a fake clock and real uvloop</a></li><li><a href="#not-claimed">Scope of the change</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="Summary">
+          <summary class="sp-head"><span class="sp-title">Summary</span></summary>
+          <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Request dispatch in inference-perf<ul><li><code>schedule_client</code> in worker processes</li><li><code>_run_in_process_stage</code> for <code>num_workers: 0</code></li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Negative minimum of <code>schedule_delay</code><ul><li><span class="em-hot hl-bad">32 and 44 of 100 requests started early in two runs with 2 workers</span></li><li>Earliest start 1.215 ms before the scheduled time</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">One uvloop timer wake taken as the deadline</span><ul><li>Millisecond timer resolution in libuv</li><li>No clock re-check after the timer woke</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Shared <code>_wait_until</code><ul><li>Clock re-check after every wake</li><li>Each wait rounded up to the next millisecond</li></ul></li><li>Fake clock tests and one real uvloop test</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Early wake in the tests<ul><li><span class="em-hot hl-good">a second wait and dispatch at or after the scheduled time</span></li></ul></li><li>Wakes per call on real uvloop over 400 waits<ul><li>400 at most → <span class="em-hot hl-good">2 at most</span> with the rounding</li></ul></li><li>Issue #1104 closed</li></ul></dd></div></dl>
+        </details>
+
+        <p>inference-perf is a benchmark tool for LLM serving.
+        It schedules each request at a planned time and reports <code>schedule_delay</code> as the start time minus the scheduled time.
+        A negative minimum of that value made report validation warn about a scheduling anomaly.
+        I filed issue #1104 with measurements that showed these requests really left early.
+        This PR fixes it.</p>
+
+        <h2 id="problem">Problem: requests sent before their scheduled time<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Worker path
+            <ul><li><code>schedule_client</code> waited with one <code>wait_for(draining.wait(), timeout=sleep_time)</code></li><li>On timeout it sent the request at once</li><li>Workers run uvloop</li><li>libuv timers have millisecond resolution</li></ul></li>
+          <li>In-process path
+            <ul><li><code>_run_in_process_stage</code> sent the request after one <code>sleep()</code></li></ul></li>
+          <li>Measurement in issue #1104
+            <ul><li>Two runs of 300 random waits of 0.5 to 20 ms per event loop: 123 and 128 ended early on uvloop, 0 and 0 on asyncio</li><li>Constant 20 rps for 5 s against a local server on the same host with 100 requests per run</li><li>With 2 workers 32 and 44 requests started early</li><li>The server handler was entered early for 23 and 31 of them</li><li>With <code>num_workers: 0</code> no request started early</li></ul></li>
+        </ul>
+
+        <p>The server stamped its handler entry with the same monotonic clock.
+        It had read the request headers before the scheduled time and the requests were sent early.
+        The effect is small.
+        Still a report that should show the schedule was kept showed a warning on healthy runs.</p>
+
+        <h2 id="fix">Fix: a shared wait that re-checks the clock<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><code>_wait_until(deadline, cancel_event=None) -&gt; bool</code>
+            <ul><li>Loops while <code>deadline - perf_counter()</code> is positive</li><li>Each wait is <code>math.ceil(remaining * 1000.0) / 1000.0</code></li><li>At least 1 ms and at most 60 s per wait</li><li>Returns False as soon as <code>cancel_event</code> is set while it waits</li></ul></li>
+          <li>Callers
+            <ul><li><code>schedule_client</code> passes <code>draining</code></li><li>A draining stage still drops the request</li><li><code>_run_in_process_stage</code> passes no event</li></ul></li>
+          <li>Size
+            <ul><li>34 added and 13 removed lines in the load generator</li><li>483 added lines in tests</li></ul></li>
+        </ul>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 300" role="img" aria-labelledby="ip30-t ip30-d" class="figure-svg"><title id="ip30-t">One request wait before and after _wait_until</title><desc id="ip30-d">Two timelines share a scheduled time marker. Before the change the uvloop timer wakes about 1 millisecond early and the request is sent at once, before its scheduled time. After the change the clock is checked after the wake, the remaining time is rounded up to the next millisecond, and the request is sent at or after its scheduled time.</desc><defs><marker id="ip30-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b4a94"/></marker></defs><g font-family="Inter, sans-serif">
+        <line x1="520" y1="30" x2="520" y2="262" stroke="#a58fe0" stroke-width="1.4" stroke-dasharray="5 4"/>
+        <text x="520" y="22" font-size="12" fill="#7d5fa3" text-anchor="middle">scheduled time</text>
+        <text x="16" y="66" font-size="13" font-weight="700" fill="#3a3340">before</text>
+        <line x1="120" y1="80" x2="740" y2="80" stroke="#6b4a94" stroke-width="1.2"/>
+        <rect x="120" y="68" width="330" height="24" rx="5" fill="#ef99ad"/>
+        <text x="285" y="85" font-size="12" fill="#3a3340" text-anchor="middle">one wait_for(..., timeout)</text>
+        <circle cx="450" cy="80" r="8" fill="#ef99ad" stroke="#8d364b" stroke-width="1.5"/>
+        <text x="508" y="118" font-size="12" fill="#3a3340" text-anchor="end">early wake and request sent at once</text>
+        <text x="508" y="136" font-size="11" fill="#7d5fa3" text-anchor="end">negative schedule_delay</text>
+        <text x="16" y="196" font-size="13" font-weight="700" fill="#3a3340">after</text>
+        <line x1="120" y1="210" x2="740" y2="210" stroke="#6b4a94" stroke-width="1.2"/>
+        <rect x="120" y="198" width="330" height="24" rx="5" fill="#7266bc"/>
+        <text x="285" y="215" font-size="12" fill="#ffffff" text-anchor="middle">first wait</text>
+        <rect x="454" y="198" width="70" height="24" rx="5" fill="#7266bc" opacity="0.75"/>
+        <circle cx="528" cy="210" r="8" fill="#7266bc" stroke="#3a3340" stroke-width="1.2"/>
+        <path d="M450 236 C 470 256, 500 256, 520 240" stroke="#6b4a94" stroke-width="1.3" fill="none" marker-end="url(#ip30-a)"/>
+        <text x="300" y="262" font-size="12" fill="#3a3340" text-anchor="middle">re-check perf_counter() and wait the rest rounded up to 1 ms</text>
+        <text x="620" y="246" font-size="12" fill="#3a3340" text-anchor="middle">sent at or after</text>
+        </g></svg>
+        <figcaption>One request wait before and after <code>_wait_until</code></figcaption>
+        </figure>
+
+        <p>The figure shows one request in a worker and is not to scale.
+        Pink is the code before the change and violet the code after it.
+        In issue #1104 the earliest timer wake was 1.344 ms early.</p>
+
+        <h2 id="review">Review: a busy-spin I had missed<a class="anchor" href="#review" aria-label="Link to this section">#</a></h2>
+
+        <p>My first version re-checked the clock but did not round.
+        Bslabe123 requested changes.
+        uvloop converts a delay with <code>round(delay * 1000)</code> and runs a delay of 0.5 ms or less at once.
+        A wake that landed within 0.5 ms of the deadline would spin through many <code>wait_for</code> calls.
+        The reviewer suggested the millisecond ceiling, the shared helper and deterministic tests.</p>
+
+        <p>I applied all three.
+        On real uvloop over 400 waits the most wakes in one call was 2 with the ceiling and up to 400 without it.
+        Bslabe123 approved the PR and it merged on Dec 2, 2026.</p>
+
+        <h2 id="tests">Tests: a fake clock and real uvloop<a class="anchor" href="#tests" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Worker and in-process paths
+            <ul><li>A fake clock whose first wait wakes 5 ms early</li><li>Assertions of 2 waits and a call at or after the scheduled time</li></ul></li>
+          <li><code>test_wait_until.py</code>
+            <ul><li>Sub-0.5 ms rounding on a fake uvloop-style clock</li><li><code>draining</code> set during a re-wait</li><li>Task cancellation</li></ul></li>
+          <li>One real uvloop test
+            <ul><li>Never returns early and wakes at most 2 times</li><li>Skipped on win32</li></ul></li>
+        </ul>
+
+        <p>Before the fix the in-process test failed with <code>0.095 not greater than or equal to 0.1</code>.
+        <code>pdm run validate</code> and <code>pdm run test</code> passed.
+        <code>pdm run test:e2e</code> was not run.</p>
+
+        <h2 id="not-claimed">Scope of the change<a class="anchor" href="#not-claimed" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>No repeat of the local server run after the fix
+            <ul><li>The 32 and 44 of 100 come from runs before the fix in issue #1104</li><li>The PR checks the fix with unit tests</li></ul></li>
+          <li>No measure of added positive delay
+            <ul><li>Rounding up can make a wait up to 1 ms longer</li></ul></li>
+          <li>A debug log changed later
+            <ul><li>This PR added a debug line for waits over 1 s and 60 s chunks</li><li>The reviewer asked to drop them or add context with a higher threshold</li><li>I dropped both in the follow-up <a href="inference-perf-wait-one-timer.html">#1323</a></li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">Wrapping up<a class="anchor" href="#wrapping-up" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>A request no longer leaves on an early uvloop wake in either dispatch path</li>
+          <li>The millisecond ceiling came from the review and removed the busy-spin</li>
+        </ul>
+
+        <p>Thanks to Bslabe123 for the uvloop detail I had missed.</p>
+
+        <p>Thanks for reading.</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=9fbd2c51ea"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../assets/highlight.js?v=d4af83b541"></script>
+  <script src="../assets/figplay.js?v=f9b8c34258"></script>
+  <script defer src="../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

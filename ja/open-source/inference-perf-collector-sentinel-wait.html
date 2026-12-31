@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>遅いCollectorがMetricを失わないようinference-perfのWorkerの終了を待つ | Kwanghun Lee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/open-source/inference-perf-collector-sentinel-wait.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/open-source/inference-perf-collector-sentinel-wait.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/open-source/inference-perf-collector-sentinel-wait.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/open-source/inference-perf-collector-sentinel-wait.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/open-source/inference-perf-collector-sentinel-wait.html" />
+  <!-- og:start -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="遅いCollectorがMetricを失わないようinference-perfのWorkerの終了を待つ | Kwanghun Lee" />
+  <meta property="og:description" content="kubernetes-sigs/inference-perf #1120。複数のWorkerでの実行はStop信号の直後に戻りCollectorは最初のNone Sentinelで止まっていました。WorkerのQueue Feeder Bufferに残ったMetricはSentinelの後ろに届いて捨てられ実行はexit 0で終わりました。Issue #913でこの経路を再現し今は実行が戻る前にWorkerの終了を最大60 s待ちます。Collectorを遅くした新しいIntegration Testはmainで3回中3回失敗し修正後に通りました。" />
+  <meta property="og:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="https://lkhun9311.github.io/ja/open-source/inference-perf-collector-sentinel-wait.html" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="遅いCollectorがMetricを失わないようinference-perfのWorkerの終了を待つ | Kwanghun Lee" />
+  <meta name="twitter:description" content="kubernetes-sigs/inference-perf #1120。複数のWorkerでの実行はStop信号の直後に戻りCollectorは最初のNone Sentinelで止まっていました。WorkerのQueue Feeder Bufferに残ったMetricはSentinelの後ろに届いて捨てられ実行はexit 0で終わりました。Issue #913でこの経路を再現し今は実行が戻る前にWorkerの終了を最大60 s待ちます。Collectorを遅くした新しいIntegration Testはmainで3回中3回失敗し修正後に通りました。" />
+  <meta name="twitter:image" content="https://lkhun9311.github.io/assets/og-cover.png" />
+  <meta name="description" content="kubernetes-sigs/inference-perf #1120。複数のWorkerでの実行はStop信号の直後に戻りCollectorは最初のNone Sentinelで止まっていました。WorkerのQueue Feeder Bufferに残ったMetricはSentinelの後ろに届いて捨てられ実行はexit 0で終わりました。Issue #913でこの経路を再現し今は実行が戻る前にWorkerの終了を最大60 s待ちます。Collectorを遅くした新しいIntegration Testはmainで3回中3回失敗し修正後に通りました。" />
+  <!-- og:end -->
+  <link rel="stylesheet" href="../../assets/styles.css?v=fdadbe060f" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no" aria-label="Select language" data-i18n-attr="aria-label:a11y.lang"
+                data-authored='{"en": "../../open-source/inference-perf-collector-sentinel-wait.html", "ko": "../../ko/open-source/inference-perf-collector-sentinel-wait.html", "ja": "inference-perf-collector-sentinel-wait.html"}'>
+          <option value="ja" selected>日本語</option>
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="index.html" class="active">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag oss notranslate">Open Source</span><a class="project-tag notranslate" href="index.html?tag=Kubernetes%20SIGs">#Kubernetes SIGs</a></div>
+      </div>
+      <section class="page-hero">
+        <h1>遅いCollectorがMetricを失わないようinference-perfのWorkerの終了を待つ</h1>
+        <p class="article-date">2026年11月29日</p>
+        <div class="repo-links"><a class="repo-link" href="https://github.com/kubernetes-sigs/inference-perf/pull/1120" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>kubernetes-sigs/inference-perf#1120</span></a></div>
+      </section>
+      <aside class="article-aside" data-aside="open-source" data-slug="inference-perf-collector-sentinel-wait"></aside>
+              <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+<li><a href="#problem">問題: Collector Sentinelの後ろのMetric</a></li><li><a href="#reproduction">再現: Issue #913の4つの設定</a></li><li><a href="#fix">修正: 戻る前の上限付きの待ち</a></li><li><a href="#review">Review: Mergeを止めない3つの依頼</a></li><li><a href="#not-claimed">変更の範囲</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          </ul>
+        </nav>
+
+      <article class="article-body">
+
+        <details class="summary-panel" aria-label="概要">
+          <summary class="sp-head"><span class="sp-title">概要</span></summary>
+          <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>inference-perfの複数Workerでの実行の終わり<ul><li><code>stop_signal</code>の後の<code>mp_run</code></li><li>Multiprocess Metric Collector</li></ul></li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li>exit 0でErrorもなく足りないReport<ul><li>Issue #913: CIの実行でRequest 600件中426件が欠落</li><li><span class="em-hot hl-bad">mainのIntegration Test: 1回の実行でMetric 40件中15件</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">Workerを待たずに実行が戻る</span><ul><li><code>put</code>はMetricがFeeder Bufferに入ると戻る</li><li>Collectorは最初の<code>None</code> Sentinelで停止</li></ul></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>実行が戻る前の<code>_await_workers_exit</code><ul><li><code>WORKER_EXIT_TIMEOUT_SEC</code>で最大60 s</li><li>60 sでも生きているWorkerに警告</li></ul></li><li>Collectorを遅くしたIntegration Test</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>Worker 2つとMetric 40件のIntegration Test<ul><li>mainで3回中3回失敗 → <span class="em-hot hl-good">3回中3回通過に改善</span></li></ul></li><li>Issue #913の欠落経路を1つ除去</li></ul></dd></div></dl>
+        </details>
+
+        <p>inference-perfはLLM Serving向けのBenchmark Toolです。
+        複数のWorkerで動かすと各Worker ProcessがRequestのMetricをMultiprocessing Queueに記録しMain ProcessのCollectorがそれを読んでReportを作ります。
+        Bslabe123はIssue #913で正常に終了したのにReportからRequest 600件中426件が抜けたCIの実行を報告しました。
+        このように結果を失う経路を1つ再現しこのPRがその経路を塞ぎます。
+        このProjectへの私の最初のPRです。</p>
+
+        <h2 id="problem">問題: Collector Sentinelの後ろのMetric<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>Workerの中
+            <ul><li><code>record_metric</code>はQueueの<code>put</code></li><li><code>put</code>はMetricがWorkerのFeeder Bufferに入ると戻りBackground Threadが後でPipeに書く</li></ul></li>
+          <li>Stageの終わり
+            <ul><li><code>mp_run</code>は<code>stop_signal</code>を立ててWorkerを待たずに戻る</li><li>続いて呼び出し側がCollectorの<code>None</code> Sentinelを入れる</li><li>Collectorは最初の<code>None</code>で停止</li></ul></li>
+          <li>結果
+            <ul><li>Main ProcessがWorkerの書く速さより遅く読むとFeeder Bufferに残ったMetricがSentinelの後ろに届く</li><li>exit 0でLogもなく捨てられる</li></ul></li>
+        </ul>
+
+        <h2 id="reproduction">再現: Issue #913の4つの設定<a class="anchor" href="#reproduction" aria-label="この節へのLink">#</a></h2>
+
+        <p>PRの前にCPUだけでの再現をIssue #913に投稿しました。</p>
+
+        <ul>
+          <li>Collectorだけ
+            <ul><li>Process 2つが結果を300件ずつ入れ共有Counterが600になると親が抜ける</li><li>結果ごとに100 Bで600件中600件、20 KBで202から371件、200 KBで83から97件がReportに到達</li></ul></li>
+          <li>Local SSE Serverに対するCLI
+            <ul><li>Worker 2つでPoisson 40 rpsを15 s実行しMain ProcessをSIGSTOPとSIGCONTで止めて再開</li><li>2回の実行ともServerはRequest 600件を受けReportには598件と420件が残りexit 0</li><li>一時停止なしの同じ実行は600件を報告</li></ul></li>
+          <li>Integration Test
+            <ul><li>Collector Queueに遅いReaderと約128 KBのRequest 40件</li><li>3回の実行で40件中24件、14件、14件</li></ul></li>
+        </ul>
+
+        <p>一時停止はCPUが足りないMain Processを模したものです。
+        この経路がIssue #913のCIの実行を引き起こしたことは示せませんでした。</p>
+
+        <h2 id="fix">修正: 戻る前の上限付きの待ち<a class="anchor" href="#fix" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><code>_await_workers_exit</code>
+            <ul><li>生きているWorkerがなくなるまで0.05 sごとに確認</li><li><code>WORKER_EXIT_TIMEOUT_SEC = 60.0</code>で打ち切り</li><li>期限に生きているWorker数とともに警告Log</li></ul></li>
+          <li>呼び出し箇所
+            <ul><li><code>mp_run</code>の正常終了</li><li>前処理失敗の経路</li></ul></li>
+          <li>規模
+            <ul><li>Load Generatorに28行追加</li><li>Testに186行追加</li></ul></li>
+        </ul>
+
+        <figure class="diagram">
+        <svg viewBox="0 0 760 330" role="img" aria-labelledby="ip20-t ip20-d" class="figure-svg"><title id="ip20-t">複数Workerでの実行の終わりでMetricを失っていた場所と待ちがその経路を塞ぐ仕組み</title><desc id="ip20-d">WorkerはMetricをMultiprocessing Queueに入れます。putはMetricがWorkerのFeeder Bufferに入ると戻りBackground Threadが後でPipeに書きます。変更前は実行がStop信号の直後に戻りMain ProcessがNone Sentinelを入れたのでFeeder Bufferに残ったMetricがSentinelの後ろに届いて捨てられました。変更後は実行がWorkerの終了を最大60秒待ちWorkerは終了時にFeeder Bufferを空にするのでSentinelはそのMetricの後に来ます。</desc><defs><marker id="ip20-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b4a94"/></marker></defs><g font-family="Inter, sans-serif">
+        <rect x="16" y="20" width="150" height="56" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="91" y="44" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">Worker</text>
+        <text x="91" y="62" font-size="11" fill="#6b6474" text-anchor="middle">record_metric = put</text>
+        <rect x="200" y="20" width="150" height="56" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="275" y="44" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">Feeder Buffer</text>
+        <text x="275" y="62" font-size="11" fill="#6b6474" text-anchor="middle">ThreadがPipeに書く</text>
+        <rect x="384" y="20" width="150" height="56" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="459" y="44" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">Pipe</text>
+        <rect x="568" y="20" width="176" height="56" rx="10" fill="#ffffff" stroke="#6b4a94" stroke-width="1.2"/>
+        <text x="656" y="44" font-size="12" font-weight="700" fill="#3a3340" text-anchor="middle">Collector</text>
+        <text x="656" y="62" font-size="11" fill="#6b6474" text-anchor="middle">最初のNoneで停止</text>
+        <path d="M166 48 H196" stroke="#6b4a94" stroke-width="1.4" marker-end="url(#ip20-a)"/>
+        <path d="M350 48 H380" stroke="#6b4a94" stroke-width="1.4" marker-end="url(#ip20-a)"/>
+        <path d="M534 48 H564" stroke="#6b4a94" stroke-width="1.4" marker-end="url(#ip20-a)"/>
+        <text x="16" y="116" font-size="13" font-weight="700" fill="#3a3340">変更前</text>
+        <g font-size="12" text-anchor="middle">
+        <rect x="120" y="100" width="70" height="26" rx="5" fill="#ef99ad"/><text x="155" y="118" fill="#3a3340">m1</text>
+        <rect x="196" y="100" width="70" height="26" rx="5" fill="#ef99ad"/><text x="231" y="118" fill="#3a3340">m2</text>
+        <rect x="272" y="100" width="70" height="26" rx="5" fill="#ffffff" stroke="#3a3340" stroke-width="1.2"/><text x="307" y="118" fill="#3a3340">None</text>
+        <rect x="348" y="100" width="70" height="26" rx="5" fill="#fde9ec" stroke="#8d364b" stroke-width="1.2" stroke-dasharray="4 3"/><text x="383" y="118" fill="#8d364b">m3</text>
+        <rect x="424" y="100" width="70" height="26" rx="5" fill="#fde9ec" stroke="#8d364b" stroke-width="1.2" stroke-dasharray="4 3"/><text x="459" y="118" fill="#8d364b">m4</text>
+        </g>
+        <text x="510" y="112" font-size="12" fill="#3a3340">Stop信号の後に実行がすぐ戻る</text>
+        <text x="510" y="130" font-size="12" fill="#3a3340">Noneの後ろのm3とm4は破棄</text>
+        <text x="16" y="196" font-size="13" font-weight="700" fill="#3a3340">変更後</text>
+        <g font-size="12" text-anchor="middle">
+        <rect x="120" y="180" width="70" height="26" rx="5" fill="#7266bc"/><text x="155" y="198" fill="#ffffff">m1</text>
+        <rect x="196" y="180" width="70" height="26" rx="5" fill="#7266bc"/><text x="231" y="198" fill="#ffffff">m2</text>
+        <rect x="272" y="180" width="70" height="26" rx="5" fill="#7266bc"/><text x="307" y="198" fill="#ffffff">m3</text>
+        <rect x="348" y="180" width="70" height="26" rx="5" fill="#7266bc"/><text x="383" y="198" fill="#ffffff">m4</text>
+        <rect x="424" y="180" width="70" height="26" rx="5" fill="#ffffff" stroke="#3a3340" stroke-width="1.2"/><text x="459" y="198" fill="#3a3340">None</text>
+        </g>
+        <text x="510" y="192" font-size="12" fill="#3a3340">実行がWorkerを最大60 s待つ</text>
+        <text x="510" y="210" font-size="12" fill="#3a3340">終了時にm3とm4を先に送り出す</text>
+        <rect x="16" y="250" width="728" height="62" rx="10" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2"/>
+        <text x="32" y="274" font-size="12" fill="#3a3340">60 sでも生きているWorker: 警告と未送出のMetricを失う可能性</text>
+        <text x="32" y="296" font-size="12" fill="#3a3340">test_collector_drain.py: Worker 2つ、遅いCollector、Metric 40件すべてを期待</text>
+        </g></svg>
+        <figcaption>実行の終わりのCollectorの読み取り順序</figcaption>
+        </figure>
+
+        <p>図は実行の終わりにCollectorが読む項目の順序を単純化して描いたものです。
+        ピンクは変更前のCodeで紫は変更後のCodeです。
+        点線の箱は捨てられたMetricです。</p>
+
+        <p><code>test_collector_drain.py</code>はCollectorを遅くしてWorker 2つを動かしMetric 40件すべてを期待します。
+        mainでは3回とも失敗し例えば<code>assert 15 == 40</code>でした。
+        このPRでは3回とも通り待ちを消すと再び失敗しました。
+        <code>pdm check</code>、<code>pdm run validate</code>、<code>pdm run test</code>はexit 0でした。
+        <code>pdm run test:e2e</code>は実行していません。</p>
+
+        <h2 id="review">Review: Mergeを止めない3つの依頼<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
+
+        <p>Bslabe123はmainで欠落が再現し新しいTestがそれを捉えることを確かめて承認しました。
+        承認にはMergeを止めない3つの依頼が付いていました。</p>
+
+        <ul>
+          <li>PR本文にTestの総数の代わりに実行したCommandを書く</li>
+          <li>前処理失敗の経路の待ちをTestで固定する</li>
+          <li>待ちが1秒を超えたらLogを出す<ul><li>Reviewerのある環境でWorkerの終了に11から13 sかかったため</li></ul></li>
+        </ul>
+
+        <p>私がPushする前にPRは2026年11月29日にMergeされました。
+        後の2つは<a href="inference-perf-worker-exit-wait-log.html">#1147</a>で送りその本文にCommandを書きました。</p>
+
+        <h2 id="not-claimed">変更の範囲<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>Issue #913の経路の1つ
+            <ul><li>この経路がIssueのCIの実行を引き起こしたことはこのPRでは示していない</li><li>Issueで提案された計画と記録の照合は含まない</li></ul></li>
+          <li>止まったWorker
+            <ul><li>60 sでも生きているWorkerはまだ送り出していないMetricを失う可能性が残る</li></ul></li>
+        </ul>
+
+        <h2 id="wrapping-up">まとめ<a class="anchor" href="#wrapping-up" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>正常に終了するWorkerはCollector Sentinelの前にMetricを送り出すように変更</li>
+          <li>Integration Testの遅いCollectorがMetric 40件をすべて受信</li>
+        </ul>
+
+        <p>IssueとReviewを担ってくれたBslabe123に感謝します。</p>
+
+        <p>読んでいただきありがとうございます。</p>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=9fbd2c51ea"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script defer src="../../assets/highlight.js?v=d4af83b541"></script>
+  <script defer src="../../assets/article.js?v=911ccfaad0"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
