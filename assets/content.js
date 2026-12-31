@@ -3323,3 +3323,44 @@
     if (el && DATA[key]) el.textContent = DATA[key].items.length;
   };
 })();
+
+/* A reset button closes the top filter row on every list page and brings the list back to All (user request 2026-12-31).
+   The row is re-rendered with innerHTML, so an observer puts the button back whenever it goes missing. */
+(function () {
+  var LABEL = { ko: "필터 초기화", ja: "フィルターをリセット", en: "Reset filters" };
+  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function resetAll() {
+    var row = document.querySelector(".oss-kinds");
+    var first = row && row.querySelector(".facet");
+    if (first && !first.classList.contains("active")) first.click();
+    var tagAll = document.querySelector("aside.facets .facet-all");
+    if (tagAll && !tagAll.classList.contains("active")) tagAll.click();
+    var input = document.querySelector(".search-field input");
+    if (input && input.value) {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+  }
+  function ensure(row) {
+    if (!row.querySelector(".facet") || row.querySelector(".facet-reset")) return;
+    var lang = (document.documentElement.lang || "en").slice(0, 2);
+    var label = LABEL[lang] || LABEL.en;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "facet-reset";
+    b.setAttribute("aria-label", label);
+    b.setAttribute("data-tip", label);
+    b.innerHTML = ICON;
+    b.addEventListener("click", resetAll);
+    row.appendChild(b);
+  }
+  function start() {
+    var row = document.querySelector(".oss-kinds");
+    if (!row) return;
+    ensure(row);
+    new MutationObserver(function () { ensure(row); }).observe(row, { childList: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
