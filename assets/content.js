@@ -2493,12 +2493,12 @@
     /* An All button leads the row, so a reader who opened one kind can return to every row (user request, 2026-12-11). */
     var allOn = !cur;
     el.innerHTML = '<button type="button" class="facet oss-kind' + (allOn ? " active" : "") + '" data-kind="" aria-pressed="' + allOn + '">' +
-      '<span class="facet-label">All</span><span class="n">+' + DATA.ossall.items.length + "</span></button>" +
+      '<span class="facet-label">All</span><span class="n">' + DATA.ossall.items.length + "</span></button>" +
       OSS_PARTS.map(function (p) {
       var n = DATA.ossall.items.filter(function (it) { return it.ossType === p[1]; }).length;
       var on = p[1] === cur;
       return n ? '<button type="button" class="facet oss-kind' + (on ? " active" : "") + '" data-kind="' + esc(p[1]) + '" aria-pressed="' + on + '">' +
-        '<span class="facet-label">' + esc(p[1]) + '</span><span class="n">+' + n + "</span></button>" : "";
+        '<span class="facet-label">' + esc(p[1]) + '</span><span class="n">' + n + "</span></button>" : "";
     }).join("");
     el.addEventListener("click", function (e) {
       var b = e.target.closest("[data-kind]");
@@ -2523,7 +2523,7 @@
         var k = bs[i].getAttribute("data-kind");
         var c = k ? pool.filter(function (it) { return it.ossType === k; }).length : pool.length;
         var n = bs[i].querySelector(".n");
-        if (n) n.textContent = "+" + c;
+        if (n) n.textContent = String(c);
         bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
       }
     }
@@ -2541,10 +2541,10 @@
     var cur = -1;
     var allLabel = { ko: "All", ja: "All", en: "All" }[LANG] || "All";
     el.innerHTML = '<button type="button" class="facet oss-kind active" data-cat="-1" aria-pressed="true">' +
-      '<span class="facet-label">' + esc(allLabel) + '</span><span class="n">+' + items.length + "</span></button>" +
+      '<span class="facet-label">' + esc(allLabel) + '</span><span class="n">' + items.length + "</span></button>" +
       cats.map(function (c, i) {
         return '<button type="button" class="facet oss-kind" data-cat="' + i + '" aria-pressed="false">' +
-          '<span class="facet-label">' + esc(c[0]) + '</span><span class="n">+0</span></button>';
+          '<span class="facet-label">' + esc(c[0]) + '</span><span class="n">0</span></button>';
       }).join("");
     el.addEventListener("click", function (e) {
       var b = e.target.closest("[data-cat]");
@@ -2577,7 +2577,7 @@
         var k = +bs[i].getAttribute("data-cat");
         var c = k < 0 ? pool.length : pool.filter(cats[k][1]).length;
         var n = bs[i].querySelector(".n");
-        if (n) n.textContent = "+" + c;
+        if (n) n.textContent = String(c);
         bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
       }
     }
@@ -2816,7 +2816,7 @@
       return (
         '<button type="button" class="facet' + (active ? " active" : "") + (t === allLabel ? " facet-all" : "") + '" data-tag="' + esc(t) + '">' +
         '<span class="facet-label">' + esc(label || t) + "</span>" +
-        '<span class="n">+' + countOf(t) + "</span></button>"
+        '<span class="n">' + countOf(t) + "</span></button>"
       );
     }
 
@@ -3028,7 +3028,7 @@
           for (var i = 0; i < bs.length; i++) {
             var n = bs[i].querySelector(".n");
             var c = countOf(bs[i].getAttribute("data-tag"));
-            if (n) n.textContent = "+" + c;
+            if (n) n.textContent = String(c);
             // A tag with no row under the chosen kind cannot be picked, so it never opens an empty list.
             bs[i].disabled = c === 0 && !bs[i].classList.contains("active");
           }
