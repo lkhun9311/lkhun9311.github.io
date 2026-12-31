@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step Token BudgetとChunked Prefill | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="推論EngineはStep単位で動き1つのStepが処理するToken数には上限があります。実行中のDecodeが先に取り分を持っていき残りを待機中のPromptのChunkが埋めます。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Step Token BudgetとChunked Prefill" />
+  <meta property="og:description" content="推論EngineはStep単位で動き1つのStepが処理するToken数には上限があります。実行中のDecodeが先に取り分を持っていき残りを待機中のPromptのChunkが埋めます。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/scheduler-token-budget.html", "ko": "../../ko/notes/scheduler-token-budget.html", "ja": "scheduler-token-budget.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Step Token BudgetとChunked Prefill</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="scheduler-token-budget"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">概要</a></li>
+            <li><a href="#step">1つのStepとBudget</a></li>
+            <li><a href="#chunk">複数のStepにまたがるChunked Prefill</a></li>
+            <li><a href="#threshold">長いPrompt 1つにかける上限</a></li>
+            <li><a href="#full">低いPriorityのChunkで埋まったBudget</a></li>
+            <li><a href="#time">Token BudgetとTime Budget</a></li>
+            <li><a href="#misconception">よくある誤解</a></li>
+            <li><a href="#used">この概念が使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>推論EngineはStep単位で動き1つのStepが処理するToken数には上限があります。この上限がStep Token Budgetです。Chunked Prefillは長いPromptをStepごとの空きに合わせて切り分けて処理します。</strong></p>
+
+        <p>単純な場合1つのStepはTokenのまとまり1つをGPU上のModelに1回通します。
+        まとまりに入った要求はそれぞれTokenを加えます。
+        Speculative Decodingがなければ<a href="prefill-decode.html">Decode</a>段階の要求はStepごとにTokenを1つ加えます。
+        Prefill段階の要求はPromptの一部を加えます。</p>
+
+        <p>BudgetはこれらのTokenの合計を制限します。
+        vLLMでは<code>max_num_batched_tokens</code>でありDocumentには1回の反復で処理する最大Token数と書かれています(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L47-L52">config</a>)。
+        Schedulerが実際に使う上限は<code>max_num_scheduled_tokens</code>です。
+        既定値は同じ値でSpeculative Decodingではより小さくなることがあります(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L55-L60">config</a>)。
+        上限がなければとても長いPrompt 1つがStep 1つを大きく延ばしそのStepのDecodeはすべてStepの終わりを待ちます。</p>
+
+        <h2 id="step">1つのStepとBudget<a class="anchor" href="#step" aria-label="この節へのLink">#</a></h2>
+
+        <p>vLLMのSchedulerは決まった順序でStepを埋めます。
+        実行中の要求を先に入れ待機中の要求をその後に入れます(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L877-L878">実行中要求のLoop</a>と<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L1185">待機要求のLoop</a>)。
+        Scheduleされた要求はすべて同じBudgetからTokenを取ります。</p>
+
+        <p>例で見てみます。
+        Budgetは512 Tokenです。
+        要求32個がDecode中で1,800 TokenのPrompt 1つが待っています。
+        Decode 32個がTokenを1つずつ取ります。
+        480 Tokenが残り待機中のPromptがそれをすべて最初のChunkとして使います。</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 274" role="img" aria-labelledby="nstb1-t nstb1-d" class="figure-svg"><title id="nstb1-t">Engine の Step 1 つを埋める順序</title><desc id="nstb1-d">Decode 段階の実行中の要求と待機中の Prompt が Scheduler に入ります。Scheduler は Decode を先に入れ、待機 Prompt の Chunk を入れて Step を 1 つ埋めます。GPU がその Step を実行します。</desc><defs><marker id="nstb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nstb1-chat-single" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Z"/></symbol><symbol id="nstb1-list-number" viewBox="0 0 16 16"><path fill="currentColor" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="nstb1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="266" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M5 1H27V27H1V5A4 4 0 0 1 5 1Z" fill="#326ce5"/><use href="#nstb1-cpu" x="6" y="6" width="16" height="16" color="#ffffff"/><text x="35" y="19" font-size="13" fill="#3a3340" font-weight="600">推論 Engine 1 つ</text><rect x="30" y="46" width="200" height="92" rx="4" fill="#faf7fd" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="66" font-size="13" fill="#3a3340" font-weight="600">実行中</text><text x="42" y="82" font-size="12.5" fill="#8a8a8a">Schedule 済みの要求</text><use href="#nstb1-chat-single" x="44" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="88" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="132" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="176" y="92" width="26" height="26" color="#7266bc"/><rect x="30" y="156" width="200" height="92" rx="4" fill="#fff7fa" stroke="#ef99ad" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="176" font-size="13" fill="#3a3340" font-weight="600">待機</text><text x="42" y="192" font-size="12.5" fill="#8a8a8a">まだ開始前</text><use href="#nstb1-chat-single" x="44" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="88" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="132" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-list-number" x="282" y="120" width="36" height="36" color="#7266bc"/><text x="300" y="196" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Scheduler</text><text x="300" y="212" font-size="12.5" fill="#8a8a8a" text-anchor="middle">実行中の要求を先に</text><path d="M390 110 V104 H660 V110" fill="none" stroke="#7266bc" stroke-width="1"/><text x="525.0" y="96" font-size="12.5" fill="#7266bc" text-anchor="middle">Step Token Budget</text><rect x="390" y="122" width="100" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="440" y="143" font-size="12.5" fill="#7266bc" text-anchor="middle">Decode Token</text><rect x="492" y="122" width="114" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="549" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">Prompt Chunk</text><rect x="608" y="122" width="52" height="34" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="634" y="143" font-size="12.5" fill="#a58fe0" text-anchor="middle">空き</text><use href="#nstb1-gpu-card" x="708" y="120" width="36" height="36" color="#7266bc"/><text x="726" y="176" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">GPU</text><text x="726" y="192" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step を実行</text><path d="M232 92 C262 92 262 132 276 136" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M232 202 C262 202 262 148 276 144" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M324 139 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M664 139 H702" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/></g></svg>
+<figcaption>Engine の Step 1 つを埋める順序</figcaption>
+</figure>
+
+        <h2 id="chunk">複数のStepにまたがるChunked Prefill<a class="anchor" href="#chunk" aria-label="この節へのLink">#</a></h2>
+
+        <p>Chunkに分けなければPromptは1つのStepに収まる必要があります。
+        このときvLLMはPromptの長さを1つのStepに収まる分までに制限します(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L442-L466">config</a>)。
+        Chunked Prefillはこの制限をなくします。
+        Promptを断片に分けて処理し断片ごとに要求の<a href="kv-cache.html">KV Cache</a>が増えます。
+        最初の出力Tokenは最後の断片が終わった後に出ます。</p>
+
+        <p>先の例を続けDecode 32個が4 Stepの間ずっと実行されると仮定します。
+        最初のChunkを受け取った後このPromptは実行中の要求になります。
+        1,800 TokenのPromptは最初の3 Stepで480 Tokenずつ受け取ります。
+        ここまでで1,440 Tokenです。
+        Step 4は残りの360 Tokenだけを使い120 Tokenをほかの待機要求に残します。
+        vLLMでは<code>enable_chunked_prefill</code>の設定がこの動作を決めます(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L172-L174">config</a>)。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb2-t nstb2-d" class="figure-svg"><title id="nstb2-t">4 つの Step にわたる 1,800 Token の Prompt</title><desc id="nstb2-d">Budget 512 Token と Decode 要求 32 個の例です。Step ごとに Decode へ Token を 1 つずつ、Prompt へ 480 Token を渡します。Step 4 は 360 Token だけ使い 120 を残します。最初の Token は Step 4 の後に出ます。</desc><defs><marker id="nstb2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb2-flag" viewBox="0 0 16 16"><path fill="currentColor" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H640 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="400.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">Step 1</text><g data-badge="1"><circle cx="94" cy="89" r="9" fill="#5b2a86"/><text x="94" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="93" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="72" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 1: 480 Token</text><text x="652" y="93" font-size="12.5" fill="#8a8a8a">1,800 のうち 480</text></g><g data-s="2"><text x="150" y="143" font-size="13" fill="#3a3340" text-anchor="end">Step 2</text><g data-badge="2"><circle cx="94" cy="139" r="9" fill="#5b2a86"/><text x="94" y="143.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="122" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="143" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="122" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 2: 480 Token</text><text x="652" y="143" font-size="12.5" fill="#8a8a8a">1,800 のうち 960</text></g><g data-s="3"><text x="150" y="193" font-size="13" fill="#3a3340" text-anchor="end">Step 3</text><g data-badge="3"><circle cx="94" cy="189" r="9" fill="#5b2a86"/><text x="94" y="193.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="172" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="193" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="172" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="193" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 3: 480 Token</text><text x="652" y="193" font-size="12.5" fill="#8a8a8a">1,800 のうち 1,440</text></g><g data-s="4"><text x="150" y="243" font-size="13" fill="#3a3340" text-anchor="end">Step 4</text><g data-badge="4"><circle cx="94" cy="239" r="9" fill="#5b2a86"/><text x="94" y="243.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><rect x="160" y="222" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="243" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="222" width="335.5" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="358.75" y="243" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 4: 360 Token</text><rect x="527.5" y="222" width="112.5" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="583.75" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">残り 120</text><use href="#nstb2-flag" x="650" y="228" width="20" height="20" color="#d42d76" data-pulse="4:300"/><text x="674" y="243" font-size="13" fill="#3a3340" font-weight="600">最初の Token</text></g><rect x="160" y="275" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="180" y="286" font-size="12.5" fill="#3a3340">Decode 32 個</text><rect x="290" y="275" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="310" y="286" font-size="12.5" fill="#3a3340">1,800 Token の Prompt 1 つの Chunk</text><rect x="560" y="275" width="14" height="14" rx="2" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 2"/><text x="580" y="286" font-size="12.5" fill="#3a3340">ほかの要求の分</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Step 1 では Decode 中の要求 32 個が Token を 1 つずつ取ります。<br>Prompt は残りの 480 Token を最初の Chunk に使います。</span></li><li><span>Step 2 も同じ割合で分けます。<br>Prompt Token 1,800 個のうち 960 個が KV Cache に入りました。</span></li><li><span>Step 3 が終わると Prompt は 1,440 Token まで進みます。</span></li><li><span>Step 4 は最後の Chunk に 360 Token だけ使います。<br>残りの 120 Token はほかの待機中の要求が使えます。<br>この Step が終わってから Prompt の最初の出力 Token が出ます。</span></li></ol>
+<figcaption>4 つの Step にわたる 1,800 Token の Prompt(例の数値)</figcaption>
+</figure>
+
+        <h2 id="threshold">長いPrompt 1つにかける上限<a class="anchor" href="#threshold" aria-label="この節へのLink">#</a></h2>
+
+        <p>Chunkに分けるだけでは長いPrompt 1つがDecodeの残した空きをすべて取ることがあります。
+        その間ほかの待機Promptは何も受け取れません。
+        <code>long_prefill_token_threshold</code>は長い要求1つが1つのStepで取れるPrompt Token数を制限します。
+        既定値の0は上限を無効にします。
+        実行中か待機中の要求が1つしかなければ空きを争う要求がないのでvLLMは上限を適用しません(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L869-L875">scheduler</a>と<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L105-L111">config</a>)。</p>
+
+        <p>この上限はPromptを短くしません。
+        同じPrefillをより多くのStepに分けるだけです。
+        <a href="prefill-decode.html#상한-오해">PrefillとDecode</a>にPromptの長さの上限と誤解しやすい384の例があります。</p>
+
+        <p>要求ごとの上限は全体の上限ではありません。
+        Budget 512 Tokenで上限384 Tokenなら長いPrompt 2つが384と128 TokenでStepをやはり埋めます。
+        <a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">vllm-project/vllm#57413で測った結果</a>ではThresholdだけだとPremium TenantのTTFT p99は制御なしの1.09~1.19倍でした。
+        Gatewayが長いPrefillを一度に1つだけ通すよう同時に抑えたときだけ約0.30倍に下がりました。</p>
+
+        <h2 id="full">低いPriorityのChunkで埋まったBudget<a class="anchor" href="#full" aria-label="この節へのLink">#</a></h2>
+
+        <p>実行中の要求は待機中の要求より先にScheduleされます。
+        新しく来た高いPriorityの要求は待機中の要求です。
+        実行中の低いPriorityの要求のPrefill ChunkがBudgetを使い切るとPriority Policyでもその要求はそのStepでTokenを受け取れません。</p>
+
+        <p><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vllm-project/vllm#65283</a>のためにこのCaseをModelなしでCPU上で動かしました。
+        Budgetは512 Tokenでした。
+        1,800 TokenのPriority 1 Prompt 4つが128 TokenずつChunkを取りました。
+        10 TokenのPriority 0の要求はStep 1に到着しStep番号は0から数えました。</p>
+
+        <p>vLLMではPriorityの番号が小さいほど先に進むのにPriority 0の要求はStep 14まで待ちました。
+        Chunkの大きさがこの遅れを説明します。
+        1,800 TokenのPrompt 1つには最大128 TokenのChunkが15個必要です。
+        Prompt 4つがStep 0から13までをすべて埋めます。
+        Step 14ではPromptごとに8 Tokenしか残らずようやく空きができます。
+        mainではPriority 0の要求がStep 14で初めてScheduleされました。
+        このPRは高いPriorityの要求が最初の出力Tokenを得るまで低いPriorityのPrefillを外しておくHoldを加えます。
+        Holdを使うと同じ要求がStep 1でScheduleされました。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb3-t nstb3-d" class="figure-svg"><title id="nstb3-t">Budget を埋めた低い Priority の Chunk 4 つ</title><desc id="nstb3-d">Budget は 512 Token です。1,800 Token の Priority 1 Prompt 4 つが 128 Token の Chunk で Step 1~13 を埋めます。10 Token の Priority 0 の要求は Prompt ごとに 8 Token が残る Step 14 まで待ちます。PR 65283 の Hold を使うと Step 1 で Schedule されます。</desc><defs><marker id="nstb3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb3-crown" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4a2 2 0 1 1 3.26 1.553l1.598 1.598 2.157-.98a1 1 0 1 1 .87.822L12.276 13H3.724L2.115 6.993a1 1 0 1 1 .87-.822l2.156.98L6.74 5.553A2 2 0 0 1 6 4m-.641 4.349-2.102-.956L4.491 12h7.018l1.234-4.607-2.101.956-2.368-2.368a1.9 1.9 0 0 1-.548 0Zm3.186-3.511a1 1 0 1 0-1.09-1.675 1 1 0 0 0 1.09 1.675"/></symbol><symbol id="nstb3-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H600 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="380.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">Step 0~13</text><g data-badge="1"><circle cx="40" cy="89" r="9" fill="#5b2a86"/><text x="40" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="214" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="270" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="324" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="380" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="434" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="490" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="544" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><use href="#nstb3-crown" x="612" y="78" width="20" height="20" color="#7266bc"/><text x="638" y="87" font-size="12.5" fill="#7266bc" font-weight="600">Priority 0</text><use href="#nstb3-hourglass" x="636" y="92" width="14" height="14" color="#d42d76" data-pulse="1:300"/><text x="654" y="104" font-size="12.5" fill="#d42d76">Step 1 から待機</text></g><g data-s="2"><text x="150" y="163" font-size="13" fill="#3a3340" text-anchor="end">Step 14</text><g data-badge="2"><circle cx="40" cy="159" r="9" fill="#5b2a86"/><text x="40" y="163.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="142" width="30" height="32" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><path d="M167.5 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M175.0 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M182.5 146 V170" stroke="#d42d76" stroke-width="1"/><text x="160" y="134" font-size="12" fill="#d42d76">4 × 8</text><rect x="192" y="142" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><path d="M198 176 V186 H210" fill="none" stroke="#7266bc" stroke-width="1"/><text x="214" y="190" font-size="12" fill="#7266bc">10 Token</text><rect x="206" y="142" width="394" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="403.0" y="163" font-size="12.5" fill="#a58fe0" text-anchor="middle">空きができる</text><use href="#nstb3-crown" x="612" y="148" width="20" height="20" color="#7266bc"/><text x="638" y="163" font-size="12.5" fill="#7266bc" font-weight="600">Schedule される</text></g><g data-s="3"><text x="150" y="239" font-size="13" fill="#3a3340" text-anchor="end">Hold 適用</text><text x="150" y="255" font-size="12" fill="#8a8a8a" text-anchor="end">PR #65283, Open</text><g data-badge="3"><circle cx="40" cy="235" r="9" fill="#5b2a86"/><text x="40" y="239.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="222" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><rect x="174" y="222" width="426" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="387.0" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">低い Priority の Prefill を保留</text><use href="#nstb3-crown" x="612" y="228" width="20" height="20" color="#7266bc" data-pulse="3:300"/><text x="638" y="237" font-size="12.5" fill="#7266bc" font-weight="600">Schedule される</text><text x="638" y="254" font-size="12.5" fill="#7266bc">Step 1</text></g><rect x="160" y="279" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="180" y="290" font-size="12.5" fill="#3a3340">Priority 1 の Prompt Chunk</text><rect x="400" y="279" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="420" y="290" font-size="12.5" fill="#3a3340">Priority 0 の要求</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>1,800 Token の Priority 1 Prompt 4 つが Step 0 から 128 Token ずつ Chunk を取ります。<br>この Chunk が 512 Token の Budget を埋め Step 1 に来た Priority 0 の要求は Token を受け取れません。</span></li><li><span>Step 14 では Prompt ごとに 8 Token しか残りません。<br>空きができ Priority 0 の要求が初めて Schedule されます。</span></li><li><span>PR #65283 は高い Priority の要求が最初の出力 Token を得るまで低い Priority の Prefill を保留します。<br>Hold を使うと同じ要求が Step 1 で Schedule されました。</span></li></ol>
+<figcaption>Budget を埋めた低い Priority の Chunk 4 つ(vllm-project/vllm#65283 の CPU Scheduler 実行) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h2 id="time">Token BudgetとTime Budget<a class="anchor" href="#time" aria-label="この節へのLink">#</a></h2>
+
+        <p>Token BudgetはすべてのTokenを同じように数えます。
+        しかしStepの時間はToken数だけに比例しません。
+        Stepには何を載せても払う固定Costもあります。</p>
+
+        <p>Stepの時間を単純なModelで書いてみます。
+        固定Cost FとTokenあたりのCost tを置くとTokenがn個のStepはおよそF + n × tかかります。
+        F全体をn個のTokenに割り振るとToken 1つがF / n + tかかるように見えます。
+        nが小さいとこの値は大きく見えます。</p>
+
+        <p><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">vllm-project/vllm#67811</a>は固定のToken Thresholdの代わりにTime Budgetを提案します。
+        測ったDecodeのCostとPrefillのCostからStepの時間を見積もり40msの目標に収まる分だけPrompt Tokenを通します。
+        A10G 1枚で初期版は止まりました。
+        PrefillだけのStepで固定のStep Cost全体がそのStepのわずかなPrefill Tokenに載りました。
+        すると見積もりがほとんど何も通さなくなりTraceを付けて再実行すると長いPrompt 4つがStepごとに1 Tokenずつしか受け取りませんでした。
+        作成者は次のCommitで固定のStep Costを別に見積もりました。</p>
+
+        <h2 id="misconception">よくある誤解<a class="anchor" href="#misconception" aria-label="この節へのLink">#</a></h2>
+
+        <p><strong>BudgetがPromptの長さを制限する。</strong>
+        Chunked PrefillではBudgetより長いPromptが複数のStepにまたがって処理されます。
+        Budgetが制限するのは1つのStepです。</p>
+
+        <p><strong>BudgetやChunkが大きいほど常に速い。</strong>
+        StepにTokenが多いとそのStepが長くなることがありその中のDecodeはすべてStepの終わりを待ちます。
+        A10G 1枚で動かしたvllm-project/vllm#67811のBenchmarkでは長いPrefillのThresholdを1024から512に下げるとDecode間隔のp99が548.6msから287.0msに下がりました。
+        代わりに出力Throughputが1.3%下がりました。</p>
+
+        <p><strong>Priority 0の要求は常にすぐ始まる。</strong>
+        vLLMのPriority Policyでは実行中の要求がBudgetを残したときに始まります。
+        先のStep 14のCaseがその例です。</p>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vLLM の Step Budget を埋めた Prefill Chunk 4 つが優先度 0 の Request を Step 14 まで遅らせ Prefill Hold の PR の Test になった境界 Case</a></li>
+          <li><a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">A10G で長い Prefill の Threshold か同時実行 1 つの制限だけでは vLLM の Premium TTFT p99 が横ばいか悪化し併用で約 0.30 倍に低下</a></li>
+          <li><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">固定Step Costが少数のPrefill Tokenに載りA10GのWarm-upで止まったvLLMのadaptive Prefill Admission</a></li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">Gatewayのholdとprefillの上限で下げたpremiumのTTFT p99</a></li>
+          <li><a href="../open-source/vllm-srpf-a10g-threshold-sweep.html">A10GでThreshold 5のときFCFSと比べ短いRequestのTTFT p99を5,967msから1,939msに減らしたvLLMのSRPF Schedulingと新しい既定値3を決めたSweep</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">vLLM の同一 Step Priority Eviction 修正で測った Decode の停滞と修正後の同じ 24 Case での解消</a></li>
+        </ul>
+
+        <p>関連ノート:<a href="prefill-decode.html">PrefillとDecode</a>と<a href="inference-scheduling-fairness.html">要求の順序とStarvation</a>と<a href="async-inference-scheduling.html">Async Scheduling</a>。</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU 사용률과 Queue | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/utilisation-and-queueing.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="GPU 사용률은 GPU가 얼마나 오래 바빴는지 알려 줍니다. 몇 개의 요청이 기다렸는지는 알려 주지 않습니다. 용량 근처에서는 사용률이 거의 그대로인데 Queue와 첫 Token 시간이 늘어납니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="GPU 사용률과 Queue" />
+  <meta property="og:description" content="GPU 사용률은 GPU가 얼마나 오래 바빴는지 알려 줍니다. 몇 개의 요청이 기다렸는지는 알려 주지 않습니다. 용량 근처에서는 사용률이 거의 그대로인데 Queue와 첫 Token 시간이 늘어납니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/utilisation-and-queueing.html", "ko": "utilisation-and-queueing.html", "ja": "../../ja/notes/utilisation-and-queueing.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>GPU 사용률과 Queue</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="utilisation-and-queueing"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#rates">도착률과 처리율</a></li>
+            <li><a href="#little">Little의 법칙</a></li>
+            <li><a href="#measured">측정한 예</a></li>
+            <li><a href="#capacity">지연 목표 아래의 용량</a></li>
+            <li><a href="#outside">Engine 밖의 Queue</a></li>
+            <li><a href="#misconception">흔한 오해</a></li>
+            <li><a href="#used">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>GPU 사용률은 GPU가 바빴던 시간의 비율입니다. 100%를 넘을 수 없지만 GPU 앞의 Queue는 계속 길어질 수 있습니다. 용량 근처에서는 사용률이 거의 그대로인 채 Queue와 첫 Token까지의 시간이 움직입니다.</strong></p>
+
+        <p>흔히 보는 GPU 사용률 수치는 NVML에서 옵니다.
+        마지막 Sample 구간 가운데 GPU에서 Kernel이 하나 이상 실행된 시간의 비율입니다(<a href="https://github.com/NVIDIA/go-nvml/blob/d8926450596cd05419bc23354cccea439d663680/gen/nvml/nvml.h#L245-L249">nvml.h</a>).
+        이 수치는 GPU가 바빴다는 것을 알려 줍니다.
+        GPU를 기다린 요청이 몇 개였는지는 알려 주지 않습니다.</p>
+
+        <p>여기서 Queue는 도착했지만 아직 Schedule을 기다리는 요청의 모임입니다.
+        Queue에서 보낸 시간은 첫 Token까지의 시간(TTFT)의 일부입니다.
+        TTFT에는 Prefill 자체와 첫 Token 전달 시간도 들어갑니다.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 240" role="img" aria-labelledby="nutq1-t nutq1-d" class="figure-svg"><title id="nutq1-t">사용률과 Queue 길이가 각각 재는 것</title><desc id="nutq1-d">요청이 도착해 Queue에서 기다렸다가 GPU에서 처리됩니다. Queue 길이는 기다리는 요청 수를 셉니다. 사용률은 GPU가 바쁜 시간의 비율입니다.</desc><defs><marker id="nutq1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nutq1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nutq1-chat-single" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Z"/></symbol><symbol id="nutq1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="nutq1-chart-bar" viewBox="0 0 16 16"><path fill="currentColor" d="M9 2h4v12H3v-4h3V6h3Zm1 11h2V3h-2Zm-1 0V7H7v6Zm-3 0v-2H4v2Z"/></symbol><symbol id="nutq1-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="270" y="16" width="498" height="214" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M274 16H296V42H270V20A4 4 0 0 1 274 16Z" fill="#326ce5"/><use href="#nutq1-cpu" x="275" y="21" width="16" height="16" color="#ffffff"/><text x="304" y="34" font-size="13" fill="#3a3340" font-weight="600">추론 Engine</text><use href="#nutq1-chat-single" x="60" y="74" width="26" height="26" color="#7266bc"/><use href="#nutq1-chat-single" x="100" y="74" width="26" height="26" color="#7266bc"/><use href="#nutq1-chat-single" x="140" y="74" width="26" height="26" color="#7266bc"/><text x="120" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">도착</text><text x="120" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">초당 보낸 요청</text><rect x="330" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="356" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="382" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="408" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="434" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="392" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Queue</text><text x="392" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">기다리는 요청</text><use href="#nutq1-gpu-card" x="632" y="70" width="36" height="36" color="#7266bc"/><text x="650" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">GPU</text><text x="650" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">요청 처리</text><path d="M196 88 H320" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nutq1-a)"/><path d="M466 88 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nutq1-a)"/><use href="#nutq1-chart-bar" x="330" y="180" width="20" height="20" color="#d42d76"/><text x="356" y="194" font-size="13" fill="#d42d76" font-weight="600">Queue 길이</text><text x="356" y="211" font-size="12.5" fill="#3a3340">몇 개가 기다리는지</text><path d="M392 176 V156" stroke="#d42d76" stroke-width="1.2" stroke-dasharray="3 3"/><use href="#nutq1-chart-bar" x="560" y="180" width="20" height="20" color="#d42d76"/><text x="586" y="194" font-size="13" fill="#d42d76" font-weight="600">사용률</text><text x="586" y="211" font-size="12.5" fill="#3a3340">바쁜 시간의 비율</text><path d="M650 176 V156" stroke="#d42d76" stroke-width="1.2" stroke-dasharray="3 3"/></g></svg>
+<figcaption>사용률과 Queue 길이가 각각 재는 것</figcaption>
+</figure>
+
+        <h2 id="rates">도착률과 처리율<a class="anchor" href="#rates" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>두 비율이 결과를 정합니다.
+        도착률은 초당 보내는 요청 수입니다.
+        처리율은 Engine이 초당 끝낼 수 있는 요청 수입니다.
+        Server가 하나인 단순한 Model에서는 도착률을 처리율로 나눈 값이 들어온 부하입니다.
+        안정된 Queue에서는 이 값이 Server가 바쁜 시간의 비율과 같습니다.
+        이것은 Model의 값이고 NVML 수치가 아닙니다.</p>
+
+        <p>용량 아래에서는 Engine이 평균적으로 일이 들어오는 것보다 빨리 처리할 수 있습니다.
+        일부 시간은 놀고 그 남는 용량이 몰림 뒤의 Queue를 비웁니다.</p>
+
+        <p>용량 근처에서는 Engine이 거의 늘 바쁩니다.
+        요청은 고르게 오지 않고 몰릴 때마다 Queue가 남습니다.
+        Queue를 비울 여유 처리 능력이 적어서 Queue가 천천히 줄어듭니다.
+        이제는 부하가 조금만 늘어도 대기가 크게 늘어납니다.</p>
+
+        <p>용량을 넘으면 거절하거나 포기하는 요청이 없는 한 과부하가 이어지는 동안 Queue가 계속 길어집니다.
+        Engine이 초당 7개를 끝낼 수 있는데 8개가 온다고 해 보겠습니다.
+        Queue는 1초에 약 1개씩 늘고 5분 뒤에는 약 300개가 기다립니다.
+        이때도 사용률은 100% 가까이 나오고 용량 바로 아래일 때도 그렇습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 276" role="img" aria-labelledby="nutq2-t nutq2-d" class="figure-svg"><title id="nutq2-t">용량 아래, 근처, 초과에서 본 사용률과 Queue</title><desc id="nutq2-d">세 줄입니다. 용량 아래에서는 사용률이 일부만 차고 Queue는 거의 비어 있습니다. 용량 근처에서는 사용률이 거의 다 차고 몰릴 때 Queue가 생깁니다. 용량을 넘으면 사용률은 다 차고 Queue는 계속 늘어납니다.</desc><defs><marker id="nutq2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker></defs><g font-family="Inter, sans-serif"><text x="170" y="32" font-size="12.5" fill="#7d5fa3">사용률</text><text x="420" y="32" font-size="12.5" fill="#7d5fa3">시간에 따른 Queue 길이</text><g data-s="1"><text x="150" y="80" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">용량 아래</text><g data-badge="1"><circle cx="24" cy="76" r="9" fill="#5b2a86"/><text x="24" y="80.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="170" y="64" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="64" width="110.00000000000001" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 58 V94" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 50 V100 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L40 46 L48 42 L56 46 L130 46 L138 43 L146 46 L230 46 L238 42 L246 46 L340 46" transform="translate(422 50)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="1:200"/></g><g data-s="2"><text x="150" y="152" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">용량 근처</text><g data-badge="2"><circle cx="24" cy="148" r="9" fill="#5b2a86"/><text x="24" y="152.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="170" y="136" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="136" width="190.0" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 130 V166" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 122 V172 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L30 46 L50 30 L80 40 L100 46 L150 46 L170 22 L200 34 L230 46 L260 40 L280 20 L310 36 L340 44" transform="translate(422 122)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="2:200"/></g><g data-s="3"><text x="150" y="224" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">용량 초과</text><g data-badge="3"><circle cx="24" cy="220" r="9" fill="#5b2a86"/><text x="24" y="224.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="170" y="208" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="208" width="200.0" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 202 V238" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 194 V244 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L40 42 L80 38 L120 32 L160 28 L200 22 L240 17 L280 12 L320 7 L340 4" transform="translate(422 194)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="3:200"/></g><text x="370" y="262" font-size="12" fill="#7d5fa3" text-anchor="middle">100%</text><text x="770" y="262" font-size="12" fill="#7d5fa3" text-anchor="end">시간 →</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>용량 아래에서는 GPU가 일이 들어오는 속도보다 빨리 끝냅니다.<br>GPU는 가끔 쉬고 Queue는 거의 비어 있습니다.</span></li><li><span>용량 근처에서는 GPU가 거의 항상 바쁩니다.<br>요청이 몰리면 Queue가 생기고 천천히 줄어듭니다.</span></li><li><span>용량을 넘으면 요청이 끝나는 속도보다 빨리 들어옵니다.<br>사용률은 100%를 넘을 수 없고 Queue는 계속 늘어납니다.</span></li></ol>
+<figcaption>단순한 Queueing Model에서 용량 아래, 근처, 초과일 때의 사용률과 Queue(모양을 보인 그림이며 측정값 아님)</figcaption>
+</figure>
+
+        <h2 id="little">Little의 법칙<a class="anchor" href="#little" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Little의 법칙은 Queue와 대기 시간을 잇습니다.
+        System 안의 평균 요청 수는 도착률과 요청마다 System에 머무는 평균 시간의 곱과 같습니다(<a href="https://doi.org/10.1287/opre.9.3.383">Little, 1961</a>).
+        식으로 쓰면 L = λW입니다.</p>
+
+        <p>대기 Queue만 따로 봐도 같습니다.
+        평균 대기 요청 수는 도착률과 평균 대기 시간의 곱입니다.
+        안정된 다른 System을 예로 들어 보겠습니다.
+        초당 8개가 도착하고 평균 16개가 기다리면 요청마다 평균 약 2초를 기다립니다.
+        도착률이 같으면 Queue가 길수록 대기가 깁니다.
+        이 식에는 사용률이 들어갈 자리가 없습니다.</p>
+
+        <h2 id="measured">측정한 예<a class="anchor" href="#measured" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p><a href="../writing/gpu-utilisation-hid-the-queue.html">A10G 한 장에서 한 실험</a>에서 vLLM Engine 하나를 재시작하지 않고 요청률을 바꿨습니다.
+        요청마다 입력 Token 512개와 출력 Token 128개를 썼습니다.
+        한 Timeline에서 300초 구간을 돌렸습니다.
+        일정한 3req/s와 8req/s 몰림을 한 순서로 돌리고 그다음 반대 순서로 돌렸습니다.
+        GPU 사용률 중앙값은 일정한 3req/s에서 93%였고 8req/s 몰림에서 95%였습니다.
+        최대 Queue는 3req/s에서 1이었고 8req/s에서 35와 42였습니다.
+        TTFT p99는 3req/s에서 208.1ms와 213.1ms였고 8req/s에서 3,805.6ms와 4,688.2ms였습니다.
+        사용률은 2%p 차이인데 TTFT p99는 약 18배와 22배였습니다.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 290" role="img" aria-labelledby="nutq3-t nutq3-d" class="figure-svg"><title id="nutq3-t">부하 구간별 사용률, Queue, TTFT p99</title><desc id="nutq3-d">순서 1: 3req/s 일정 부하 사용률 93%, 최대 Queue 1, TTFT p99 208.1ms. 8req/s 몰림 95%, 최대 Queue 35, 3,805.6ms. 순서 2: 8req/s 몰림 95%, 최대 Queue 42, 4,688.2ms. 3req/s 일정 부하 93%, 최대 Queue 1, 213.1ms.</desc><defs><marker id="nutq3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker></defs><g font-family="Inter, sans-serif"><text x="30" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">GPU 사용률 p50(%)</text><path d="M30 220 H250" stroke="#6b4a94" stroke-width="1"/><rect x="40" y="71.19999999999999" width="36" height="148.8" fill="#ef99ad"/><text x="58" y="65.19999999999999" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">93</text><rect x="82" y="68.0" width="36" height="152.0" fill="#7266bc"/><text x="100" y="62.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">95</text><rect x="160" y="68.0" width="36" height="152.0" fill="#7266bc"/><text x="178" y="62.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">95</text><rect x="202" y="71.19999999999999" width="36" height="148.8" fill="#ef99ad"/><text x="220" y="65.19999999999999" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">93</text><text x="79" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">일정 → 몰림</text><text x="199" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">몰림 → 일정</text><text x="288" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">최대 Queue 길이(요청)</text><path d="M288 220 H508" stroke="#6b4a94" stroke-width="1"/><rect x="298" y="216.8" width="36" height="3.2" fill="#ef99ad"/><text x="316" y="210.8" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">1</text><rect x="340" y="108.0" width="36" height="112.0" fill="#7266bc"/><text x="358" y="102.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">35</text><rect x="418" y="85.6" width="36" height="134.4" fill="#7266bc"/><text x="436" y="79.6" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">42</text><rect x="460" y="216.8" width="36" height="3.2" fill="#ef99ad"/><text x="478" y="210.8" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">1</text><text x="337" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">일정 → 몰림</text><text x="457" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">몰림 → 일정</text><text x="546" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">TTFT p99(ms)</text><path d="M546 220 H766" stroke="#6b4a94" stroke-width="1"/><rect x="556" y="213.3408" width="36" height="6.6592" fill="#ef99ad"/><text x="574" y="207.3408" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">208.1</text><rect x="598" y="98.2208" width="36" height="121.7792" fill="#7266bc"/><text x="616" y="92.2208" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">3,805.6</text><rect x="676" y="69.9776" width="36" height="150.0224" fill="#7266bc"/><text x="694" y="63.977599999999995" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">4,688.2</text><rect x="718" y="213.1808" width="36" height="6.8192" fill="#ef99ad"/><text x="736" y="207.1808" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">213.1</text><text x="595" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">일정 → 몰림</text><text x="715" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">몰림 → 일정</text><rect x="270" y="262" width="14" height="14" fill="#ef99ad"/><text x="292" y="274" font-size="12.5" fill="#3a3340">3req/s 일정 부하</text><rect x="430" y="262" width="14" height="14" fill="#7266bc"/><text x="452" y="274" font-size="12.5" fill="#3a3340">8req/s 몰림</text></g></svg>
+<figcaption>부하 구간별 사용률, Queue, TTFT p99(A10G 1장, vLLM, Qwen2.5-3B-Instruct, 2026-12-26) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>Queue가 길 때 보낸 요청은 TTFT가 훨씬 높았습니다.
+        8req/s에서 기다리는 요청이 없을 때 보낸 요청 813개의 TTFT 중앙값은 0.19s였습니다.
+        25개 이상이 기다릴 때 보낸 요청 149개의 중앙값은 3.26s였습니다.
+        사용률이 왜 이렇게 조금만 변했는지는 이 실행에서 따로 가려내지 않았습니다.</p>
+
+        <h2 id="capacity">지연 목표 아래의 용량<a class="anchor" href="#capacity" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>사용률은 Queue를 보여 주지 않으므로 Engine이 부하를 얼마나 받을 수 있는지도 말해 주지 못합니다.
+        더 쓸모 있는 수는 정해진 시간 동안 지연 목표를 지키는 가장 높은 도착률입니다.
+        목표는 실행 전에 정해 둡니다.</p>
+
+        <p>같은 Session에서 따로 한 탐색은 요청률마다 15분씩 돌렸습니다.
+        세 하위 구간 모두 Goodput이 0.99 이상이고 TTFT p99가 2,000ms 이하이며 TTFT 중앙값이 오르지 않으면 그 요청률이 유지된 것으로 봤습니다.
+        Goodput은 계획한 요청 가운데 TTFT 2,000ms 안에 끝난 요청의 비율입니다.
+        7req/s는 두 번의 반복 모두 유지되었고 8req/s는 두 번 모두 실패했습니다.
+        7req/s는 시험한 요청률 가운데 통과한 가장 높은 값이고 GPU의 용량이 아닙니다.</p>
+
+        <p><a href="../writing/the-ladder-that-could-not-be-climbed.html">Ladder 실험</a>은 두 Tenant가 나눠 쓰는 GPU에서 같은 방식을 썼습니다.
+        Premium Tenant의 요청률을 한 단계씩 올리며 Premium TTFT p99 목표 139ms를 확인했습니다.
+        Engine 하나를 함께 쓸 때와 Time-slicing으로 나눈 Engine 2개를 비교했습니다.</p>
+
+        <h2 id="outside">Engine 밖의 Queue<a class="anchor" href="#outside" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>중요한 Queue는 요청이 실제로 기다리는 곳입니다.
+        그곳이 항상 Engine 자신의 Queue는 아닙니다.</p>
+
+        <p><a href="../open-source/vllm-render-size-only-generate-ttft.html">vllm-project/vllm#56172</a>에서는 A10G 한 장에서 render 요청이 generate 요청과 함께 돌았습니다.
+        Engine Queue 시간은 그대로인데 generate TTFT 평균이 1.41s에서 21.4~21.8s로 늘었습니다.
+        대기는 API Server에 있었습니다.
+        Worker 하나에서 Image 변환이 generate 앞에서 실행되었습니다.</p>
+
+        <p>여러 Engine 앞의 Router도 같은 주의가 필요합니다.
+        llm-d Router에서 <a href="../open-source/llm-d-router-saturation-429.html">포화된 Pool</a>은 빈 Pool과 같은 503으로 응답했습니다.
+        <a href="../open-source/llm-d-router-capacity-scorer-trace-recalc.html">Capacity Scorer 제안</a>은 실행 중인 요청 수를 Pod Label에서 읽은 Endpoint별 용량으로 나눠 Endpoint의 순위를 매깁니다.</p>
+
+        <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p><strong>사용률 95%는 여유가 5%라는 뜻이다.</strong>
+        위의 측정에서 사용률은 목표를 지킨 부하와 놓친 부하에서 똑같이 95% 근처였습니다.</p>
+
+        <p><strong>사용률 기준으로 확장하면 과부하에 반응한다.</strong>
+        포화 근처에서는 사용률이 거의 그대로인 채 부하가 늘며 Queue와 지연이 늘 수 있습니다.
+        사용률 기준으로 Engine을 늘리기 전에 Queue와 첫 Token 시간이 어땠는지 확인합니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/gpu-utilisation-hid-the-queue.html">GPU 사용률 2%p 차이에 가려진 TTFT 차이</a></li>
+          <li><a href="../writing/the-ladder-that-could-not-be-climbed.html">Engine을 Time-slicing으로 나눠 2.31req/s까지 TTFT 목표를 지킨 GPU 공유</a></li>
+          <li><a href="../open-source/vllm-render-size-only-generate-ttft.html">A10G 한 대에서 generate TTFT를 1.4s에서 21s로 늘린 vLLM의 Multimodal render 요청과 1.4s를 지킨 크기 기반 경로</a></li>
+          <li><a href="../open-source/llm-d-router-saturation-429.html">포화로 비운 후보를 503 대신 429로 알리는 llm-d Router</a></li>
+          <li><a href="../open-source/llm-d-router-capacity-scorer-trace-recalc.html">공개 Trace로 처리량 비율 1.41x에서 1.17x로의 변화를 다시 계산하고 llm-d Capacity Scorer 범위 정리</a></li>
+        </ul>
+
+        <p>관련 노트: <a href="percentile.html">Percentile</a>, <a href="open-closed-loop.html">Open-loop 부하와 Closed-loop 부하</a>, <a href="ttft-throughput.html">TTFT와 Token 처리량</a>.</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

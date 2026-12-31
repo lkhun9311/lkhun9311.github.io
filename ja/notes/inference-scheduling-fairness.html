@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>要求の順序とStarvation | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/inference-scheduling-fairness.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/inference-scheduling-fairness.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/inference-scheduling-fairness.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/inference-scheduling-fairness.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/inference-scheduling-fairness.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="同じGPUを待つ要求のうち誰を先に処理するかはSchedulerが決めます。FCFSとPriorityとSRPFは待ち時間を要求の間で移しAgingの規則は長い要求が際限なく待たないようにします。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="要求の順序とStarvation" />
+  <meta property="og:description" content="同じGPUを待つ要求のうち誰を先に処理するかはSchedulerが決めます。FCFSとPriorityとSRPFは待ち時間を要求の間で移しAgingの規則は長い要求が際限なく待たないようにします。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/inference-scheduling-fairness.html", "ko": "../../ko/notes/inference-scheduling-fairness.html", "ja": "inference-scheduling-fairness.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>要求の順序とStarvation</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="inference-scheduling-fairness"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">概要</a></li>
+            <li><a href="#rules">代表的な3つの規則</a></li>
+            <li><a href="#hol">FCFSで起きるHead-of-line Blocking</a></li>
+            <li><a href="#aging">StarvationとAging</a></li>
+            <li><a href="#cost">得の代価を払う側</a></li>
+            <li><a href="#misconception">よくある誤解</a></li>
+            <li><a href="#used">この概念が使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>1つのStepが受け取れるより多くの要求が待っているとSchedulerは誰を先に処理するか選ばなければなりません。順序の規則は待っている要求のうち誰を先に処理するかを決めます。処理容量を変えるより待ち時間を要求の間で移します。</strong></p>
+
+        <p>よく現れる失敗の形は2つです。
+        Head-of-line Blockingは先頭の要求が後ろの要求をすべて止める場合です。
+        Starvationはある要求が選択で負け続け際限なく待つ場合です。
+        片方を直す規則がもう片方を招くことがあります。</p>
+
+        <p>LLM Engineではこの選択がStepごとに行われます。
+        Stepごとに<a href="scheduler-token-budget.html">Token Budget</a>があり順序が誰のPrompt Tokenで先に埋めるかを決めます。</p>
+
+        <h2 id="rules">代表的な3つの規則<a class="anchor" href="#rules" aria-label="この節へのLink">#</a></h2>
+
+        <p><strong>FCFS</strong>(First Come First Served)は到着した順に処理します。
+        vLLMの既定のPolicyです(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L207-L213">config</a>)。</p>
+
+        <p><strong>Priority</strong>は要求ごとに番号を付けます。
+        vLLMでは小さい値が先に進み値が同じなら先に到着した要求が先に進みます(同じconfig)。
+        番号はClientかEngineの前のGatewayが付けます。</p>
+
+        <p><strong>SRPF</strong>(Shortest Remaining Prefill First)はまだ処理するPrompt Token数で要求に順位を付け最も少ない要求を先に処理します。
+        EngineはPromptの長さをすでに知っているのでClientが付けるLabelは要りません。
+        vLLMのmainにはSRPF Policyがありません。
+        <a href="../open-source/vllm-srpf-a10g-threshold-sweep.html">vllm-project/vllm#58420</a>がQueueをこのように並べAgingの規則を加えたPolicyを提案しておりまだOpenです。
+        SGLangのPolicy一覧には<code>fcfs</code>と<code>lpm</code>(Longest Prefix Match)と並んで似た<code>shortest-prefill-first</code>があります(<a href="https://github.com/sgl-project/sglang/blob/53c88651d1f968eb2d9e76ecece161decb1b8297/python/sglang/srt/managers/schedule_policies/policy.py">Policy一覧</a>)。</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 266" role="img" aria-labelledby="nrof1-t nrof1-d" class="figure-svg"><title id="nrof1-t">Queue 一つと三つの順序規則</title><desc id="nrof1-d">待機 Queue に最初に着いた長い Prompt A、2 番目に着いた短い Prompt B、3 番目に着いた Priority 0 の中くらいの Prompt C があります。FCFS は A、Priority は C、SRPF は B を選びます。</desc><defs><marker id="nrof1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nrof1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nrof1-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol><symbol id="nrof1-crown" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4a2 2 0 1 1 3.26 1.553l1.598 1.598 2.157-.98a1 1 0 1 1 .87.822L12.276 13H3.724L2.115 6.993a1 1 0 1 1 .87-.822l2.156.98L6.74 5.553A2 2 0 0 1 6 4m-.641 4.349-2.102-.956L4.491 12h7.018l1.234-4.607-2.101.956-2.368-2.368a1.9 1.9 0 0 1-.548 0Zm3.186-3.511a1 1 0 1 0-1.09-1.675 1 1 0 0 0 1.09 1.675"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="16" y="16" width="330" height="240" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M20 16H42V42H16V20A4 4 0 0 1 20 16Z" fill="#326ce5"/><use href="#nrof1-inbox" x="21" y="21" width="16" height="16" color="#ffffff"/><text x="50" y="34" font-size="13" fill="#3a3340" font-weight="600">待機 Queue</text><text x="40" y="81" font-size="14" fill="#3a3340" font-weight="700">A</text><rect x="62" y="62" width="170" height="28" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="240" y="81" font-size="12.5" fill="#8a8a8a">Priority 1</text><text x="62" y="106" font-size="12.5" fill="#8a8a8a">1 番目に到着</text><text x="40" y="139" font-size="14" fill="#3a3340" font-weight="700">B</text><rect x="62" y="120" width="46" height="28" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="116" y="139" font-size="12.5" fill="#8a8a8a">Priority 1</text><text x="62" y="164" font-size="12.5" fill="#8a8a8a">2 番目に到着</text><text x="40" y="197" font-size="14" fill="#3a3340" font-weight="700">C</text><rect x="62" y="178" width="110" height="28" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="180" y="197" font-size="12.5" fill="#7266bc" font-weight="600">Priority 0</text><text x="62" y="222" font-size="12.5" fill="#8a8a8a">3 番目に到着</text><path d="M348 127 C380 127 386 76 412 76" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><text x="420" y="74" font-size="13.5" fill="#3a3340" font-weight="700">FCFS</text><text x="420" y="92" font-size="12.5" fill="#8a8a8a">到着順</text><path d="M590 78 H648" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><rect x="656" y="62" width="34" height="30" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.4"/><text x="673" y="82" font-size="14" fill="#7266bc" text-anchor="middle" font-weight="700">A</text><text x="700" y="82" font-size="12.5" fill="#7266bc">先に</text><path d="M348 127 C380 127 386 140 412 140" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><text x="420" y="138" font-size="13.5" fill="#3a3340" font-weight="700">Priority</text><text x="420" y="156" font-size="12.5" fill="#8a8a8a">小さい番号を先に</text><path d="M590 142 H648" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><rect x="656" y="126" width="34" height="30" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.4"/><text x="673" y="146" font-size="14" fill="#7266bc" text-anchor="middle" font-weight="700">C</text><text x="700" y="146" font-size="12.5" fill="#7266bc">先に</text><path d="M348 127 C380 127 386 204 412 204" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><text x="420" y="202" font-size="13.5" fill="#3a3340" font-weight="700">SRPF</text><text x="420" y="220" font-size="12.5" fill="#8a8a8a">残り Prefill が短い要求を先に</text><path d="M590 206 H648" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nrof1-a)"/><rect x="656" y="190" width="34" height="30" rx="6" fill="#deddf2" stroke="#7266bc" stroke-width="1.4"/><text x="673" y="210" font-size="14" fill="#7266bc" text-anchor="middle" font-weight="700">B</text><text x="700" y="210" font-size="12.5" fill="#7266bc">先に</text><text x="40" y="242" font-size="12" fill="#8a8a8a">棒の長さ: 残り Prefill Token 数</text></g></svg>
+<figcaption>Queue 一つと三つの順序規則</figcaption>
+</figure>
+
+        <h2 id="hol">FCFSで起きるHead-of-line Blocking<a class="anchor" href="#hol" aria-label="この節へのLink">#</a></h2>
+
+        <p>Decodeを処理した後Stepごとに500個のPrompt Tokenを入れる空きがある例を見ます。
+        要求Aは2,000 TokenのPromptで最初に到着します。
+        BとCは100 TokenのPromptですぐ後に到着します。
+        Step 1が始まる前に3つとも待っています。</p>
+
+        <p>FCFSではAがStep 1~4を500 Tokenずつ埋めます。
+        BとCはStep 5でようやくPrefillします。
+        SRPFではBとCがStep 1に入りAがそのStepの残り300 Tokenを使います。
+        Aはまだ1,700 Token残りStep 5で終わります。
+        BとCはPrefillを4 Step早く終えAはPrefillを1 Step遅く終えます。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 296" role="img" aria-labelledby="nrof2-t nrof2-d" class="figure-svg"><title id="nrof2-t">同じ 3 つの要求に適用した FCFS と SRPF</title><desc id="nrof2-d">Step あたり Prompt Token 500 個の例です。FCFS では A が Step 1~4 を埋め B と C は Step 5 で Prefill します。SRPF では B と C が Step 1 に A の 300 Token と一緒に入り A は Step 5 で終わります。</desc><defs><marker id="nrof2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nrof2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nrof2-flag" viewBox="0 0 16 16"><path fill="currentColor" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><text x="228" y="54" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 1</text><text x="350" y="54" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 2</text><text x="472" y="54" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 3</text><text x="594" y="54" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 4</text><text x="716" y="54" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 5</text><path d="M170 32 V26 H284 V32" fill="none" stroke="#7266bc" stroke-width="1"/><text x="227.0" y="18" font-size="12.5" fill="#7266bc" text-anchor="middle">Step あたり 500 Token</text><g data-s="1"><text x="150" y="93" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="700">FCFS</text><g data-badge="1"><circle cx="98" cy="89" r="9" fill="#5b2a86"/><text x="98" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="170" y="68" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="228.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="292" y="68" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="350.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="414" y="68" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="472.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="536" y="68" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="594.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="658" y="68" width="21.700000000000003" height="40" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="669.6" y="93" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">B</text><rect x="681.2" y="68" width="21.700000000000003" height="40" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="692.8000000000001" y="93" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">C</text><rect x="704.4" y="68" width="69.6" height="40" rx="3" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/></g><g data-s="2"><text x="150" y="175" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="700">SRPF</text><g data-badge="2"><circle cx="98" cy="171" r="9" fill="#5b2a86"/><text x="98" y="175.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="170" y="150" width="21.700000000000003" height="40" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="181.6" y="175" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">B</text><rect x="193.2" y="150" width="21.700000000000003" height="40" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="204.79999999999998" y="175" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">C</text><rect x="216.4" y="150" width="68.10000000000001" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="251.20000000000002" y="175" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="292" y="150" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="350.0" y="175" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="414" y="150" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="472.0" y="175" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="536" y="150" width="114.5" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="594.0" y="175" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="658" y="150" width="44.900000000000006" height="40" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="681.2" y="175" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">A</text><rect x="704.4" y="150" width="69.6" height="40" rx="3" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/></g><g data-s="3"><text x="174" y="218" font-size="13" fill="#7266bc" font-weight="700">B と C の Prefill 完了が 4 Step 早まる</text><text x="774" y="218" font-size="13" fill="#d42d76" text-anchor="end" font-weight="700">A の Prefill 完了が 1 Step 遅れる</text><g data-badge="3"><circle cx="98" cy="213" r="9" fill="#5b2a86"/><text x="98" y="217.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M193 196 H681" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="4 3"/></g><rect x="170" y="261" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="190" y="272" font-size="12.5" fill="#3a3340">A(2,000 Token)</text><rect x="340" y="261" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="360" y="272" font-size="12.5" fill="#3a3340">B と C(各 100 Token)</text><rect x="570" y="261" width="14" height="14" rx="2" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 2"/><text x="590" y="272" font-size="12.5" fill="#3a3340">空き</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>FCFS では先に着いた A が Step 1~4 の 500 Token をすべて使います。<br>B と C は Step 5 でやっと Prefill します。</span></li><li><span>SRPF では残り Prefill が最も短い B と C が Step 1 に入ります。<br>A は Step 1 の残り 300 Token を使い Step 5 で終わります。</span></li><li><span>B と C は Prefill を 4 Step 早く終えます。<br>A は Prefill を 1 Step 遅く終えます。</span></li></ol>
+<figcaption>同じ 3 つの要求に適用した FCFS と SRPF(例の数値)</figcaption>
+</figure>
+
+        <p>測定でも同じ形が出ました。
+        vllm-project/vllm#58420の作成者のためにBudget 512 TokenのA10G 1枚で68 Token Promptの短い要求3,917個と7,695 Token Promptの長い要求185個を再送しました。
+        SRPFはFCFSに比べ短い要求のTTFT p99を5,967.4msから1,939.2msに下げました。
+        長い要求の完了時間p95は6,832.1msから7,774.1msに14%伸びました。
+        Clientが付けたPriorityを使うと短い要求のTTFT p99は1,480.0msでした。</p>
+
+        <h2 id="aging">StarvationとAging<a class="anchor" href="#aging" aria-label="この節へのLink">#</a></h2>
+
+        <p>SRPFには弱点があります。
+        短い要求が来続けると長い要求はいつもQueueで一番長いので永遠に始まらないかもしれません。
+        Agingは待ちすぎた要求の順位を上げてこの危険を減らします。</p>
+
+        <p>vllm-project/vllm#58420ではThresholdを超えるStepの間Scheduleされなかった要求がStarvationでない要求より先に進みます。
+        作成者はThresholdを設定できるように変え私にSweepを頼みました。
+        A10G 1枚ではThresholdが低いほど短い要求のp99が低くなりました。
+        Threadでは逆を予想していました。
+        作成者はその後既定値を3にしました。
+        SGLangの<code>hrrn</code>(Highest Response Ratio Next)も同じ種類の規則でCodeのCommentはこれをTokenに基づくAgingと呼びます。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 276" role="img" aria-labelledby="nrof3-t nrof3-d" class="figure-svg"><title id="nrof3-t">短い要求の後ろに回され Aging で前に出る長い要求</title><desc id="nrof3-d">SRPF では新しく来た短い要求 S が長い要求 L より先に進みます。L は Schedule されなかった Step 数を数えます。3 Step を超えると Starvation と見なされ S より先に進みます。</desc><defs><marker id="nrof3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nrof3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nrof3-clock" viewBox="0 0 16 16"><path fill="currentColor" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m-.5 2h1v3.616l3.494.937-.259.966L7.5 8.384Z"/></symbol><symbol id="nrof3-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><g data-s="1"><text x="170" y="63" font-size="13" fill="#3a3340" text-anchor="end">短い要求が到着</text><g data-badge="1"><circle cx="24" cy="59" r="9" fill="#5b2a86"/><text x="24" y="63.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><text x="196" y="34" font-size="12" fill="#8a8a8a">次</text><rect x="196" y="40" width="44" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="2.2"/><text x="218.0" y="62" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="700">S</text><rect x="248" y="40" width="150" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="323.0" y="62" font-size="13" fill="#d42d76" text-anchor="middle" font-weight="700">L</text><use href="#nrof3-clock" x="432" y="47" width="20" height="20" color="#7266bc" data-pulse="1:300"/><text x="460" y="63" font-size="13" fill="#3a3340" font-weight="600">L 未割り当て: 1 Step</text></g><g data-s="2"><text x="170" y="143" font-size="13" fill="#3a3340" text-anchor="end">到着が続く</text><g data-badge="2"><circle cx="24" cy="139" r="9" fill="#5b2a86"/><text x="24" y="143.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="196" y="114" font-size="12" fill="#8a8a8a">次</text><rect x="196" y="120" width="44" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="2.2"/><text x="218.0" y="142" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="700">S</text><rect x="248" y="120" width="150" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="323.0" y="142" font-size="13" fill="#d42d76" text-anchor="middle" font-weight="700">L</text><use href="#nrof3-hourglass" x="432" y="127" width="20" height="20" color="#d42d76" data-pulse="2:300"/><text x="460" y="136" font-size="13" fill="#3a3340" font-weight="600">L 未割り当て: 4 Step</text><text x="460" y="153" font-size="12.5" fill="#d42d76">Threshold 3 を超過</text></g><g data-s="3"><text x="170" y="223" font-size="13" fill="#3a3340" text-anchor="end">Aging</text><g data-badge="3"><circle cx="24" cy="219" r="9" fill="#5b2a86"/><text x="24" y="223.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><text x="196" y="194" font-size="12" fill="#8a8a8a">次</text><rect x="196" y="200" width="150" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="2.2"/><text x="271.0" y="222" font-size="13" fill="#d42d76" text-anchor="middle" font-weight="700">L</text><rect x="354" y="200" width="44" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="376.0" y="222" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="700">S</text><use href="#nrof3-clock" x="432" y="207" width="20" height="20" color="#7266bc" data-pulse="3:300"/><text x="460" y="223" font-size="13" fill="#3a3340" font-weight="600">L が S より先に</text></g><text x="196" y="262" font-size="12.5" fill="#8a8a8a">S: 短い要求</text><text x="380" y="262" font-size="12.5" fill="#8a8a8a">L: 長い要求</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>SRPF では新しく来た短い要求 S が長い要求 L より先に進みます。<br>L は Schedule されず回数を数え始めます。</span></li><li><span>短い要求が次々に来て L は後ろに残り続けます。<br>Schedule されなかった Step が 3 を超えると L は Starvation と見なされます。</span></li><li><span>Starvation の要求はそうでない要求より先に進みます。<br>S のほうが短くても今度は L が S より前に並びます。</span></li></ol>
+<figcaption>短い要求の後ろに回され Aging で前に出る長い要求(vllm-project/vllm#58420 の Threshold 3) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>Priorityも同じように要求を飢えさせることがあります。
+        <a href="../open-source/vllm-priority-eviction-decode-stalls.html">vllm-project/vllm#59963</a>の最初の版は実行中の一覧をPriority順に並べました。
+        するとPriority 0のPrefillが入り続け実行中の低いPriorityのDecodeを追い越しました。
+        私のCPU Scheduler実行ではPriority 1の要求8個が75 Stepの間Decode中でした。
+        一度も止まらなければDecode Token 600個がScheduleされたはずです。
+        実際には178個まで減り75 Stepのうち最大52 Stepで1つもScheduleされませんでした。
+        修正版は実行中の一覧を入った順のままにしその設定で停滞はなくなりました。</p>
+
+        <h2 id="cost">得の代価を払う側<a class="anchor" href="#cost" aria-label="この節へのLink">#</a></h2>
+
+        <p>順序を変えると平均の待ち時間が減ることがあります。
+        同時にある要求の群れの待ち時間は伸びることがあります。
+        守った要求の得と残りの要求の代価を一緒に書いて結果が完成します。</p>
+
+        <p>A10G 1枚を共有した2つの測定が両側を示します。
+        <a href="../writing/shared-gpu-holdcap-admission.html">HoldCap</a>ではPremiumのTTFT p99が制御なしの0.280~0.313倍に下がりました。
+        Contenderの完了時間の中央値は0.76~1.92s伸びました。
+        vllm-project/vllm#57413では384 TokenのThresholdと長いPrefillの同時実行1つの制限を併用してPremiumのp99を約0.30倍に下げました。
+        Contenderの中央値は1.25~1.38倍に伸びました。</p>
+
+        <h2 id="misconception">よくある誤解<a class="anchor" href="#misconception" aria-label="この節へのLink">#</a></h2>
+
+        <p><strong>Priority 0ならすぐ始まる。</strong>
+        Priority Policyは待機Queueの順序を決めます。
+        実行中の要求がすでにBudgetを使い切っていれば新しいPriority 0の要求も待ちます。
+        <a href="scheduler-token-budget.html#full">Step Token BudgetとChunked Prefill</a>にStep 14まで待ったCaseがあります。</p>
+
+        <p><strong>SRPFにはClientのLabelが必要だ。</strong>
+        SRPFはEngineがすでに追跡している残りのPromptの長さを読みます。</p>
+
+        <p><strong>短い要求のp99を下げる規則はただだ。</strong>
+        SRPFとHoldCapとvllm-project/vllm#57413の測定では残りの群れがより長い完了時間で代価を払いました。</p>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-srpf-a10g-threshold-sweep.html">A10GでThreshold 5のときFCFSと比べ短いRequestのTTFT p99を5,967msから1,939msに減らしたvLLMのSRPF Schedulingと新しい既定値3を決めたSweep</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">vLLM の同一 Step Priority Eviction 修正で測った Decode の停滞と修正後の同じ 24 Case での解消</a></li>
+          <li><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vLLM の Step Budget を埋めた Prefill Chunk 4 つが優先度 0 の Request を Step 14 まで遅らせ Prefill Hold の PR の Test になった境界 Case</a></li>
+          <li><a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">A10G で長い Prefill の Threshold か同時実行 1 つの制限だけでは vLLM の Premium TTFT p99 が横ばいか悪化し併用で約 0.30 倍に低下</a></li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">Gatewayのholdとprefillの上限で下げたpremiumのTTFT p99</a></li>
+          <li><a href="../writing/the-ladder-that-could-not-be-climbed.html">Time-slicingでEngineを分離して2.31req/sまでTTFT目標を達成したGPU共有構成</a></li>
+          <li><a href="../open-source/sglang-lpm-gate-vectorize.html">NumPyによるSGLangのLPM Gateの高速化</a></li>
+          <li><a href="../open-source/model-serving-signals-sglang-priority-total.html">合計Gaugeだけを読み取ることで防いだSGLangのRequestの二重集計</a></li>
+        </ul>
+
+        <p>関連ノート:<a href="scheduler-token-budget.html">Step Token BudgetとChunked Prefill</a>と<a href="multi-tenancy.html">Multi-tenancyとNoisy Neighbour</a>と<a href="percentile.html">Percentile</a>。</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

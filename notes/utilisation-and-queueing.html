@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU Utilisation and the Queue | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/utilisation-and-queueing.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/utilisation-and-queueing.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="GPU utilisation says how much of the time the card was busy. It does not say how many requests were waiting. Near capacity the queue and the first-token time grow while utilisation barely moves." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="GPU Utilisation and the Queue" />
+  <meta property="og:description" content="GPU utilisation says how much of the time the card was busy. It does not say how many requests were waiting. Near capacity the queue and the first-token time grow while utilisation barely moves." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "utilisation-and-queueing.html", "ko": "../ko/notes/utilisation-and-queueing.html", "ja": "../ja/notes/utilisation-and-queueing.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>GPU Utilisation and the Queue</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="utilisation-and-queueing"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">Overview</a></li>
+            <li><a href="#rates">Arrival rate and service rate</a></li>
+            <li><a href="#little">Little's law</a></li>
+            <li><a href="#measured">A measured example</a></li>
+            <li><a href="#capacity">Capacity at a latency target</a></li>
+            <li><a href="#outside">Queues outside the engine</a></li>
+            <li><a href="#misconception">Common misconceptions</a></li>
+            <li><a href="#used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>GPU utilisation is the share of time the GPU was busy. It cannot rise above 100% but the queue in front of the GPU can keep growing. Near capacity the queue and the time to first token move while utilisation barely changes.</strong></p>
+
+        <p>The common GPU utilisation counter comes from NVML.
+        It is the percent of time over the last sample period during which one or more kernels was executing on the GPU (<a href="https://github.com/NVIDIA/go-nvml/blob/d8926450596cd05419bc23354cccea439d663680/gen/nvml/nvml.h#L245-L249">nvml.h</a>).
+        It says the card was busy.
+        It says nothing about how many requests waited for it.</p>
+
+        <p>The queue here is the set of requests that have arrived and are waiting to be scheduled.
+        The time spent in it is part of the time to first token (TTFT).
+        TTFT also includes the prefill itself and delivery of the first token.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 240" role="img" aria-labelledby="nutq1-t nutq1-d" class="figure-svg"><title id="nutq1-t">What utilisation and queue length each measure</title><desc id="nutq1-d">Requests arrive, wait in a queue and are served by the GPU. Queue length counts the requests that wait. Utilisation is the share of time the GPU is busy.</desc><defs><marker id="nutq1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nutq1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nutq1-chat-single" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Z"/></symbol><symbol id="nutq1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="nutq1-chart-bar" viewBox="0 0 16 16"><path fill="currentColor" d="M9 2h4v12H3v-4h3V6h3Zm1 11h2V3h-2Zm-1 0V7H7v6Zm-3 0v-2H4v2Z"/></symbol><symbol id="nutq1-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="270" y="16" width="498" height="214" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M274 16H296V42H270V20A4 4 0 0 1 274 16Z" fill="#326ce5"/><use href="#nutq1-cpu" x="275" y="21" width="16" height="16" color="#ffffff"/><text x="304" y="34" font-size="13" fill="#3a3340" font-weight="600">Inference engine</text><use href="#nutq1-chat-single" x="60" y="74" width="26" height="26" color="#7266bc"/><use href="#nutq1-chat-single" x="100" y="74" width="26" height="26" color="#7266bc"/><use href="#nutq1-chat-single" x="140" y="74" width="26" height="26" color="#7266bc"/><text x="120" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Arrivals</text><text x="120" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">requests sent per second</text><rect x="330" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="356" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="382" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="408" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="434" y="76" width="22" height="24" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="392" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Queue</text><text x="392" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">requests waiting</text><use href="#nutq1-gpu-card" x="632" y="70" width="36" height="36" color="#7266bc"/><text x="650" y="130" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">GPU</text><text x="650" y="146" font-size="12.5" fill="#8a8a8a" text-anchor="middle">processes requests</text><path d="M196 88 H320" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nutq1-a)"/><path d="M466 88 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nutq1-a)"/><use href="#nutq1-chart-bar" x="330" y="180" width="20" height="20" color="#d42d76"/><text x="356" y="194" font-size="13" fill="#d42d76" font-weight="600">queue length</text><text x="356" y="211" font-size="12.5" fill="#3a3340">how many wait</text><path d="M392 176 V156" stroke="#d42d76" stroke-width="1.2" stroke-dasharray="3 3"/><use href="#nutq1-chart-bar" x="560" y="180" width="20" height="20" color="#d42d76"/><text x="586" y="194" font-size="13" fill="#d42d76" font-weight="600">utilisation</text><text x="586" y="211" font-size="12.5" fill="#3a3340">share of time busy</text><path d="M650 176 V156" stroke="#d42d76" stroke-width="1.2" stroke-dasharray="3 3"/></g></svg>
+<figcaption>What utilisation and queue length each measure</figcaption>
+</figure>
+
+        <h2 id="rates">Arrival rate and service rate<a class="anchor" href="#rates" aria-label="Link to this section">#</a></h2>
+
+        <p>Two rates decide what happens.
+        The arrival rate is how many requests are sent per second.
+        The service rate is how many requests the engine can finish per second.
+        In a simple model with one server the arrival rate divided by the service rate is the offered load.
+        In a stable queue it equals the share of time the server is busy.
+        That is a model quantity and not the NVML counter.</p>
+
+        <p>Below capacity the engine can serve work faster than it arrives on average.
+        It is idle part of the time and that spare capacity drains the queue after a burst.</p>
+
+        <p>Near capacity the engine is busy almost all the time.
+        Requests do not arrive evenly and every burst leaves a queue behind.
+        The queue drains slowly because there is little spare service to drain it.
+        A small rise in load now adds a lot of waiting.</p>
+
+        <p>Above capacity the queue keeps growing for as long as the overload lasts if no request is rejected or gives up.
+        Take an example in which an engine can finish 7 requests per second and 8 arrive.
+        The queue grows by about one request every second and after five minutes about 300 requests wait.
+        Utilisation reads close to 100% in this case and also in the case just below capacity.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 276" role="img" aria-labelledby="nutq2-t nutq2-d" class="figure-svg"><title id="nutq2-t">Utilisation and the queue below, near and above capacity</title><desc id="nutq2-d">Three rows. Below capacity utilisation is partial and the queue stays near empty. Near capacity utilisation is almost full and bursts form a queue. Above capacity utilisation is full and the queue keeps growing.</desc><defs><marker id="nutq2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker></defs><g font-family="Inter, sans-serif"><text x="170" y="32" font-size="12.5" fill="#7d5fa3">utilisation</text><text x="420" y="32" font-size="12.5" fill="#7d5fa3">queue length over time</text><g data-s="1"><text x="150" y="80" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">below capacity</text><g data-badge="1"><circle cx="24" cy="76" r="9" fill="#5b2a86"/><text x="24" y="80.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="170" y="64" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="64" width="110.00000000000001" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 58 V94" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 50 V100 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L40 46 L48 42 L56 46 L130 46 L138 43 L146 46 L230 46 L238 42 L246 46 L340 46" transform="translate(422 50)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="1:200"/></g><g data-s="2"><text x="150" y="152" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">near capacity</text><g data-badge="2"><circle cx="24" cy="148" r="9" fill="#5b2a86"/><text x="24" y="152.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="170" y="136" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="136" width="190.0" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 130 V166" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 122 V172 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L30 46 L50 30 L80 40 L100 46 L150 46 L170 22 L200 34 L230 46 L260 40 L280 20 L310 36 L340 44" transform="translate(422 122)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="2:200"/></g><g data-s="3"><text x="150" y="224" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">above capacity</text><g data-badge="3"><circle cx="24" cy="220" r="9" fill="#5b2a86"/><text x="24" y="224.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="170" y="208" width="200" height="24" rx="2" fill="none" stroke="#6b4a94" stroke-width="1"/><rect x="170" y="208" width="200.0" height="24" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><path d="M370 202 V238" stroke="#6b4a94" stroke-width="1" stroke-dasharray="2 2"/><path d="M420 194 V244 H770" fill="none" stroke="#6b4a94" stroke-width="1"/><path d="M0 46 L40 42 L80 38 L120 32 L160 28 L200 22 L240 17 L280 12 L320 7 L340 4" transform="translate(422 194)" fill="none" stroke="#d42d76" stroke-width="2" data-draw="3:200"/></g><text x="370" y="262" font-size="12" fill="#7d5fa3" text-anchor="middle">100%</text><text x="770" y="262" font-size="12" fill="#7d5fa3" text-anchor="end">time →</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Below capacity the GPU finishes work faster than it arrives.<br>It is idle part of the time and the queue stays near empty.</span></li><li><span>Near capacity the GPU is busy almost all the time.<br>Bursts form a queue that drains slowly.</span></li><li><span>Above capacity requests arrive faster than they finish.<br>Utilisation cannot pass 100% and the queue keeps growing.</span></li></ol>
+<figcaption>Utilisation and the queue below, near and above capacity in a simple queueing model (shapes, not measurements)</figcaption>
+</figure>
+
+        <h2 id="little">Little's law<a class="anchor" href="#little" aria-label="Link to this section">#</a></h2>
+
+        <p>Little's law ties the queue to the wait.
+        The average number of requests in a system equals the arrival rate times the average time each request spends there (<a href="https://doi.org/10.1287/opre.9.3.383">Little, 1961</a>).
+        Written as a formula it is L = λW.</p>
+
+        <p>The same holds for the waiting queue alone: the average number waiting equals the arrival rate times the average wait.
+        Take a separate stable system as an example.
+        If 8 requests arrive per second and 16 are waiting on average then each one waits about 2 seconds on average.
+        At the same arrival rate a longer queue means a longer wait.
+        Utilisation has no place in the formula.</p>
+
+        <h2 id="measured">A measured example<a class="anchor" href="#measured" aria-label="Link to this section">#</a></h2>
+
+        <p>In <a href="../writing/gpu-utilisation-hid-the-queue.html">an experiment on one A10G</a> I changed the request rate on one vLLM engine without restarting it.
+        Each request had 512 input tokens and 128 output tokens.
+        One timeline ran phases of 300s: a steady 3req/s and a burst of 8req/s in one order and then in the reverse order.
+        The GPU utilisation median was 93% at a steady 3req/s and 95% during bursts of 8req/s.
+        The maximum queue was 1 at 3req/s and 35 and 42 at 8req/s.
+        TTFT p99 was 208.1 and 213.1ms at 3req/s and 3,805.6 and 4,688.2ms at 8req/s.
+        That is about 18 and 22 times higher for a two-point difference in utilisation.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 290" role="img" aria-labelledby="nutq3-t nutq3-d" class="figure-svg"><title id="nutq3-t">Utilisation, queue and TTFT p99 by loaded phase</title><desc id="nutq3-d">Order 1: steady 3req/s at 93% utilisation, queue max 1, TTFT p99 208.1ms; burst 8req/s at 95%, queue max 35, 3,805.6ms. Order 2: burst 8req/s at 95%, queue max 42, 4,688.2ms; steady 3req/s at 93%, queue max 1, 213.1ms.</desc><defs><marker id="nutq3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nutq3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker></defs><g font-family="Inter, sans-serif"><text x="30" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">GPU utilisation p50 (%)</text><path d="M30 220 H250" stroke="#6b4a94" stroke-width="1"/><rect x="40" y="71.19999999999999" width="36" height="148.8" fill="#ef99ad"/><text x="58" y="65.19999999999999" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">93</text><rect x="82" y="68.0" width="36" height="152.0" fill="#7266bc"/><text x="100" y="62.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">95</text><rect x="160" y="68.0" width="36" height="152.0" fill="#7266bc"/><text x="178" y="62.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">95</text><rect x="202" y="71.19999999999999" width="36" height="148.8" fill="#ef99ad"/><text x="220" y="65.19999999999999" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">93</text><text x="79" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">steady → burst</text><text x="199" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">burst → steady</text><text x="288" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">queue max (requests)</text><path d="M288 220 H508" stroke="#6b4a94" stroke-width="1"/><rect x="298" y="216.8" width="36" height="3.2" fill="#ef99ad"/><text x="316" y="210.8" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">1</text><rect x="340" y="108.0" width="36" height="112.0" fill="#7266bc"/><text x="358" y="102.0" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">35</text><rect x="418" y="85.6" width="36" height="134.4" fill="#7266bc"/><text x="436" y="79.6" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">42</text><rect x="460" y="216.8" width="36" height="3.2" fill="#ef99ad"/><text x="478" y="210.8" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">1</text><text x="337" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">steady → burst</text><text x="457" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">burst → steady</text><text x="546" y="26" font-size="12.5" fill="#7d5fa3" font-weight="600">TTFT p99 (ms)</text><path d="M546 220 H766" stroke="#6b4a94" stroke-width="1"/><rect x="556" y="213.3408" width="36" height="6.6592" fill="#ef99ad"/><text x="574" y="207.3408" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">208.1</text><rect x="598" y="98.2208" width="36" height="121.7792" fill="#7266bc"/><text x="616" y="92.2208" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">3,805.6</text><rect x="676" y="69.9776" width="36" height="150.0224" fill="#7266bc"/><text x="694" y="63.977599999999995" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">4,688.2</text><rect x="718" y="213.1808" width="36" height="6.8192" fill="#ef99ad"/><text x="736" y="207.1808" font-size="12" fill="#3a3340" text-anchor="middle" font-weight="600">213.1</text><text x="595" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">steady → burst</text><text x="715" y="238" font-size="12" fill="#7d5fa3" text-anchor="middle">burst → steady</text><rect x="270" y="262" width="14" height="14" fill="#ef99ad"/><text x="292" y="274" font-size="12.5" fill="#3a3340">steady 3req/s</text><rect x="430" y="262" width="14" height="14" fill="#7266bc"/><text x="452" y="274" font-size="12.5" fill="#3a3340">burst 8req/s</text></g></svg>
+<figcaption>Utilisation, queue and TTFT p99 by loaded phase (one A10G, vLLM, Qwen2.5-3B-Instruct, 2026-12-26) <span class="fig-credit">Icons: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>Requests sent while the queue was long had a much higher TTFT.
+        At 8req/s the 813 requests sent while no request was waiting had a median TTFT of 0.19s.
+        The 149 requests sent with 25 or more waiting had a median of 3.26s.
+        That run did not isolate why utilisation changed so little.</p>
+
+        <h2 id="capacity">Capacity at a latency target<a class="anchor" href="#capacity" aria-label="Link to this section">#</a></h2>
+
+        <p>Because utilisation does not show the queue it cannot say how much load an engine can take.
+        A more useful number is the highest arrival rate that still meets a latency target for a set time.
+        The target is stated before the run.</p>
+
+        <p>A separate search in the same session ran each rate for 15 minutes.
+        A rate held when each of three sub-windows had goodput of at least 0.99 and TTFT p99 of at most 2,000ms and the TTFT median did not climb.
+        Goodput is the share of planned requests that completed with TTFT within 2,000ms.
+        7req/s held in both repetitions and 8req/s failed in both.
+        7req/s is the highest rate tested that passed and not the capacity of the card.</p>
+
+        <p><a href="../writing/the-ladder-that-could-not-be-climbed.html">The ladder experiment</a> used the same idea on a GPU shared by two tenants.
+        It raised the premium tenant's rate step by step and checked a premium TTFT p99 target of 139ms.
+        It compared one shared engine with two time-sliced engines.</p>
+
+        <h2 id="outside">Queues outside the engine<a class="anchor" href="#outside" aria-label="Link to this section">#</a></h2>
+
+        <p>The queue that matters is the one requests actually wait in.
+        It is not always the engine's own queue.</p>
+
+        <p>On <a href="../open-source/vllm-render-size-only-generate-ttft.html">vllm-project/vllm#56172</a> render requests ran next to generate requests on one A10G.
+        The generate TTFT mean rose from 1.41s to 21.4 to 21.8s while the engine queue time stayed flat.
+        The wait was in the API server where image transforms ran in front of generate on one worker.</p>
+
+        <p>A router in front of several engines needs the same care.
+        In the llm-d router a <a href="../open-source/llm-d-router-saturation-429.html">saturated pool</a> used to answer with the same 503 as an empty pool.
+        A <a href="../open-source/llm-d-router-capacity-scorer-trace-recalc.html">capacity scorer proposal</a> would rank endpoints by requests in flight divided by a per-endpoint capacity read from a pod label.</p>
+
+        <h2 id="misconception">Common misconceptions<a class="anchor" href="#misconception" aria-label="Link to this section">#</a></h2>
+
+        <p><strong>95% utilisation means 5% headroom.</strong>
+        Utilisation near 95% read the same at a load that held its target and at one that failed it in the measurement above.</p>
+
+        <p><strong>Scaling on a utilisation threshold reacts to overload.</strong>
+        Near saturation more load can raise the queue and the latency while utilisation barely changes.
+        Before adding engines on a utilisation threshold check what the queue and the first-token time were doing.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/gpu-utilisation-hid-the-queue.html">A TTFT gap hidden behind a two-percentage-point difference in GPU utilisation</a></li>
+          <li><a href="../writing/the-ladder-that-could-not-be-climbed.html">Meeting the TTFT target up to 2.31 req/s on a shared GPU by separating engines with time-slicing</a></li>
+          <li><a href="../open-source/vllm-render-size-only-generate-ttft.html">vLLM multimodal render requests that raised generate TTFT from 1.4s to 21s on one A10G and a size-only path that kept it at 1.4s</a></li>
+          <li><a href="../open-source/llm-d-router-saturation-429.html">Returning 429 instead of 503 when saturation leaves the llm-d router with no candidates</a></li>
+          <li><a href="../open-source/llm-d-router-capacity-scorer-trace-recalc.html">Recalculating a 1.41x to 1.17x throughput-ratio shift from published traces to scope an llm-d capacity scorer</a></li>
+        </ul>
+
+        <p>Related notes: <a href="percentile.html">Percentile</a>, <a href="open-closed-loop.html">Open-loop and Closed-loop Load</a>, <a href="ttft-throughput.html">TTFT and Token Throughput</a>.</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=cecebeb210"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

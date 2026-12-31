@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step Token Budget and Chunked Prefill | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="An inference engine works in steps and each step processes at most a fixed number of tokens. Running decodes take their share first and chunks of waiting prompts fill the rest." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Step Token Budget and Chunked Prefill" />
+  <meta property="og:description" content="An inference engine works in steps and each step processes at most a fixed number of tokens. Running decodes take their share first and chunks of waiting prompts fill the rest." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "scheduler-token-budget.html", "ko": "../ko/notes/scheduler-token-budget.html", "ja": "../ja/notes/scheduler-token-budget.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Step Token Budget and Chunked Prefill</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="scheduler-token-budget"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">Overview</a></li>
+            <li><a href="#step">One step and its budget</a></li>
+            <li><a href="#chunk">Chunked prefill across steps</a></li>
+            <li><a href="#threshold">A cap on each long prompt</a></li>
+            <li><a href="#full">A budget full of low-priority chunks</a></li>
+            <li><a href="#time">Token budget and time budget</a></li>
+            <li><a href="#misconception">Common misconceptions</a></li>
+            <li><a href="#used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>An inference engine works in steps and each step processes at most a fixed number of tokens. That number is the step token budget. Chunked prefill cuts a long prompt into pieces that fit the space left in each step.</strong></p>
+
+        <p>In the simple case a step sends one batch of tokens through the model on the GPU.
+        Every request in the batch adds tokens to it.
+        Without speculative decoding a request in <a href="prefill-decode.html">decode</a> adds one token per step.
+        A request in prefill adds a part of its prompt.</p>
+
+        <p>The budget caps the sum of those tokens.
+        In vLLM it is <code>max_num_batched_tokens</code>, documented as the maximum number of tokens processed in a single iteration (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L47-L52">config</a>).
+        The scheduler's working limit is <code>max_num_scheduled_tokens</code>.
+        It defaults to the same value and can be smaller with speculative decoding (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L55-L60">config</a>).
+        Without a cap one huge prompt could make a single step very long and every decode in that step would wait for it to end.</p>
+
+        <h2 id="step">One step and its budget<a class="anchor" href="#step" aria-label="Link to this section">#</a></h2>
+
+        <p>The vLLM scheduler fills a step in a fixed order.
+        It schedules the running requests first and the waiting requests after them (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L877-L878">running loop</a>, <a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L1185">waiting loop</a>).
+        Each request it schedules takes its tokens out of the same budget.</p>
+
+        <p>A worked example makes the order concrete.
+        Take a budget of 512 tokens.
+        32 requests are decoding and one 1,800-token prompt is waiting.
+        The 32 decodes take one token each.
+        480 tokens remain and the waiting prompt takes all of them as its first chunk.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 274" role="img" aria-labelledby="nstb1-t nstb1-d" class="figure-svg"><title id="nstb1-t">How one engine step is filled</title><desc id="nstb1-d">Running requests in decode and waiting prompts go to the scheduler. The scheduler fills one step: decodes first, then a chunk of a waiting prompt, and the rest of the budget is left. The GPU runs the step.</desc><defs><marker id="nstb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nstb1-chat-single" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Z"/></symbol><symbol id="nstb1-list-number" viewBox="0 0 16 16"><path fill="currentColor" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="nstb1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="266" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M5 1H27V27H1V5A4 4 0 0 1 5 1Z" fill="#326ce5"/><use href="#nstb1-cpu" x="6" y="6" width="16" height="16" color="#ffffff"/><text x="35" y="19" font-size="13" fill="#3a3340" font-weight="600">One inference engine</text><rect x="30" y="46" width="200" height="92" rx="4" fill="#faf7fd" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="66" font-size="13" fill="#3a3340" font-weight="600">Running</text><text x="42" y="82" font-size="12.5" fill="#8a8a8a">already scheduled</text><use href="#nstb1-chat-single" x="44" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="88" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="132" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="176" y="92" width="26" height="26" color="#7266bc"/><rect x="30" y="156" width="200" height="92" rx="4" fill="#fff7fa" stroke="#ef99ad" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="176" font-size="13" fill="#3a3340" font-weight="600">Waiting</text><text x="42" y="192" font-size="12.5" fill="#8a8a8a">not started yet</text><use href="#nstb1-chat-single" x="44" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="88" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="132" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-list-number" x="282" y="120" width="36" height="36" color="#7266bc"/><text x="300" y="196" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Scheduler</text><text x="300" y="212" font-size="12.5" fill="#8a8a8a" text-anchor="middle">running first</text><path d="M390 110 V104 H660 V110" fill="none" stroke="#7266bc" stroke-width="1"/><text x="525.0" y="96" font-size="12.5" fill="#7266bc" text-anchor="middle">step token budget</text><rect x="390" y="122" width="100" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="440" y="143" font-size="12.5" fill="#7266bc" text-anchor="middle">decode tokens</text><rect x="492" y="122" width="114" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="549" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">prompt chunk</text><rect x="608" y="122" width="52" height="34" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="634" y="143" font-size="12.5" fill="#a58fe0" text-anchor="middle">unused</text><use href="#nstb1-gpu-card" x="708" y="120" width="36" height="36" color="#7266bc"/><text x="726" y="176" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">GPU</text><text x="726" y="192" font-size="12.5" fill="#8a8a8a" text-anchor="middle">runs the step</text><path d="M232 92 C262 92 262 132 276 136" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M232 202 C262 202 262 148 276 144" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M324 139 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M664 139 H702" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/></g></svg>
+<figcaption>How one engine step is filled</figcaption>
+</figure>
+
+        <h2 id="chunk">Chunked prefill across steps<a class="anchor" href="#chunk" aria-label="Link to this section">#</a></h2>
+
+        <p>Without chunking a prompt has to fit in one step.
+        vLLM then limits a prompt to what one step can hold (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L442-L466">config</a>).
+        Chunked prefill removes that limit.
+        The prompt is processed in pieces and each piece adds to the request's <a href="kv-cache.html">KV cache</a>.
+        The first output token comes only after the last piece.</p>
+
+        <p>Continue the example and assume the 32 decodes stay active for four steps.
+        After its first chunk the prompt is a running request.
+        It gets 480 tokens in each of the first three steps.
+        That covers 1,440 tokens.
+        Step 4 needs the last 360 and leaves 120 tokens for other waiting requests.
+        In vLLM this behaviour is the <code>enable_chunked_prefill</code> option (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L172-L174">config</a>).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb2-t nstb2-d" class="figure-svg"><title id="nstb2-t">A 1,800-token prompt over four steps</title><desc id="nstb2-d">Example with a 512-token budget and 32 decoding requests. Each step gives one token to each decode and 480 tokens to the prompt. Step 4 needs 360 tokens and leaves 120 for others. The first token comes after step 4.</desc><defs><marker id="nstb2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb2-flag" viewBox="0 0 16 16"><path fill="currentColor" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H640 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="400.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">step 1</text><g data-badge="1"><circle cx="94" cy="89" r="9" fill="#5b2a86"/><text x="94" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="93" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="72" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">chunk 1: 480 tokens</text><text x="652" y="93" font-size="12.5" fill="#8a8a8a">480 of 1,800</text></g><g data-s="2"><text x="150" y="143" font-size="13" fill="#3a3340" text-anchor="end">step 2</text><g data-badge="2"><circle cx="94" cy="139" r="9" fill="#5b2a86"/><text x="94" y="143.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="122" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="143" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="122" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">chunk 2: 480 tokens</text><text x="652" y="143" font-size="12.5" fill="#8a8a8a">960 of 1,800</text></g><g data-s="3"><text x="150" y="193" font-size="13" fill="#3a3340" text-anchor="end">step 3</text><g data-badge="3"><circle cx="94" cy="189" r="9" fill="#5b2a86"/><text x="94" y="193.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="172" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="193" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="172" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="193" font-size="12.5" fill="#d42d76" text-anchor="middle">chunk 3: 480 tokens</text><text x="652" y="193" font-size="12.5" fill="#8a8a8a">1,440 of 1,800</text></g><g data-s="4"><text x="150" y="243" font-size="13" fill="#3a3340" text-anchor="end">step 4</text><g data-badge="4"><circle cx="94" cy="239" r="9" fill="#5b2a86"/><text x="94" y="243.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><rect x="160" y="222" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="243" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="222" width="335.5" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="358.75" y="243" font-size="12.5" fill="#d42d76" text-anchor="middle">chunk 4: 360 tokens</text><rect x="527.5" y="222" width="112.5" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="583.75" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">120 left</text><use href="#nstb2-flag" x="650" y="228" width="20" height="20" color="#d42d76" data-pulse="4:300"/><text x="674" y="243" font-size="13" fill="#3a3340" font-weight="600">first token</text></g><rect x="160" y="275" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="180" y="286" font-size="12.5" fill="#3a3340">32 decodes</text><rect x="290" y="275" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="310" y="286" font-size="12.5" fill="#3a3340">chunks of one 1,800-token prompt</text><rect x="560" y="275" width="14" height="14" rx="2" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 2"/><text x="580" y="286" font-size="12.5" fill="#3a3340">left for other requests</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>In step 1 the 32 decoding requests take one token each.<br>The prompt takes the other 480 tokens as its first chunk.</span></li><li><span>Step 2 repeats the same split.<br>960 of the 1,800 prompt tokens are now in the KV cache.</span></li><li><span>Step 3 brings the prompt to 1,440 tokens.</span></li><li><span>Step 4 needs only 360 tokens for the last chunk.<br>The 120 tokens left can go to other waiting requests.<br>The prompt's first output token comes out after this step.</span></li></ol>
+<figcaption>A 1,800-token prompt over four steps (example numbers)</figcaption>
+</figure>
+
+        <h2 id="threshold">A cap on each long prompt<a class="anchor" href="#threshold" aria-label="Link to this section">#</a></h2>
+
+        <p>Chunking alone lets one long prompt take all the space the decodes leave.
+        Other waiting prompts then get nothing until it ends.
+        <code>long_prefill_token_threshold</code> caps how many prompt tokens one long request may take in a step.
+        Its default of 0 turns the cap off.
+        vLLM skips the cap when it counts only one running or waiting request because nobody else needs the space (<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L869-L875">scheduler</a>, <a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L105-L111">config</a>).</p>
+
+        <p>The cap does not shorten the prompt.
+        It spreads the same prefill over more steps.
+        <a href="prefill-decode.html#상한-오해">Prefill and Decode</a> shows a value of 384 that is easy to misread as a prompt length limit.</p>
+
+        <p>A cap on each request is not a cap on the total.
+        With a 512-token budget and a 384-token cap two long prompts still fill the step with 384 and 128 tokens.
+        In my <a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">measurement on vllm-project/vllm#57413</a> the threshold alone left the premium tenant's TTFT p99 at 1.09 to 1.19 times the value with no control.
+        It fell to about 0.30 times only when a gateway also kept one long prefill in flight at a time.</p>
+
+        <h2 id="full">A budget full of low-priority chunks<a class="anchor" href="#full" aria-label="Link to this section">#</a></h2>
+
+        <p>Running requests are scheduled before waiting ones.
+        A new high-priority request is a waiting request.
+        If the prefill chunks of running low-priority requests use the whole budget it gets no tokens in that step even under the priority policy.</p>
+
+        <p>I ran this case on CPU with no model for <a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vllm-project/vllm#65283</a>.
+        The budget was 512 tokens.
+        Four priority-1 prompts of 1,800 tokens each took chunks of 128 tokens.
+        A 10-token priority-0 request arrived at step 1 with steps counted from 0.</p>
+
+        <p>In vLLM a smaller priority number goes first and the priority-0 request still waited until step 14.
+        The chunk sizes explain the delay.
+        Each 1,800-token prompt needs 15 chunks of at most 128 tokens.
+        The four prompts fill every step from 0 to 13.
+        In step 14 each prompt has only 8 tokens left and space finally opens.
+        On main the priority-0 request was first scheduled at step 14.
+        The PR adds a hold that keeps lower-priority prefill out until a higher-priority request has its first output tokens.
+        With it the same request was scheduled at step 1.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb3-t nstb3-d" class="figure-svg"><title id="nstb3-t">Four low-priority chunks fill the budget</title><desc id="nstb3-d">Budget of 512 tokens. Four priority-1 prompts of 1,800 tokens each take 128-token chunks and fill steps 1 to 13. A 10-token priority-0 request waits until step 14 when each prompt has 8 tokens left. With the hold of PR 65283 it is scheduled at step 1.</desc><defs><marker id="nstb3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb3-crown" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4a2 2 0 1 1 3.26 1.553l1.598 1.598 2.157-.98a1 1 0 1 1 .87.822L12.276 13H3.724L2.115 6.993a1 1 0 1 1 .87-.822l2.156.98L6.74 5.553A2 2 0 0 1 6 4m-.641 4.349-2.102-.956L4.491 12h7.018l1.234-4.607-2.101.956-2.368-2.368a1.9 1.9 0 0 1-.548 0Zm3.186-3.511a1 1 0 1 0-1.09-1.675 1 1 0 0 0 1.09 1.675"/></symbol><symbol id="nstb3-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H600 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="380.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">steps 0 to 13</text><g data-badge="1"><circle cx="40" cy="89" r="9" fill="#5b2a86"/><text x="40" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="214" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="270" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="324" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="380" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="434" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="490" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="544" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><use href="#nstb3-crown" x="612" y="78" width="20" height="20" color="#7266bc"/><text x="638" y="87" font-size="12.5" fill="#7266bc" font-weight="600">priority 0</text><use href="#nstb3-hourglass" x="636" y="92" width="14" height="14" color="#d42d76" data-pulse="1:300"/><text x="654" y="104" font-size="12.5" fill="#d42d76">waits from step 1</text></g><g data-s="2"><text x="150" y="163" font-size="13" fill="#3a3340" text-anchor="end">step 14</text><g data-badge="2"><circle cx="40" cy="159" r="9" fill="#5b2a86"/><text x="40" y="163.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="142" width="30" height="32" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><path d="M167.5 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M175.0 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M182.5 146 V170" stroke="#d42d76" stroke-width="1"/><text x="160" y="134" font-size="12" fill="#d42d76">4 × 8</text><rect x="192" y="142" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><path d="M198 176 V186 H210" fill="none" stroke="#7266bc" stroke-width="1"/><text x="214" y="190" font-size="12" fill="#7266bc">10 tokens</text><rect x="206" y="142" width="394" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="403.0" y="163" font-size="12.5" fill="#a58fe0" text-anchor="middle">space opens</text><use href="#nstb3-crown" x="612" y="148" width="20" height="20" color="#7266bc"/><text x="638" y="163" font-size="12.5" fill="#7266bc" font-weight="600">scheduled</text></g><g data-s="3"><text x="150" y="239" font-size="13" fill="#3a3340" text-anchor="end">with the hold</text><text x="150" y="255" font-size="12" fill="#8a8a8a" text-anchor="end">PR #65283, open</text><g data-badge="3"><circle cx="40" cy="235" r="9" fill="#5b2a86"/><text x="40" y="239.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="222" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><rect x="174" y="222" width="426" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="387.0" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">lower-priority prefill held</text><use href="#nstb3-crown" x="612" y="228" width="20" height="20" color="#7266bc" data-pulse="3:300"/><text x="638" y="237" font-size="12.5" fill="#7266bc" font-weight="600">scheduled</text><text x="638" y="254" font-size="12.5" fill="#7266bc">step 1</text></g><rect x="160" y="279" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="180" y="290" font-size="12.5" fill="#3a3340">priority 1 prompt chunk</text><rect x="400" y="279" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="420" y="290" font-size="12.5" fill="#3a3340">priority 0 request</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Four priority-1 prompts of 1,800 tokens each take 128-token chunks from step 0.<br>Their chunks fill the 512-token budget and the priority-0 request that arrives at step 1 gets no tokens.</span></li><li><span>In step 14 each prompt has only 8 tokens left.<br>Space opens and the priority-0 request is scheduled for the first time.</span></li><li><span>PR #65283 holds lower-priority prefill until a higher-priority request has its first output tokens.<br>With the hold the same request was scheduled at step 1.</span></li></ol>
+<figcaption>Four low-priority chunks fill the budget (CPU scheduler run from vllm-project/vllm#65283) <span class="fig-credit">Icons: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h2 id="time">Token budget and time budget<a class="anchor" href="#time" aria-label="Link to this section">#</a></h2>
+
+        <p>A token budget counts every token the same.
+        The time a step takes does not grow only with its tokens.
+        A step also has a fixed cost that is paid whatever the step holds.</p>
+
+        <p>Take a simplified model of step time: a fixed cost F plus a cost t for each token.
+        A step with n tokens then takes about F + n × t.
+        If all of F is charged to the n tokens each one looks like it costs F / n + t.
+        That looks large when n is small.</p>
+
+        <p><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">vllm-project/vllm#67811</a> proposes a time budget in place of a fixed token threshold.
+        It estimates each step's time from measured decode and prefill costs and admits the prompt tokens that fit a 40ms target.
+        On one A10G its early version stalled.
+        On steps that held only prefill the whole fixed step cost was charged to the few prefill tokens in the step.
+        The estimate then admitted almost nothing and in a traced rerun each of the 4 long prompts got 1 token per step.
+        The author's next commit estimated the fixed step cost separately.</p>
+
+        <h2 id="misconception">Common misconceptions<a class="anchor" href="#misconception" aria-label="Link to this section">#</a></h2>
+
+        <p><strong>The budget limits prompt length.</strong>
+        With chunked prefill a prompt longer than the budget spans several steps.
+        The budget limits one step.</p>
+
+        <p><strong>A larger budget or larger chunks are always faster.</strong>
+        More tokens in one step can make that step longer and every decode in it waits for the step to end.
+        In the vllm-project/vllm#67811 benchmark on one A10G a long-prefill threshold of 512 against 1024 cut the decode gap p99 from 548.6 to 287.0ms.
+        The cost was 1.3% of output throughput.</p>
+
+        <p><strong>A priority-0 request always starts at once.</strong>
+        Under the vLLM priority policy it starts only when the running requests leave budget for it.
+        The step 14 case above shows this.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">4 prefill chunks that filled the vLLM step budget delayed a priority-0 request to step 14 and became a test in a prefill-hold PR</a></li>
+          <li><a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">A long-prefill threshold or a one-in-flight limit alone left vLLM premium TTFT p99 flat or worse on an A10G and together cut it to about 0.30 times</a></li>
+          <li><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">vLLM adaptive prefill admission that stalled in warm-up on an A10G with its fixed step cost charged to a few prefill tokens</a></li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">Cutting premium TTFT p99 with gateway holds and a prefill limit</a></li>
+          <li><a href="../open-source/vllm-srpf-a10g-threshold-sweep.html">vLLM SRPF scheduling on an A10G that cut short-request TTFT p99 from 5,967 to 1,939ms against FCFS at threshold 5 and a sweep behind its new default of 3</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">Decode stalls measured under a vLLM same-step priority eviction fix and absent from the same 24 cases after its revision</a></li>
+        </ul>
+
+        <p>Related notes: <a href="prefill-decode.html">Prefill and Decode</a>, <a href="inference-scheduling-fairness.html">Request Ordering and Starvation</a>, <a href="async-inference-scheduling.html">Async Scheduling</a>.</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=cecebeb210"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

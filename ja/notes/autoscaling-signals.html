@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Replica Autoscaling と途切れた Metric | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/autoscaling-signals.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/autoscaling-signals.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/autoscaling-signals.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/autoscaling-signals.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/autoscaling-signals.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Autoscaler が Metric を Replica 数に変える仕組み、複数の Source から最大の値を選ぶ理由、Source の一つが失敗したときや忙しい Server が暇に見えるときにすべきこと。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Replica Autoscaling と途切れた Metric" />
+  <meta property="og:description" content="Autoscaler が Metric を Replica 数に変える仕組み、複数の Source から最大の値を選ぶ理由、Source の一つが失敗したときや忙しい Server が暇に見えるときにすべきこと。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/autoscaling-signals.html", "ko": "../../ko/notes/autoscaling-signals.html", "ja": "autoscaling-signals.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Replica Autoscaling と途切れた Metric</h1>
+        <p class="article-date notranslate">2026年 12月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="autoscaling-signals"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">概要</a></li>
+            <li><a href="#loop">制御 Loop</a></li>
+            <li><a href="#sources">複数の Metric Source</a></li>
+            <li><a href="#missing">失敗する Metric Source</a></li>
+            <li><a href="#cooldown">安定化と Cooldown</a></li>
+            <li><a href="#idle">暇に見える信号</a></li>
+            <li><a href="#removal">Scale-down が削除するもの</a></li>
+            <li><a href="#misconceptions">よくある誤解</a></li>
+            <li><a href="#used">使われている場所</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>Autoscaler は Workload の Metric を読み Replica 数を変えます。その Metric の一つが届かなくなると Autoscaler はその沈黙が何を意味するかを決めなければなりません。</strong></p>
+
+        <p>推論 Server は Request がたまれば Replica がもっと必要になり暇になれば少なくて済みます。
+        Autoscaler は人の手を介さずにその変更をします。
+        Autoscaler は同じ Loop を繰り返します。Metric を読み Replica 数を計算して設定します。
+        Autoscaler が設定する値は Workload の望む Replica 数です。
+        その後 Workload の Controller が Pod を作成または削除します。
+        新しい Pod は Ready になってから初めて処理能力を加えます。</p>
+
+        <p>Loop は入力と同じ程度にしか正しく動きません。
+        届かない Metric や Server が忙しいのに暇に見える信号のせいで Autoscaler がまだ必要な Replica を削除することがあります。
+        GPU の Model Server では削除した Replica が戻るまでに数分かかることがあります。</p>
+
+        <h2 id="loop">制御 Loop<a class="anchor" href="#loop" aria-label="この節へのLink">#</a></h2>
+
+<figure class="diagram">
+<div class="diagram-scroll" tabindex="0" role="region" aria-label="Scroll可能な図">
+<svg viewBox="-2 22 784 288" role="img" aria-labelledby="as1ja-t as1ja-d" class="figure-svg"><title id="as1ja-t">Autoscaling の Loop</title><desc id="as1ja-d">推論 Replica が KV Cache Metric と Queue Metric を出します。Autoscaler は Metric ごとに Replica の推奨値を計算し最大の値を選び Scale-down の安定化 Window を適用してから望む Replica 数を設定します。すると Workload の Controller が Pod を増減し Metric がまた変わります。</desc><defs><marker id="as1ja-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="as1ja-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="as1ja-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="as1ja-i1-defs13820" />
+  <sodipodi:namedview
+     id="as1ja-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="as1ja-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="as1ja-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="as1ja-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="as1ja-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="as1ja-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="as1ja-i1-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="as1ja-i1-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="as1ja-i1-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="as1ja-i1-path914" />
+    </g>
+  </g>
+</symbol><symbol id="as1ja-i2" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M14.854 4.854 9.5 10.207l-3-3-4.646 4.647-.708-.708L6.5 5.793l3 3 4.646-4.647Z"/></symbol><symbol id="as1ja-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="as1ja-i4" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="as1ja-i4-defs13820" />
+  <sodipodi:namedview
+     id="as1ja-i4-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="as1ja-i4-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="as1ja-i4-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="as1ja-i4-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="as1ja-i4-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="as1ja-i4-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="as1ja-i4-g3342"
+       transform="matrix(0.91708941,0,0,0.88661142,0.84998242,1.6871552)">
+      <path
+         sodipodi:nodetypes="ccccccccccccccccccc"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.15791963;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 2.329607,9.2906665 2.255639,-2.2556387 0,1.127819 0.830308,0 0,-3.3834573 9.14581,0 0,3.3834573 0.830309,0 0,-1.127819 2.25564,2.2556387 -2.25564,2.2556475 0,-1.127819 -0.830309,0 0,3.383457 -9.14581,0 0,-3.383457 -0.830308,0 0,1.127819 z"
+         id="as1ja-i4-path7034" />
+      <path
+         id="as1ja-i4-path7157"
+         d="M 6.483827,6.8352828 9.9884656,5.8189795 13.493095,6.8352828 9.9884656,7.8515858 Z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+      <path
+         id="as1ja-i4-path7159"
+         d="m 6.483827,7.2244688 0,3.7291262 3.2653426,1.808777 0.01616,-4.5619332 z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+      <path
+         id="as1ja-i4-path7161"
+         d="m 13.493095,7.2244688 0,3.7291262 -3.265343,1.808777 -0.01616,-4.5619332 z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+    </g>
+  </g>
+</symbol></defs><g font-family="Inter, sans-serif"><rect x="10" y="30" width="232" height="236" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="10" y="30" width="26" height="26" fill="#326ce5"/><use href="#as1ja-i0" x="15" y="35" width="16" height="16"/><text x="44" y="48" font-size="13" fill="#3a3340"><tspan font-weight="600">推論 Replica</tspan></text><g><use href="#as1ja-i1" x="62.0" y="70" width="36" height="36"/><text x="80" y="124" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#as1ja-i1" x="62.0" y="160" width="36" height="36"/><text x="80" y="214" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#as1ja-i1" x="154.0" y="70" width="36" height="36"/><text x="172" y="124" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#as1ja-i1" x="154.0" y="160" width="36" height="36"/><text x="172" y="214" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#as1ja-i2" x="374.0" y="40" width="36" height="36"/><text x="392" y="94" font-size="13" fill="#3a3340" text-anchor="middle">KV Cache Metric</text><text x="392" y="110" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Replica ごとの使用率</text></g><g><use href="#as1ja-i3" x="374.0" y="168" width="36" height="36"/><text x="392" y="222" font-size="13" fill="#3a3340" text-anchor="middle">Queue Metric</text><text x="392" y="238" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Replica ごとの待機 Request 数</text></g><path d="M244 90 C 300 90, 310 58, 368 58" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><path d="M244 200 C 300 200, 310 186, 368 186" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><rect x="530" y="30" width="240" height="236" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#as1ja-i4" x="534" y="33" width="20" height="20"/><text x="564" y="48" font-size="13" fill="#3a3340"><tspan font-weight="600">Autoscaler</tspan></text><rect x="550" y="74" width="200" height="28" rx="12" fill="#eef3fd" stroke="#326ce5" stroke-width="1.3"/><text x="650.0" y="92.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Source ごとに推奨値一つ</text><path d="M650 104 V 130" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><rect x="550" y="134" width="200" height="28" rx="12" fill="#eef3fd" stroke="#326ce5" stroke-width="1.3"/><text x="650.0" y="152.5" font-size="12.5" fill="#3a3340" text-anchor="middle">最大の推奨値</text><path d="M650 164 V 190" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><rect x="550" y="194" width="200" height="28" rx="12" fill="#eef3fd" stroke="#326ce5" stroke-width="1.3"/><text x="650.0" y="212.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Scale-down の安定化</text><path d="M416 58 C 480 58, 480 88, 546 88" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><path d="M416 186 C 480 186, 480 96, 546 96" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><path d="M650 268 C 650 296, 600 300, 500 300 H 220 C 140 300, 126 296, 126 270" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as1ja-a)"/><text x="390" y="292" font-size="12.5" fill="#8a8a8a" text-anchor="middle">望む Replica 数を設定</text></g></svg>
+</div>
+<figcaption>二つの Metric Source で回る Autoscaling の Loop</figcaption>
+</figure>
+
+        <p><strong>Metric Source</strong> は Autoscaler が数値を読む場所の一つです。
+        図 1 は Replica ごとに報告される二つの Source を使います。
+        KV Cache Metric は KV Cache の Memory のうち使用中の割合です。
+        Queue Metric は待機中の Request の数です。<code>vllm:num_requests_waiting</code> がその例です。
+        Metric にはそれぞれ<strong>目標値</strong>があります。Replica 一つが受け持つべき値です。</p>
+
+        <p>Kubernetes の Horizontal Pod Autoscaler(HPA)は一つの Metric を次の規則で Replica 数に変えます(<a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#algorithm-details">Kubernetes の文書</a>)。
+        その結果は推奨値です。
+        安定化、Scaling の Policy、最小と最大の Replica 数はその後に適用されます。</p>
+
+        <p><code>desiredReplicas = ceil(currentReplicas × currentMetricValue / desiredMetricValue)</code></p>
+
+        <p>小さな例で見てみます。
+        Replica が四つ動いていて目標値は Replica あたり待機 Request 6 個です。
+        四つの Replica 全体で Request が 12 個待っています。そのため現在の平均は 12 / 4 = 3 です。
+        規則は ceil(4 × 3 / 6) = 2 を出します。
+        平均が 9 に上がると規則は ceil(4 × 9 / 6) = 6 を出します。
+        現在値と目標値の比が 1.0 から許容誤差以内しか離れていなければ HPA は変更を見送ります。
+        その許容誤差は既定で 0.1 です。
+        HPA は既定で 15 秒ごとに Loop を回します。</p>
+
+        <p>AIBrix は Model Server 向けの Autoscaler を三種類提供します(<a href="https://github.com/vllm-project/aibrix/blob/main/docs/source/features/scaling-performance/autoscaling/metric-based-autoscaling.rst">AIBrix の文書</a>)。
+        HPA は Kubernetes のものです。
+        KPA は Knative を基にした Pod Autoscaler です。
+        KPA は長い Stable Window と短い Panic Window の測定値を比べます。そのため急な増加にすばやく Scale-up できます。
+        APA は AIBrix 独自の Autoscaler です。
+        APA は HPA と同じように動きますが目標値の周りに設定可能な変動幅を持ち Metric がその幅を超えたときだけ Scale-up や Scale-down をします。</p>
+
+        <h2 id="sources">複数の Metric Source<a class="anchor" href="#sources" aria-label="この節へのLink">#</a></h2>
+
+        <p>一つの Metric だけでは全体の状況はわかりにくいです。
+        一度に一つの Request を処理する Replica は実行中の Request 数が一定に見える間に後ろで待機中の作業がたまることがあります。
+        そのため Autoscaler はよく二つ以上の Source を読みます。</p>
+
+        <p>Source ごとに Replica の推奨値を別々に出し Autoscaler は最大の値を選びます。
+        HPA はそうしますし AIBrix の KPA と APA も同じです。
+        KV Cache Metric の推奨が Replica 2 個で Queue Metric の推奨が 4 個なら結果は 4 個です。
+        最大の推奨値は Scaling の上限を適用する前のすべての Source の個数を満たします。</p>
+
+        <h2 id="missing">失敗する Metric Source<a class="anchor" href="#missing" aria-label="この節へのLink">#</a></h2>
+
+        <p>Source は失敗することがあります。
+        Endpoint が落ちているか Exporter が再起動したのかもしれません。
+        すると Autoscaler が比べる値が減り Autoscaler は Policy を選ばなければなりません。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 12 784 312" role="img" aria-labelledby="as2ja-t as2ja-d" class="figure-svg"><title id="as2ja-t">二つの Policy で見た失敗した Metric Source</title><desc id="as2ja-d">KV Cache Metric の推奨は Replica 2 個で Queue Metric の推奨は 4 個です。Autoscaler は 4 個を保ちます。Queue Metric が失敗するとその Source を飛ばす Policy では KV Cache Metric だけが残り安定化 Window が過ぎた後に 2 個へ減ります。Scale-down を止める Policy は 4 個を保ちます。</desc><defs><marker id="as2ja-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="as2ja-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M14.854 4.854 9.5 10.207l-3-3-4.646 4.647-.708-.708L6.5 5.793l3 3 4.646-4.647Z"/></symbol><symbol id="as2ja-i1" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="as2ja-i2" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="as2ja-i2-defs13820" />
+  <sodipodi:namedview
+     id="as2ja-i2-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="as2ja-i2-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="as2ja-i2-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="as2ja-i2-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="as2ja-i2-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="as2ja-i2-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="as2ja-i2-g3342"
+       transform="matrix(0.91708941,0,0,0.88661142,0.84998242,1.6871552)">
+      <path
+         sodipodi:nodetypes="ccccccccccccccccccc"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.15791963;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 2.329607,9.2906665 2.255639,-2.2556387 0,1.127819 0.830308,0 0,-3.3834573 9.14581,0 0,3.3834573 0.830309,0 0,-1.127819 2.25564,2.2556387 -2.25564,2.2556475 0,-1.127819 -0.830309,0 0,3.383457 -9.14581,0 0,-3.383457 -0.830308,0 0,1.127819 z"
+         id="as2ja-i2-path7034" />
+      <path
+         id="as2ja-i2-path7157"
+         d="M 6.483827,6.8352828 9.9884656,5.8189795 13.493095,6.8352828 9.9884656,7.8515858 Z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+      <path
+         id="as2ja-i2-path7159"
+         d="m 6.483827,7.2244688 0,3.7291262 3.2653426,1.808777 0.01616,-4.5619332 z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+      <path
+         id="as2ja-i2-path7161"
+         d="m 13.493095,7.2244688 0,3.7291262 -3.265343,1.808777 -0.01616,-4.5619332 z"
+         inkscape:connector-curvature="0"
+         style="fill:#326ce5;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:0.25609222;stroke-linecap:square;stroke-miterlimit:10" />
+    </g>
+  </g>
+</symbol><symbol id="as2ja-i3" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="as2ja-i4" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 3a5 5 0 0 0-5 5v1h1V8a4 4 0 0 1 8 0v.293l-.646-.647-.708.708 1.854 1.853 1.854-1.853-.708-.708-.646.647V8a5 5 0 0 0-5-5"/><path fill="#ffffff" d="M8 6.5a1.5 1.5 0 1 1-.001 3.001A1.5 1.5 0 0 1 8 6.5M7.5 8a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0"/></symbol><symbol id="as2ja-i5" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="as2ja-i5-defs13820" />
+  <sodipodi:namedview
+     id="as2ja-i5-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="as2ja-i5-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="as2ja-i5-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="as2ja-i5-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="as2ja-i5-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="as2ja-i5-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="as2ja-i5-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="as2ja-i5-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="as2ja-i5-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="as2ja-i5-path914" />
+    </g>
+  </g>
+</symbol><symbol id="as2ja-i6" viewBox="0 0 16 16"><path fill="#ffffff" d="M5 12V4h1v8Zm5 0V4h1v8Z"/></symbol></defs><g font-family="Inter, sans-serif"><g><use href="#as2ja-i0" x="56.0" y="40" width="36" height="36"/><text x="74" y="94" font-size="13" fill="#3a3340" text-anchor="middle">KV Cache Metric</text><text x="74" y="110" font-size="11.5" fill="#8a8a8a" text-anchor="middle">推奨値 2</text></g><g><use href="#as2ja-i1" x="56.0" y="196" width="36" height="36"/><text x="74" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Queue Metric</text><text x="74" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">最後の推奨値 4</text></g><g><use href="#as2ja-i2" x="232.0" y="112" width="36" height="36"/><text x="250" y="166" font-size="13" fill="#3a3340" text-anchor="middle">Autoscaler</text></g><g data-s="1"><path d="M98 58 C 170 58, 170 124, 226 124" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as2ja-a)" data-draw="1:0"/><path d="M98 214 C 170 214, 170 136, 226 136" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as2ja-a)" data-draw="1:200"/><rect x="186" y="186" width="128" height="24" rx="12" fill="#eef3fd" stroke="#326ce5" stroke-width="1.3"/><text x="250.0" y="202.5" font-size="12.5" fill="#3a3340" text-anchor="middle">現在 Replica 4 個</text><g data-badge="1"><circle cx="160" cy="112" r="9" fill="#5b2a86"/><text x="160" y="116" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#as2ja-i3" x="140" y="160" width="24" height="24" data-pulse="2:0"/><text x="152" y="154" font-size="12.5" fill="#cc0022" text-anchor="middle" font-weight="600">取得失敗</text><rect x="400" y="18" width="370" height="140" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="400" y="18" width="26" height="26" fill="#326ce5"/><use href="#as2ja-i4" x="405" y="23" width="16" height="16"/><text x="434" y="36" font-size="13" fill="#3a3340"><tspan font-weight="600">失敗した Source を飛ばす</tspan></text><use href="#as2ja-i5" x="442" y="62" width="36" height="36"/><use href="#as2ja-i5" x="528" y="62" width="36" height="36"/><use href="#as2ja-i5" x="614" y="62" width="36" height="36" opacity="0.25"/><use href="#as2ja-i5" x="700" y="62" width="36" height="36" opacity="0.25"/><text x="585" y="128" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Window 後に Replica 4 → 2</text><path d="M274 120 C 330 120, 340 88, 396 88" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as2ja-a)" data-draw="2:300"/><g data-badge="2"><circle cx="336" cy="92" r="9" fill="#5b2a86"/><text x="336" y="96" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><rect x="400" y="180" width="370" height="140" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="400" y="180" width="26" height="26" fill="#326ce5"/><use href="#as2ja-i6" x="405" y="185" width="16" height="16"/><text x="434" y="198" font-size="13" fill="#3a3340"><tspan font-weight="600">Scale-down を保留</tspan></text><use href="#as2ja-i5" x="442" y="224" width="36" height="36"/><use href="#as2ja-i5" x="528" y="224" width="36" height="36"/><use href="#as2ja-i5" x="614" y="224" width="36" height="36"/><use href="#as2ja-i5" x="700" y="224" width="36" height="36"/><text x="585" y="290" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Scale-down を阻止: 4 個を維持</text><path d="M274 140 C 330 140, 340 250, 396 250" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#as2ja-a)" data-draw="3:0"/><g data-badge="3"><circle cx="336" cy="214" r="9" fill="#5b2a86"/><text x="336" y="218" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Source ごとに Replica の推奨値を別々に出します。<br>Autoscaler は最大の値を選び Replica 4 個を動かします。</span></li><li><span>Queue Metric をもう取得できません。<br>Autoscaler が失敗した Source を飛ばすと KV Cache Metric だけが残ります。<br>その推奨値は 2 で安定化 Window が過ぎると 4 個から 2 個へ減ります。</span></li><li><span>Source が一つでも失敗している間 Autoscaler が Scale-down を止めると 4 個を保ちます。<br>正常な Source がより多く推奨すれば Autoscaler はそれでも Replica を増やせます。<br>Kubernetes の HPA はこのように動きます。</span></li></ol>
+<figcaption>二つの Policy で見た失敗した Metric Source(数値は kind で再生した AIBrix の結果) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0. Kubernetes icons (https://github.com/kubernetes/community) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <ul>
+          <li><strong>失敗した Source を飛ばす.</strong> 応答した Source だけで Scaling します。失敗した Source がもっとも多くの Replica を求めていた Source なら残りの Source がより少ない Replica を推奨したときに Workload が縮むことがあります。</li>
+          <li><strong>Scale-down を保留する.</strong> Source が一つでも失敗している間は Scale-down しません。正常な Source がより多く求めれば Scale-up はします。HPA はこのように動きます。ある Metric を個数に変えられず残りが Scale-down を示すと HPA は Scaling を見送ります。</li>
+        </ul>
+
+        <p>失敗した Source は一部の Pod の Sample が欠けた場合とは違います。
+        正常な Source で一部の Pod にまだ Sample がなくても HPA は個数を計算します。
+        欠けた分は変更の向きに合わせて控えめに埋め Scale-down もまだできます。</p>
+
+        <p>すべての Source が失敗すると有効な推奨値が一つもありません。
+        このとき負荷は不明であり Autoscaler はそれを 0 と読んではいけません。</p>
+
+        <p>AIBrix の KPA と APA は既定で失敗した Source を飛ばします。
+        kind での再生では Queue Metric に届かない間に Replica が四つから二つに減りました。
+        その実装の Autoscaler Event はこの Scale-down をすべての Metric が目標値を下回ったものとして記録しました。
+        修正は Scale-down を止める Opt-in の Annotation <code>autoscaling.aibrix.ai/hold-scale-down-on-metric-failure</code> を追加しました。
+        長い障害の間 Replica を抱えておくことにも容量の費用がかかるので既定値はそのままにしました。</p>
+
+        <p>反対側の費用は Replica を戻す時間です。
+        この Site は A10G 1 枚で Qwen2.5-3B-Instruct 用の vLLM Replica 一つの段階を測りました。</p>
+
+<figure class="diagram">
+<div class="diagram-scroll" tabindex="0" role="region" aria-label="Scroll可能な図">
+<svg viewBox="0 0 780 262" role="img" aria-labelledby="as3ja-t as3ja-d" class="figure-svg"><title id="as3ja-t">A10G 1 枚で vLLM Replica 一つを戻す時間</title><desc id="as3ja-d">Image と Cache がすでにある Warm Node では Engine の再起動が vLLM v0.32.0 で 67 秒で v0.27.1 で 100 秒でした。新しい Node では Image Pull、Model Download、空の Compile Cache での Engine 起動を足すと v0.32.0 は 512 秒で v0.27.1 は 1,031 秒です。</desc><g font-family="Inter, sans-serif"><line x1="236.0" y1="20" x2="236.0" y2="212" stroke="#ece3f7" stroke-width="1"/><text x="236.0" y="230" font-size="12" fill="#7d5fa3" text-anchor="middle">0</text><line x1="368.0" y1="20" x2="368.0" y2="212" stroke="#ece3f7" stroke-width="1"/><text x="368.0" y="230" font-size="12" fill="#7d5fa3" text-anchor="middle">300</text><line x1="500.0" y1="20" x2="500.0" y2="212" stroke="#ece3f7" stroke-width="1"/><text x="500.0" y="230" font-size="12" fill="#7d5fa3" text-anchor="middle">600</text><line x1="632.0" y1="20" x2="632.0" y2="212" stroke="#ece3f7" stroke-width="1"/><text x="632.0" y="230" font-size="12" fill="#7d5fa3" text-anchor="middle">900</text><line x1="764.0" y1="20" x2="764.0" y2="212" stroke="#ece3f7" stroke-width="1"/><text x="764.0" y="230" font-size="12" fill="#7d5fa3" text-anchor="middle">1,200</text><text x="500.0" y="250" font-size="12.5" fill="#7d5fa3" text-anchor="middle">秒</text><line x1="236" y1="20" x2="236" y2="212" stroke="#6b4a94" stroke-width="1"/><text x="226" y="51" font-size="12.5" fill="#3a3340" text-anchor="end">Warm Node, vLLM v0.32.0</text><rect x="236" y="34" width="29.48" height="24" fill="#efdcae"/><text x="273.48" y="51" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">67 秒</text><text x="226" y="97" font-size="12.5" fill="#3a3340" text-anchor="end">Warm Node, vLLM v0.27.1</text><rect x="236" y="80" width="44.0" height="24" fill="#efdcae"/><text x="288.0" y="97" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">100 秒</text><text x="226" y="143" font-size="12.5" fill="#3a3340" text-anchor="end">新しい Node, vLLM v0.32.0</text><rect x="236" y="126" width="124.08" height="24" fill="#ef99ad"/><rect x="360.08" y="126" width="46.2" height="24" fill="#7266bc"/><rect x="406.28" y="126" width="55.0" height="24" fill="#efdcae"/><text x="469.28" y="143" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">512 秒</text><text x="226" y="189" font-size="12.5" fill="#3a3340" text-anchor="end">新しい Node, vLLM v0.27.1</text><rect x="236" y="172" width="253.44" height="24" fill="#ef99ad"/><rect x="489.44" y="172" width="46.2" height="24" fill="#7266bc"/><rect x="535.64" y="172" width="154.0" height="24" fill="#efdcae"/><text x="697.64" y="189" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">1,031 秒</text><rect x="560" y="30" width="14" height="14" fill="#ef99ad"/><text x="582" y="42" font-size="12.5" fill="#3a3340" text-anchor="start">Image Pull</text><rect x="560" y="52" width="14" height="14" fill="#7266bc"/><text x="582" y="64" font-size="12.5" fill="#3a3340" text-anchor="start">Model Download</text><rect x="560" y="74" width="14" height="14" fill="#efdcae"/><text x="582" y="86" font-size="12.5" fill="#3a3340" text-anchor="start">Engine 起動</text></g></svg>
+</div>
+<figcaption>A10G 1 枚で Qwen2.5-3B-Instruct 用の vLLM Replica 一つの起動段階ごとの測定値を足した時間(Node の準備と Scheduling は含まない)</figcaption>
+</figure>
+
+        <p>Image と Cache がすでにある Node では Engine の再起動に 67 秒から 100 秒かかりました。
+        新しい Node では Image Pull、Model Download、Engine の起動を足して 8.5 分から 17 分かかりました。
+        新しい Node での二つの実行は Image Pull の時間も違います。そのため二つの Version の差がすべて Engine の起動によるものではありません。
+        新しい Replica が Ready になるまでは残りの Replica が届いた Request を処理しあふれた分はその Queue で待ちます。</p>
+
+        <h2 id="cooldown">安定化と Cooldown<a class="anchor" href="#cooldown" aria-label="この節へのLink">#</a></h2>
+
+        <p>Metric は上下します。
+        読むたびに追いかける Autoscaler は Replica の増減を繰り返します。</p>
+
+        <p>HPA は一つの Window の間の推奨値をすべて保持しそのうち最大の値までしか Scale-down しません。
+        その Window は既定で 300 秒で Scale-up には Window がありません。
+        そのため Scale-down は直近 5 分の推奨値がすべて許すまで待ちます。</p>
+
+        <p>飛ばす Policy では Window が短い Metric の障害も和らげます。
+        Window には失敗前のより大きい推奨値がまだ残っています。
+        その推奨値が Window から外れた後に残りの Source がなおより少ない Replica を推奨すれば Workload が縮むことがあります。
+        AIBrix の再生では既定の Cooldown Window が Scale-down を約 5 分遅らせただけで止めはしませんでした。
+        HPA の保留の規則では失敗した Source が失敗している間ずっと Scale-down を止めます。</p>
+
+        <h2 id="idle">暇に見える信号<a class="anchor" href="#idle" aria-label="この節へのLink">#</a></h2>
+
+        <p>欠けた Data が落とし穴の一つです。
+        Server が忙しいのに 0 に見える Data がもう一つです。</p>
+
+        <p>Dynamo は推論 Serving の Framework です。
+        Dynamo の Planner という Component が Tick ごとに Worker の数を決めます。
+        Engine Pass は一つの Batch に対する Model の Forward Step 1 回です。
+        Worker は Pass が終わるたびに Metric Frame を送ります。
+        1 秒間終わった Pass がなければ代わりに Heartbeat Frame を送ります。
+        v1.5 と v1.6 の vLLM と SGLang の Worker ではその Heartbeat が長い Pass の途中でも 0 だけを含みます。
+        v1.7 の SLA Planner はすべての Worker の最新の Frame が Scheduling された Request も待機中の Request もないと示すと目標を一つ減らします。
+        忙しい v1.5 や v1.6 の Worker の Heartbeat はその条件を満たします。
+        この Site の CPU での再現ではそうした Heartbeat が 1 Tick 届いた後に目標が 4 から 3 に減りました。</p>
+
+        <p>一般的な教訓は 0 と不明を区別することです。
+        0 という値は作業があればそれを示せたはずの測定から来るべきです。
+        それらの Worker の 0 で埋めた Heartbeat は Process が生きていることしか示しません。
+        その違いは <a href="heartbeat-health-check.html">Heartbeat の Note</a> で扱います。</p>
+
+        <h2 id="removal">Scale-down が削除するもの<a class="anchor" href="#removal" aria-label="この節へのLink">#</a></h2>
+
+        <p>Scale-down は数だけでなく特定の Pod を削除します。
+        Gateway の後ろの Stateless な Replica なら処理中の Request を終えた後でどの Pod を削除しても構いません。
+        分散 Job ではどの Pod が削除されるかが重要です。</p>
+
+        <p>Elastic JobSet は Indexed Job の Parallelism と Completions を作成後に一緒に変えられます。
+        Pod の Index は 0 から始まり Scale-down は大きい Index から削除します。
+        新しい Completions が Coordinator Pod の Index 以下なら Scale-down がその Pod を削除します。
+        すると他の Pod は接続先の Host を失います。
+        Merge された修正は Coordinator を削除することになる Scale-down を拒否します。</p>
+
+        <p>Ray の Autoscaler は実行中の RayCluster の Worker 数を変え RayJob の Spec はそのままにします。
+        そのため RayJob の Spec だけでは Worker がいくつ動いているかわかりません。
+        この Site の Kueue の Test はそのように Worker が 3 から 1 に減った RayJob を扱います。</p>
+
+        <h2 id="misconceptions">よくある誤解<a class="anchor" href="#misconceptions" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><strong>欠けた Metric は低い Metric ではありません。</strong> 失敗した Source がもっとも多くの Replica を求めていたならその Source を飛ばした時点で結果が変わります。</li>
+          <li><strong>Heartbeat は負荷の報告ではありません。</strong> Process が生きていることを示すだけで Pass が動いている間も 0 を含むことがあります。</li>
+          <li><strong>Cooldown は失敗した Source を直しません。</strong> より大きい推奨値が Window から外れるまで Scale-down を遅らせその後は Scale-down を起こさせます。</li>
+          <li><strong>Replica を戻すには数分かかることがあります。</strong> Image、Model の File、Engine の起動がどれも時間を使います。新しい Node がもっとも長くかかります。</li>
+        </ul>
+
+        <h2 id="used">使われている場所<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/aibrix-failed-metric-scale-down-replay.html">Queue Metricが失敗している間にkindでReplicaを4から2に減らしたAIBrixのKPA</a>: 飛ばされた Source と Replica の費用。</li>
+          <li><a href="../open-source/aibrix-metric-failure-hold-kind-replay.html">kindで再生したAIBrixのMetric失敗時のScale-down HoldとWarningに隠れたAutoscaler Eventの半分</a>: Opt-in の Hold。</li>
+          <li><a href="../open-source/dynamo-planner-heartbeat-idle-scale-down.html">忙しいWorkerのHeartbeatで起きるDynamo PlannerのScale-downをGPUなしで4つのServing Modeすべてで再現</a>: 暇と読まれた Heartbeat。</li>
+          <li><a href="../open-source/jobset-elastic-coordinator-scale-down.html">Coordinator Podを削除するElastic JobSetの縮小を拒否</a>: Scale-down が削除する Pod。</li>
+          <li><a href="../open-source/kueue-rayjob-partial-readmission-tests.html">PreemptされたKueue RayJobが再承認されたSliceでSuspend解除されることを確かめるTest</a>: Kueue の下で Autoscaling される RayCluster。</li>
+        </ul>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

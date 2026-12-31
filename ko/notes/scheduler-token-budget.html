@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step Token Budget과 Chunked Prefill | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/scheduler-token-budget.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/scheduler-token-budget.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="추론 Engine은 Step 단위로 일하고 Step 하나가 처리하는 Token 수에는 상한이 있습니다. 실행 중인 Decode가 먼저 몫을 가져가고 남은 자리를 대기 Prompt의 Chunk가 채웁니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Step Token Budget과 Chunked Prefill" />
+  <meta property="og:description" content="추론 Engine은 Step 단위로 일하고 Step 하나가 처리하는 Token 수에는 상한이 있습니다. 실행 중인 Decode가 먼저 몫을 가져가고 남은 자리를 대기 Prompt의 Chunk가 채웁니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/scheduler-token-budget.html", "ko": "scheduler-token-budget.html", "ja": "../../ja/notes/scheduler-token-budget.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Step Token Budget과 Chunked Prefill</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="scheduler-token-budget"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#step">Step 하나와 Budget</a></li>
+            <li><a href="#chunk">여러 Step에 걸친 Chunked Prefill</a></li>
+            <li><a href="#threshold">긴 Prompt 하나에 거는 상한</a></li>
+            <li><a href="#full">낮은 Priority Chunk로 가득 찬 Budget</a></li>
+            <li><a href="#time">Token Budget과 시간 Budget</a></li>
+            <li><a href="#misconception">흔한 오해</a></li>
+            <li><a href="#used">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>추론 Engine은 Step 단위로 일하고 Step 하나가 처리하는 Token 수에는 상한이 있습니다. 이 상한이 Step Token Budget입니다. Chunked Prefill은 긴 Prompt를 Step마다 남은 자리에 맞게 잘라 처리합니다.</strong></p>
+
+        <p>단순한 경우 Step 하나는 Token 묶음 하나를 GPU의 Model에 한 번 통과시킵니다.
+        묶음에 든 요청은 저마다 Token을 보탭니다.
+        Speculative Decoding이 없으면 <a href="prefill-decode.html">Decode</a> 단계의 요청은 Step마다 Token 1개를 보탭니다.
+        Prefill 단계의 요청은 Prompt의 일부를 보탭니다.</p>
+
+        <p>Budget은 이 Token의 합을 제한합니다.
+        vLLM에서는 <code>max_num_batched_tokens</code>이고 문서에는 한 번의 반복에서 처리하는 최대 Token 수로 적혀 있습니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L47-L52">config</a>).
+        Scheduler가 실제로 쓰는 상한은 <code>max_num_scheduled_tokens</code>입니다.
+        기본값은 같은 값이고 Speculative Decoding에서는 더 작을 수 있습니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L55-L60">config</a>).
+        상한이 없으면 아주 긴 Prompt 하나가 Step 하나를 크게 늘리고 그 Step에 든 Decode는 모두 그 Step이 끝나기를 기다립니다.</p>
+
+        <h2 id="step">Step 하나와 Budget<a class="anchor" href="#step" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>vLLM Scheduler는 정해진 순서로 Step을 채웁니다.
+        실행 중인 요청을 먼저 넣고 대기 중인 요청을 그다음에 넣습니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L877-L878">실행 중 요청 Loop</a>, <a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L1185">대기 요청 Loop</a>).
+        Schedule된 요청은 모두 같은 Budget에서 Token을 가져갑니다.</p>
+
+        <p>예를 들어 보겠습니다.
+        Budget은 512 Token입니다.
+        요청 32개가 Decode 중이고 1,800 Token Prompt 1개가 기다립니다.
+        Decode 32개가 Token을 1개씩 가져갑니다.
+        480 Token이 남고 대기 Prompt가 이를 모두 첫 Chunk로 씁니다.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 274" role="img" aria-labelledby="nstb1-t nstb1-d" class="figure-svg"><title id="nstb1-t">Engine Step 1개를 채우는 순서</title><desc id="nstb1-d">Decode 단계의 실행 중 요청과 대기 중인 Prompt가 Scheduler로 갑니다. Scheduler는 Decode를 먼저 넣고 대기 Prompt의 Chunk를 넣어 Step 하나를 채웁니다. GPU가 그 Step을 실행합니다.</desc><defs><marker id="nstb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nstb1-chat-single" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v10H7.71l-2.467 2.467L4.582 12H2Zm1 1v8h2.349l.412 1.536L7.296 11H13V3Z"/></symbol><symbol id="nstb1-list-number" viewBox="0 0 16 16"><path fill="currentColor" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="nstb1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="266" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M5 1H27V27H1V5A4 4 0 0 1 5 1Z" fill="#326ce5"/><use href="#nstb1-cpu" x="6" y="6" width="16" height="16" color="#ffffff"/><text x="35" y="19" font-size="13" fill="#3a3340" font-weight="600">추론 Engine 1개</text><rect x="30" y="46" width="200" height="92" rx="4" fill="#faf7fd" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="66" font-size="13" fill="#3a3340" font-weight="600">실행 중</text><text x="42" y="82" font-size="12.5" fill="#8a8a8a">이미 Schedule된 요청</text><use href="#nstb1-chat-single" x="44" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="88" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="132" y="92" width="26" height="26" color="#7266bc"/><use href="#nstb1-chat-single" x="176" y="92" width="26" height="26" color="#7266bc"/><rect x="30" y="156" width="200" height="92" rx="4" fill="#fff7fa" stroke="#ef99ad" stroke-width="1.2" stroke-dasharray="5 4"/><text x="42" y="176" font-size="13" fill="#3a3340" font-weight="600">대기</text><text x="42" y="192" font-size="12.5" fill="#8a8a8a">아직 시작 전</text><use href="#nstb1-chat-single" x="44" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="88" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-chat-single" x="132" y="202" width="26" height="26" color="#d42d76"/><use href="#nstb1-list-number" x="282" y="120" width="36" height="36" color="#7266bc"/><text x="300" y="196" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Scheduler</text><text x="300" y="212" font-size="12.5" fill="#8a8a8a" text-anchor="middle">실행 중인 요청 먼저</text><path d="M390 110 V104 H660 V110" fill="none" stroke="#7266bc" stroke-width="1"/><text x="525.0" y="96" font-size="12.5" fill="#7266bc" text-anchor="middle">Step Token Budget</text><rect x="390" y="122" width="100" height="34" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="440" y="143" font-size="12.5" fill="#7266bc" text-anchor="middle">Decode Token</text><rect x="492" y="122" width="114" height="34" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="549" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">Prompt Chunk</text><rect x="608" y="122" width="52" height="34" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="634" y="143" font-size="12.5" fill="#a58fe0" text-anchor="middle">빈 자리</text><use href="#nstb1-gpu-card" x="708" y="120" width="36" height="36" color="#7266bc"/><text x="726" y="176" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">GPU</text><text x="726" y="192" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Step 실행</text><path d="M232 92 C262 92 262 132 276 136" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M232 202 C262 202 262 148 276 144" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M324 139 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/><path d="M664 139 H702" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nstb1-a)"/></g></svg>
+<figcaption>Engine Step 1개를 채우는 순서</figcaption>
+</figure>
+
+        <h2 id="chunk">여러 Step에 걸친 Chunked Prefill<a class="anchor" href="#chunk" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Chunk로 나누지 않으면 Prompt는 Step 하나에 들어가야 합니다.
+        이때 vLLM은 Prompt 길이를 Step 하나가 담을 수 있는 만큼으로 제한합니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L442-L466">config</a>).
+        Chunked Prefill은 이 제약을 없앱니다.
+        Prompt를 조각으로 나눠 처리하고 조각마다 요청의 <a href="kv-cache.html">KV Cache</a>가 늘어납니다.
+        첫 출력 Token은 마지막 조각이 끝난 뒤에 나옵니다.</p>
+
+        <p>앞의 예를 이어 가며 Decode 32개가 네 Step 동안 계속 실행된다고 가정합니다.
+        첫 Chunk를 받은 뒤 이 Prompt는 실행 중인 요청이 됩니다.
+        1,800 Token Prompt는 처음 세 Step에서 480 Token씩 받습니다.
+        여기까지 1,440 Token입니다.
+        Step 4는 남은 360 Token만 쓰고 120 Token을 다른 대기 요청에 남깁니다.
+        vLLM에서는 <code>enable_chunked_prefill</code> 설정이 이 동작을 정합니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L172-L174">config</a>).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb2-t nstb2-d" class="figure-svg"><title id="nstb2-t">4개 Step에 걸친 1,800 Token Prompt</title><desc id="nstb2-d">Budget 512 Token과 Decode 요청 32개의 예입니다. Step마다 Decode에 Token 1개씩, Prompt에 480 Token을 줍니다. Step 4는 360 Token만 쓰고 120을 남깁니다. 첫 Token은 Step 4 뒤에 나옵니다.</desc><defs><marker id="nstb2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb2-flag" viewBox="0 0 16 16"><path fill="currentColor" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H640 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="400.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">Step 1</text><g data-badge="1"><circle cx="94" cy="89" r="9" fill="#5b2a86"/><text x="94" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="93" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="72" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 1: 480 Token</text><text x="652" y="93" font-size="12.5" fill="#8a8a8a">1,800 중 480</text></g><g data-s="2"><text x="150" y="143" font-size="13" fill="#3a3340" text-anchor="end">Step 2</text><g data-badge="2"><circle cx="94" cy="139" r="9" fill="#5b2a86"/><text x="94" y="143.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="122" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="143" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="122" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="143" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 2: 480 Token</text><text x="652" y="143" font-size="12.5" fill="#8a8a8a">1,800 중 960</text></g><g data-s="3"><text x="150" y="193" font-size="13" fill="#3a3340" text-anchor="end">Step 3</text><g data-badge="3"><circle cx="94" cy="189" r="9" fill="#5b2a86"/><text x="94" y="193.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="172" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="193" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="172" width="448.0" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="415.0" y="193" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 3: 480 Token</text><text x="652" y="193" font-size="12.5" fill="#8a8a8a">1,800 중 1,440</text></g><g data-s="4"><text x="150" y="243" font-size="13" fill="#3a3340" text-anchor="end">Step 4</text><g data-badge="4"><circle cx="94" cy="239" r="9" fill="#5b2a86"/><text x="94" y="243.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><rect x="160" y="222" width="28.0" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="175" y="243" font-size="12" fill="#7266bc" text-anchor="middle">32</text><rect x="190.0" y="222" width="335.5" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="358.75" y="243" font-size="12.5" fill="#d42d76" text-anchor="middle">Chunk 4: 360 Token</text><rect x="527.5" y="222" width="112.5" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="583.75" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">120 남음</text><use href="#nstb2-flag" x="650" y="228" width="20" height="20" color="#d42d76" data-pulse="4:300"/><text x="674" y="243" font-size="13" fill="#3a3340" font-weight="600">첫 Token</text></g><rect x="160" y="275" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="180" y="286" font-size="12.5" fill="#3a3340">Decode 32개</text><rect x="290" y="275" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="310" y="286" font-size="12.5" fill="#3a3340">1,800 Token Prompt 1개의 Chunk</text><rect x="560" y="275" width="14" height="14" rx="2" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="3 2"/><text x="580" y="286" font-size="12.5" fill="#3a3340">다른 요청 몫</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Step 1에서 Decode 중인 요청 32개가 Token을 1개씩 가져갑니다.<br>Prompt는 나머지 480 Token을 첫 Chunk로 씁니다.</span></li><li><span>Step 2도 같은 비율로 나눕니다.<br>Prompt Token 1,800개 중 960개가 KV Cache에 들어갔습니다.</span></li><li><span>Step 3이 끝나면 Prompt는 1,440 Token까지 진행됩니다.</span></li><li><span>Step 4는 마지막 Chunk에 360 Token만 씁니다.<br>남은 120 Token은 다른 대기 요청이 쓸 수 있습니다.<br>이 Step이 끝나야 Prompt의 첫 출력 Token이 나옵니다.</span></li></ol>
+<figcaption>4개 Step에 걸친 1,800 Token Prompt(예시 수치)</figcaption>
+</figure>
+
+        <h2 id="threshold">긴 Prompt 하나에 거는 상한<a class="anchor" href="#threshold" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Chunk로 나누기만 하면 긴 Prompt 하나가 Decode가 남긴 자리를 전부 차지할 수 있습니다.
+        그동안 다른 대기 Prompt는 아무것도 받지 못합니다.
+        <code>long_prefill_token_threshold</code>는 긴 요청 하나가 Step 하나에서 가져갈 Prompt Token 수를 제한합니다.
+        기본값 0은 상한을 끕니다.
+        실행 중이거나 대기 중인 요청이 하나뿐이면 자리를 다툴 요청이 없으므로 vLLM은 상한을 적용하지 않습니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L869-L875">scheduler</a>, <a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L105-L111">config</a>).</p>
+
+        <p>이 상한은 Prompt를 줄이지 않습니다.
+        같은 Prefill을 더 많은 Step에 나눌 뿐입니다.
+        <a href="prefill-decode.html#상한-오해">Prefill과 Decode</a>에 Prompt 길이 상한으로 오해하기 쉬운 384의 예가 있습니다.</p>
+
+        <p>요청마다 거는 상한은 전체 상한이 아닙니다.
+        Budget 512 Token에 상한 384 Token이면 긴 Prompt 2개가 384와 128 Token으로 Step을 여전히 다 채웁니다.
+        <a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">vllm-project/vllm#57413에서 잰 결과</a>에서는 Threshold만 쓰면 Premium Tenant의 TTFT p99가 아무 제어도 없을 때의 1.09~1.19배였습니다.
+        Gateway가 긴 Prefill을 한 번에 하나만 들여보내도록 함께 막았을 때만 약 0.30배로 줄었습니다.</p>
+
+        <h2 id="full">낮은 Priority Chunk로 가득 찬 Budget<a class="anchor" href="#full" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>실행 중인 요청이 대기 요청보다 먼저 Schedule됩니다.
+        새로 온 높은 Priority 요청은 대기 요청입니다.
+        실행 중인 낮은 Priority 요청의 Prefill Chunk가 Budget을 다 쓰면 Priority 정책을 써도 그 Step에서 Token을 받지 못합니다.</p>
+
+        <p><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vllm-project/vllm#65283</a>을 보며 이 Case를 Model 없이 CPU에서 돌렸습니다.
+        Budget은 512 Token이었습니다.
+        1,800 Token짜리 Priority 1 Prompt 4개가 128 Token씩 Chunk를 가져갔습니다.
+        10 Token짜리 Priority 0 요청은 Step 1에 도착했고 Step 번호는 0부터 셌습니다.</p>
+
+        <p>vLLM에서는 Priority 번호가 작을수록 먼저 가는데도 Priority 0 요청은 Step 14까지 기다렸습니다.
+        Chunk 크기가 이 지연을 설명합니다.
+        1,800 Token Prompt 하나는 최대 128 Token Chunk 15개가 필요합니다.
+        Prompt 4개가 Step 0부터 13까지를 모두 채웁니다.
+        Step 14에는 Prompt마다 8 Token만 남아 비로소 자리가 생깁니다.
+        main에서는 Priority 0 요청이 Step 14에 처음 Schedule되었습니다.
+        이 PR은 높은 Priority 요청이 첫 출력 Token을 받을 때까지 낮은 Priority의 Prefill을 빼 두는 Hold를 더합니다.
+        Hold를 쓰면 같은 요청이 Step 1에 Schedule되었습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 304" role="img" aria-labelledby="nstb3-t nstb3-d" class="figure-svg"><title id="nstb3-t">Budget을 채운 낮은 Priority Chunk 4개</title><desc id="nstb3-d">Budget은 512 Token입니다. 1,800 Token Priority 1 Prompt 4개가 128 Token Chunk로 Step 1~13을 채웁니다. 10 Token Priority 0 요청은 Prompt마다 8 Token이 남는 Step 14까지 기다립니다. PR 65283의 Hold를 쓰면 Step 1에 Schedule됩니다.</desc><defs><marker id="nstb3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nstb3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nstb3-crown" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4a2 2 0 1 1 3.26 1.553l1.598 1.598 2.157-.98a1 1 0 1 1 .87.822L12.276 13H3.724L2.115 6.993a1 1 0 1 1 .87-.822l2.156.98L6.74 5.553A2 2 0 0 1 6 4m-.641 4.349-2.102-.956L4.491 12h7.018l1.234-4.607-2.101.956-2.368-2.368a1.9 1.9 0 0 1-.548 0Zm3.186-3.511a1 1 0 1 0-1.09-1.675 1 1 0 0 0 1.09 1.675"/></symbol><symbol id="nstb3-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M160 56 V50 H600 V56" fill="none" stroke="#7266bc" stroke-width="1"/><text x="380.0" y="42" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">max_num_batched_tokens = 512</text><g data-s="1"><text x="150" y="93" font-size="13" fill="#3a3340" text-anchor="end">Step 0~13</text><g data-badge="1"><circle cx="40" cy="89" r="9" fill="#5b2a86"/><text x="40" y="93.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="160" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="214" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="270" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="324" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="380" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="434" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><rect x="490" y="72" width="108" height="32" rx="4" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><text x="544" y="93" font-size="12.5" fill="#d42d76" text-anchor="middle">128</text><use href="#nstb3-crown" x="612" y="78" width="20" height="20" color="#7266bc"/><text x="638" y="87" font-size="12.5" fill="#7266bc" font-weight="600">Priority 0</text><use href="#nstb3-hourglass" x="636" y="92" width="14" height="14" color="#d42d76" data-pulse="1:300"/><text x="654" y="104" font-size="12.5" fill="#d42d76">Step 1부터 대기</text></g><g data-s="2"><text x="150" y="163" font-size="13" fill="#3a3340" text-anchor="end">Step 14</text><g data-badge="2"><circle cx="40" cy="159" r="9" fill="#5b2a86"/><text x="40" y="163.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="142" width="30" height="32" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.3"/><path d="M167.5 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M175.0 146 V170" stroke="#d42d76" stroke-width="1"/><path d="M182.5 146 V170" stroke="#d42d76" stroke-width="1"/><text x="160" y="134" font-size="12" fill="#d42d76">4 × 8</text><rect x="192" y="142" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><path d="M198 176 V186 H210" fill="none" stroke="#7266bc" stroke-width="1"/><text x="214" y="190" font-size="12" fill="#7266bc">10 Token</text><rect x="206" y="142" width="394" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="403.0" y="163" font-size="12.5" fill="#a58fe0" text-anchor="middle">자리가 생김</text><use href="#nstb3-crown" x="612" y="148" width="20" height="20" color="#7266bc"/><text x="638" y="163" font-size="12.5" fill="#7266bc" font-weight="600">Schedule됨</text></g><g data-s="3"><text x="150" y="239" font-size="13" fill="#3a3340" text-anchor="end">Hold 적용</text><text x="150" y="255" font-size="12" fill="#8a8a8a" text-anchor="end">PR #65283, 열림</text><g data-badge="3"><circle cx="40" cy="235" r="9" fill="#5b2a86"/><text x="40" y="239.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="222" width="12" height="32" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.6"/><rect x="174" y="222" width="426" height="32" rx="4" fill="none" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="4 3"/><text x="387.0" y="243" font-size="12.5" fill="#a58fe0" text-anchor="middle">낮은 Priority의 Prefill 보류</text><use href="#nstb3-crown" x="612" y="228" width="20" height="20" color="#7266bc" data-pulse="3:300"/><text x="638" y="237" font-size="12.5" fill="#7266bc" font-weight="600">Schedule됨</text><text x="638" y="254" font-size="12.5" fill="#7266bc">Step 1</text></g><rect x="160" y="279" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="180" y="290" font-size="12.5" fill="#3a3340">Priority 1 Prompt Chunk</text><rect x="400" y="279" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="420" y="290" font-size="12.5" fill="#3a3340">Priority 0 요청</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>1,800 Token짜리 Priority 1 Prompt 4개가 Step 0부터 128 Token씩 Chunk를 가져갑니다.<br>이 Chunk들이 512 Token Budget을 다 채워 Step 1에 온 Priority 0 요청은 Token을 받지 못합니다.</span></li><li><span>Step 14에는 Prompt마다 8 Token만 남습니다.<br>자리가 생겨 Priority 0 요청이 처음 Schedule됩니다.</span></li><li><span>PR #65283은 높은 Priority 요청이 첫 출력 Token을 받을 때까지 낮은 Priority의 Prefill을 보류합니다.<br>Hold를 쓰면 같은 요청이 Step 1에 Schedule되었습니다.</span></li></ol>
+<figcaption>Budget을 채운 낮은 Priority Chunk 4개(vllm-project/vllm#65283의 CPU Scheduler 실행) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h2 id="time">Token Budget과 시간 Budget<a class="anchor" href="#time" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Token Budget은 모든 Token을 똑같이 셉니다.
+        하지만 Step 시간은 Token 수에만 비례하지 않습니다.
+        Step에는 무엇을 담든 치르는 고정 비용도 있습니다.</p>
+
+        <p>Step 시간을 단순한 Model로 적어 보겠습니다.
+        고정 비용 F와 Token당 비용 t를 두면 Token이 n개인 Step은 대략 F + n × t가 걸립니다.
+        F 전체를 n개 Token에 나눠 매기면 Token 하나가 F / n + t만큼 드는 것처럼 보입니다.
+        n이 작으면 이 값이 커 보입니다.</p>
+
+        <p><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">vllm-project/vllm#67811</a>은 고정 Token Threshold 대신 시간 Budget을 제안합니다.
+        잰 Decode 비용과 Prefill 비용으로 Step 시간을 추정하고 40ms 목표에 들어갈 만큼 Prompt Token을 들여보냅니다.
+        A10G 한 장에서 초기 버전은 멈췄습니다.
+        Prefill만 든 Step에서 고정 Step 비용 전체가 그 Step의 몇 안 되는 Prefill Token에 얹혔습니다.
+        그러자 추정치가 거의 아무것도 들여보내지 않았고 Trace를 붙여 다시 돌린 실행에서는 긴 Prompt 4개가 Step마다 1 Token씩만 받았습니다.
+        작성자는 다음 Commit에서 고정 Step 비용을 따로 추정했습니다.</p>
+
+        <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p><strong>Budget이 Prompt 길이를 제한한다.</strong>
+        Chunked Prefill에서는 Budget보다 긴 Prompt가 여러 Step에 걸쳐 처리됩니다.
+        Budget이 제한하는 것은 Step 하나입니다.</p>
+
+        <p><strong>Budget이나 Chunk가 클수록 항상 빠르다.</strong>
+        Step에 Token이 많으면 그 Step이 길어질 수 있고 그 안의 Decode는 모두 Step이 끝나기를 기다립니다.
+        A10G 한 장에서 돌린 vllm-project/vllm#67811 Benchmark에서 긴 Prefill Threshold를 1024에서 512로 낮추자 Decode 간격 p99가 548.6ms에서 287.0ms로 줄었습니다.
+        대가로 출력 처리량이 1.3% 줄었습니다.</p>
+
+        <p><strong>Priority 0 요청은 항상 바로 시작한다.</strong>
+        vLLM Priority 정책에서는 실행 중인 요청이 Budget을 남겨야 시작합니다.
+        앞의 Step 14 Case가 그 예입니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-priority-prefill-hold-budget-boundary.html">vLLM Step Budget을 채운 Prefill Chunk 4개가 우선순위 0 요청을 Step 14까지 늦추고 Prefill Hold PR의 Test가 된 경계 Case</a></li>
+          <li><a href="../open-source/vllm-long-prefill-threshold-inflight-limit.html">A10G에서 긴 Prefill Threshold나 동시 실행 1개 제한만으로는 vLLM의 Premium TTFT p99가 그대로거나 나빠졌고 함께 쓰면 약 0.30배로 감소</a></li>
+          <li><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">고정 Step 비용이 소수의 Prefill Token에 얹혀 A10G Warm-up에서 멈춘 vLLM의 adaptive Prefill Admission</a></li>
+          <li><a href="../writing/shared-gpu-holdcap-admission.html">Gateway hold와 prefill 상한으로 줄인 premium TTFT p99</a></li>
+          <li><a href="../open-source/vllm-srpf-a10g-threshold-sweep.html">A10G에서 Threshold 5로 FCFS 대비 짧은 요청 TTFT p99를 5,967ms에서 1,939ms로 줄인 vLLM SRPF Scheduling과 새 기본값 3을 정한 Sweep</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">같은 Step 안의 vLLM Priority Eviction을 고친 PR에서 측정한 Decode 정체와 수정 뒤 같은 Case 24개에서의 해소</a></li>
+        </ul>
+
+        <p>관련 노트: <a href="prefill-decode.html">Prefill과 Decode</a>, <a href="inference-scheduling-fairness.html">요청 순서와 Starvation</a>, <a href="async-inference-scheduling.html">Async Scheduling</a>.</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

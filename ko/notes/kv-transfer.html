@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prefill과 Decode 사이의 KV 전송 | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-transfer.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Prompt KV를 Prefill Worker에서 Decode Worker로 옮깁니다. NIXL, UCX, Mooncake 위에서 Pull이나 Push로 옮기고 읽힐 때까지 Block을 잡아 두는 Lease를 씁니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Prefill과 Decode 사이의 KV 전송" />
+  <meta property="og:description" content="Prompt KV를 Prefill Worker에서 Decode Worker로 옮깁니다. NIXL, UCX, Mooncake 위에서 Pull이나 Push로 옮기고 읽힐 때까지 Block을 잡아 두는 Lease를 씁니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/kv-transfer.html", "ko": "kv-transfer.html", "ja": "../../ja/notes/kv-transfer.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Prefill과 Decode 사이의 KV 전송</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-transfer"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">개요</a></li>
+            <li><a href="#layers">Connector와 NIXL과 UCX</a></li>
+            <li><a href="#pull-push">Pull과 Push</a></li>
+            <li><a href="#lease">Lease와 Heartbeat</a></li>
+            <li><a href="#transport">Transport 설정과 한도</a></li>
+            <li><a href="#room">전송과 요청의 연결</a></li>
+            <li><a href="#boundary">마지막 Prompt Token</a></li>
+            <li><a href="#used">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="무엇">개요<a class="anchor" href="#무엇" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>Prefill과 Decode가 다른 Worker에서 실행되면 Decode Worker는 생성하기 전에 읽을 KV를 자기 GPU Memory에 가져야 합니다. KV 전송은 Decode Worker에 아직 없는 Block을 Prefill Worker에서 Decode Worker로 옮깁니다.</strong></p>
+
+        <p>두 단계를 왜 나누는지는 <a href="prefill-decode.html">Prefill과 Decode</a> 글에 있습니다.
+        Prefill Worker는 Prompt를 읽고 KV Block을 채웁니다.
+        Decode Worker는 답을 Token 하나씩 생성하며 매 단계 그 KV를 읽습니다.
+        전송이 없으면 Decode Worker가 Prompt를 다시 계산해야 합니다.</p>
+
+        <p>전송은 네 가지 질문에 답해야 합니다.
+        어느 Block이 옮겨지고 어디에 놓일까?
+        어느 쪽이 복사를 시작할까?
+        Prefill Worker는 Block을 얼마나 오래 잡아 둘까?
+        양쪽은 그 Block이 이 요청의 것임을 어떻게 알까?</p>
+
+        <h2 id="layers">Connector와 NIXL과 UCX<a class="anchor" href="#layers" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>vLLM에서 KV Connector는 어느 Block을 보낼지 정하고 Metadata를 주고받습니다.
+        <code>NixlConnector</code>는 복사에 NIXL을 씁니다(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/features/nixl_connector_usage.md" target="_blank" rel="noopener noreferrer">NixlConnector 사용 안내</a>).
+        NIXL은 NVIDIA Inference Xfer Library입니다.
+        NIXL은 Memory를 등록하고 Backend Plugin을 통해 Agent 사이의 읽기와 쓰기를 냅니다.
+        UCX는 NIXL의 기본 Backend입니다.
+        UCX는 설정과 Hardware가 제공하는 것에 따라 Transport를 고릅니다.
+        한 Host 안에서는 한 Process가 다른 Process의 GPU Memory를 읽고 쓰게 하는 CUDA IPC일 수 있습니다.
+        Host 사이에서는 Network Card가 원격 CPU 없이 Memory를 읽고 쓰는 RDMA(Remote Direct Memory Access)일 수 있습니다.
+        UCX는 TCP도 쓸 수 있고 그때는 GPU Data를 Host Memory를 거쳐 옮길 수 있습니다.</p>
+
+        <p>Mooncake는 RDMA Mode와 TCP Mode를 가진 또 다른 전송 Engine입니다.
+        vLLM에는 <code>MooncakeConnector</code>가 있고 SGLang은 Mooncake를 기본 전송 Backend로 씁니다(<a href="https://github.com/sgl-project/sglang/blob/f427939291063c99a8f754fd9f87a37c4132bfb5/docs/docs/advanced_features/pd_disaggregation.mdx" target="_blank" rel="noopener noreferrer">SGLang PD Disaggregation</a>).</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 336" role="img" aria-labelledby="ntr1-t ntr1-d" class="figure-svg"><title id="ntr1-t">Prefill과 Decode 사이 KV 전송 아래의 계층</title><desc id="ntr1-d">Prefill Worker와 Decode Worker가 각각 GPU와 KV Block을 가집니다. Prompt KV Block이 Prefill에서 Decode로 옮겨 갑니다. 각 Worker 아래에 KV Connector와 NIXL과 UCX가 있고 두 UCX 계층은 Transport로 이어집니다.</desc><defs><marker id="ntr1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ntr1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M10.5 7.5a1 1 0 1 1 2 0 1 1 0 0 1-2 0"/><path fill="#ffffff" d="M14 5v9H2V7h1.116l.224-.837.966.259L4.151 7h.965l.224-.837.966.259L6.151 7h.965l.224-.837.966.259L8.151 7h1.073l.536-2Zm-1 8V6h-2.473l-1.875 7ZM3 8v5h1v-2h2v2h1.616l1.34-5Z"/></symbol><symbol id="ntr1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="30" y="20" width="264" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="30" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr1-i0" x="35" y="25" width="16" height="16"/><text x="64" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Prefill Worker</text><g><use href="#ntr1-i1" x="59.0" y="62" width="34" height="34"/><text x="76" y="114" font-size="13" fill="#3a3340" text-anchor="middle">GPU</text></g><text x="200" y="70" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU Memory의 KV Block</text><rect x="126" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="164" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="202" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="240" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><path d="M200 108 V144" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="146" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="164" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">KV Connector</text><text x="162" y="180" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 목록과 Metadata</text><path d="M162 188 V200" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="200" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="218" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">NIXL</text><text x="162" y="234" font-size="12" fill="#7d5fa3" text-anchor="middle">Memory 등록, 읽기, 쓰기</text><path d="M162 242 V254" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="254" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">UCX</text><text x="162" y="288" font-size="12" fill="#7d5fa3" text-anchor="middle">Transport 선택</text><rect x="466" y="20" width="264" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="466" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr1-i0" x="471" y="25" width="16" height="16"/><text x="500" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Decode Worker</text><g><use href="#ntr1-i1" x="671.0" y="62" width="34" height="34"/><text x="688" y="114" font-size="13" fill="#3a3340" text-anchor="middle">GPU</text></g><text x="560" y="70" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU Memory의 KV Block</text><rect x="486" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="524" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="562" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="600" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><path d="M560 108 V144" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="146" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="164" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">KV Connector</text><text x="598" y="180" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 목록과 Metadata</text><path d="M598 188 V200" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="200" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="218" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">NIXL</text><text x="598" y="234" font-size="12" fill="#7d5fa3" text-anchor="middle">Memory 등록, 읽기, 쓰기</text><path d="M598 242 V254" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="254" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">UCX</text><text x="598" y="288" font-size="12" fill="#7d5fa3" text-anchor="middle">Transport 선택</text><path d="M276 92 H482" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr1-a)"/><text x="380" y="84" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">Prompt KV</text><path d="M262 275 H498" stroke="#ffffff" stroke-width="6"/><path d="M262 275 H498" stroke="#7266bc" stroke-width="2.2" stroke-dasharray="7 4"/><text x="380" y="266" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">Transport</text><text x="380" y="294" font-size="12.5" fill="#3a3340" text-anchor="middle">CUDA IPC, RDMA 또는 TCP</text></g></svg>
+<figcaption>KV 전송 하나 아래의 Connector와 NIXL과 UCX</figcaption>
+</figure>
+
+        <h2 id="pull-push">Pull과 Push<a class="anchor" href="#pull-push" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Pull에서는 Decode Worker가 Prefill Worker에서 Block을 읽습니다.
+        vLLM의 기본 NIXL Connector가 이 방식이고 정식 이름은 <code>NixlPullConnector</code>입니다.</p>
+
+        <p>Push에서는 Prefill Worker가 Decode Worker가 예약한 Memory에 Block을 씁니다.
+        vLLM에는 이를 위한 <code>NixlPushConnector</code>가 있습니다.
+        SGLang에서는 Decode Server가 목적지 Slot을 예약하고 Prefill Server의 전송 Worker가 그곳에 KV를 씁니다.</p>
+
+        <p>어느 쪽이든 Data는 같은 방향으로 움직입니다.
+        원본과 목적지 Memory는 복사가 끝날 때까지 모두 유효해야 합니다.
+        달라지는 것은 어느 쪽이 복사를 시작하는지와 상대가 끝났음을 어떻게 아는지입니다.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 292" role="img" aria-labelledby="ntr2-t ntr2-d" class="figure-svg"><title id="ntr2-t">Pull과 Push KV 전송</title><desc id="ntr2-d">위: Pull에서는 Decode Worker가 Prefill Worker의 Block을 읽습니다. 아래: Push에서는 Prefill Worker가 Decode Worker가 예약한 Slot에 Block을 씁니다. 점은 복사를 시작하는 쪽을 표시합니다.</desc><defs><marker id="ntr2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ntr2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m6.854 1.854-.708-.708L2.793 4.5l3.353 3.354.708-.708L4.707 5H12V4H4.707zM4 11h7.293L9.146 8.854l.708-.708 3.353 3.354-3.353 3.354-.708-.708L11.293 12H4z"/></symbol><symbol id="ntr2-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="110" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Pull</text><g><use href="#ntr2-i1" x="123.0" y="38" width="34" height="34"/><text x="140" y="90" font-size="13" fill="#3a3340" text-anchor="middle">Prefill</text></g><g><use href="#ntr2-i1" x="603.0" y="38" width="34" height="34"/><text x="620" y="90" font-size="13" fill="#3a3340" text-anchor="middle">Decode</text></g><rect x="200" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="474" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="230" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="504" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="260" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="534" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><text x="519" y="90" font-size="12" fill="#7d5fa3" text-anchor="middle">예약한 KV Slot</text><path d="M294 60 H468" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr2-a)"/><text x="381" y="52" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">KV Data</text><circle cx="652.4" cy="86" r="6" fill="#7266bc"/><text x="620" y="112" font-size="12.5" fill="#3a3340" text-anchor="middle">Decode가 읽기를 냄</text><rect x="20" y="146" width="720" height="110" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="146" width="26" height="26" fill="#326ce5"/><use href="#ntr2-i0" x="25" y="151" width="16" height="16"/><text x="54" y="164" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Push</text><g><use href="#ntr2-i1" x="123.0" y="164" width="34" height="34"/><text x="140" y="216" font-size="13" fill="#3a3340" text-anchor="middle">Prefill</text></g><g><use href="#ntr2-i1" x="603.0" y="164" width="34" height="34"/><text x="620" y="216" font-size="13" fill="#3a3340" text-anchor="middle">Decode</text></g><rect x="200" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="474" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="230" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="504" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="260" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="534" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><text x="519" y="216" font-size="12" fill="#7d5fa3" text-anchor="middle">예약한 KV Slot</text><path d="M294 186 H468" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr2-a)"/><text x="381" y="178" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">KV Data</text><circle cx="175.8" cy="212" r="6" fill="#7266bc"/><text x="140" y="238" font-size="12.5" fill="#3a3340" text-anchor="middle">Prefill이 쓰기를 냄</text><circle cx="567" cy="277" r="7" fill="#7266bc" stroke="#ffffff" stroke-width="2"/><text x="584" y="282" font-size="12.5" fill="#3a3340" text-anchor="start">복사를 시작하는 쪽</text></g></svg>
+<figcaption>Pull과 Push는 같은 Block을 옮기고 복사를 누가 시작하는지가 다름</figcaption>
+</figure>
+
+        <h2 id="lease">Lease와 Heartbeat<a class="anchor" href="#lease" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Pull에서는 Decode가 무언가를 읽기 전에 Prefill Worker가 자기 몫을 끝냅니다.
+        Prefill Worker는 읽기가 끝날 때까지 Block을 잡아 두어야 합니다.
+        Decode가 끝내 오지 않으면 Block이 영원히 남아서는 안 됩니다.</p>
+
+        <p>vLLM의 Pull Connector는 Lease 아래 Block을 잡아 둡니다.
+        요청이 Decode 대기열에서 기다리는 동안 Decode가 보낸 Heartbeat가 Lease를 늘립니다.
+        읽기 완료 알림이 Lease를 끝냅니다.
+        Lease가 만료되기 전에 둘 다 오지 않으면 Block이 해제됩니다(사용 안내의 <code>kv_lease_duration</code>).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 222" role="img" aria-labelledby="ntr3-t ntr3-d" class="figure-svg"><title id="ntr3-t">Pull에서 생산자 Lease와 소비자 Heartbeat</title><desc id="ntr3-d">Prefill이 Lease 아래 KV Block을 잡아 둡니다. 요청이 Decode 대기열에서 기다리는 동안 Heartbeat가 Lease를 늘립니다. Decode가 Block을 읽고 읽기 완료 알림을 받은 Prefill이 Block을 해제합니다.</desc><defs><marker id="ntr3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><path d="M130 22 H716" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#ntr3-a)"/><text x="130" y="16" font-size="12" fill="#7d5fa3" text-anchor="start">시간</text><text x="118" y="76" font-size="12.5" fill="#7d5fa3" text-anchor="end">Prefill</text><text x="118" y="196" font-size="12.5" fill="#7d5fa3" text-anchor="end">Decode</text><path d="M130 70 H720 M130 190 H720" stroke="#ece3f7" stroke-width="1.2"/><g data-s="1"><rect x="140" y="54" width="70" height="32" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="175.0" y="74.5" font-size="12.5" fill="#3a3340" text-anchor="middle">KV</text><rect x="214" y="60" width="256" height="20" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="330" y="74" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">Lease</text><g data-badge="1"><circle cx="362.0" cy="70" r="9" fill="#5b2a86"/><text x="362.0" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M470 52 V88" stroke="#7d5fa3" stroke-width="1.4"/><text x="470" y="46" font-size="12" fill="#7d5fa3" text-anchor="middle">원래 만료 시점</text></g><g data-s="2"><rect x="150" y="174" width="200" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="250.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">대기 중</text><path d="M230 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:100"/><path d="M280 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:400"/><path d="M330 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:700"/><text x="222" y="132" font-size="12" fill="#7266bc" text-anchor="end">Heartbeat</text><g data-badge="2"><circle cx="152.2" cy="128" r="9" fill="#5b2a86"/><text x="152.2" y="132" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="470" y="60" width="200" height="20" fill="#deddf2" stroke="#7266bc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="525" y="74" font-size="12" fill="#7266bc" text-anchor="middle">연장</text></g><g data-s="3"><rect x="360" y="174" width="220" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="470.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">KV 읽는 중</text><path d="M440 82 V170" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="3:100"/><text x="448" y="124" font-size="12" fill="#7266bc" text-anchor="start">KV 읽기</text><g data-badge="3"><circle cx="506.64" cy="120" r="9" fill="#5b2a86"/><text x="506.64" y="124" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M580 52 V88" stroke="#7266bc" stroke-width="2.4"/><text x="588" y="46" font-size="12" fill="#3a3340" text-anchor="start" font-weight="600">Block 해제</text><path d="M580 172 V92" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="4:100"/><g data-badge="4"><circle cx="596" cy="132" r="9" fill="#5b2a86"/><text x="596" y="136" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="610" y="136" font-size="12" fill="#7266bc" text-anchor="start">읽기 완료</text><rect x="588" y="174" width="132" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="654.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Decode 중</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Prefill이 끝나고 Lease 아래 KV Block을 잡아 둡니다.</span></li><li><span>요청이 Decode 대기열에서 기다립니다.<br>Heartbeat가 Lease를 늘립니다.</span></li><li><span>Decode가 Prefill에서 Block을 읽습니다.</span></li><li><span>읽기 완료 알림이 Prefill에 닿고 Prefill이 Block을 해제합니다.<br>Decode가 답을 생성합니다.</span></li></ol>
+<figcaption>Prefill은 읽기가 끝나거나 Lease가 만료될 때까지 Block을 잡아 둠</figcaption>
+</figure>
+
+        <p>확인 순서가 중요합니다.
+        vLLM Issue #72865에서 Worker는 알림을 확인하기 전에 만료된 Lease를 회수했습니다.
+        그 Lease에 이미 대기 중이던 Heartbeat는 너무 늦게 처리되었습니다.
+        요청은 전송 완료로 보고되었고 Decode가 아직 읽을 수 있는 동안 Block이 해제될 수 있었습니다.
+        PR #72888의 수정은 알림을 먼저 확인하고 제 회귀 Test도 그 PR에 들어갔습니다.</p>
+
+        <h2 id="transport">Transport 설정과 한도<a class="anchor" href="#transport" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Pull은 원격 읽기이고 Push는 원격 쓰기입니다.
+        Transport는 두 가지를 다르게 다룰 수 있습니다.
+        vLLM Issue #52607에서는 RDMA가 없는 Node 하나에서 Pull이 Push보다 약 100배 느리다고 보고되었습니다.
+        저는 NIXL 1.5.2로 A10G 하나에서 Prefill과 Decode를 두 Process로 돌렸습니다.
+        GET Zero-copy는 원격 읽기가 별도 중간 복사 없이 상대 GPU Memory에서 바로 복사하게 합니다.
+        <code>UCX_CUDA_IPC_ENABLE_GET_ZCOPY=on</code>을 두자 4000 Token Prompt의 응답 시간 중앙값이 1.798s에서 0.199s로 줄었습니다.
+        Push는 0.197s였습니다.
+        이것은 GPU 하나 위의 두 Process이고 다중 Node 결과가 아닙니다.</p>
+
+        <p>전송 경로의 한도도 요청을 실패시킬 수 있습니다.
+        Mooncake Issue #5585에서는 Burst 뒤 TCP로 보낸 모든 요청이 실패했습니다.
+        CPU Loopback에서 0.3.13.post1 Wheel은 Peer당 대기 중인 전송과 대기 중인 수락을 1024로 제한했습니다.
+        0.3.14 Version은 기본값을 65535로 올렸습니다.</p>
+
+        <h2 id="room">전송과 요청의 연결<a class="anchor" href="#room" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>양쪽은 전송이 어느 요청의 것인지 합의해야 합니다.
+        SGLang은 Bootstrap Room이라는 번호로 한 요청의 Prefill 쪽과 Decode 쪽을 짝짓습니다.
+        SGLang Issue #51980에서는 두 번째 요청이 살아 있는 Room을 재사용했고 그 Decode가 첫 요청의 출력을 HTTP 200으로 돌려주었습니다.
+        Commit 단계는 Decode가 Room으로 도착한 것을 자기 요청의 출력으로 받아들이는 지점입니다.
+        저는 CPU에서 Commit 단계를 재현했습니다.
+        Commit 시점의 확인은 Room 하나뿐이었습니다.</p>
+
+        <p>PR #52056은 Room을 요청 입력의 Fingerprint에 묶습니다.
+        Fingerprint는 그 입력으로 계산한 짧은 값입니다.
+        Decode 쪽은 Fingerprint가 자기 요청과 맞지 않는 전송을 거절합니다.
+        제 Review는 Fingerprint에 입력을 더했고 주인 대신 중복 송신자만 실패시키게 했습니다.</p>
+
+        <h2 id="boundary">마지막 Prompt Token<a class="anchor" href="#boundary" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Token을 Sampling하려면 마지막 위치에 대한 Model의 출력 점수가 필요하고 KV만으로는 그 점수가 없습니다.
+        그래서 여기서 설명하는 vLLM 경로에서는 Decode Worker가 첫 출력 Token을 Sampling하려고 마지막 Prompt Token을 다시 계산합니다.
+        N을 Prompt 길이라고 하면 위치는 0부터 N − 1까지입니다.
+        <a href="sliding-window-attention.html">Sliding Window Attention</a>에서 위치 N − 1의 재계산은 N − 1에서 끝나는 Window를 읽습니다.
+        Prefill이 N개 위치를 모두 넘기면 Decode 쪽은 Window를 위치 N에 맞춰 배치합니다.
+        Window가 4이면 N − 1의 재계산은 위치 N − 4가 필요하고 N에 맞춘 Window는 N − 3에서 시작합니다.
+        그러면 어떤 Prompt 길이에서는 N − 4를 담은 Block이 너무 일찍 버려집니다.
+        열려 있는 vLLM PR #65584는 Sliding Window Group에서 Prefill이 N − 1개 Token만 넘기자고 제안합니다.
+        그것이 위치 0부터 N − 2이고 Decode가 위치 N − 1을 다시 계산합니다.
+        양방향 전송에서는 Prefill Worker도 Decode Worker에서 KV를 다시 읽을 수 있습니다.
+        저는 그 역방향 Pull에도 같은 1 Token 상한을 더했습니다.</p>
+
+        <p>Cache된 Token 수도 전송에 따라 달라집니다.
+        응답은 Prompt Token 중 몇 개가 Cache에서 왔는지 알려 줍니다.
+        llm-d의 Offloading Connector에서는 Decode Pod가 Prefill이 저장한 Prompt Block을 가져와 Cache된 것으로 셉니다.
+        그 수에는 Prefill이 방금 계산한 KV가 들어 있어 Prefix Cache Hit가 아닙니다.
+        병합된 제 변경은 Client에 가는 응답이 Prefill Pod의 수를 알리게 합니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-nixl-pull-get-zcopy-a10g.html">A10G 한 대에서 vLLM NIXL Pull 전송 24회의 총 소요 시간을 23.9s에서 0.164s로 줄인 UCX Flag</a></li>
+          <li><a href="../open-source/vllm-nixl-queued-heartbeat-test.html">vLLM이 Lease를 회수한 뒤에야 NIXL Heartbeat를 처리하던 문제의 회귀 Test</a></li>
+          <li><a href="../open-source/mooncake-tcp-burst-admission-limits.html">CPU Loopback에서 재현해 Peer당 Admission 한도와 연결한 Mooncake의 TCP Burst 실패</a></li>
+          <li><a href="../open-source/sglang-bootstrap-room-commit-repro.html">살아 있는 Bootstrap Room을 재사용한 SGLang Decode가 다른 요청의 첫 Token을 Commit하는 것을 CPU로 재현</a></li>
+          <li><a href="../open-source/sglang-bootstrap-room-binding-review.html">SGLang Bootstrap Room 수정을 CPU로 Review해 빈틈 네 개를 찾았고 제 Commit 다섯 개가 PR에 들어감</a></li>
+          <li><a href="../open-source/vllm-swa-backoff-reverse-pull-cap.html">main에서 실행되지 않고 Reverse Pull에서도 Block을 잃은 vLLM의 Sliding Window P/D Backoff</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">decode의 Cache 적중 수를 보고하던 llm-d P2P Connector</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

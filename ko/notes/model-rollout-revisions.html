@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>단계적 Model Rollout과 Rollback | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/model-rollout-revisions.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/model-rollout-revisions.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/model-rollout-revisions.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/model-rollout-revisions.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/model-rollout-revisions.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Model의 Traffic을 가중치 단계에 따라 새 Revision으로 옮기고 모든 Gateway Replica의 집계로 단계를 판정하며 무엇을 처리하는지 증명한 Revision으로만 Rollback하는 방식." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="단계적 Model Rollout과 Rollback" />
+  <meta property="og:description" content="Model의 Traffic을 가중치 단계에 따라 새 Revision으로 옮기고 모든 Gateway Replica의 집계로 단계를 판정하며 무엇을 처리하는지 증명한 Revision으로만 Rollback하는 방식." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/model-rollout-revisions.html", "ko": "model-rollout-revisions.html", "ja": "../../ja/notes/model-rollout-revisions.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>단계적 Model Rollout과 Rollback</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="model-rollout-revisions"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#parts">Rollout의 구성 요소</a></li>
+            <li><a href="#steps">가중치 단계</a></li>
+            <li><a href="#verdict">단계 판정</a></li>
+            <li><a href="#rollback">검증된 Revision으로의 Rollback</a></li>
+            <li><a href="#identity">Workload Revision 이력</a></li>
+            <li><a href="#sessions">Revision을 넘나드는 Session</a></li>
+            <li><a href="#misconceptions">흔한 오해</a></li>
+            <li><a href="#used">쓰이는 곳</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>단계적 Rollout은 Model의 Traffic을 옛 Revision에서 새 Revision으로 가중치 단계에 따라 옮깁니다. 단계마다 결과로 판정하고 새 Revision이 실패하면 Traffic을 되돌립니다.</strong></p>
+
+        <p>Model Server의 Replica를 한꺼번에 모두 바꾸면 모든 요청이 새 Version을 거칩니다.
+        새 Model이나 Serving 설정에 결함이 있으면 누군가 알아챌 때까지 모든 요청이 그 결함에 노출됩니다.</p>
+
+        <p>단계적 Rollout은 새 Version을 옛 Version 옆에서 함께 돌립니다.
+        먼저 새 Version에 요청의 작은 몫을 보내고 그 몫이 문제없이 동작한 뒤에만 몫을 늘립니다.
+        그 몫이 실패하면 동작이 확인된 Version으로 Traffic을 돌려보냅니다.
+        수동 승격처럼 다른 형태의 Progressive Delivery도 있습니다.
+        이 Note는 Model Server에 쓰는 가중치 단계 형태를 다룹니다.</p>
+
+        <h2 id="parts">Rollout의 구성 요소<a class="anchor" href="#parts" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Rollout에는 네 낱말이 늘 나옵니다.</p>
+
+        <ul>
+          <li><strong>Artifact.</strong> Model Server가 읽어 들이는 File입니다. 한 Version의 Model 가중치가 흔한 예입니다. 두 Revision이 같은 Artifact를 읽어도 Serving 설정은 다를 수 있습니다.</li>
+          <li><strong>Revision.</strong> Workload Spec의 한 Version을 기록한 것입니다. Kubernetes Deployment는 Pod Template이 바뀔 때만 새 Revision을 만듭니다. Scale 변경은 Revision을 만들지 않습니다(<a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment">Kubernetes 문서</a>). StatefulSet과 LeaderWorkerSet은 적용한 Template을 ControllerRevision Object로 기록하고 그 이력을 일정 개수만 남깁니다.</li>
+          <li><strong>Replica.</strong> 한 Revision을 실행 중인 사본 하나입니다. 한 Revision에 Replica가 여럿일 수 있습니다.</li>
+          <li><strong>Routing된 요청.</strong> Gateway가 한 Revision으로 보낸 요청 하나입니다. Gateway는 요청마다 보낼 곳을 정합니다.</li>
+        </ul>
+
+        <p>지금 Traffic을 받는 Revision이 <strong>Stable</strong> Revision입니다.
+        새 Revision은 <strong>Candidate</strong>입니다.
+        <strong>가중치</strong>는 Gateway가 Model의 요청 가운데 Candidate로 보내는 몫입니다.
+        Rollout 동안에는 두 Revision이 모두 Traffic을 받습니다.
+        마지막 단계가 통과하면 Candidate가 새 Stable Revision이 되고 옛 Revision은 지워도 됩니다.</p>
+
+<figure class="diagram">
+<div class="diagram-scroll" tabindex="0" role="region" aria-label="Scroll 가능한 도해">
+<svg viewBox="-2 -2 784 332" role="img" aria-labelledby="mr1ko-t mr1ko-d" class="figure-svg"><title id="mr1ko-t">단계적 Model Rollout의 구성 요소</title><desc id="mr1ko-d">Client가 Gateway Replica 두 개로 요청을 보냅니다. 두 Replica는 같은 비율을 적용해 Model 요청의 90%는 Stable Revision r1으로 가고 10%는 Candidate Revision r2로 갑니다. 각 Revision의 Replica는 Model Artifact 하나를 읽어 들입니다. Release Driver가 Gateway가 적용할 가중치를 정합니다.</desc><defs><marker id="mr1ko-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="mr1ko-i0" viewBox="0 0 128 128"><g fill="#486bb3"><path d="M56.484 55.098c.37.27.82.43 1.31.43 1.2 0 2.18-.95 2.23-2.13l.05-.03.75-13.26c-.9.11-1.8.26-2.7.46-4.93 1.12-9.2 3.55-12.54 6.83l10.87 7.71.03-.01zM55.034 74.528a2.218 2.218 0 00-2.58-1.69l-.02-.03-13.05 2.21a26.15 26.15 0 0010.51 13.15l5.06-12.22-.04-.05c.17-.42.23-.89.12-1.37zM50.694 65.118c.44-.12.85-.38 1.16-.76.75-.94.62-2.29-.28-3.07l.01-.05-9.93-8.88a26.07 26.07 0 00-3.7 16.48l12.73-3.67.01-.05zM60.334 69.018l3.66 1.76 3.66-1.75.9-3.95-2.53-3.16h-4.06l-2.54 3.16zM67.934 53.348c.02.46.18.91.49 1.29.75.94 2.1 1.11 3.06.41l.04.02 10.8-7.66c-4.08-3.99-9.4-6.6-15.15-7.3l.75 13.24h.01zM75.514 72.778c-.17-.03-.34-.05-.51-.04-.29.01-.58.09-.85.22a2.23 2.23 0 00-1.08 2.89l-.02.02 5.11 12.34c4.93-3.14 8.61-7.83 10.54-13.24l-13.16-2.23-.03.04zM65.954 79.318a2.246 2.246 0 00-2.04-1.17c-.77.03-1.5.46-1.89 1.18h-.01l-6.42 11.6a26.16 26.16 0 0014.27.73c.88-.2 1.74-.44 2.57-.72l-6.43-11.63h-.05z"/><path d="M124.544 76.788l-10.44-45.33a8.012 8.012 0 00-4.37-5.43l-42.24-20.18a8.157 8.157 0 00-3.92-.78 8.15 8.15 0 00-3.1.78l-42.24 20.18a8.055 8.055 0 00-4.37 5.43l-10.41 45.34a7.92 7.92 0 001.1 6.14c.14.22.3.43.46.64l29.24 36.35a8.087 8.087 0 006.32 3.01l46.89-.01c2.46 0 4.78-1.11 6.32-3.01l29.23-36.36a7.981 7.981 0 001.53-6.77zm-16.07-.55c-.31 1.35-1.76 2.17-3.26 1.85-.01 0-.03 0-.04-.01-.02 0-.03-.01-.05-.02-.21-.05-.47-.09-.65-.14-.86-.23-1.49-.58-2.27-.88-1.67-.6-3.06-1.1-4.41-1.3-.69-.05-1.04.27-1.42.52-.18-.04-.75-.14-1.08-.19-2.42 7.61-7.58 14.21-14.57 18.33.12.29.33.91.42 1.02-.16.43-.4.83-.19 1.49.49 1.27 1.28 2.52 2.24 4.01.46.69.94 1.22 1.36 2.02.1.19.23.48.33.68.65 1.39.17 2.99-1.08 3.59-1.26.61-2.82-.03-3.5-1.43-.1-.2-.23-.46-.31-.65-.36-.82-.48-1.52-.73-2.32-.57-1.68-1.05-3.07-1.73-4.25-.39-.57-.86-.64-1.29-.78-.08-.14-.38-.69-.54-.97-1.4.53-2.84.97-4.34 1.31-6.56 1.49-13.13.89-18.99-1.37l-.57 1.04c-.43.11-.84.23-1.09.53-.92 1.1-1.29 2.86-1.96 4.54-.25.79-.37 1.5-.73 2.32-.08.19-.22.45-.31.64v.01l-.01.01c-.67 1.39-2.23 2.03-3.49 1.43-1.25-.6-1.72-2.2-1.08-3.59.1-.2.22-.49.32-.68.42-.79.89-1.33 1.36-2.02.96-1.5 1.8-2.84 2.29-4.11.12-.42-.06-1-.22-1.43l.46-1.1c-6.73-3.99-12.04-10.34-14.58-18.21l-1.1.19c-.3-.17-.89-.56-1.45-.51-1.35.2-2.74.7-4.41 1.3-.78.3-1.4.64-2.27.87-.18.05-.44.1-.65.15-.02 0-.03.01-.05.02-.01 0-.03 0-.04.01-1.5.32-2.95-.5-3.26-1.85-.31-1.35.65-2.72 2.14-3.08.01 0 .03-.01.04-.01.01 0 .01 0 .02-.01.21-.05.48-.12.68-.16.88-.17 1.6-.13 2.43-.19 1.77-.19 3.23-.34 4.53-.75.41-.17.81-.74 1.09-1.1l1.06-.31c-1.19-8.22.82-16.28 5.16-22.81l-.81-.72c-.05-.32-.12-1.04-.51-1.46-.99-.93-2.25-1.71-3.76-2.64-.72-.42-1.38-.69-2.1-1.23-.15-.11-.36-.29-.52-.42-.01-.01-.03-.02-.04-.03-1.21-.97-1.49-2.64-.62-3.73.49-.61 1.24-.92 2.01-.89.6.02 1.23.24 1.76.66.17.14.41.32.56.45.68.58 1.09 1.16 1.66 1.77 1.25 1.27 2.28 2.32 3.41 3.08.59.35 1.05.21 1.5.15.15.11.63.46.91.65 4.3-4.57 9.96-7.95 16.52-9.44 1.53-.35 3.05-.58 4.57-.7l.06-1.07c.34-.33.71-.79.82-1.31.11-1.36-.07-2.82-.28-4.59-.12-.82-.31-1.51-.35-2.4-.01-.18 0-.44.01-.65 0-.02-.01-.05-.01-.07 0-1.55 1.13-2.81 2.53-2.81s2.53 1.26 2.53 2.81c0 .22.01.52.01.72-.03.89-.23 1.58-.35 2.4-.21 1.76-.4 3.23-.29 4.59.1.68.5.95.83 1.26.01.18.04.79.06 1.13 8.04.71 15.5 4.39 20.99 10.14l.96-.69c.33.02 1.04.12 1.53-.17 1.13-.76 2.16-1.82 3.41-3.08.57-.61.99-1.18 1.67-1.77.15-.13.39-.31.56-.45 1.21-.97 2.9-.86 3.77.23s.59 2.76-.62 3.73c-.17.14-.39.33-.56.45-.72.53-1.38.8-2.1 1.23-1.51.93-2.77 1.71-3.76 2.64-.47.5-.43.98-.48 1.43-.14.13-.63.57-.9.8a32.75 32.75 0 014.74 10.95c.92 3.99 1.06 7.97.53 11.8l1.02.3c.18.26.56.89 1.09 1.1 1.3.41 2.76.56 4.53.75.83.07 1.55.03 2.43.19.21.04.52.12.73.17 1.5.37 2.45 1.74 2.14 3.09z"/><path d="M86.274 52.358l-9.88 8.84.01.03c-.34.3-.6.7-.71 1.18-.27 1.17.44 2.33 1.58 2.65l.01.05 12.79 3.68c.27-2.76.11-5.62-.55-8.48-.66-2.89-1.77-5.56-3.25-7.95z"/></g></symbol><symbol id="mr1ko-i1" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M4.456 8h7.088l1.607 6H2.848ZM5 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697l-1.072-4ZM8 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 8 2"/></symbol><symbol id="mr1ko-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.642 9.939c-.337.426-.728.783-1.142 1.13-.414-.347-.805-.704-1.142-1.13-.391-.494-.858-1.241-.858-2.057C8.5 6.875 9.421 6 10.5 6s2 .875 2 1.882c0 .816-.467 1.563-.858 2.057M10.5 7c-.578 0-1 .477-1 .882 0 .464.283.983.642 1.437.124.157.249.295.358.408.109-.113.234-.251.358-.408.359-.454.642-.973.642-1.437 0-.405-.422-.882-1-.882"/><path fill="#ffffff" d="M14.5 1.779v10.568l-4.47 1.676L6 13.016l-4.5 1.125V3.11l4.53-1.133L10 3.466Zm-12 7.928v3.153l3.5-.875 3.97.992 3.53-1.323V3.222L10 4.534 5.97 3.023 2.5 3.89v4.403l1.5-1.5 2 2L6.793 8H8v1h-.793L6 10.207l-2-2Z"/></symbol><symbol id="mr1ko-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.642 9.939c-.337.426-.728.783-1.142 1.13-.414-.347-.805-.704-1.142-1.13-.391-.494-.858-1.241-.858-2.057C8.5 6.875 9.421 6 10.5 6s2 .875 2 1.882c0 .816-.467 1.563-.858 2.057M10.5 7c-.578 0-1 .477-1 .882 0 .464.283.983.642 1.437.124.157.249.295.358.408.109-.113.234-.251.358-.408.359-.454.642-.973.642-1.437 0-.405-.422-.882-1-.882"/><path fill="#4f5bd5" d="M14.5 1.779v10.568l-4.47 1.676L6 13.016l-4.5 1.125V3.11l4.53-1.133L10 3.466Zm-12 7.928v3.153l3.5-.875 3.97.992 3.53-1.323V3.222L10 4.534 5.97 3.023 2.5 3.89v4.403l1.5-1.5 2 2L6.793 8H8v1h-.793L6 10.207l-2-2Z"/></symbol><symbol id="mr1ko-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M5 2h3v2h6v1H8v2H5V5H2V4h3Zm3 6h3v2h3v1h-3v2H8v-2H2v-1h6ZM6 3v3h1V3Zm3 6v3h1V9Z"/></symbol><symbol id="mr1ko-i5" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 4a4 4 0 0 0-4 4v1.293l1.146-1.147.708.708L3.5 11.207 1.146 8.854l.708-.708L3 9.293V8a5 5 0 1 1 3.706 4.831l.258-.966Q7.46 11.998 8 12a4 4 0 0 0 0-8m.5 1v2.616l2.528.678-.259.966L7.5 8.384V5Z"/></symbol><symbol id="mr1ko-i6" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m8.001 1.072 6 3.464v6.928l-6 3.464-6-3.464V4.536Zm4.5 3.753-4.5-2.599-4.5 2.599 4.5 2.598Zm-4 8.66 4.5-2.598V5.691l-4.5 2.598Zm-1 0V8.289l-4.5-2.598v5.196Z"/></symbol><symbol id="mr1ko-i7" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="mr1ko-i7-defs13820" />
+  <sodipodi:namedview
+     id="mr1ko-i7-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="mr1ko-i7-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="mr1ko-i7-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="mr1ko-i7-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="mr1ko-i7-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="mr1ko-i7-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="mr1ko-i7-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="mr1ko-i7-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="mr1ko-i7-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="mr1ko-i7-path914" />
+    </g>
+  </g>
+</symbol><symbol id="mr1ko-i8" viewBox="0 0 16 16"><path fill="#ffffff" d="M8.293 2h3.414L14 4.293v3.414l-6.5 6.5L1.793 8.5Zm.414 1-5.5 5.5L7.5 12.793l5.5-5.5V4.707L11.293 3ZM9 5.5a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9 5.5m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="108" y="2" width="668" height="324" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><use href="#mr1ko-i0" x="112" y="5" width="20" height="20"/><text x="142" y="20" font-size="13" fill="#3a3340"><tspan font-weight="600">Kubernetes Cluster</tspan></text><g><use href="#mr1ko-i1" x="34.0" y="118" width="36" height="36"/><text x="52" y="172" font-size="13" fill="#3a3340" text-anchor="middle">Client</text></g><rect x="128" y="40" width="156" height="196" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="128" y="40" width="26" height="26" fill="#326ce5"/><use href="#mr1ko-i2" x="133" y="45" width="16" height="16"/><text x="162" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">Gateway</tspan></text><g><use href="#mr1ko-i3" x="188.0" y="66" width="36" height="36"/><text x="206" y="120" font-size="13" fill="#3a3340" text-anchor="middle">Replica 1</text></g><g><use href="#mr1ko-i3" x="188.0" y="146" width="36" height="36"/><text x="206" y="200" font-size="13" fill="#3a3340" text-anchor="middle">Replica 2</text></g><path d="M74 130 C 130 130, 130 84, 184 84" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><path d="M74 142 C 130 142, 130 164, 184 164" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><g><use href="#mr1ko-i4" x="188.0" y="268" width="36" height="36"/><text x="206" y="322" font-size="13" fill="#3a3340" text-anchor="middle">Release Driver</text></g><path d="M206 264 V 242" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#mr1ko-a)"/><text x="214" y="257" font-size="12" fill="#3a3340" text-anchor="start">가중치 설정</text><rect x="420" y="40" width="340" height="120" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="420" y="40" width="26" height="26" fill="#326ce5"/><use href="#mr1ko-i5" x="425" y="45" width="16" height="16"/><text x="454" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">Stable Revision r1</tspan></text><g><use href="#mr1ko-i6" x="466.0" y="78" width="36" height="36"/><text x="484" y="132" font-size="13" fill="#3a3340" text-anchor="middle">Artifact A</text></g><path d="M512 96 H 566" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><text x="539" y="88" font-size="12" fill="#3a3340" text-anchor="middle">읽어 들임</text><rect x="570" y="70" width="176" height="80" rx="8" fill="#f4f7fe" stroke="#b9c9f2" stroke-width="1"/><g><use href="#mr1ko-i7" x="598.0" y="76" width="36" height="36"/><text x="616" y="130" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#mr1ko-i7" x="682.0" y="76" width="36" height="36"/><text x="700" y="130" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><rect x="420" y="180" width="340" height="120" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="420" y="180" width="26" height="26" fill="#326ce5"/><use href="#mr1ko-i8" x="425" y="185" width="16" height="16"/><text x="454" y="198" font-size="13" fill="#3a3340"><tspan font-weight="600">Candidate Revision r2</tspan></text><g><use href="#mr1ko-i6" x="466.0" y="218" width="36" height="36"/><text x="484" y="272" font-size="13" fill="#3a3340" text-anchor="middle">Artifact B</text></g><path d="M512 236 H 566" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><text x="539" y="228" font-size="12" fill="#3a3340" text-anchor="middle">읽어 들임</text><rect x="570" y="210" width="176" height="80" rx="8" fill="#f4f7fe" stroke="#b9c9f2" stroke-width="1"/><g><use href="#mr1ko-i7" x="598.0" y="216" width="36" height="36"/><text x="616" y="270" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><g><use href="#mr1ko-i7" x="682.0" y="216" width="36" height="36"/><text x="700" y="270" font-size="13" fill="#3a3340" text-anchor="middle">Replica</text></g><path d="M286 126 C 352 126, 352 100, 416 100" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><path d="M286 134 C 352 134, 352 240, 416 240" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr1ko-a)"/><text x="352" y="92" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">90%</text><text x="366" y="184" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">10%</text><text x="206" y="222" font-size="12" fill="#3a3340" text-anchor="middle">두 Replica가 같은 비율 적용</text></g></svg>
+</div>
+<figcaption>단계적 Model Rollout의 구성 요소(90%와 10% 분할은 예시)</figcaption>
+</figure>
+
+        <p>그림 1의 Release Driver는 Rollout을 진행하는 Program입니다.
+        Driver가 가중치를 정하고 Gateway가 그 가중치를 적용합니다.
+        이 Site의 가중치 단계 Release에서는 가중치를 Candidate에 저장하고 모든 Gateway Replica가 거기서 읽습니다.
+        Gateway Replica는 둘입니다. 그래서 각 Replica는 Traffic의 일부만 봅니다.
+        이 점은 단계를 판정할 때 중요합니다.</p>
+
+        <h2 id="steps">가중치 단계<a class="anchor" href="#steps" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Rollout 계획은 가중치와 단계별 관찰 시간을 적은 목록입니다.
+        Argo Rollouts는 이런 계획을 <code>setWeight</code>와 <code>pause</code> Step으로 씁니다(<a href="https://argoproj.github.io/argo-rollouts/features/canary/">Argo Rollouts 문서</a>).
+        Pause는 기다리기만 합니다.
+        결과 판정은 별도의 Analysis Step이 맡습니다.
+        Gateway API는 Route Rule 안의 상대 가중치로 Backend 사이에 Traffic을 나눕니다(<a href="https://gateway-api.sigs.k8s.io/guides/traffic-splitting/">Gateway API 안내서</a>).
+        Backend의 몫은 그 Backend의 가중치를 그 Rule의 가중치 합으로 나눈 값입니다.
+        가중치 90과 10이면 Candidate의 몫은 10 / (90 + 10) = 10%입니다.
+        이 Site의 Release Driver는 Argo Rollouts가 아닌 자체 Program입니다.</p>
+
+        <p>작은 예를 들어 보겠습니다.
+        계획은 가중치 10, 50, 100입니다.
+        Client는 초당 20개의 요청을 보냅니다.
+        가중치 10에서 Candidate는 초당 약 2개를 받고 Stable Revision은 약 18개를 받습니다.
+        Candidate가 모든 요청에 실패해도 단계를 판정하기 전에 실패하는 요청은 열에 하나 정도입니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 30 784 276" role="img" aria-labelledby="mr2ko-t mr2ko-d" class="figure-svg"><title id="mr2ko-t">단계마다 판정하는 가중치 단계</title><desc id="mr2ko-d">막대 세 개가 가중치 10, 50, 100에서 Candidate가 받는 Traffic 몫을 보여 줍니다. 단계마다 관찰한 뒤 판정합니다. 통과하면 다음 가중치로 가고 마지막 통과로 Rollout이 끝납니다. 실패하면 옛 Revision이 Artifact와 Replica 수 확인을 통과한 뒤 가중치 0으로 돌아갑니다. 근거 부족이면 Release가 멈춥니다.</desc><defs><marker id="mr2ko-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="mr2ko-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="mr2ko-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a5300"/></marker><marker id="mr2ko-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><symbol id="mr2ko-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m-.5 2h1v3.616l3.494.937-.259.966L7.5 8.384Z"/></symbol><symbol id="mr2ko-i1" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7.5 4V3h1v1H15v1h-2v2h2.152l-.804 3h-3.696l-.804-3H12V5H8.5v7H10v1H6v-1h1.5V5H4v2h2.152l-.804 3H1.652L.848 7H3V5H1V4ZM2.152 8l.268 1h2.16l.268-1Zm9 0 .268 1h2.16l.268-1Z"/></symbol><symbol id="mr2ko-i2" viewBox="0 0 16 16"><path fill="#1a7f37" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1a7f37" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="16" y="284" width="14" height="14" fill="#ef99ad"/><text x="38" y="296" font-size="12.5" fill="#3a3340" text-anchor="start">Stable Revision</text><rect x="200" y="284" width="14" height="14" fill="#7266bc"/><text x="222" y="296" font-size="12.5" fill="#3a3340" text-anchor="start">Candidate Revision</text><g data-s="1"><text x="86.0" y="52" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">가중치 10</text><rect x="16" y="62" width="126.0" height="26" fill="#ef99ad"/><rect x="142.0" y="62" width="14.0" height="26" fill="#7266bc"/><rect x="16" y="62" width="140" height="26" fill="none" stroke="#6b4a94" stroke-width="1"/><use href="#mr2ko-i0" x="75.0" y="96" width="22" height="22"/><text x="86.0" y="134" font-size="12" fill="#3a3340" text-anchor="middle">관찰</text><path d="M160 75 H 174" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr2ko-a)" data-draw="1:0"/><use href="#mr2ko-i1" x="177" y="62" width="26" height="26"/><text x="190" y="104" font-size="12" fill="#3a3340" text-anchor="middle">판정</text><path d="M206 75 H 266" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#mr2ko-g)" data-draw="1:400"/><text x="224" y="68" font-size="12" fill="#1a7f37" text-anchor="middle" font-weight="600">통과</text><g data-badge="1"><circle cx="150" cy="47" r="9" fill="#5b2a86"/><text x="150" y="51" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="340.0" y="52" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">가중치 50</text><rect x="270" y="62" width="70.0" height="26" fill="#ef99ad"/><rect x="340.0" y="62" width="70.0" height="26" fill="#7266bc"/><rect x="270" y="62" width="140" height="26" fill="none" stroke="#6b4a94" stroke-width="1"/><use href="#mr2ko-i0" x="329.0" y="96" width="22" height="22"/><text x="340.0" y="134" font-size="12" fill="#3a3340" text-anchor="middle">관찰</text><path d="M414 75 H 428" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr2ko-a)" data-draw="2:0"/><use href="#mr2ko-i1" x="431" y="62" width="26" height="26"/><text x="444" y="104" font-size="12" fill="#3a3340" text-anchor="middle">판정</text><path d="M460 75 H 520" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#mr2ko-g)" data-draw="2:600"/><text x="478" y="68" font-size="12" fill="#1a7f37" text-anchor="middle" font-weight="600">통과</text><text x="594.0" y="52" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">가중치 100</text><rect x="524.0" y="62" width="140.0" height="26" fill="#7266bc"/><rect x="524" y="62" width="140" height="26" fill="none" stroke="#6b4a94" stroke-width="1"/><use href="#mr2ko-i0" x="583.0" y="96" width="22" height="22"/><text x="594.0" y="134" font-size="12" fill="#3a3340" text-anchor="middle">관찰</text><path d="M668 75 H 682" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr2ko-a)" data-draw="2:900"/><use href="#mr2ko-i1" x="685" y="62" width="26" height="26"/><text x="698" y="104" font-size="12" fill="#3a3340" text-anchor="middle">판정</text><path d="M714 75 H 740" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#mr2ko-g)" data-draw="2:1300"/><use href="#mr2ko-i2" x="744" y="64" width="22" height="22"/><text x="755" y="104" font-size="12" fill="#1a7f37" text-anchor="middle" font-weight="600">완료</text><g data-badge="2"><circle cx="404" cy="47" r="9" fill="#5b2a86"/><text x="404" y="51" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><rect x="16" y="160" width="752" height="108" rx="8" fill="none" stroke="#b9c9f2" stroke-width="1" stroke-dasharray="5 4"/><text x="28" y="180" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">가능한 판정</text><use href="#mr2ko-i1" x="40" y="200" width="30" height="30"/><text x="55" y="250" font-size="12" fill="#3a3340" text-anchor="middle">판정</text><path d="M74 206 C 120 206, 120 196, 160 196" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#mr2ko-g)"/><text x="170" y="200" font-size="12.5" fill="#1a7f37" text-anchor="start" font-weight="600">통과</text><text x="300" y="200" font-size="12.5" fill="#3a3340" text-anchor="start">다음 가중치 또는 완료</text><path d="M74 215 H 160" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#mr2ko-r)"/><text x="170" y="219" font-size="12.5" fill="#cc0022" text-anchor="start" font-weight="600">실패</text><text x="300" y="219" font-size="12.5" fill="#3a3340" text-anchor="start">Artifact와 Replica 수 확인 뒤 가중치 0</text><path d="M74 224 C 120 224, 120 238, 160 238" fill="none" stroke="#8a5300" stroke-width="1.6" marker-end="url(#mr2ko-m)"/><text x="170" y="242" font-size="12.5" fill="#8a5300" text-anchor="start" font-weight="600">근거 부족</text><text x="300" y="242" font-size="12.5" fill="#3a3340" text-anchor="start">사람이 정할 때까지 이 가중치에서 멈춤</text><g data-badge="3"><circle cx="756" cy="172" r="9" fill="#5b2a86"/><text x="756" y="176" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Candidate는 가중치 10을 받고 Model 요청의 10%를 목표 몫으로 받습니다.<br>Driver는 관찰 시간 동안 집계를 확인할 때마다 실패를 선언할 수 있습니다.<br>통과에는 모든 Gateway Replica의 집계로 닫힌 단계가 필요합니다.</span></li><li><span>통과할 때마다 가중치가 다음 단계로 올라갑니다.<br>가중치 100 단계도 관찰하고 판정하며 그 통과로 Rollout이 끝납니다.</span></li><li><span>판정은 셋 중 하나입니다.<br>실패하면 옛 Revision이 Artifact와 Replica 수 확인을 통과한 뒤 가중치 0으로 Rollback합니다.<br>근거 부족이면 사람이 정할 때까지 Release가 그 가중치에서 멈춥니다.</span></li></ol>
+<figcaption>가중치 단계와 가능한 판정</figcaption>
+</figure>
+
+        <p>가중치는 목표이지 정확한 개수가 아닙니다.
+        이 Site의 가중치 단계 Release에서는 Gateway Process마다 Model과 단계별 Credit Counter를 둡니다.
+        요청이 올 때마다 각 Revision의 Credit에 그 Revision의 가중치를 더합니다.
+        Credit이 요청 하나 분량에 이른 Revision이 그 요청을 받고 Credit에서 요청 하나 분량을 뺍니다.
+        그래서 Process마다 Candidate가 받는 요청 수는 가중치와 요청 하나 이내로 차이 납니다.
+        Gateway Process가 둘이면 전체로는 Candidate가 자기 몫보다 요청 두 개를 더 받을 수 있습니다.</p>
+
+        <h2 id="verdict">단계 판정<a class="anchor" href="#verdict" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>단계마다 Release Driver는 세 판정 가운데 하나를 내립니다.</p>
+
+        <ul>
+          <li><strong>통과.</strong> 단계가 닫혔고 Candidate 요청이 충분히 끝났으며 실패가 허용 비율보다 적습니다. 가중치가 다음 단계로 올라갑니다. 마지막 단계 다음에는 Rollout이 끝납니다.</li>
+          <li><strong>실패.</strong> 실패가 허용 비율을 넘었습니다. 실패는 단계가 닫히기를 기다리지 않고 어느 확인 시점에서든 정할 수 있습니다. 그다음 Driver가 Rollback을 시작합니다.</li>
+          <li><strong>근거 부족.</strong> 나머지 두 판정을 정할 수 없습니다. 집계가 빠졌거나 끝난 요청이 너무 적을 수 있습니다. Release는 그 가중치에서 멈추고 사람을 기다립니다.</li>
+        </ul>
+
+        <p>세 번째 판정이 있는 이유는 빠진 Data가 결과가 아니기 때문입니다.
+        단계 도중 Gateway Replica가 재시작하면 그 단계의 집계가 사라집니다.
+        빠진 Data로 Rollback하면 근거 없이 Traffic을 옮기게 됩니다. 통과시키면 근거 없이 승격하게 됩니다.</p>
+
+        <p>집계는 모든 Gateway Replica에서 와야 합니다.
+        각 Replica는 자기 몫의 요청만 봤습니다.
+        통과는 모든 Replica가 단계를 닫은 뒤에만 판정합니다. 그래서 늦게 끝난 요청이 다음 단계의 몫으로 잡히지 않습니다.
+        실패는 더 일찍 판정할 수 있습니다. 이미 일어난 실패는 요청이 더 와도 없어지지 않기 때문입니다.</p>
+
+        <p>이 Site의 가중치 단계 Release 수치로 실패 규칙을 계산해 보겠습니다.
+        실패 수 × 1,000이 50 × max(끝난 Candidate 요청 수, 20)보다 크면 그 단계는 실패입니다.
+        즉 계획은 끝난 요청 1,000개당 실패 50개까지 허용합니다.
+        최솟값 20은 초반의 실패 하나만으로 단계가 실패하지 않게 합니다.
+        요청 5개가 끝났고 5개 모두 실패했다고 해 보겠습니다.
+        5 × 1,000 = 5,000과 50 × 20 = 1,000을 비교합니다.
+        5,000이 더 큽니다. 그래서 가중치 10에서 요청 20개를 기다리지 않고 바로 실패로 판정합니다.</p>
+
+        <p>더 엄격한 쪽은 통과 규칙입니다.
+        통과 규칙은 아직 끝나지 않은 요청을 실패로 셉니다.
+        어떤 요청은 빨리 끝나고 어떤 요청은 멈춰 있을 수 있습니다.
+        끝나지 않은 요청을 세면 빨리 끝난 요청만으로 단계가 통과하지 않습니다.</p>
+
+        <h2 id="rollback">검증된 Revision으로의 Rollback<a class="anchor" href="#rollback" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>실패 판정은 Rollback하겠다는 결정입니다.
+        Rollback 자체는 Candidate의 가중치를 0으로 되돌리는 일입니다.
+        Gateway가 변경을 적용하면 새 요청은 Stable Revision으로 갑니다.
+        이미 Candidate로 보낸 요청은 끝까지 실행됩니다.
+        Stable Revision이 아직 요청을 처리할 수 있어야만 안전합니다.</p>
+
+        <p>Kubernetes의 Ready 상태는 그것을 증명하지 않습니다.
+        Ready는 Pod가 Readiness Check를 통과했다는 뜻입니다.
+        어떤 Artifact를 처리하는지는 말해 주지 않습니다.
+        Traffic이 적은 동안 Autoscaler가 Stable Revision을 줄였을 수도 있습니다.</p>
+
+        <p>대신 각 Replica의 응답을 증명으로 씁니다.
+        Release Driver는 Stable Revision의 모든 Replica에게 어떤 Artifact를 처리하는지 묻습니다.
+        모든 Replica가 시작할 때 기록한 Artifact를 답하고 응답한 Replica 수가 시작할 때 이상이면 증명이 성립합니다.
+        이 확인은 Artifact와 Replica 수를 봅니다.
+        Stable Revision이 모든 Traffic을 감당할 처리량이 있는지는 증명하지 않습니다.
+        증명이 없으면 Release는 멈추고 증명이 올 때까지 Rollback은 보류됩니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 4 784 322" role="img" aria-labelledby="mr3ko-t mr3ko-d" class="figure-svg"><title id="mr3ko-t">실패한 Candidate와 검증된 Revision으로의 Rollback</title><desc id="mr3ko-d">Release Driver가 닫힌 단계의 집계를 두 Gateway Replica에서 읽고 실패로 판정합니다. Stable Revision의 각 Replica에 어떤 Artifact를 처리하는지 묻고 둘 다 Artifact A라고 답합니다. 이 증명이 있으면 Gateway에 가중치 0을 설정하고 모든 새 요청이 Stable Revision으로 갑니다.</desc><defs><marker id="mr3ko-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="mr3ko-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><marker id="mr3ko-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c9b8e8"/></marker><marker id="mr3ko-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a5300"/></marker><symbol id="mr3ko-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.642 9.939c-.337.426-.728.783-1.142 1.13-.414-.347-.805-.704-1.142-1.13-.391-.494-.858-1.241-.858-2.057C8.5 6.875 9.421 6 10.5 6s2 .875 2 1.882c0 .816-.467 1.563-.858 2.057M10.5 7c-.578 0-1 .477-1 .882 0 .464.283.983.642 1.437.124.157.249.295.358.408.109-.113.234-.251.358-.408.359-.454.642-.973.642-1.437 0-.405-.422-.882-1-.882"/><path fill="#ffffff" d="M14.5 1.779v10.568l-4.47 1.676L6 13.016l-4.5 1.125V3.11l4.53-1.133L10 3.466Zm-12 7.928v3.153l3.5-.875 3.97.992 3.53-1.323V3.222L10 4.534 5.97 3.023 2.5 3.89v4.403l1.5-1.5 2 2L6.793 8H8v1h-.793L6 10.207l-2-2Z"/></symbol><symbol id="mr3ko-i1" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.642 9.939c-.337.426-.728.783-1.142 1.13-.414-.347-.805-.704-1.142-1.13-.391-.494-.858-1.241-.858-2.057C8.5 6.875 9.421 6 10.5 6s2 .875 2 1.882c0 .816-.467 1.563-.858 2.057M10.5 7c-.578 0-1 .477-1 .882 0 .464.283.983.642 1.437.124.157.249.295.358.408.109-.113.234-.251.358-.408.359-.454.642-.973.642-1.437 0-.405-.422-.882-1-.882"/><path fill="#4f5bd5" d="M14.5 1.779v10.568l-4.47 1.676L6 13.016l-4.5 1.125V3.11l4.53-1.133L10 3.466Zm-12 7.928v3.153l3.5-.875 3.97.992 3.53-1.323V3.222L10 4.534 5.97 3.023 2.5 3.89v4.403l1.5-1.5 2 2L6.793 8H8v1h-.793L6 10.207l-2-2Z"/></symbol><symbol id="mr3ko-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 4a4 4 0 0 0-4 4v1.293l1.146-1.147.708.708L3.5 11.207 1.146 8.854l.708-.708L3 9.293V8a5 5 0 1 1 3.706 4.831l.258-.966Q7.46 11.998 8 12a4 4 0 0 0 0-8m.5 1v2.616l2.528.678-.259.966L7.5 8.384V5Z"/></symbol><symbol id="mr3ko-i3" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="mr3ko-i3-defs13820" />
+  <sodipodi:namedview
+     id="mr3ko-i3-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="mr3ko-i3-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="mr3ko-i3-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="mr3ko-i3-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="mr3ko-i3-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="mr3ko-i3-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="mr3ko-i3-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="mr3ko-i3-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="mr3ko-i3-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="mr3ko-i3-path914" />
+    </g>
+  </g>
+</symbol><symbol id="mr3ko-i4" viewBox="0 0 16 16"><path fill="#ffffff" d="M8.293 2h3.414L14 4.293v3.414l-6.5 6.5L1.793 8.5Zm.414 1-5.5 5.5L7.5 12.793l5.5-5.5V4.707L11.293 3ZM9 5.5a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9 5.5m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="mr3ko-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M5 2h3v2h6v1H8v2H5V5H2V4h3Zm3 6h3v2h3v1h-3v2H8v-2H2v-1h6ZM6 3v3h1V3Zm3 6v3h1V9Z"/></symbol><symbol id="mr3ko-i6" viewBox="0 0 16 16"><path fill="#1a7f37" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1a7f37" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="10" y="20" width="220" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="10" y="20" width="26" height="26" fill="#326ce5"/><use href="#mr3ko-i0" x="15" y="25" width="16" height="16"/><text x="44" y="38" font-size="13" fill="#3a3340"><tspan font-weight="600">Gateway</tspan></text><g><use href="#mr3ko-i1" x="52.0" y="56" width="36" height="36"/><text x="70" y="110" font-size="13" fill="#3a3340" text-anchor="middle">Replica 1</text><text x="70" y="126" font-size="11.5" fill="#8a8a8a" text-anchor="middle">단계별 집계</text></g><g><use href="#mr3ko-i1" x="152.0" y="56" width="36" height="36"/><text x="170" y="110" font-size="13" fill="#3a3340" text-anchor="middle">Replica 2</text><text x="170" y="126" font-size="11.5" fill="#8a8a8a" text-anchor="middle">단계별 집계</text></g><rect x="480" y="10" width="290" height="124" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="480" y="10" width="26" height="26" fill="#326ce5"/><use href="#mr3ko-i2" x="485" y="15" width="16" height="16"/><text x="514" y="28" font-size="13" fill="#3a3340"><tspan font-weight="600">Stable Revision</tspan></text><g><use href="#mr3ko-i3" x="552.0" y="46" width="36" height="36"/><text x="570" y="100" font-size="13" fill="#3a3340" text-anchor="middle">A 처리 중</text></g><g><use href="#mr3ko-i3" x="662.0" y="46" width="36" height="36"/><text x="680" y="100" font-size="13" fill="#3a3340" text-anchor="middle">A 처리 중</text></g><rect x="480" y="186" width="290" height="124" rx="4" fill="none" stroke="#c9b8e8" stroke-width="1.4"/><rect x="480" y="186" width="26" height="26" fill="#c9b8e8"/><use href="#mr3ko-i4" x="485" y="191" width="16" height="16"/><text x="514" y="204" font-size="13" fill="#3a3340"><tspan font-weight="600">Candidate Revision</tspan></text><g opacity="0.45"><g><use href="#mr3ko-i3" x="552.0" y="222" width="36" height="36"/><text x="570" y="276" font-size="13" fill="#3a3340" text-anchor="middle">B 처리 중</text></g><g><use href="#mr3ko-i3" x="662.0" y="222" width="36" height="36"/><text x="680" y="276" font-size="13" fill="#3a3340" text-anchor="middle">B 처리 중</text></g></g><path d="M232 60 H 476" fill="none" stroke="#c9b8e8" stroke-width="1.2" marker-end="url(#mr3ko-p)"/><g><use href="#mr3ko-i5" x="102.0" y="230" width="36" height="36"/><text x="120" y="284" font-size="13" fill="#3a3340" text-anchor="middle">Release Driver</text></g><g data-s="1"><path d="M60 172 C 60 232, 80 248, 98 248" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr3ko-a)" data-draw="1:0"/><path d="M180 172 C 180 232, 160 248, 142 248" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr3ko-a)" data-draw="1:300"/><g data-badge="1"><circle cx="36" cy="214" r="9" fill="#5b2a86"/><text x="36" y="218" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="60" y="292" width="120" height="24" rx="12" fill="#fde8ea" stroke="#cc0022" stroke-width="1.3"/><text x="120.0" y="308.5" font-size="12.5" fill="#cc0022" text-anchor="middle">판정: 실패</text></g><g data-s="2"><path d="M146 240 C 300 240, 330 112, 476 106" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#mr3ko-a)" data-draw="2:0"/><path d="M476 122 C 350 128, 320 256, 150 256" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#mr3ko-g)" data-draw="2:700"/><text x="322" y="176" font-size="12" fill="#3a3340" text-anchor="end">어떤 Artifact?</text><text x="352" y="214" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="600">Artifact A</text><text x="352" y="229" font-size="12" fill="#1a7f37" text-anchor="start">Replica 2개 중 2개</text><use href="#mr3ko-i6" x="590" y="44" width="18" height="18" data-pulse="2:600"/><use href="#mr3ko-i6" x="700" y="44" width="18" height="18" data-pulse="2:800"/><g data-badge="2"><circle cx="282" cy="154" r="9" fill="#5b2a86"/><text x="282" y="158" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="226" y="292" width="210" height="24" rx="12" fill="#fdf3e1" stroke="#8a5300" stroke-width="1.3"/><text x="331.0" y="308.5" font-size="12.5" fill="#8a5300" text-anchor="middle">증명 실패: Rollback 보류</text><path d="M184 304 H 222" fill="none" stroke="#8a5300" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#mr3ko-m)" data-draw="2:1000"/></g><g data-s="3"><path d="M120 224 V 178" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#mr3ko-a)" data-draw="3:0"/><text x="112" y="204" font-size="12" fill="#3a3340" text-anchor="end" font-weight="600">가중치 0</text><path d="M232 60 H 476" fill="none" stroke="#7266bc" stroke-width="2.6" marker-end="url(#mr3ko-a)" data-draw="3:500"/><text x="354" y="52" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">모든 새 요청</text><g data-badge="3"><circle cx="148" cy="192" r="9" fill="#5b2a86"/><text x="148" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><text x="625" y="302" font-size="12" fill="#3a3340" text-anchor="middle">새 요청 없음</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>이 예에서는 단계가 닫혔습니다.<br>각 Replica는 Traffic의 일부만 봤으므로 Driver는 두 Gateway Replica의 집계를 모두 읽습니다.<br>Candidate의 실패가 허용 비율을 넘어 판정은 실패입니다.</span></li><li><span>Driver가 Stable Revision의 각 Replica에 어떤 Artifact를 처리하는지 묻습니다.<br>두 Replica 모두 Artifact A라고 답합니다.<br>시작할 때 기록한 Artifact입니다.<br>응답이 없거나 다른 Artifact이거나 Replica가 시작할 때보다 적으면 증명이 실패합니다.<br>그러면 Release는 Rollback을 보류한 채 멈춥니다(주황 분기).</span></li><li><span>증명이 있으므로 Driver가 가중치 0을 설정합니다.<br>Gateway는 모든 새 요청을 Stable Revision으로 보내고 Candidate로는 보내지 않습니다.<br>이미 Candidate에 간 요청은 끝까지 실행됩니다.</span></li></ol>
+<figcaption>모든 Gateway Replica로 단계를 판정하고 검증된 Revision으로 Rollback <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0. Kubernetes icons (https://github.com/kubernetes/community) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>kind는 Machine 한 대의 Container 안에서 Kubernetes Cluster를 실행합니다.
+        이 Site의 kind 시연에서 모든 요청에 오류로 답한 Candidate는 첫 실패 응답 2.4초 뒤에 Traffic에서 빠졌습니다.
+        그동안 보낸 요청 57개 가운데 5개가 실패했습니다.
+        그 시연에서는 Candidate가 받은 요청이 모두 실패했습니다. 그래서 Candidate가 받는 요청 수의 상한이 곧 실패 수의 상한입니다.
+        상한은 시연 전에 57의 10%에 Credit Counter 때문에 Gateway Process마다 더 받을 수 있는 요청 하나를 더한 7.7로 정했습니다.
+        Engine은 Model 없이 일정한 속도로 답하는 CPU Stub이었습니다. 그래서 2.4초는 GPU 위의 실제 Engine에 대해 아무것도 말하지 않습니다.</p>
+
+        <h2 id="identity">Workload Revision 이력<a class="anchor" href="#identity" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Rollback이라는 낱말에는 두 번째 뜻이 있습니다.
+        위의 Rollback은 둘 다 실행 중인 Revision 사이에서 Traffic을 옮깁니다.
+        Workload Rollback은 같은 Workload에 예전 Template을 다시 적용합니다.</p>
+
+        <p>Pod Template은 Workload Spec 가운데 Pod를 기술하는 부분입니다.
+        LeaderWorkerSet(LWS) Controller는 Template으로 계산한 Key로 Revision을 찾습니다.
+        예전 Template으로 돌아가는 Rollback은 그 Key로 옛 Revision을 찾아 다시 써야 합니다.</p>
+
+        <p>LWS Controller는 한 경우에 그렇게 하지 못했습니다.
+        Update가 끝나기 전에 Template B에서 Template A로 Rollback하면 A의 ControllerRevision이 하나 더 생겼습니다.
+        두 사본은 같은 Data를 담고 있었습니다. 그래서 Workload는 올바른 Template을 유지했습니다.
+        그 뒤로 A의 Key를 조회할 때마다 Revision이 두 개 나와 오류가 기록됐습니다.
+        <a href="https://github.com/kubernetes-sigs/lws/pull/1341">병합된 수정</a>은 Data가 같은 기존 Revision을 다시 씁니다.
+        StatefulSet Controller는 같은 상황에서 이미 같은 Revision을 다시 쓰고 새 Revision 번호를 붙이고 있었습니다.</p>
+
+        <h2 id="sessions">Revision을 넘나드는 Session<a class="anchor" href="#sessions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Chat Session은 요청 여러 개를 연달아 보냅니다.
+        Server는 앞선 Turn의 KV를 <a href="prefix-cache.html">Prefix Cache</a>에 두고 다음 Turn에서 다시 계산하지 않을 수 있습니다.
+        그렇게 다시 쓰려면 다음 Turn이 그 항목을 아직 가진 Replica에 닿아야 합니다.</p>
+
+        <p>llm-d Router는 요청마다 현재 Revision 몫에 따라 Revision을 뽑습니다.
+        Revision Affinity를 설정하면 Session을 기준으로 뽑습니다(<a href="https://github.com/llm-d/llm-d-router/blob/main/pkg/epp/framework/plugins/requesthandling/screener/disaggregatedsetrollout/README.md">llm-d Router 문서</a>).
+        몫이 바뀌면 진행 중인 Session이 다른 Revision으로 옮겨 가 그 재사용을 잃을 수 있습니다.
+        <a href="https://github.com/llm-d/llm-d-router/pull/5496">병합된 변경</a>은 Session마다 쓰는 Revision을 기록하고 모든 Router Replica가 함께 쓰는 Table을 추가했습니다.
+        그 항목은 일정 시간 쓰이지 않으면 만료됩니다.
+        Table을 Routing에 연결하는 일은 별도 변경이었고 이 Note를 쓸 때 아직 열려 있었습니다.</p>
+
+        <h2 id="misconceptions">흔한 오해<a class="anchor" href="#misconceptions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><strong>Ready가 올바른 Model을 뜻하지는 않습니다.</strong> 잘못된 Artifact를 처리하는 Replica도 Readiness Check를 통과합니다.</li>
+          <li><strong>가중치는 정확한 몫이 아닙니다.</strong> 표본이 작고 Gateway Process가 여럿이면 관찰한 몫이 가중치 주변에서 흔들립니다.</li>
+          <li><strong>오류가 없다고 좋은 Candidate는 아닙니다.</strong> 오류만 보는 판정은 느린 Candidate나 틀린 답을 내는 Candidate를 통과시킵니다. 지연 시간과 품질에는 별도 규칙이 필요합니다.</li>
+          <li><strong>Rollback에도 비용이 듭니다.</strong> Traffic을 돌려받는 Replica는 Model을 읽어 들인 채 요청을 처리하고 있어야 합니다. Model을 다시 읽어 들이는 데 몇 분이 걸릴 수 있습니다.</li>
+          <li><strong>가중치 0은 진행 중인 요청을 멈추지 않습니다.</strong> 새 요청이 갈 곳만 바꿉니다.</li>
+        </ul>
+
+        <h2 id="used">쓰이는 곳<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/weighted-release-failing-candidate.html">첫 오류 2.4초 뒤 실패한 후보를 Traffic에서 뺀 가중치 단계 Release</a>: 가중치, 판정, 검증된 Rollback 전체.</li>
+          <li><a href="../open-source/lws-rollback-reuses-revision.html">Rollback하면 같은 Revision이 하나 더 생기던 LeaderWorkerSet</a>: Controller 안의 Revision 식별.</li>
+          <li><a href="../open-source/llm-d-router-shared-session-table.html">llm-d EPP Replica가 함께 쓰는 Session별 Revision 배정 Table</a>: Rollout 중의 Session.</li>
+          <li><a href="../writing/triton-vs-vllm-a10g-rollback.html">조건을 맞춰 다시 잰 Triton과 vLLM의 처리량 차이</a>: Model Version 하나를 내리고 다른 Version을 올리는 Rollback 확인.</li>
+          <li><a href="../writing/gpuaas-platform-architecture.html">GPU를 Tenant 자원으로 관리하는 GPUaaS Control Plane 구조</a>: Control Plane에서 Model Release가 놓이는 자리.</li>
+        </ul>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

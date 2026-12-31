@@ -91,8 +91,8 @@
           <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>vLLM の HF3FS KV Connector<ul><li><code>HF3FSKVConnector</code> とそのBackground保存 Thread</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>PreemptされたRequestのBlock Hashで保存されたPageに別のRequestの KV が格納されていた<ul><li>GPU Testで対象Requestのみを実行した参照値と比較して<span class="em-hot hl-bad">15 Page中14 Pageが不一致</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">Queueに入った保存TaskがPreemptionによって解放された後のBlockを収集していた</span><ul><li><code>Scheduler._preempt_request</code> は <code>request_finished</code> を呼び出さずにBlockを解放</li><li><code>handle_preemptions</code> は何も処理しない実装を継承</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>HF3FS 向けの <code>handle_preemptions</code><ul><li>PreemptされたRequestの保存Taskの gather を待機</li><li>3FS への書き込みとMetadataの確定は待機しない</li></ul></li><li>gather 開始後に保存が失敗した場合の保存Streamの Fencing</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>対象RequestのHashで保存された15 Pageの相対誤差<ul><li>最大1.2084 → <span class="em-hot hl-good">全15 Pageで0.0に減少</span></li></ul></li><li>約51回のPreemptionが発生するMock Clientでの待機時間<ul><li>gather のみを待機する修正版で1回の実行あたり25～29 ms</li></ul></li></ul></dd></div></dl>
         </details>
 
-        <p>vLLM の HF3FS ConnectorはBackground Thread で KV Blockを保存します。
-        PreemptionはRequestのBlockを即座に解放してその Thread の完了を待機しません。
+        <p>vLLM の HF3FS ConnectorはBackground Thread で <a href="../notes/kv-offloading.html">KV Blockを保存</a>します。
+        <a href="../notes/llm-serving-basics.html">Preemption</a>はRequestのBlockを即座に解放してその Thread の完了を待機しません。
         そのためQueueに残っていた保存Taskが同じStepですでに別のRequestに割り当てられたBlockをCopyする可能性がありました。
         PR #69271ではStepの実行前にConnectorがこれらのCopyの完了を待機するようにしました。</p>
 

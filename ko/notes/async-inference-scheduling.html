@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Async Scheduling | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/async-inference-scheduling.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/async-inference-scheduling.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/async-inference-scheduling.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/async-inference-scheduling.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/async-inference-scheduling.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="GPU가 현재 Step을 실행하는 동안 Engine은 CPU에서 다음 Step을 Schedule합니다. GPU가 덜 놀게 되는 대신 Scheduler는 앞 Step의 출력을 보기 전에 다음 Step을 정합니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Async Scheduling" />
+  <meta property="og:description" content="GPU가 현재 Step을 실행하는 동안 Engine은 CPU에서 다음 Step을 Schedule합니다. GPU가 덜 놀게 되는 대신 Scheduler는 앞 Step의 출력을 보기 전에 다음 Step을 정합니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/async-inference-scheduling.html", "ko": "async-inference-scheduling.html", "ja": "../../ja/notes/async-inference-scheduling.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Async Scheduling</h1>
+        <p class="article-date notranslate">2026년 12월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="async-inference-scheduling"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#overview">개요</a></li>
+            <li><a href="#loops">Sync Loop와 Async Loop</a></li>
+            <li><a href="#placeholders">Scheduler가 아직 못 본 Token</a></li>
+            <li><a href="#held">한 Step 더 붙잡히는 자원</a></li>
+            <li><a href="#tests">Sync Test가 Bug를 놓치는 까닭</a></li>
+            <li><a href="#misconception">흔한 오해</a></li>
+            <li><a href="#used">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>Engine의 Step마다 CPU 작업과 GPU 작업이 있습니다. Async Scheduling에서는 GPU가 Step N을 실행하는 동안 CPU가 Step N+1을 준비합니다. 그래서 Scheduler는 앞 Step의 출력을 보기 전에 다음 Step을 정합니다.</strong></p>
+
+        <p>추론 Engine의 Step 하나는 세 부분으로 이루어집니다.
+        먼저 CPU가 Step을 Schedule합니다.
+        어떤 요청을 넣을지와 각 요청이 <a href="scheduler-token-budget.html">Step Token Budget</a>에서 Token을 몇 개 가져갈지 정합니다.
+        다음으로 GPU가 그 Token으로 Model을 실행하고 Prefill을 마친 요청마다 출력 Token을 하나 뽑습니다.
+        마지막으로 CPU가 출력을 처리합니다.
+        새 Token을 붙이고 끝난 요청을 가려 Memory를 풀어 줍니다.</p>
+
+<figure class="diagram">
+<svg viewBox="-2 -2 788 254" role="img" aria-labelledby="nasy1-t nasy1-d" class="figure-svg"><title id="nasy1-t">Engine Step 1개의 세 부분</title><desc id="nasy1-d">CPU가 Step을 Schedule하고 GPU가 Model을 실행하며 CPU가 출력을 처리한 뒤 다음 Step을 Schedule합니다.</desc><defs><marker id="nasy1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nasy1-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nasy1-cpu" viewBox="0 0 16 16"><path fill="currentColor" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="nasy1-gpu-card" viewBox="0 0 16 16"><path fill="currentColor" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="nasy1-list-number" viewBox="0 0 16 16"><path fill="currentColor" d="M2 9h2a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3v1h1v-.01h1V14H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h1v-1H3v.01H2Zm12-4H7V4h7Zm0 7H7v-1h7ZM3 2h1.01v1H4v3h.01v1H3Z"/></symbol><symbol id="nasy1-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="16" y="16" width="390" height="226" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M20 16H42V42H16V20A4 4 0 0 1 20 16Z" fill="#326ce5"/><use href="#nasy1-cpu" x="21" y="21" width="16" height="16" color="#ffffff"/><text x="50" y="34" font-size="13" fill="#3a3340" font-weight="600">CPU</text><rect x="520" y="16" width="248" height="226" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M524 16H546V42H520V20A4 4 0 0 1 524 16Z" fill="#326ce5"/><use href="#nasy1-gpu-card" x="525" y="21" width="16" height="16" color="#ffffff"/><text x="554" y="34" font-size="13" fill="#3a3340" font-weight="600">GPU</text><use href="#nasy1-list-number" x="196" y="46" width="32" height="32" color="#7266bc"/><text x="212" y="96" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Schedule</text><text x="212" y="112" font-size="12.5" fill="#8a8a8a" text-anchor="middle">요청과 Token 선택</text><use href="#nasy1-inbox" x="196" y="146" width="32" height="32" color="#7266bc"/><text x="212" y="196" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">출력 처리</text><text x="212" y="212" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Token 추가와 끝난 요청 해제</text><use href="#nasy1-gpu-card" x="628" y="96" width="36" height="36" color="#7266bc"/><text x="646" y="152" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Model 실행</text><text x="646" y="168" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Forward Pass와 Sampling</text><path d="M234 62 C400 62 560 70 618 104" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nasy1-a)"/><path d="M618 124 C560 160 400 162 234 162" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nasy1-a)"/><path d="M190 164 C70 160 70 64 188 62" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nasy1-a)"/></g></svg>
+<figcaption>Engine Step 1개의 세 부분</figcaption>
+</figure>
+
+        <h2 id="loops">Sync Loop와 Async Loop<a class="anchor" href="#loops" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Sync Loop에서는 세 부분이 차례로 실행됩니다.
+        CPU가 출력을 처리하고 다음 Step을 Schedule하는 동안 GPU는 실행할 일이 없습니다.
+        vLLM 설정은 Async Scheduling을 이런 GPU 사용률의 빈틈을 피하는 방법으로 설명합니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L306-L309">config</a>).</p>
+
+        <p>Async Loop에서는 GPU가 Step N을 실행하는 동안 CPU가 Step N+1을 Schedule합니다.
+        Step N이 끝날 때 Step N+1이 준비되어 있으면 GPU는 바로 시작할 수 있습니다.
+        vLLM은 Pipeline Stage 하나에 최대 <code>async_scheduling_depth</code>개의 Batch를 띄워 둡니다.
+        기본값 2는 한 Step의 Host 작업을 다음 Step의 GPU 작업과 겹칩니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/config/scheduler.py#L311-L319">config</a>).
+        동시에 실행 중일 수 있는 Batch의 최대 수를 Scheduler Code는 <code>max_concurrent_batches</code>라고 부릅니다.
+        Pipeline Parallelism이 없는 Sync Loop에서는 1이고 Async Scheduling에서는 1보다 큽니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 316" role="img" aria-labelledby="nasy2-t nasy2-d" class="figure-svg"><title id="nasy2-t">Sync Engine Loop와 Async Engine Loop</title><desc id="nasy2-d">Sync Loop에서는 CPU가 출력을 처리하고 Schedule하는 동안 GPU가 기다립니다. Async Loop에서는 GPU가 Step 1을 실행하는 동안 CPU가 Step 2를 Schedule하고 GPU는 Step을 쉬지 않고 이어 실행합니다. Step 2는 Step 1의 출력을 알기 전에 정해집니다.</desc><defs><marker id="nasy2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nasy2-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker></defs><g font-family="Inter, sans-serif"><g data-s="1"><text x="100" y="76" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="700">Sync</text><g data-badge="1"><circle cx="30" cy="72" r="9" fill="#5b2a86"/><text x="30" y="76.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><text x="140" y="58" font-size="12" fill="#8a8a8a" text-anchor="end">CPU</text><text x="140" y="92" font-size="12" fill="#8a8a8a" text-anchor="end">GPU</text><rect x="150" y="40" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="169.0" y="58" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S1</text><rect x="190" y="74" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="249.0" y="92" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R1</text><rect x="310" y="40" width="38" height="26" rx="3" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="329.0" y="58" font-size="12" fill="#9a7fd1" text-anchor="middle" font-weight="600">O1</text><rect x="350" y="40" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="369.0" y="58" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S2</text><rect x="390" y="74" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="449.0" y="92" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R2</text><rect x="510" y="40" width="38" height="26" rx="3" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="529.0" y="58" font-size="12" fill="#9a7fd1" text-anchor="middle" font-weight="600">O2</text><rect x="550" y="40" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="569.0" y="58" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S3</text><rect x="590" y="74" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="649.0" y="92" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R3</text><rect x="150" y="74" width="38" height="26" rx="3" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="169.0" y="92" font-size="12" fill="#a58fe0" text-anchor="middle">유휴</text><rect x="310" y="74" width="78" height="26" rx="3" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="349.0" y="92" font-size="12" fill="#a58fe0" text-anchor="middle">유휴</text><rect x="510" y="74" width="78" height="26" rx="3" fill="none" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="549.0" y="92" font-size="12" fill="#a58fe0" text-anchor="middle">유휴</text></g><g data-s="2"><text x="100" y="176" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="700">Async</text><g data-badge="2"><circle cx="30" cy="172" r="9" fill="#5b2a86"/><text x="30" y="176.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="140" y="158" font-size="12" fill="#8a8a8a" text-anchor="end">CPU</text><text x="140" y="192" font-size="12" fill="#8a8a8a" text-anchor="end">GPU</text><rect x="150" y="140" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="169.0" y="158" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S1</text><rect x="190" y="140" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="209.0" y="158" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S2</text><rect x="190" y="174" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="249.0" y="192" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R1</text><rect x="310" y="174" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="369.0" y="192" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R2</text><rect x="430" y="174" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="489.0" y="192" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R3</text><rect x="550" y="174" width="118" height="26" rx="3" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="609.0" y="192" font-size="12" fill="#4f5bd5" text-anchor="middle" font-weight="600">R4</text><rect x="310" y="140" width="38" height="26" rx="3" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="329.0" y="158" font-size="12" fill="#9a7fd1" text-anchor="middle" font-weight="600">O1</text><rect x="350" y="140" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="369.0" y="158" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S3</text><rect x="430" y="140" width="38" height="26" rx="3" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="449.0" y="158" font-size="12" fill="#9a7fd1" text-anchor="middle" font-weight="600">O2</text><rect x="470" y="140" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="489.0" y="158" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S4</text><rect x="550" y="140" width="38" height="26" rx="3" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="569.0" y="158" font-size="12" fill="#9a7fd1" text-anchor="middle" font-weight="600">O3</text><rect x="590" y="140" width="38" height="26" rx="3" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="609.0" y="158" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">S5</text></g><g data-s="3"><rect x="189" y="138" width="41" height="30" rx="4" fill="none" stroke="#d42d76" stroke-width="2"/><rect x="309" y="138" width="41" height="30" rx="4" fill="none" stroke="#d42d76" stroke-width="2"/><path d="M310 126 V206" stroke="#d42d76" stroke-width="1.4" stroke-dasharray="4 3"/><text x="314" y="124" font-size="12" fill="#d42d76">O1 도착</text><text x="210" y="228" font-size="13" fill="#d42d76" font-weight="600">S2는 O1을 보기 전에 정해짐</text><text x="210" y="246" font-size="12.5" fill="#3a3340">S2는 아직 못 본 Step 1의 Token을 Placeholder로 셈</text><g data-badge="3"><circle cx="192" cy="224" r="9" fill="#5b2a86"/><text x="192" y="228.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><rect x="150" y="285" width="14" height="14" rx="2" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="170" y="296" font-size="12.5" fill="#3a3340">S: Step Schedule</text><rect x="350" y="285" width="14" height="14" rx="2" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="370" y="296" font-size="12.5" fill="#3a3340">R: GPU에서 실행</text><rect x="550" y="285" width="14" height="14" rx="2" fill="#f3eefb" stroke="#9a7fd1" stroke-width="1.2"/><text x="570" y="296" font-size="12.5" fill="#3a3340">O: 출력 처리</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Sync Loop에서는 CPU와 GPU가 번갈아 일합니다.<br>CPU가 출력을 처리하고 다음 Step을 Schedule하는 동안 GPU는 놀고 있습니다.</span></li><li><span>Async Loop에서는 GPU가 Step 1을 실행하는 동안 CPU가 Step 2를 Schedule합니다.<br>다음 Step이 준비되어 있으면 GPU는 앞 Step이 끝나자마자 시작할 수 있습니다.</span></li><li><span>Step 2는 Step 1의 출력이 오기 전에 정해집니다.<br>Scheduler는 Step 1의 Token이 돌아올 때까지 Placeholder로 셉니다.</span></li></ol>
+<figcaption>Sync Engine Loop와 Async Engine Loop(막대 길이는 잰 시간이 아님)</figcaption>
+</figure>
+
+        <h2 id="placeholders">Scheduler가 아직 못 본 Token<a class="anchor" href="#placeholders" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>Scheduler가 Step N+1을 만들 때 Step N은 아직 실행 중입니다.
+        Scheduler는 Step N이 Decode 중인 요청마다 Token을 하나 더한다는 것을 압니다.
+        어떤 Token인지는 모릅니다.</p>
+
+        <p>vLLM의 <code>AsyncScheduler</code>는 이런 Token을 Placeholder로 셉니다.
+        Step을 Schedule한 뒤 Decode 중인 요청마다 예상 Token 수를 <code>num_output_placeholders</code>에 더합니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/async_scheduler.py#L45-L47">async scheduler</a>).
+        실제 Token이 돌아오면 다시 뺍니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L3402-L3405">scheduler</a>).
+        그래서 Scheduler는 아직 못 본 Token이 포함된 수로 매번 Budget을 계획합니다.</p>
+
+        <h2 id="held">한 Step 더 붙잡히는 자원<a class="anchor" href="#held" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>실행 중인 Step이 읽거나 쓰는 것은 그 Step이 다 쓰거나 재사용 순서가 안전하게 정해질 때까지 그대로 있어야 합니다.
+        Sync Loop에서는 Scheduler가 다시 계획하기 전에 출력을 봅니다.
+        Async Loop에서는 Step이 아직 그런 자원을 쥐고 있는 동안 계획합니다.</p>
+
+        <p>vLLM Scheduler는 KV Block에 대해 이 점을 적어 둡니다.
+        Batch가 겹치면 방금 풀린 요청의 KV Block에 어떤 Step이 아직 쓰고 있을 수 있습니다.
+        KV Connector가 그 Block을 순서와 다르게 재사용할 수 있으면 Scheduler는 Block 해제를 미룹니다(<a href="https://github.com/vllm-project/vllm/blob/41b9644671d95f869385230a5af7e06a5a4a8caf/vllm/v1/core/sched/scheduler.py#L208-L214">scheduler</a>).</p>
+
+        <p>Hybrid Mamba Model의 Recurrent State도 같은 경우입니다.
+        Chunked Prefill 중에는 Chunk 앞의 State가 그 State를 읽는 Chunk가 끝날 때까지 살아 있어야 합니다.
+        한 번에 한 Step씩 실행하면 State 2개가 살아 있습니다.
+        Async Scheduling에서는 앞 Chunk가 실행 중일 때 다음 Chunk가 Schedule되어 State 3개가 살아 있습니다.</p>
+
+        <p><a href="../open-source/vllm-mamba-admission-three-live-states.html">vllm-project/vllm#78274</a>의 Case가 이를 수로 보여 줍니다.
+        16 Token Block을 쓰는 60 Token Prompt에는 Full Attention Block 4개가 필요합니다.
+        Recurrent State가 2개면 사용 가능 Block 6개가 필요하고 3개면 7개가 필요합니다.
+        Async Scheduling을 켠 main에서 재 보니 이 요청은 사용 가능 Block 6개에서 자신을 Preempt했고 7개에서는 그러지 않았습니다.
+        작성자는 Admission 상한이 1 + <code>max_concurrent_batches</code>개의 State를 세도록 바꿨습니다.
+        전체 상한에는 해당할 때 Decode 보존 Block과 Speculative Block도 더해집니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 330" role="img" aria-labelledby="nasy3-t nasy3-d" class="figure-svg"><title id="nasy3-t">Chunked Prefill 중 살아 있는 Mamba State</title><desc id="nasy3-d">Chunk c1~c4로 나뉜 Prompt와 그 사이의 Recurrent State s0~s4입니다. Sync에서는 Chunk 2가 s1과 s2를 살려 둡니다. Async에서는 Chunk 2가 실행 중일 때 Chunk 3이 Schedule되어 s1, s2, s3이 살아 있습니다. Admission 검사는 1 + max_concurrent_batches개의 State를 세야 합니다.</desc><defs><marker id="nasy3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nasy3-ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><symbol id="nasy3-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><text x="40" y="48" font-size="12.5" fill="#8a8a8a">Prompt Chunk</text><rect x="166" y="30" width="124" height="26" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="228.0" y="48" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">c1</text><rect x="322" y="30" width="124" height="26" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="384.0" y="48" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">c2</text><rect x="478" y="30" width="124" height="26" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="540.0" y="48" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">c3</text><rect x="634" y="30" width="104" height="26" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="686.0" y="48" font-size="12.5" fill="#d42d76" text-anchor="middle" font-weight="600">c4</text><g data-s="1"><text x="40" y="104" font-size="13.5" fill="#3a3340" font-weight="700">Sync</text><text x="40" y="122" font-size="12.5" fill="#7266bc" font-weight="600">살아 있는 State 2개</text><g data-badge="1"><circle cx="24" cy="100" r="9" fill="#5b2a86"/><text x="24" y="104.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><rect x="332" y="91" width="104" height="18" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="384" y="104" font-size="12" fill="#d42d76" text-anchor="middle" font-weight="600">c2 실행</text><circle cx="150" cy="100" r="13" fill="#ffffff" stroke="#cfc4e8" stroke-width="1.4" stroke-dasharray="3 2"/><text x="150" y="104.5" font-size="12" fill="#b3a7cf" text-anchor="middle" font-weight="600">s0</text><circle cx="306" cy="100" r="13" fill="#7266bc" stroke="#7266bc" stroke-width="1.4"/><text x="306" y="104.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">s1</text><circle cx="462" cy="100" r="13" fill="#7266bc" stroke="#7266bc" stroke-width="1.4"/><text x="462" y="104.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">s2</text><circle cx="618" cy="100" r="13" fill="#ffffff" stroke="#cfc4e8" stroke-width="1.4" stroke-dasharray="3 2"/><text x="618" y="104.5" font-size="12" fill="#b3a7cf" text-anchor="middle" font-weight="600">s3</text><circle cx="756" cy="100" r="13" fill="#ffffff" stroke="#cfc4e8" stroke-width="1.4" stroke-dasharray="3 2"/><text x="756" y="104.5" font-size="12" fill="#b3a7cf" text-anchor="middle" font-weight="600">s4</text></g><g data-s="2"><text x="40" y="176" font-size="13.5" fill="#3a3340" font-weight="700">Async</text><text x="40" y="194" font-size="12.5" fill="#7266bc" font-weight="600">살아 있는 State 3개</text><g data-badge="2"><circle cx="24" cy="172" r="9" fill="#5b2a86"/><text x="24" y="176.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="332" y="163" width="104" height="18" rx="3" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="384" y="176" font-size="12" fill="#d42d76" text-anchor="middle" font-weight="600">c2 실행 중</text><rect x="488" y="163" width="104" height="18" rx="3" fill="none" stroke="#d42d76" stroke-width="1.2" stroke-dasharray="4 3"/><text x="540" y="176" font-size="12" fill="#d42d76" text-anchor="middle" font-weight="600">c3 Schedule됨</text><circle cx="150" cy="172" r="13" fill="#ffffff" stroke="#cfc4e8" stroke-width="1.4" stroke-dasharray="3 2"/><text x="150" y="176.5" font-size="12" fill="#b3a7cf" text-anchor="middle" font-weight="600">s0</text><circle cx="306" cy="172" r="13" fill="#7266bc" stroke="#7266bc" stroke-width="1.4"/><text x="306" y="176.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">s1</text><circle cx="462" cy="172" r="13" fill="#7266bc" stroke="#7266bc" stroke-width="1.4"/><text x="462" y="176.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">s2</text><circle cx="618" cy="172" r="13" fill="#7266bc" stroke="#7266bc" stroke-width="1.4"/><text x="618" y="176.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">s3</text><circle cx="756" cy="172" r="13" fill="#ffffff" stroke="#cfc4e8" stroke-width="1.4" stroke-dasharray="3 2"/><text x="756" y="176.5" font-size="12" fill="#b3a7cf" text-anchor="middle" font-weight="600">s4</text></g><g data-s="3"><text x="40" y="266" font-size="13.5" fill="#3a3340" font-weight="700">Admission</text><text x="40" y="284" font-size="12" fill="#8a8a8a">Attention Block 4개</text><g data-badge="3"><circle cx="24" cy="262" r="9" fill="#5b2a86"/><text x="24" y="266.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="160" y="236" width="290" height="50" rx="4" fill="#fff7fa" stroke="#d42d76" stroke-width="1.3"/><text x="172" y="256" font-size="12.5" fill="#d42d76" font-weight="600">main: 4 + State 2개 = Block 6개</text><text x="172" y="274" font-size="12.5" fill="#3a3340">Async: 6개에서 허용된 뒤 자신을 Preempt</text><rect x="466" y="236" width="300" height="50" rx="4" fill="#f6f4fc" stroke="#7266bc" stroke-width="1.3"/><text x="478" y="256" font-size="12.5" fill="#7266bc" font-weight="600">PR: 4 + State (1 + 2)개 = Block 7개</text><text x="478" y="274" font-size="12.5" fill="#3a3340">6개에서는 대기(1 + max_concurrent_batches)</text></g><circle cx="166" cy="310" r="7" fill="#7266bc"/><text x="180" y="314" font-size="12.5" fill="#3a3340">s: 살아 있는 Recurrent State</text><circle cx="412" cy="310" r="7" fill="#fff" stroke="#cfc4e8" stroke-dasharray="3 2"/><text x="426" y="314" font-size="12.5" fill="#3a3340">살아 있지 않음</text><rect x="560" y="303" width="14" height="14" rx="2" fill="#fde9ef" stroke="#d42d76" stroke-width="1.2"/><text x="580" y="314" font-size="12.5" fill="#3a3340">c: Prompt Chunk</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>한 번에 Step 하나만 돌면 Chunk c2는 State s1을 읽고 State s2를 씁니다.<br>살아 있는 State는 2개입니다.</span></li><li><span>Async Scheduling에서는 c2가 아직 실행 중일 때 c3이 Schedule됩니다.<br>s1은 c2가 돌아올 때까지 살아 있고 c3은 s3도 필요합니다.</span></li><li><span>Admission 검사는 1 + max_concurrent_batches개의 State를 세야 합니다.<br>2개로 세면 60 Token 요청이 사용 가능 Block 6개에서 들어와 자신을 Preempt했습니다.</span></li></ol>
+<figcaption>Chunked Prefill 중 살아 있는 Mamba State(vllm-project/vllm#78274의 60 Token Prompt와 16 Token Block) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>실패도 세 번째 경우입니다.
+        어떤 Step이 KV Load 실패를 알릴 때 다음 Step은 이미 실행 중이고 그 잘못된 KV Data로 돌고 있을 수 있습니다.
+        <a href="../open-source/vllm-kv-load-failure-fuzzing.html">vllm-project/vllm#65159</a>에서 제 Fuzzer는 Async Scheduling과 Recompute 정책을 쓴 main에서 Seed 200개 중 65개가 멈춘 것을 찾았습니다.
+        멈출 때마다 요청은 실패한 Load 뒤 낡은 값이 된 Placeholder를 든 채 실행 중으로 남았습니다.
+        Sync Scheduling에서는 모든 Seed가 끝까지 처리되었습니다.</p>
+
+        <h2 id="tests">Sync Test가 Bug를 놓치는 까닭<a class="anchor" href="#tests" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p>이 Bug들의 Async 부분은 Step 2개가 동시에 실행 중이어야 드러납니다.
+        Step 하나만 실행 중인 Test는 그 상태를 만들지 못해 통과할 수 있습니다.</p>
+
+        <p>vLLM Test에서 실제로 이런 일이 있었습니다.
+        <a href="../open-source/vllm-encoder-deferral-cpu-async-hold.html">vllm-project/vllm#67385</a>의 새 Async Case는 CPU에서 <code>AsyncScheduler</code>를 만들었습니다.
+        CPU Platform은 <code>async_scheduling = False</code>로 설정하고 Pipeline Parallel 크기가 1이면 <code>max_concurrent_batches</code>는 1이 됩니다.
+        그래서 Async Case는 Batch가 전혀 겹치지 않은 채 실행되었습니다.
+        Scheduler를 만든 직후 <code>max_concurrent_batches &gt; 1</code>을 확인하자고 제안했고 작성자가 그 검사를 더했습니다.</p>
+
+        <p>Simulation으로도 차이를 볼 수 있습니다.
+        <a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">vllm-project/vllm#67811</a>을 위해 실제 Scheduler를 Simulation 시계 위에서 Async Scheduling을 켜고 돌렸습니다.
+        요청 3개가 실행 중이고 33개가 대기한 채 Simulation 시간으로 약 149초를 보냈습니다.
+        같은 도착 순서가 Sync Scheduling에서는 12초에 끝났습니다.
+        이 Simulation의 정체는 제가 가정한 Token당 비용에 따라 달라졌습니다.</p>
+
+        <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p><strong>Async Scheduling은 요청을 더 많은 GPU에서 실행한다.</strong>
+        같은 GPU에서 실행합니다.
+        CPU 작업을 GPU 작업과 겹칠 뿐입니다.</p>
+
+        <p><strong>Async Scheduling은 속도만 바꾼다.</strong>
+        Memory와 State를 얼마나 오래 쓰는지와 Scheduler가 결정할 때 무엇을 아는지가 바뀝니다.
+        Step 하나가 실행 중일 때를 기준으로 쓴 상한이나 Test는 2개일 때 틀릴 수 있습니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-encoder-deferral-cpu-async-hold.html">병합 전 vLLM의 Encoder Deferral 수정에서 찾은 CPU에서 Async가 꺼진 채 돈 Async Test와 지나치게 넓은 Hold</a></li>
+          <li><a href="../open-source/vllm-mamba-admission-three-live-states.html">Async Scheduling에서 3개가 살아 있는 Mamba 상태를 2개로 센 vLLM Admission 상한</a></li>
+          <li><a href="../open-source/vllm-kv-load-failure-fuzzing.html">vLLM KV Load 실패 복구를 Fuzzing해 main에서 멈춘 Seed 65개와 PR 중간 Head의 Shared Prefix 멈춤 한 건 발견</a></li>
+          <li><a href="../open-source/vllm-adaptive-prefill-a10g-stall.html">고정 Step 비용이 소수의 Prefill Token에 얹혀 A10G Warm-up에서 멈춘 vLLM의 adaptive Prefill Admission</a></li>
+          <li><a href="../open-source/vllm-offload-rswa-stale-ids-fence.html">vLLM은 무효한 R-SWA Block ID를 초기화하고 재사용 전에 Pending Store를 Fencing한다</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">같은 Step 안의 vLLM Priority Eviction을 고친 PR에서 측정한 Decode 정체와 수정 뒤 같은 Case 24개에서의 해소</a></li>
+        </ul>
+
+        <p>관련 노트: <a href="scheduler-token-budget.html">Step Token Budget과 Chunked Prefill</a>, <a href="kv-cache.html">KV Cache</a>, <a href="race-condition.html">Race Condition</a>.</p>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=cecebeb210"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

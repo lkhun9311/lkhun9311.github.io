@@ -91,8 +91,8 @@
           <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>vLLM의 HF3FS KV Connector<ul><li><code>HF3FSKVConnector</code>와 Background 저장 Thread</li></ul></li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li>선점된 요청의 Block Hash로 저장한 Page에 다른 요청의 KV가 포함됨<ul><li>GPU Test에서 대상 요청만 실행한 참조값과 <span class="em-hot hl-bad">15개 Page 중 14개가 다름</span></li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li><span class="em-hot hl-key">대기열에 등록된 저장 작업이 선점으로 Block이 해제된 후 Gather를 수행함</span><ul><li><code>Scheduler._preempt_request</code>는 <code>request_finished</code>를 호출하지 않고 Block을 해제</li><li><code>handle_preemptions</code>는 아무 작업도 수행하지 않는 구현을 상속</li></ul></li></ul></dd></div><div class="sp-row"><dt>해결 방법</dt><dd><ul><li>HF3FS에 <code>handle_preemptions</code> 구현<ul><li>선점된 요청의 저장 작업에서 Gather가 끝날 때까지 대기</li><li>3FS 쓰기와 Metadata 확인은 대기하지 않음</li></ul></li><li>Gather를 시작한 후 저장 작업이 실패하면 저장 Stream에 Fencing 적용</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>대상 요청의 Hash로 저장한 15개 Page의 상대 오차<ul><li>최대 1.2084 → <span class="em-hot hl-good">15개 Page 모두 0.0으로 감소</span></li></ul></li><li>약 51회의 선점이 발생하는 Mock Client 실행의 대기 시간<ul><li>Gather만 기다리는 수정본에서 실행당 25~29 ms</li></ul></li></ul></dd></div></dl>
         </details>
 
-        <p>vLLM의 HF3FS Connector는 Background Thread에서 KV Block을 저장합니다.
-        선점은 해당 Thread를 기다리지 않고 요청의 Block을 즉시 해제합니다.
+        <p>vLLM의 HF3FS Connector는 Background Thread에서 <a href="../notes/kv-offloading.html">KV Block을 저장</a>합니다.
+        <a href="../notes/llm-serving-basics.html">선점</a>은 해당 Thread를 기다리지 않고 요청의 Block을 즉시 해제합니다.
         따라서 아직 대기열에 있는 저장 작업이 동일 Step에서 이미 다른 요청에 할당한 Block을 복사할 수 있었습니다.
         PR #69271에서 Step이 실행되기 전에 이러한 복사가 끝날 때까지 Connector가 기다리도록 수정했습니다.</p>
 

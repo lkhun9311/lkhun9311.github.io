@@ -91,8 +91,8 @@
   <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>The HF3FS KV connector of vLLM<ul><li><code>HF3FSKVConnector</code> and its background save thread</li></ul></li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li>Pages stored under a preempted request's block hashes held another request's KV<ul><li><span class="em-hot hl-bad">14 of 15 pages differed</span> from a target-only reference in the GPU test</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">A queued save gathered its blocks after preemption had freed them</span><ul><li><code>Scheduler._preempt_request</code> frees blocks without <code>request_finished</code></li><li><code>handle_preemptions</code> was inherited as a no-op</li></ul></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li><code>handle_preemptions</code> for HF3FS<ul><li>A wait for the gathers of the preempted requests' saves</li><li>No wait for the 3FS write or the metadata confirm</li></ul></li><li>A fence on the save stream when a save fails after starting a gather</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Relative error of the 15 pages stored under the target's hashes<ul><li>Up to 1.2084 → <span class="em-hot hl-good">0.0 on all 15 pages decrease</span></li></ul></li><li>Waits in a mock-client run with about 51 preemptions<ul><li>25 to 29 ms per run at the gather-only revision</li></ul></li></ul></dd></div></dl>
 </details>
 
-<p>The HF3FS connector of vLLM saves KV blocks on a background thread.
-Preemption frees a request's blocks at once and does not wait for that thread.
+<p>The HF3FS connector of vLLM <a href="../notes/kv-offloading.html">saves KV blocks</a> on a background thread.
+<a href="../notes/llm-serving-basics.html">Preemption</a> frees a request's blocks at once and does not wait for that thread.
 So a save that was still queued could copy blocks that the same step had already given to another request.
 In PR #69271 I made the connector wait for those copies before the step runs.</p>
 

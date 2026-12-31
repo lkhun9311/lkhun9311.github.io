@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybrid Models and Recurrent State | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/hybrid-model-state.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/hybrid-model-state.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/hybrid-model-state.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/hybrid-model-state.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/hybrid-model-state.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Attention layers keep KV for every past token. Recurrent layers such as Mamba and GDN keep a fixed-size state that each chunk updates." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Hybrid Models and Recurrent State" />
+  <meta property="og:description" content="Attention layers keep KV for every past token. Recurrent layers such as Mamba and GDN keep a fixed-size state that each chunk updates." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "hybrid-model-state.html", "ko": "../ko/notes/hybrid-model-state.html", "ja": "../ja/notes/hybrid-model-state.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Hybrid Models and Recurrent State</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="hybrid-model-state"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">Overview</a></li>
+            <li><a href="#stack">Attention and recurrent layers in one model</a></li>
+            <li><a href="#chunks">State at chunk boundaries</a></li>
+            <li><a href="#live">Live states under asynchronous scheduling</a></li>
+            <li><a href="#rewind">Going back to an earlier state</a></li>
+            <li><a href="#used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>A hybrid model mixes attention layers with recurrent layers. Attention layers keep a key and a value for every past token. Recurrent layers such as Mamba and Gated DeltaNet (GDN) keep a fixed-size state per request and update it as tokens pass.</strong></p>
+
+        <p>A full causal attention layer reads the keys and values of all earlier tokens.
+        Its memory is the <a href="kv-cache.html">KV cache</a> and it grows with the length of the sequence.
+        A <a href="sliding-window-attention.html">sliding-window</a> layer reads only recent tokens and is a separate case.
+        Below attention means full causal attention.</p>
+
+        <p>A recurrent layer summarises everything it has seen in one state.
+        Each new token updates the state.
+        To continue the sequence the layer needs only the latest state.
+        The state has the same size after 10 tokens and after 10,000 tokens.
+        The engine may still keep a few versions of it at once as later sections show.</p>
+
+        <p>The two kinds of layers trade memory for detail.
+        A full attention layer can read the stored key and value of every earlier token directly.
+        A recurrent layer keeps only a compressed summary of the history and its memory stays flat.
+        Hybrid models keep a few attention layers and make the rest recurrent.</p>
+
+        <h2 id="stack">Attention and recurrent layers in one model<a class="anchor" href="#stack" aria-label="Link to this section">#</a></h2>
+
+        <p>In the Hugging Face Transformers config for Qwen3.5 every fourth layer is full attention and the other layers are linear attention by default (<a href="https://github.com/huggingface/transformers/blob/1d95f4f02a6d2dbfbbe5373b8af2325449259d3a/src/transformers/models/qwen3_5/configuration_qwen3_5.py#L112-L114" target="_blank" rel="noopener noreferrer">configuration_qwen3_5.py</a>).
+        In the Transformers code those linear-attention layers are Gated DeltaNet modules (<a href="https://github.com/huggingface/transformers/blob/1d95f4f02a6d2dbfbbe5373b8af2325449259d3a/src/transformers/models/qwen3_5/modeling_qwen3_5.py#L552" target="_blank" rel="noopener noreferrer">modeling_qwen3_5.py</a>).
+        A GDN layer carries a fixed-size state from token to token during decoding.
+        The posts below ran Qwen3.5-0.8B and call those layers GDN.
+        Nemotron-H mixes Mamba2 layers with attention layers.</p>
+
+        <p>An engine serving such a model manages two kinds of memory for one request.
+        The attention layers need KV blocks that grow with the sequence.
+        The recurrent layers need state blocks whose count does not grow with the sequence.
+        vLLM gives the recurrent layers their own manager called <code>MambaManager</code> (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/v1/core/single_type_kv_cache_manager.py#L2078" target="_blank" rel="noopener noreferrer">single_type_kv_cache_manager.py</a>).</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 280" role="img" aria-labelledby="nhy1-t nhy1-d" class="figure-svg"><title id="nhy1-t">Memory of attention and recurrent layers in a hybrid model</title><desc id="nhy1-d">A stack of three GDN layers and one attention layer. Each GDN layer points to its own fixed-size state that tokens update. The attention layer points to a row of KV entries that grows with the sequence.</desc><defs><marker id="nhy1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nhy1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nhy1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="200" height="236" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nhy1-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Hybrid model (example)</text><text x="300" y="44" font-size="12.5" fill="#7d5fa3" text-anchor="start" font-weight="600">Cached per request</text><rect x="44" y="62" width="152" height="36" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="120.0" y="84.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Gated DeltaNet (GDN)</text><path d="M198 80 H292" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy1-a)"/><rect x="300" y="64" width="90" height="32" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="345.0" y="84.5" font-size="12.5" fill="#3a3340" text-anchor="middle">state</text><path d="M391 70 C 424 60, 424 100, 394 90" fill="none" stroke="#7266bc" stroke-width="1.5" marker-end="url(#nhy1-a)"/><rect x="44" y="110" width="152" height="36" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="120.0" y="132.5" font-size="13" fill="#3a3340" text-anchor="middle">GDN layer</text><path d="M198 128 H292" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy1-a)"/><rect x="300" y="112" width="90" height="32" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="345.0" y="132.5" font-size="12.5" fill="#3a3340" text-anchor="middle">state</text><path d="M391 118 C 424 108, 424 148, 394 138" fill="none" stroke="#7266bc" stroke-width="1.5" marker-end="url(#nhy1-a)"/><rect x="44" y="158" width="152" height="36" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="120.0" y="180.5" font-size="13" fill="#3a3340" text-anchor="middle">GDN layer</text><path d="M198 176 H292" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy1-a)"/><rect x="300" y="160" width="90" height="32" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="345.0" y="180.5" font-size="12.5" fill="#3a3340" text-anchor="middle">state</text><path d="M391 166 C 424 156, 424 196, 394 186" fill="none" stroke="#7266bc" stroke-width="1.5" marker-end="url(#nhy1-a)"/><rect x="44" y="206" width="152" height="36" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="120.0" y="228.5" font-size="13" fill="#3a3340" text-anchor="middle">full attention layer</text><path d="M198 224 H292" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy1-a)"/><rect x="300" y="208" width="36" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="318.0" y="228.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">KV1</text><rect x="340" y="208" width="36" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="358.0" y="228.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">KV2</text><rect x="380" y="208" width="36" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="398.0" y="228.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">KV3</text><text x="438" y="229" font-size="14" fill="#7d5fa3" text-anchor="middle">…</text><rect x="460" y="208" width="36" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="478.0" y="228.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">KVn</text><path d="M504 224 H540" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy1-a)"/><path d="M434 66 H440 V190 H434" fill="none" stroke="#7266bc" stroke-width="1.4"/><text x="452" y="122" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">recurrent state: fixed size</text><text x="452" y="142" font-size="12.5" fill="#7d5fa3" text-anchor="start">updated as tokens are processed</text><text x="300" y="266" font-size="12.5" fill="#7d5fa3" text-anchor="start">KV cache: one entry per past token</text></g></svg>
+<figcaption>Full attention layers keep per-token KV and each recurrent layer keeps a fixed-size state</figcaption>
+</figure>
+
+        <h2 id="chunks">State at chunk boundaries<a class="anchor" href="#chunks" aria-label="Link to this section">#</a></h2>
+
+        <p>Prefill is the phase that reads the prompt before the first output token.
+        A long prompt is often processed in chunks over several engine steps.
+        This is chunked prefill.
+        Each chunk of a recurrent layer starts from the state the previous chunk left.
+        In the vLLM scheme described here the chunk writes its result into a separate state block instead of overwriting the input.</p>
+
+        <p>Take a 60-token prompt with 16-token chunks.
+        Chunk 1 writes state S1.
+        Chunk 2 reads S1 and writes S2.
+        S1 can be released only after chunk 2 has finished reading it.
+        So while a chunk runs two states are live.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 246" role="img" aria-labelledby="nhy2-t nhy2-d" class="figure-svg"><title id="nhy2-t">Recurrent state across prefill chunks</title><desc id="nhy2-d">A 60-token prompt in chunks of 16, 16, 16 and 12 tokens. Chunk 1 writes S1. Chunk 2 reads S1 and writes S2 so two states are live. After chunk 2 S1 is released and chunk 3 reads S2 and writes S3.</desc><defs><marker id="nhy2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nhy2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><rect x="70" y="40" width="130" height="32" fill="#faf7fd" stroke="#7266bc" stroke-width="1.2"/><text x="135.0" y="60.5" font-size="12.5" fill="#3a3340" text-anchor="middle">chunk 1 (16 tokens)</text><rect x="230" y="40" width="130" height="32" fill="#faf7fd" stroke="#7266bc" stroke-width="1.2"/><text x="295.0" y="60.5" font-size="12.5" fill="#3a3340" text-anchor="middle">chunk 2 (16 tokens)</text><rect x="390" y="40" width="130" height="32" fill="#faf7fd" stroke="#7266bc" stroke-width="1.2"/><text x="455.0" y="60.5" font-size="12.5" fill="#3a3340" text-anchor="middle">chunk 3 (16 tokens)</text><rect x="550" y="40" width="130" height="32" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="615.0" y="60.5" font-size="12.5" fill="#7d5fa3" text-anchor="middle">chunk 4 (12 tokens)</text><text x="615" y="92" font-size="12.5" fill="#7d5fa3" text-anchor="middle">next</text><g data-s="1"><rect x="100" y="124" width="70" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="135.0" y="145.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S1</text><path d="M135 76 V120" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy2-a)" data-draw="1:100"/><g data-badge="1"><circle cx="56" cy="56" r="9" fill="#5b2a86"/><text x="56" y="60" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><text x="127" y="104" font-size="12.5" fill="#3a3340" text-anchor="end">writes</text></g><g data-s="2"><rect x="260" y="124" width="70" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="295.0" y="145.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S2</text><path d="M170 136 C 202 136, 248 112, 260 76" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy2-a)" data-draw="2:100"/><path d="M295 76 V120" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy2-a)" data-draw="2:600"/><g data-badge="2"><circle cx="216" cy="56" r="9" fill="#5b2a86"/><text x="216" y="60" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="186" y="98" font-size="12.5" fill="#3a3340" text-anchor="start">reads</text><text x="295" y="206" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">during chunk 2</text><text x="295" y="224" font-size="12.5" fill="#3a3340" text-anchor="middle">S1 and S2 live</text></g><g data-s="3"><text x="135" y="176" font-size="12.5" fill="#7d5fa3" text-anchor="middle">released after chunk 2</text><rect x="420" y="124" width="70" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="455.0" y="145.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S3</text><path d="M330 136 C 362 136, 408 112, 420 76" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy2-a)" data-draw="3:100"/><path d="M455 76 V120" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy2-a)" data-draw="3:600"/><g data-badge="3"><circle cx="376" cy="56" r="9" fill="#5b2a86"/><text x="376" y="60" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><path d="M490 136 C 522 136, 568 112, 580 76" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#nhy2-a)"/><text x="455" y="206" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">during chunk 3</text><text x="455" y="224" font-size="12.5" fill="#3a3340" text-anchor="middle">S2 and S3 live</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Chunk 1 runs and writes state S1.</span></li><li><span>Chunk 2 reads S1 and writes S2.<br>S1 has to stay until chunk 2 is done so two states are live.</span></li><li><span>Chunk 2 is done and S1 is released.<br>Chunk 3 reads S2 and writes S3 with two states live again.</span></li></ol>
+<figcaption>Each chunk reads the state of the previous chunk and writes a new one</figcaption>
+</figure>
+
+        <p><a href="prefix-cache.html">Prefix caching</a> adds one more rule.
+        For attention layers a cached prefix is usable when the KV of every block up to that boundary is still stored.
+        A recurrent state holds the whole history in one value.
+        To reuse a prefix the engine also needs the state saved exactly at that boundary.
+        vLLM's <code>mamba_cache_mode=align</code> lines saved states up with block boundaries for this reason.
+        Not every block boundary needs to have a saved state.
+        A prefix can resume only at a boundary where a state was saved.</p>
+
+        <h2 id="live">Live states under asynchronous scheduling<a class="anchor" href="#live" aria-label="Link to this section">#</a></h2>
+
+        <p>With asynchronous scheduling the CPU schedules the next step while the GPU still runs the current one.
+        The scheduler can then hand out chunk 3 before chunk 2 has returned.
+        Chunk 2 still reads S1 and writes S2.
+        Chunk 3 needs a block for S3 even though S3 is not computed yet.
+        Three state blocks are allocated at once.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 286" role="img" aria-labelledby="nhy3-t nhy3-d" class="figure-svg"><title id="nhy3-t">Three live states with asynchronous scheduling</title><desc id="nhy3-d">The GPU runs chunk 2 which reads S1 and writes S2. The CPU schedules chunk 3 before chunk 2 returns and reserves a block for S3. Three state blocks are allocated. The admission bound grows from 4 plus 2 to 4 plus 3 blocks.</desc><defs><marker id="nhy3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nhy3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><path d="M130 22 H440" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#nhy3-a)"/><text x="130" y="16" font-size="12" fill="#7d5fa3" text-anchor="start">time</text><text x="110" y="64" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="110" y="114" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M120 60 H440 M120 110 H440" stroke="#ece3f7" stroke-width="1"/><g data-s="1"><rect x="130" y="96" width="220" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="240.0" y="116.5" font-size="12.5" fill="#3a3340" text-anchor="middle">chunk 2 in flight</text><rect x="130" y="176" width="80" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="170.0" y="197.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S1</text><rect x="222" y="176" width="80" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="262.0" y="197.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S2</text><path d="M170 174 V132" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy3-a)" data-draw="1:100"/><path d="M262 130 V172" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy3-a)" data-draw="1:400"/><g data-badge="1"><circle cx="139" cy="228" r="9" fill="#5b2a86"/><text x="139" y="232" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><text x="154" y="232" font-size="12.5" fill="#3a3340" text-anchor="start">reads S1 and writes S2</text></g><g data-s="2"><g data-badge="2"><circle cx="146" cy="60" r="9" fill="#5b2a86"/><text x="146" y="64" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="160" y="44" width="140" height="32" fill="#faf7fd" stroke="#7266bc" stroke-width="1.2"/><text x="230.0" y="64.5" font-size="12.5" fill="#3a3340" text-anchor="middle">chunk 3 scheduled</text><path d="M304 60 C 380 60, 372 140, 360 172" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nhy3-a)" data-draw="2:200"/><text x="384" y="120" font-size="12.5" fill="#3a3340" text-anchor="start">reserves</text><rect x="314" y="176" width="80" height="34" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2" stroke-dasharray="4 3"/><text x="354.0" y="197.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">S3</text><text x="354" y="228" font-size="12.5" fill="#7d5fa3" text-anchor="middle">reserved</text><text x="130" y="264" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">3 state blocks allocated</text></g><g data-s="3"><g data-badge="3"><circle cx="489" cy="45" r="9" fill="#5b2a86"/><text x="489" y="49" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><text x="504" y="50" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Blocks needed for a 60-token prompt</text><text x="480" y="84" font-size="12.5" fill="#7d5fa3" text-anchor="start">one chunk at a time</text><rect x="480" y="94" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="502" y="94" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="524" y="94" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="546" y="94" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="576" y="94" width="18" height="18" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><rect x="598" y="94" width="18" height="18" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="656" y="108" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">4 + 2 = 6</text><text x="480" y="150" font-size="12.5" fill="#7d5fa3" text-anchor="start">one chunk scheduled ahead</text><rect x="480" y="160" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="502" y="160" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="524" y="160" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="546" y="160" width="18" height="18" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><rect x="576" y="160" width="18" height="18" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><rect x="598" y="160" width="18" height="18" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><rect x="620" y="160" width="18" height="18" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="656" y="174" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">4 + 3 = 7</text><rect x="484" y="221" width="14" height="14" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="508" y="232" font-size="12.5" fill="#3a3340" text-anchor="start">attention block (16 tokens)</text><rect x="484" y="243" width="14" height="14" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="508" y="254" font-size="12.5" fill="#3a3340" text-anchor="start">state block</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The GPU runs chunk 2.<br>It reads S1 and writes S2.</span></li><li><span>The CPU schedules chunk 3 before chunk 2 returns and reserves a block for S3.<br>S1 is still in use so three state blocks are allocated.</span></li><li><span>A prompt of 60 tokens with 16-token blocks needs 4 attention blocks.<br>It needs 2 state blocks one step at a time and 3 with one step scheduled ahead.</span></li></ol>
+<figcaption>Scheduling one chunk ahead needs a third state block</figcaption>
+</figure>
+
+        <p>This matters for admission.
+        Admission decides whether there is enough free memory to start a request.
+        A usable block is a block in the pool that the request could be given.
+        In vLLM PR #78274 a 60-token prompt with 16-token blocks needed 4 full-attention blocks.
+        With two states counted the request needed 6 usable blocks.
+        I measured main with asynchronous scheduling.
+        At 6 usable blocks the request was admitted and then preempted itself once.
+        Preemption takes a running request off the GPU and frees its blocks so that it has to start again later.
+        At 7 it did not.
+        The author changed the count to 1 + <code>max_concurrent_batches</code> live states.</p>
+
+        <h2 id="rewind">Going back to an earlier state<a class="anchor" href="#rewind" aria-label="Link to this section">#</a></h2>
+
+        <p>Attention KV for a token can be thrown away and recomputed later.
+        Speculative decoding rejects a suffix of draft tokens so the engine only drops the entries at the end.
+        A recurrent state has no per-token entries.
+        An earlier state comes back only from a saved copy or by replaying the tokens from a point where a state was saved.
+        If a layer advances its state over tokens that are later rejected and keeps no copy the earlier state is lost.</p>
+
+        <ul>
+          <li><strong>Speculative decoding.</strong> Draft tokens are guesses that a verify step accepts or rejects. In a vLLM report GDN or Mamba layers moved their state over placeholder draft tokens before the sampler rejected them. On an A10G a one-token prompt that joined a running decode gave a different output from the same prompt run alone.</li>
+          <li><strong>Stores that read a freed state block.</strong> vLLM frees a GDN boundary state block once a request moves past a chunk boundary. In LMCache issue #6778 a store still listed that block when it had already been reused. See <a href="kv-offloading.html">KV cache offloading</a>.</li>
+        </ul>
+
+        <p><strong>Kernels.</strong>
+        Mamba2 layers also run their own kernels.
+        In SGLang those Triton kernels compiled after the server reported ready on NemotronH.
+        A precompile step later moved them to startup.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-mamba-admission-three-live-states.html">A vLLM Mamba admission bound that counted two live states where async scheduling keeps three</a></li>
+          <li><a href="../open-source/lmcache-gdn-boundary-block-race-a10g.html">Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G</a></li>
+          <li><a href="../open-source/vllm-one-token-prompt-spec-decode-repro.html">Reproducing on an A10G a one-token prompt whose vLLM output changed when it joined a running speculative decode on a GDN model</a></li>
+          <li><a href="../open-source/sglang-mamba2-serving-compile-repro.html">SGLang Mamba2 kernels that compiled during serving on an A10G with a second autotune left for the first burst</a></li>
+          <li><a href="../open-source/sglang-mamba2-precompile-a10g.html">SGLang Mamba2 kernel precompilation on an A10G cut first-burst TTFT p99 from 76.3s to 42.1s and added 17.3s to startup</a></li>
+          <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">Decode stalls measured under a vLLM same-step priority eviction fix and absent from the same 24 cases after its revision</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=cecebeb210"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

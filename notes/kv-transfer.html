@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KV Transfer Between Prefill and Decode | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/kv-transfer.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-transfer.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Moving prompt KV from a prefill worker into a decode worker. Pull or push over NIXL, UCX or Mooncake with a lease that keeps the blocks until they are read." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="KV Transfer Between Prefill and Decode" />
+  <meta property="og:description" content="Moving prompt KV from a prefill worker into a decode worker. Pull or push over NIXL, UCX or Mooncake with a lease that keeps the blocks until they are read." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "kv-transfer.html", "ko": "../ko/notes/kv-transfer.html", "ja": "../ja/notes/kv-transfer.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>KV Transfer Between Prefill and Decode</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-transfer"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">Overview</a></li>
+            <li><a href="#layers">Connector, NIXL and UCX</a></li>
+            <li><a href="#pull-push">Pull and push</a></li>
+            <li><a href="#lease">Lease and heartbeat</a></li>
+            <li><a href="#transport">Transport settings and limits</a></li>
+            <li><a href="#room">Binding a transfer to its request</a></li>
+            <li><a href="#boundary">The last prompt token</a></li>
+            <li><a href="#used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>When prefill and decode run on different workers the decode worker needs the KV it will read in its own GPU memory before it can generate. KV transfer moves the blocks it does not already hold from the prefill worker to the decode worker.</strong></p>
+
+        <p>The <a href="prefill-decode.html">prefill and decode</a> note explains why the two phases are split.
+        A prefill worker reads the prompt and fills KV blocks.
+        A decode worker generates the answer one token at a time and reads that KV at every step.
+        Without a transfer the decode worker would have to compute the prompt again.</p>
+
+        <p>The transfer has to answer four questions.
+        Which blocks move and where do they land?
+        Which side starts the copy?
+        How long does the prefill worker keep its blocks?
+        How does each side know that the blocks belong to this request?</p>
+
+        <h2 id="layers">Connector, NIXL and UCX<a class="anchor" href="#layers" aria-label="Link to this section">#</a></h2>
+
+        <p>In vLLM a KV connector decides which blocks to send and exchanges the metadata.
+        <code>NixlConnector</code> uses NIXL for the copy (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/features/nixl_connector_usage.md" target="_blank" rel="noopener noreferrer">NixlConnector usage guide</a>).
+        NIXL is the NVIDIA Inference Xfer Library.
+        It registers memory and issues reads and writes between agents through backend plugins.
+        UCX is NIXL's default backend.
+        UCX picks the transport from its configuration and from what the hardware offers.
+        Inside one host that can be CUDA IPC which lets one process read or write another process's GPU memory.
+        Across hosts it can be RDMA (remote direct memory access) where the network card reads or writes memory without the remote CPU.
+        UCX can also use TCP and may then stage GPU data through host memory.</p>
+
+        <p>Mooncake is another transfer engine with RDMA and TCP modes.
+        vLLM has a <code>MooncakeConnector</code> and SGLang uses Mooncake as its default transfer backend (<a href="https://github.com/sgl-project/sglang/blob/f427939291063c99a8f754fd9f87a37c4132bfb5/docs/docs/advanced_features/pd_disaggregation.mdx" target="_blank" rel="noopener noreferrer">SGLang PD disaggregation</a>).</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 336" role="img" aria-labelledby="ntr1-t ntr1-d" class="figure-svg"><title id="ntr1-t">Layers under a KV transfer between prefill and decode</title><desc id="ntr1-d">A prefill worker and a decode worker each with a GPU and KV blocks. Prompt KV blocks move from prefill to decode. Under each worker sit a KV connector, NIXL and UCX and the two UCX layers are joined by the transport.</desc><defs><marker id="ntr1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ntr1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M10.5 7.5a1 1 0 1 1 2 0 1 1 0 0 1-2 0"/><path fill="#ffffff" d="M14 5v9H2V7h1.116l.224-.837.966.259L4.151 7h.965l.224-.837.966.259L6.151 7h.965l.224-.837.966.259L8.151 7h1.073l.536-2Zm-1 8V6h-2.473l-1.875 7ZM3 8v5h1v-2h2v2h1.616l1.34-5Z"/></symbol><symbol id="ntr1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="30" y="20" width="264" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="30" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr1-i0" x="35" y="25" width="16" height="16"/><text x="64" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">prefill worker</text><g><use href="#ntr1-i1" x="59.0" y="62" width="34" height="34"/><text x="76" y="114" font-size="13" fill="#3a3340" text-anchor="middle">GPU</text></g><text x="200" y="70" font-size="12" fill="#7d5fa3" text-anchor="middle">KV blocks in GPU memory</text><rect x="126" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="164" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="202" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="240" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><path d="M200 108 V144" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="146" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="164" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">KV connector</text><text x="162" y="180" font-size="12" fill="#7d5fa3" text-anchor="middle">block lists and metadata</text><path d="M162 188 V200" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="200" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="218" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">NIXL</text><text x="162" y="234" font-size="12" fill="#7d5fa3" text-anchor="middle">register memory, read or write</text><path d="M162 242 V254" stroke="#7266bc" stroke-width="1.6"/><rect x="62" y="254" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="162" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">UCX</text><text x="162" y="288" font-size="12" fill="#7d5fa3" text-anchor="middle">picks the transport</text><rect x="466" y="20" width="264" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="466" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr1-i0" x="471" y="25" width="16" height="16"/><text x="500" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">decode worker</text><g><use href="#ntr1-i1" x="671.0" y="62" width="34" height="34"/><text x="688" y="114" font-size="13" fill="#3a3340" text-anchor="middle">GPU</text></g><text x="560" y="70" font-size="12" fill="#7d5fa3" text-anchor="middle">KV blocks in GPU memory</text><rect x="486" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="524" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="562" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="600" y="78" width="32" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><path d="M560 108 V144" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="146" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="164" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">KV connector</text><text x="598" y="180" font-size="12" fill="#7d5fa3" text-anchor="middle">block lists and metadata</text><path d="M598 188 V200" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="200" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="218" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">NIXL</text><text x="598" y="234" font-size="12" fill="#7d5fa3" text-anchor="middle">register memory, read or write</text><path d="M598 242 V254" stroke="#7266bc" stroke-width="1.6"/><rect x="498" y="254" width="200" height="42" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="598" y="272" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">UCX</text><text x="598" y="288" font-size="12" fill="#7d5fa3" text-anchor="middle">picks the transport</text><path d="M276 92 H482" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr1-a)"/><text x="380" y="84" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">prompt KV</text><path d="M262 275 H498" stroke="#ffffff" stroke-width="6"/><path d="M262 275 H498" stroke="#7266bc" stroke-width="2.2" stroke-dasharray="7 4"/><text x="380" y="266" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">transport</text><text x="380" y="294" font-size="12.5" fill="#3a3340" text-anchor="middle">CUDA IPC, RDMA or TCP</text></g></svg>
+<figcaption>A connector, NIXL and UCX under one KV transfer</figcaption>
+</figure>
+
+        <h2 id="pull-push">Pull and push<a class="anchor" href="#pull-push" aria-label="Link to this section">#</a></h2>
+
+        <p>In a pull the decode worker reads the blocks from the prefill worker.
+        vLLM's default NIXL connector works this way and its canonical name is <code>NixlPullConnector</code>.</p>
+
+        <p>In a push the prefill worker writes the blocks into memory the decode worker has reserved.
+        vLLM has <code>NixlPushConnector</code> for this.
+        In SGLang the decode server reserves destination slots and the prefill server's transfer worker writes the KV into them.</p>
+
+        <p>The data moves in the same direction either way.
+        Both the source and the destination memory must stay valid until the copy ends.
+        What changes is which side starts the copy and how the other side learns that it is done.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 292" role="img" aria-labelledby="ntr2-t ntr2-d" class="figure-svg"><title id="ntr2-t">Pull and push KV transfer</title><desc id="ntr2-d">Top: in a pull the decode worker reads blocks from the prefill worker. Bottom: in a push the prefill worker writes blocks into slots the decode worker reserved. A dot marks the side that starts the copy.</desc><defs><marker id="ntr2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ntr2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m6.854 1.854-.708-.708L2.793 4.5l3.353 3.354.708-.708L4.707 5H12V4H4.707zM4 11h7.293L9.146 8.854l.708-.708 3.353 3.354-3.353 3.354-.708-.708L11.293 12H4z"/></symbol><symbol id="ntr2-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="110" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ntr2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Pull</text><g><use href="#ntr2-i1" x="123.0" y="38" width="34" height="34"/><text x="140" y="90" font-size="13" fill="#3a3340" text-anchor="middle">prefill</text></g><g><use href="#ntr2-i1" x="603.0" y="38" width="34" height="34"/><text x="620" y="90" font-size="13" fill="#3a3340" text-anchor="middle">decode</text></g><rect x="200" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="474" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="230" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="504" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="260" y="48" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="534" y="48" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><text x="519" y="90" font-size="12" fill="#7d5fa3" text-anchor="middle">reserved KV slots</text><path d="M294 60 H468" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr2-a)"/><text x="381" y="52" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">KV data</text><circle cx="652.4" cy="86" r="6" fill="#7266bc"/><text x="620" y="112" font-size="12.5" fill="#3a3340" text-anchor="middle">decode issues the read</text><rect x="20" y="146" width="720" height="110" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="146" width="26" height="26" fill="#326ce5"/><use href="#ntr2-i0" x="25" y="151" width="16" height="16"/><text x="54" y="164" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Push</text><g><use href="#ntr2-i1" x="123.0" y="164" width="34" height="34"/><text x="140" y="216" font-size="13" fill="#3a3340" text-anchor="middle">prefill</text></g><g><use href="#ntr2-i1" x="603.0" y="164" width="34" height="34"/><text x="620" y="216" font-size="13" fill="#3a3340" text-anchor="middle">decode</text></g><rect x="200" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="474" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="230" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="504" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><rect x="260" y="174" width="26" height="24" fill="#ef99ad" stroke="#ef99ad"/><rect x="534" y="174" width="26" height="24" fill="#fde9ec" stroke="#ef99ad" stroke-dasharray="4 3"/><text x="519" y="216" font-size="12" fill="#7d5fa3" text-anchor="middle">reserved KV slots</text><path d="M294 186 H468" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr2-a)"/><text x="381" y="178" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">KV data</text><circle cx="175.8" cy="212" r="6" fill="#7266bc"/><text x="140" y="238" font-size="12.5" fill="#3a3340" text-anchor="middle">prefill issues the write</text><circle cx="567" cy="277" r="7" fill="#7266bc" stroke="#ffffff" stroke-width="2"/><text x="584" y="282" font-size="12.5" fill="#3a3340" text-anchor="start">starts the copy</text></g></svg>
+<figcaption>Pull and push move the same blocks and differ in who starts the copy</figcaption>
+</figure>
+
+        <h2 id="lease">Lease and heartbeat<a class="anchor" href="#lease" aria-label="Link to this section">#</a></h2>
+
+        <p>In a pull the prefill worker has finished its part before decode reads anything.
+        It must keep the blocks until the read is done.
+        If decode never comes the blocks must not stay forever.</p>
+
+        <p>vLLM's pull connector holds the blocks under a lease.
+        A heartbeat from decode extends the lease while the request waits in decode's queue.
+        A read notification ends it.
+        If neither arrives before the lease expires the blocks are freed (<code>kv_lease_duration</code> in the usage guide).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 222" role="img" aria-labelledby="ntr3-t ntr3-d" class="figure-svg"><title id="ntr3-t">Producer lease and consumer heartbeat in a pull</title><desc id="ntr3-d">Prefill holds the KV blocks under a lease. While the request waits in the decode queue heartbeats extend the lease. Decode reads the blocks and a read notification lets prefill free them.</desc><defs><marker id="ntr3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ntr3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><path d="M130 22 H716" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#ntr3-a)"/><text x="130" y="16" font-size="12" fill="#7d5fa3" text-anchor="start">time</text><text x="118" y="76" font-size="12.5" fill="#7d5fa3" text-anchor="end">prefill</text><text x="118" y="196" font-size="12.5" fill="#7d5fa3" text-anchor="end">decode</text><path d="M130 70 H720 M130 190 H720" stroke="#ece3f7" stroke-width="1.2"/><g data-s="1"><rect x="140" y="54" width="70" height="32" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="175.0" y="74.5" font-size="12.5" fill="#3a3340" text-anchor="middle">KV</text><rect x="214" y="60" width="256" height="20" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="330" y="74" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">lease</text><g data-badge="1"><circle cx="362.0" cy="70" r="9" fill="#5b2a86"/><text x="362.0" y="74" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M470 52 V88" stroke="#7d5fa3" stroke-width="1.4"/><text x="470" y="46" font-size="12" fill="#7d5fa3" text-anchor="middle">original expiry</text></g><g data-s="2"><rect x="150" y="174" width="200" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="250.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">queued</text><path d="M230 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:100"/><path d="M280 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:400"/><path d="M330 172 V86" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="2:700"/><text x="222" y="132" font-size="12" fill="#7266bc" text-anchor="end">heartbeats</text><g data-badge="2"><circle cx="146.0" cy="128" r="9" fill="#5b2a86"/><text x="146.0" y="132" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="470" y="60" width="200" height="20" fill="#deddf2" stroke="#7266bc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="525" y="74" font-size="12" fill="#7266bc" text-anchor="middle">renewed</text></g><g data-s="3"><rect x="360" y="174" width="220" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="470.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">reading KV</text><path d="M440 82 V170" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="3:100"/><text x="448" y="124" font-size="12" fill="#7266bc" text-anchor="start">read KV</text><g data-badge="3"><circle cx="505.4" cy="120" r="9" fill="#5b2a86"/><text x="505.4" y="124" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M580 52 V88" stroke="#7266bc" stroke-width="2.4"/><text x="588" y="46" font-size="12" fill="#3a3340" text-anchor="start" font-weight="600">blocks freed</text><path d="M580 172 V92" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ntr3-a)" data-draw="4:100"/><g data-badge="4"><circle cx="596" cy="132" r="9" fill="#5b2a86"/><text x="596" y="136" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="610" y="136" font-size="12" fill="#7266bc" text-anchor="start">read complete</text><rect x="588" y="174" width="132" height="32" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="654.0" y="194.5" font-size="12.5" fill="#3a3340" text-anchor="middle">decoding</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Prefill finishes and holds the KV blocks under a lease.</span></li><li><span>The request waits in decode's queue.<br>Heartbeats extend the lease.</span></li><li><span>Decode reads the blocks from prefill.</span></li><li><span>A read notification reaches prefill and prefill frees the blocks.<br>Decode generates the answer.</span></li></ol>
+<figcaption>Prefill holds the blocks until the read completes or the lease expires</figcaption>
+</figure>
+
+        <p>The order of checks matters.
+        In vLLM issue #72865 the worker reaped expired leases before it polled notifications.
+        A heartbeat already queued for that lease was handled too late.
+        The request was reported as sent and its blocks could be freed while decode might still read them.
+        The fix in PR #72888 polls notifications first and my regression test went into that PR.</p>
+
+        <h2 id="transport">Transport settings and limits<a class="anchor" href="#transport" aria-label="Link to this section">#</a></h2>
+
+        <p>A pull is a remote read and a push is a remote write.
+        Transports can treat the two differently.
+        In vLLM issue #52607 pull was reported about 100 times slower than push on one node without RDMA.
+        I ran prefill and decode as two processes on one A10G with NIXL 1.5.2.
+        GET zero-copy lets a remote read copy straight out of the peer's GPU memory without an extra staging copy.
+        With <code>UCX_CUDA_IPC_ENABLE_GET_ZCOPY=on</code> the median response for a 4000-token prompt fell from 1.798 s to 0.199 s.
+        Push took 0.197 s.
+        That is two processes on one GPU and not a multi-node result.</p>
+
+        <p>Limits on the transfer path can also fail requests.
+        In Mooncake issue #5585 every request after a burst failed over TCP.
+        On CPU loopback the 0.3.13.post1 wheel capped queued transfers and pending admissions per peer at 1024.
+        Version 0.3.14 raised the defaults to 65535.</p>
+
+        <h2 id="room">Binding a transfer to its request<a class="anchor" href="#room" aria-label="Link to this section">#</a></h2>
+
+        <p>Both sides need to agree on which request a transfer belongs to.
+        SGLang pairs the prefill and decode sides of one request by a number called the bootstrap room.
+        In SGLang issue #51980 a second request reused a live room and its decode returned the first request's output with HTTP 200.
+        The commit step is where decode accepts what arrived for a room as the output of its own request.
+        I reproduced the commit step on CPU.
+        The room was the only check at commit time.</p>
+
+        <p>PR #52056 binds a room to a fingerprint of the request's inputs.
+        A fingerprint is a short value computed from those inputs.
+        The decode side rejects a transfer whose fingerprint does not match its own request.
+        My review added inputs to the fingerprint and failed only the duplicate sender instead of the owner.</p>
+
+        <h2 id="boundary">The last prompt token<a class="anchor" href="#boundary" aria-label="Link to this section">#</a></h2>
+
+        <p>Sampling a token needs the model's output scores for the last position and KV alone does not hold them.
+        On the vLLM path described here the decode worker therefore recomputes the last prompt token to sample the first output token.
+        Let N be the prompt length so the positions run from 0 to N − 1.
+        With <a href="sliding-window-attention.html">sliding-window attention</a> the recompute at position N − 1 reads the window that ends at N − 1.
+        If prefill hands over all N positions the decode side lays its window out for position N.
+        With a window of 4 the recompute at N − 1 needs position N − 4 and a window laid out for N starts at N − 3.
+        At some prompt lengths the block that holds N − 4 is then dropped too early.
+        The open vLLM PR #65584 proposes that prefill hand over only N − 1 tokens for sliding-window groups.
+        Those are positions 0 to N − 2 and decode recomputes position N − 1.
+        With bidirectional transfer the prefill worker can also read KV back from the decode worker.
+        I added the same one-token cap for that reverse pull.</p>
+
+        <p>The count of cached tokens also depends on the transfer.
+        A response reports how many prompt tokens came from cache.
+        With llm-d's offloading connector the decode pod pulls the prompt blocks that prefill stored and counts them as cached.
+        That count includes KV that prefill had just computed and is not a prefix cache hit.
+        My merged change makes the response to the client report the prefill pod's count instead.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-nixl-pull-get-zcopy-a10g.html">A UCX flag that cut total vLLM NIXL pull transfer time for 24 transfers from 23.9s to 0.164s on one A10G</a></li>
+          <li><a href="../open-source/vllm-nixl-queued-heartbeat-test.html">A regression test for a NIXL heartbeat that vLLM handled after the lease was reaped</a></li>
+          <li><a href="../open-source/mooncake-tcp-burst-admission-limits.html">Mooncake TCP burst failures reproduced on CPU loopback and tied to per-peer admission limits</a></li>
+          <li><a href="../open-source/sglang-bootstrap-room-commit-repro.html">Reproducing on CPU that an SGLang decode commits another request's first token when it reuses a live bootstrap room</a></li>
+          <li><a href="../open-source/sglang-bootstrap-room-binding-review.html">Reviewing an SGLang bootstrap room fix on CPU found four gaps and five of my commits went into the PR</a></li>
+          <li><a href="../open-source/vllm-swa-backoff-reverse-pull-cap.html">A vLLM sliding-window P/D backoff that failed on main and still lost a block on the reverse pull</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">The llm-d P2P connector that reported cache hits from decode</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=cecebeb210"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

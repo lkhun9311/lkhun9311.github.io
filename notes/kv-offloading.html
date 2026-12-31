@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KV Cache Offloading | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/kv-offloading.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-offloading.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/kv-offloading.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/kv-offloading.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-offloading.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Copying KV blocks out of GPU memory to CPU memory or storage and loading them back later. A queued store must finish reading a block before the block is reused." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="KV Cache Offloading" />
+  <meta property="og:description" content="Copying KV blocks out of GPU memory to CPU memory or storage and loading them back later. A queued store must finish reading a block before the block is reused." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "kv-offloading.html", "ko": "../ko/notes/kv-offloading.html", "ja": "../ja/notes/kv-offloading.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>KV Cache Offloading</h1>
+        <p class="article-date notranslate">Dec 2026</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-offloading"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul>
+            <li><a href="#무엇">Overview</a></li>
+            <li><a href="#tiers">Memory tiers</a></li>
+            <li><a href="#lifecycle">Store and load</a></li>
+            <li><a href="#owner">Block ownership during a pending store</a></li>
+            <li><a href="#fence">Fencing pending stores and stale block IDs</a></li>
+            <li><a href="#load-fail">Failed loads</a></li>
+            <li><a href="#routing">Routing by storage tier</a></li>
+            <li><a href="#used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="무엇">Overview<a class="anchor" href="#무엇" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>KV cache offloading copies KV blocks out of GPU memory into a larger and slower tier such as CPU memory or a file store. A later request with the same prefix loads the copy back and skips computing the part of the prompt that the copy covers.</strong></p>
+
+        <p>GPU memory is small compared with the KV that a busy server produces.
+        Without offloading a block's KV is lost once the block is freed and reused.
+        With offloading a copy survives in another tier and can still give a cache hit.</p>
+
+        <p>Copies are found by a block hash built from the tokens of the block and the prefix before it.
+        The <a href="prefix-cache.html">prefix cache</a> inside the GPU uses the same kind of hash.
+        A connector can add more to the lookup key.
+        vLLM's offloading key also carries the KV cache group index.
+        The <a href="kv-cache.html">KV cache</a> note explains why a block ID and a copy live for different lengths of time.</p>
+
+        <h2 id="tiers">Memory tiers<a class="anchor" href="#tiers" aria-label="Link to this section">#</a></h2>
+
+        <p>vLLM's <code>OffloadingConnector</code> copies completed blocks into pinned CPU memory and can add secondary tiers behind it.
+        Pinned memory is host memory that the operating system keeps in place so the GPU can copy to and from it directly (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/features/kv_offloading_usage.md" target="_blank" rel="noopener noreferrer">KV offloading usage guide</a>).
+        Transfers between GPU and CPU run asynchronously next to model computation.
+        Other connectors store to other places.
+        The HF3FS connector writes to the 3FS distributed file system and LMCache can run as a separate cache server.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 172" role="img" aria-labelledby="nof1-t nof1-d" class="figure-svg"><title id="nof1-t">Memory tiers for KV cache offloading</title><desc id="nof1-d">GPU memory on the left, CPU memory in the middle and a file or remote store on the right. Stores move KV to the right and loads move it back. Tiers to the left are faster and smaller and tiers to the right are larger and slower.</desc><defs><marker id="nof1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nof1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="nof1-s" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7266bc"/></marker><symbol id="nof1-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nof1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M3.5 5V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2H14v6h-1.5v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2H2V5ZM3 6v4h10V6Z"/></symbol><symbol id="nof1-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 4h14v5H8.5v3H10v1h4v1h-4v1H6v-1H2v-1h4v-1h1.5V9H1Zm1 1v3h12V5Zm5 9h2v-1H7ZM4 7H3V6h1Z"/></symbol></defs><g font-family="Inter, sans-serif"><g><use href="#nof1-i0" x="110.0" y="30" width="40" height="40"/><text x="130" y="88" font-size="13" fill="#3a3340" text-anchor="middle">GPU memory</text></g><text x="130" y="106" font-size="12" fill="#7d5fa3" text-anchor="middle">where attention reads KV</text><g><use href="#nof1-i1" x="360.0" y="30" width="40" height="40"/><text x="380" y="88" font-size="13" fill="#3a3340" text-anchor="middle">CPU memory</text></g><text x="380" y="106" font-size="12" fill="#7d5fa3" text-anchor="middle">pinned host memory</text><g><use href="#nof1-i2" x="610.0" y="30" width="40" height="40"/><text x="630" y="88" font-size="13" fill="#3a3340" text-anchor="middle">file or remote store</text></g><text x="630" y="106" font-size="12" fill="#7d5fa3" text-anchor="middle">such as a distributed file system</text><path d="M210 44 H298" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof1-a)"/><text x="255.0" y="36" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">store</text><path d="M300 64 H212" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof1-a)"/><text x="255.0" y="82" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">load</text><path d="M460 44 H548" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof1-a)"/><text x="505.0" y="36" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">store</text><path d="M550 64 H462" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof1-a)"/><text x="505.0" y="82" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">load</text><path d="M60 136 H700" stroke="#7d5fa3" stroke-width="1.4" marker-end="url(#nof1-a)" marker-start="url(#nof1-s)"/><text x="60" y="158" font-size="12.5" fill="#7d5fa3" text-anchor="start">typically faster with less capacity</text><text x="700" y="158" font-size="12.5" fill="#7d5fa3" text-anchor="end">typically slower with more capacity</text></g></svg>
+<figcaption>KV cache storage tiers and transfer directions in vLLM offloading where further tiers sit behind CPU memory</figcaption>
+</figure>
+
+        <h2 id="lifecycle">Store and load<a class="anchor" href="#lifecycle" aria-label="Link to this section">#</a></h2>
+
+        <p>One block goes through four steps.</p>
+
+        <ol>
+          <li>A request computes KV into a GPU block.</li>
+          <li>The connector queues a store of the block under the block hash. The store runs in the background and copies the block into the CPU tier.</li>
+          <li>The request ends or is preempted. Preemption takes a running request off the GPU to make room. In the safe order the store has read the block before the scheduler frees it and another request reuses it.</li>
+          <li>A new request with the same prefix looks up the hash and finds the copy. In the figures h(A) is that hash for the block request A computed. It is built from the block's tokens and the prefix before it so a later request with the same prefix gets the same h(A). The connector loads it into a newly allocated GPU block and the engine skips that part of the prompt.</li>
+        </ol>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 336" role="img" aria-labelledby="nof2-t nof2-d" class="figure-svg"><title id="nof2-t">Store, free and load of one KV block</title><desc id="nof2-d">Request A writes KV into GPU block 7. A copy is stored in CPU memory under hash h(A). Block 7 is freed and reused by request B. Request C has the same prefix and loads the copy into GPU block 12.</desc><defs><marker id="nof2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nof2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nof2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nof2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M3.5 5V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2H14v6h-1.5v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2H2V5ZM3 6v4h10V6Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="370" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nof2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">GPU memory</text><rect x="430" y="20" width="310" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="430" y="20" width="26" height="26" fill="#326ce5"/><use href="#nof2-i1" x="435" y="25" width="16" height="16"/><text x="464" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">CPU memory</text><g data-s="1"><rect x="60" y="66" width="140" height="36" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="130.0" y="88.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: A</text><text x="60" y="122" font-size="12.5" fill="#3a3340" text-anchor="start">request A computes its KV</text><g data-badge="1"><circle cx="226.5" cy="118" r="9" fill="#5b2a86"/><text x="226.5" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="460" y="66" width="250" height="36" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="585.0" y="88.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">copy of A under h(A)</text><path d="M204 84 H456" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof2-a)" data-draw="2:100"/><text x="330" y="76" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">store</text><g data-badge="2"><circle cx="330" cy="98" r="9" fill="#5b2a86"/><text x="330" y="102" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M56 84 C 30 84, 30 162, 56 162" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof2-a)" data-draw="3:100"/><rect x="60" y="144" width="140" height="36" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="130.0" y="166.5" font-size="13" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: B</text><text x="60" y="200" font-size="12.5" fill="#3a3340" text-anchor="start">B reuses block 7 after the store read it</text><g data-badge="3"><circle cx="318.0" cy="196" r="9" fill="#5b2a86"/><text x="318.0" y="200" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="60" y="240" width="140" height="36" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="130.0" y="262.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 12: A</text><text x="60" y="296" font-size="12.5" fill="#3a3340" text-anchor="start">request C with the same prefix</text><path d="M696 104 V258 H204" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof2-a)" data-draw="4:100"/><text x="560" y="250" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">load</text><g data-badge="4"><circle cx="474" cy="136" r="9" fill="#5b2a86"/><text x="474" y="140" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="488" y="140" font-size="12.5" fill="#3a3340" text-anchor="start">C finds h(A) and skips recompute</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Request A computes its KV into GPU block 7.</span></li><li><span>The connector stores a copy in CPU memory under the block hash h(A).<br>The store runs in the background.</span></li><li><span>Request A ends and block 7 is freed.<br>Request B reuses the block and the GPU copy of A is gone.</span></li><li><span>Request C has the same prefix and finds h(A).<br>The copy is loaded into a new GPU block and C skips that part of the prompt.</span></li></ol>
+<figcaption>A block is stored, freed and later loaded back by hash</figcaption>
+</figure>
+
+        <h2 id="owner">Block ownership during a pending store<a class="anchor" href="#owner" aria-label="Link to this section">#</a></h2>
+
+        <p>The last sentence of step 3 does not hold on its own.
+        Without synchronization step 2 and step 3 do not wait for each other.
+        A store is queued with a block ID and reads GPU memory a little later.
+        The scheduler can free that block in between.
+        It does so when a request ends or is preempted or when a block leaves a <a href="sliding-window-attention.html">sliding window</a>.
+        If another request has already written its own KV there the store copies the wrong KV under the old hash.
+        A later request with that prefix then loads wrong KV as a cache hit and nothing in the logs says so.</p>
+
+        <p>I worked on three cases of this order.</p>
+
+        <ul>
+          <li>vLLM HF3FS connector (PR #69271). Preemption freed a request's blocks while its save was still queued on a background thread. In the A10G test 14 of 15 stored pages held another request's KV before the fix and 0 after it.</li>
+          <li>vLLM R-SWA groups (PR #75932). The offloading connector treated an R-SWA group like full attention. It did not zero freed block IDs and did not wait for pending stores of those blocks.</li>
+          <li>LMCache with a GDN model (issue #6778). vLLM freed a GDN boundary block and gave it back to the same request about 0.1 ms later while LMCache's store still listed it. A test-only delay of 500 ms turned 3 of 3 matching restores into 0 of 3.</li>
+        </ul>
+
+        <h2 id="fence">Fencing pending stores and stale block IDs<a class="anchor" href="#fence" aria-label="Link to this section">#</a></h2>
+
+        <p>These cases use two safeguards that complement each other.
+        Zeroing an ID stops stores that have not been queued yet.
+        A fence protects stores that are already queued.</p>
+
+        <p><strong>Fence pending stores.</strong>
+        Before a block is reused the engine waits until every queued store that reads it has finished reading.
+        In the HF3FS fix only the gather that copies GPU blocks into a buffer has to finish.
+        The write to 3FS reads the buffer and not the GPU block so the engine does not wait for it.</p>
+
+        <p><strong>Zero stale block IDs.</strong>
+        The offloading connector keeps its own copy of each request's block IDs.
+        When the scheduler frees a block the connector sets that ID to 0 in its copy and the store skips it.
+        In vLLM ID 0 is the null block that the block pool reserves so it never holds request KV.
+        A cache reset that restarts stores from the first chunk must refresh the copy from the scheduler first.
+        Otherwise the store reads IDs that were freed and reused.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 404" role="img" aria-labelledby="nof3-t nof3-d" class="figure-svg"><title id="nof3-t">Fencing a pending store before block reuse</title><desc id="nof3-d">Top: a store for block 7 is queued under h(A). The block is freed and reused by B and the store then copies the KV of B under h(A). Bottom: the engine waits for the store to read block 7 before B reuses it.</desc><defs><marker id="nof3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nof3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nof3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M7 3H6V2h4v1H9v1.1A5.002 5.002 0 0 1 8 14a5 5 0 0 1-1-9.9Zm1 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8m-.707 3.293L6.74 6.231l.966-.259.553 2.062a1 1 0 1 1-.966.259"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="176" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nof3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">without a fence</text><rect x="20" y="212" width="720" height="176" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="212" width="26" height="26" fill="#326ce5"/><use href="#nof3-i0" x="25" y="217" width="16" height="16"/><text x="54" y="230" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">with a fence</text><g data-s="1"><rect x="60" y="58" width="130" height="36" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="125.0" y="80.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: A</text><rect x="560" y="58" width="160" height="36" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="640.0" y="80.5" font-size="12.5" fill="#3a3340" text-anchor="middle">pending store for h(A)</text><path d="M194 76 H556" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="5 4"/><text x="375" y="66" font-size="12.5" fill="#7d5fa3" text-anchor="middle">store has not read block 7 yet</text><g data-badge="1"><circle cx="493.0" cy="61" r="9" fill="#5b2a86"/><text x="493.0" y="65" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M125 96 V128" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof3-a)" data-draw="2:100"/><text x="138" y="118" font-size="12.5" fill="#3a3340" text-anchor="start">B reuses block 7 before the store reads it</text><g data-badge="2"><circle cx="429.2" cy="114" r="9" fill="#5b2a86"/><text x="429.2" y="118" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="60" y="132" width="130" height="36" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="125.0" y="154.5" font-size="13" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: B</text><path d="M194 150 H556" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof3-a)" data-draw="2:500"/><text x="375" y="144" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">store copies block 7</text><rect x="560" y="132" width="160" height="36" fill="#ffffff" stroke="#cc0022" stroke-width="1.2"/><text x="640.0" y="154.5" font-size="12.5" fill="#cc0022" text-anchor="middle">B's KV under h(A)</text></g><g data-s="3"><rect x="60" y="250" width="130" height="36" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="125.0" y="272.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: A</text><rect x="560" y="250" width="160" height="36" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="640.0" y="272.5" font-size="12.5" fill="#3a3340" text-anchor="middle">copy of A under h(A)</text><path d="M194 268 H556" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof3-a)" data-draw="3:100"/><text x="375" y="260" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">store reads block 7</text><g data-badge="3"><circle cx="457.5" cy="255" r="9" fill="#5b2a86"/><text x="457.5" y="259" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M125 288 V320" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nof3-a)" data-draw="4:100"/><text x="138" y="309" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">fence delays reuse until the read completes</text><rect x="60" y="324" width="130" height="36" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="125.0" y="346.5" font-size="13" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">block 7: B</text><text x="204" y="347" font-size="12.5" fill="#3a3340" text-anchor="start">then B gets block 7</text><g data-badge="4"><circle cx="343.4" cy="342" r="9" fill="#5b2a86"/><text x="343.4" y="346" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>A store of block 7 is queued under the hash h(A).<br>It has not read the block yet.</span></li><li><span>Without a fence the block is freed and reused by B first.<br>The store then copies B's KV under h(A).</span></li><li><span>With a fence the engine waits until the store has read block 7.</span></li><li><span>Only then does B get block 7.<br>The copy under h(A) holds A's KV.</span></li></ol>
+<figcaption>A queued store and block reuse without and with a fence</figcaption>
+</figure>
+
+        <p>The word fence here has a narrow meaning.
+        It means waiting for in-flight operations on a block before reusing the block.
+        It is not node <a href="fencing.html">fencing</a>.
+        That note describes STONITH where a cluster cuts power to a node so that it can no longer write shared storage.</p>
+
+        <h2 id="load-fail">Failed loads<a class="anchor" href="#load-fail" aria-label="Link to this section">#</a></h2>
+
+        <p>A load can fail too.
+        The connector must then report the blocks it could not fill.
+        The scheduler then fails the request or computes those blocks again according to <code>kv_load_failure_policy</code>.
+        The vLLM default is to fail the request and <code>recompute</code> is the other choice (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/config/kv_transfer.py#L117" target="_blank" rel="noopener noreferrer">kv_transfer.py</a>).
+        In vLLM issue #69058 the HF3FS connector reported a failed load as finished and the scheduler treated unfilled blocks as a prefix cache hit.
+        My CPU tests for that case later went into PR #69095.</p>
+
+        <h2 id="routing">Routing by storage tier<a class="anchor" href="#routing" aria-label="Link to this section">#</a></h2>
+
+        <p>A router picks the worker for a request.
+        In llm-d another worker can also serve as the source of a peer-to-peer (P2P) copy from its offload tiers.
+        Such a source helps only if it can actually hand over the matching blocks.
+        The router could pick such a source for blocks that were still only in its GPU memory and could not be served from the offload tiers.
+        Two merged PRs added per-tier block counts to the router's match data.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-hf3fs-preempted-save-fence.html">The vLLM HF3FS connector that stored another request's KV after preemption</a></li>
+          <li><a href="../open-source/vllm-offload-rswa-stale-ids-fence.html">vLLM clears stale R-SWA block IDs and fences pending stores before reuse</a></li>
+          <li><a href="../open-source/vllm-offload-swa-reset-block-ids.html">vLLM resumed storage for freed blocks after a cache reset</a></li>
+          <li><a href="../open-source/vllm-offload-window-extra-keys-alignment.html">A salt shifted to the wrong block in vLLM sliding-window offload events after a merge with main while 814 tests passed</a></li>
+          <li><a href="../open-source/lmcache-gdn-boundary-block-race-a10g.html">Reproducing the GDN boundary block reuse race between vLLM and LMCache on one A10G</a></li>
+          <li><a href="../open-source/vllm-hf3fs-failed-load-tests.html">Failed-load tests for the vLLM HF3FS connector that fail on main and pass with a local fix on CPU</a></li>
+          <li><a href="../open-source/vllm-hf3fs-load-failure-review-fixes.html">Testing a vLLM HF3FS load-failure PR found three more failure cases and the author took my fix and test commits</a></li>
+          <li><a href="../open-source/llm-d-router-kv-tier-issue-covered.html">An llm-d router KV cache tier request that 2 merged PRs from its own author had already covered</a></li>
+          <li><a href="../open-source/llm-d-router-prefill-cached-tokens.html">The llm-d P2P connector that reported cache hits from decode</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=cecebeb210"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>
