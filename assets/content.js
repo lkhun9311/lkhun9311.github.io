@@ -3389,7 +3389,10 @@
    The row is re-rendered with innerHTML, so an observer puts the button back whenever it goes missing. */
 (function () {
   var LABEL = { ko: "필터 초기화", ja: "フィルターをリセット", en: "Reset filters" };
-  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  /* The same two-arc circular arrow as the figure Restart button (user request 2026-12-31). */
+  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M3.14 10.44A9 9 0 0 1 19.65 7.26"/><path d="M21.09 10.66 22.36 6.27 16.94 8.25z" fill="currentColor" stroke="none"/>' +
+    '<path d="M20.86 13.56A9 9 0 0 1 4.35 16.74"/><path d="M2.91 13.34 1.64 17.73 7.06 15.75z" fill="currentColor" stroke="none"/></svg>';
   function resetAll() {
     var row = document.querySelector(".oss-kinds");
     var first = row && row.querySelector(".facet");
