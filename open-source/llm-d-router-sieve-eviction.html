@@ -114,7 +114,9 @@
         <p><code>Lookup</code> and <code>WalkKeys</code> read the index under the shared lock.
         When they returned they called <code>Promote</code> with the keys they had visited.
         <code>Promote</code> took the write lock and looked up each key again to move it to the front.
-        In the review ahg-g counted 512 extra map lookups for a 32K-token prompt from the code path.</p>
+        In the review ahg-g counted 512 extra map lookups for a 32K-token prompt from the code path.
+        I also ran a mutex profile of <code>WalkKeys</code> with 64 readers and no writer.
+        It attributed 99.3% of the sampled delay to the exclusive lock in the deferred <code>Promote</code>.</p>
 
         <p>I added a benchmark that runs readers in parallel with and without writers.
         With 8 readers and no writer the walk benchmark reported 75,952 ns/op on the old store.
@@ -307,7 +309,7 @@
           <li>No faster lookup under concurrent writes
             <ul><li>More writer throughput and slower reads in that case</li></ul></li>
           <li>No change to writer-side contention
-            <ul><li>Sharding <code>InMemoryIndex.mu</code> is a separate item in <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a></li></ul></li>
+            <ul><li>Sharding <code>InMemoryIndex.mu</code> kept as a separate item in <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a></li><li>A 64-shard prototype on Dec 22 with paced walk p99 at 137 µs on <code>main</code> and 139 µs with sharding<ul><li>A difference too small to be significant</li></ul></li><li>Sharding deferred on my suggestion with ahg-g's agreement on Dec 23</li></ul></li>
           <li>No protection for older chains
             <ul><li><code>Add</code> still inserted a chain head first and the hand reached an older chain's first key first</li><li>sohom-cs fixed this in <a href="https://github.com/llm-d/llm-d-router/pull/5713">#5713</a>, merged Dec 22, by inserting a chain tail first</li></ul></li>
         </ul>
@@ -318,6 +320,7 @@
           <li>Read-side promotion off the exclusive lock in exchange for exact LRU order</li>
           <li>Hot-key hit ratio 1.3 to 2.2 percentage points below exact LRU on the replay trace</li>
           <li>Open question: the effect on routing quality and latency under real traffic</li>
+          <li>Track 5 closed on Dec 31 in <a href="https://github.com/llm-d/llm-d-router/issues/5570">#5570</a><ul><li>ahg-g's summary of 26 pull requests from 16 contributors lists this change as one of the improvements</li><li>An index walk with eight readers at 4.5 µs instead of 76 µs in that summary</li><li>On <code>main</code> and not in a release yet</li></ul></li>
         </ul>
 
         <p>Thanks for reading.</p>
