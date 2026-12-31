@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUDA Graph と Kernel の Compile と Autotuning | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="CUDA Graph は多くの GPU Kernel を一回の Launch で Replay します。初回に Compile や Autotuning をする Kernel は Server が Ready になる前にその作業を終えないと最初の要求を待たせます。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="CUDA Graph と Kernel の Compile と Autotuning" />
+  <meta property="og:description" content="CUDA Graph は多くの GPU Kernel を一回の Launch で Replay します。初回に Compile や Autotuning をする Kernel は Server が Ready になる前にその作業を終えないと最初の要求を待たせます。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/cuda-graphs-and-kernel-compilation.html", "ko": "../../ko/notes/cuda-graphs-and-kernel-compilation.html", "ja": "cuda-graphs-and-kernel-compilation.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>CUDA Graph と Kernel の Compile と Autotuning</h1>
+        <p class="article-date notranslate">2027年 1月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="cuda-graphs-and-kernel-compilation"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#launch" title="Kernel Launch の費用">Kernel Launch の費用</a>
+              <ul>
+                <li><a href="#what-launch" title="Kernel Launch">Kernel Launch</a></li>
+                <li><a href="#decode" title="小さい Batch の Decode の Launch 負担">小さい Batch の Decode の Launch 負担</a></li>
+              </ul>
+            </li>
+            <li><a href="#graphs" title="CUDA Graph">CUDA Graph</a>
+              <ul>
+                <li><a href="#stages" title="Capture と Instantiate と Replay">Capture と Instantiate と Replay</a></li>
+                <li><a href="#fixed" title="固定された Address と Shape">固定された Address と Shape</a></li>
+                <li><a href="#breaks" title="Capture を壊す呼び出し">Capture を壊す呼び出し</a></li>
+                <li><a href="#piecewise" title="Piecewise Graph">Piecewise Graph</a></li>
+              </ul>
+            </li>
+            <li><a href="#jit" title="初回利用時の Compile">初回利用時の Compile</a>
+              <ul>
+                <li><a href="#specialize" title="Specialization">Specialization</a></li>
+                <li><a href="#autotune" title="Autotuning">Autotuning</a></li>
+                <li><a href="#key-example" title="起動後に変わった Key">起動後に変わった Key</a></li>
+              </ul>
+            </li>
+            <li><a href="#startup" title="起動時間と最初の Burst">起動時間と最初の Burst</a>
+              <ul>
+                <li><a href="#precompile" title="Precompile">Precompile</a></li>
+                <li><a href="#ready" title="Serving の準備完了">Serving の準備完了</a></li>
+                <li><a href="#warmup-side" title="長い Warmup の副作用">長い Warmup の副作用</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節への Link">#</a></h2>
+
+        <p class="term-oneline"><strong>CUDA Graph は GPU Kernel の並びを一度記録し一回の Launch で Replay します。Kernel の Compile と Autotuning は初回に Kernel を準備します。三つとも費用を起動時間と Serving の間で動かします。</strong></p>
+
+        <p>GPU での Model の一段階は Kernel と呼ばれる小さな Program の集まりです。
+        CPU は Launch で各 Kernel を始めます。
+        Kernel が短いと Launch そのものが作業と同じくらい時間を取ることがあります。
+        CUDA Graph はこの Launch の費用の大部分をなくします。</p>
+
+        <p>Kernel が実行されるにはまず GPU Code として存在する必要があります。
+        Triton のような Library は新しい種類の入力を初めて見たときに Kernel を Compile します。
+        いくつかの設定を試して最速のものを選ぶこともできます。
+        これが Autotuning です。
+        これが Server が Ready と告げた後に起きると最初の要求がその分待ちます。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 344" role="img" aria-labelledby="ncg1-t ncg1-d" class="figure-svg"><title id="ncg1-t">一つずつ Launch した Kernel と一回の Graph Launch</title><desc id="ncg1-d">上: CPU が Kernel 6 個を一つずつ Launch し GPU はその間待ちます。下: CPU が Graph を一つ Launch し GPU は Kernel 6 個を続けて実行します。</desc><defs><marker id="ncg1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="380" y="30" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">一つずつ Launch</text><text x="136" y="66" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="116" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 84 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 134 H700" stroke="#ece3f7" stroke-width="1"/><text x="380" y="190" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">一つの CUDA Graph で Launch</text><text x="136" y="226" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 244 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 294 H700" stroke="#ece3f7" stroke-width="1"/><rect x="160" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="182.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M182 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="193.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="248" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="270.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M270 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="258" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="281.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="336" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="358.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M358 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="346" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="369.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="424" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="446.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M446 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="434" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="457.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="512" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="534.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M534 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="522" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="545.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="600" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="622.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M622 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="610" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="633.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><path d="M218 132 V140 H256 V132" fill="none" stroke="#7d5fa3" stroke-width="1.2"/><text x="237" y="156" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU 待機</text><rect x="160" y="212" width="104" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="212.0" y="227.5" font-size="12" fill="#3a3340" text-anchor="middle">Graph Launch</text><path d="M180 236 V256" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="193.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="218" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="241.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="266" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="289.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="314" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="337.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="362" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="385.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="410" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="433.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><text x="472" y="278" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">早く終わる</text><path d="M150 316 H700" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#ncg1-a)"/><text x="700" y="334" font-size="12.5" fill="#7d5fa3" text-anchor="end">時間</text></g></svg>
+<figcaption>CPU を待つ短い Kernel なら Graph Launch がその間の隙間をなくす</figcaption>
+</figure>
+
+        <h2 id="launch">Kernel Launch の費用<a class="anchor" href="#launch" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="what-launch">Kernel Launch<a class="anchor" href="#what-launch" aria-label="この節への Link">#</a></h3>
+
+        <p>Launch は CPU が Kernel 一つとその引数を GPU の Stream に入れる呼び出しです。
+        Stream は順番に実行される GPU 作業の Queue です。
+        Launch は非同期なので CPU は GPU より先に Kernel をいくつも Queue に入れられます。
+        問題は CPU が Launch する速さより Kernel が速く終わるときに起きます。
+        すると Queue が空になりほかの Stream に仕事がない限り GPU は次の Launch が来るまで休みます。
+        このように Python が Kernel に達した時点で一つずつ実行する方式を Eager 実行と呼びます。</p>
+
+        <h3 id="decode">小さい Batch の Decode の Launch 負担<a class="anchor" href="#decode" aria-label="この節への Link">#</a></h3>
+
+        <p>Decode では要求ごとに一段階で Token を一つ加えます。
+        Batch の要求が少ないと Activation の行が少なく多くの Kernel がすぐ終わります。
+        Layer が数十ある Model はそれでも Layer ごとに Kernel をいくつも Launch します。
+        vLLM の設計文書は Decode 中に CPU が小さな Kernel の Launch に GPU が実行するのと同じくらいの時間を使うことがあると説明しています(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/design/cuda_graphs.md" target="_blank" rel="noopener noreferrer">cuda_graphs.md</a>)。
+        二つの段階は <a href="prefill-decode.html">Prefill と Decode</a> の記事で説明しています。</p>
+
+        <h2 id="graphs">CUDA Graph<a class="anchor" href="#graphs" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="stages">Capture と Instantiate と Replay<a class="anchor" href="#stages" aria-label="この節への Link">#</a></h3>
+
+        <p>CUDA Programming Guide は Graph の作業を定義と Instantiation と実行の三段階に分けます(<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html" target="_blank" rel="noopener noreferrer">CUDA Graphs</a>)。
+        準備作業の多くを Instantiation のときに一度済ませるので以後の Launch は軽くなります。</p>
+
+        <ul>
+          <li>Stream Capture による定義
+            <ul>
+              <li><code>cudaStreamBeginCapture()</code> が Stream を Capture Mode にします。</li>
+              <li>Stream に送った作業は実行されずに記録されます。</li>
+              <li><code>cudaStreamEndCapture()</code> が Graph を返します。</li>
+            </ul>
+          </li>
+          <li>Instantiation
+            <ul>
+              <li>Graph が実行可能な Graph になります。</li>
+            </ul>
+          </li>
+          <li>実行
+            <ul>
+              <li>一回の Launch が記録されたすべての Kernel を依存の順に実行します。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Serving Engine は普通 Capture の前に各 Shape を一回実行します。
+        最初の実行は Graph の中に入ってはいけない Memory の確保と Code の Load を行います。
+        vLLM の Runner は選んだ Shape を Replay なしで Warmup してから Capture します。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 348" role="img" aria-labelledby="ncg2-t ncg2-d" class="figure-svg"><title id="ncg2-t">CUDA Graph の Capture と Instantiate と Replay</title><desc id="ncg2-d">起動時に Runner は Warmup し Kernel を Graph に Capture して Instantiate します。毎段階で新しい入力を固定 Buffer に書き Graph を Replay します。</desc><defs><marker id="ncg2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 11.707v2l-1.5 1.5L4.793 13.5l1-1L5 11.707l-1.146 1.147-.707-.708L4.293 11l-.793-.793-1 1L.793 9.5l1.5-1.5h2l3.096-3.096q.402-.402.867-.75c1.268-.946 2.956-1.61 4.402-1.128l.237.079.079.237c.483 1.447-.182 3.134-1.128 4.402q-.348.465-.75.867Zm2.776-4.224L8.517 5.224a7 7 0 0 0-.421.387L4.207 9.5l.793.793.647-.647.707.708-.647.646.793.793 3.889-3.889q.2-.2.387-.421M9.335 4.628l2.038 2.037c.588-.946.877-1.947.718-2.756-.809-.159-1.81.13-2.756.719M7 12.707l-.793.793.293.293.5-.5ZM3.293 9h-.586l-.5.5.293.293Z"/></symbol><symbol id="ncg2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.211 3.505 8.354.646l-.708.707 1.651 1.652H8.004a5 5 0 0 0-4.831 6.294l.966-.258a4 4 0 0 1 3.865-5.036h1.29L7.647 5.646l.706.708zm1.623 3.196q.168.623.169 1.295a5 5 0 0 1-5 5l-1.295-.001 1.646 1.652-.708.706-2.849-2.858 2.849-2.849.707.708-1.642 1.641 1.292.001a4 4 0 0 0 3.865-5.036z"/></symbol><symbol id="ncg2-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M5 3.629 12.492 8 5 12.37ZM6 5.37v5.26L10.508 8Z"/></symbol><symbol id="ncg2-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 8a5 5 0 1 1 10.001.001A5 5 0 0 1 3 8m5-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="ncg2-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 2h12v12H2Zm1 1v10h10V3h-3v3H6V3Zm1.646 4.568L8.51 8.603l-1.035 3.864-3.864-1.036Zm.708 1.224-.518 1.932 1.932.518.517-1.932ZM7 3v2h2V3Zm4.5 7H9V9h2.5Zm-.5 1v1H9v-1Z"/></symbol><symbol id="ncg2-i5" viewBox="0 0 16 16"><path fill="#7266bc" d="M7.354 1.646 9.707 4H8a4 4 0 0 0-2.116 7.395l-.53.848a5 5 0 0 1 1.983-9.199l-.691-.69ZM12 8a4 4 0 0 0-1.884-3.395l.53-.848a5 5 0 0 1-1.983 9.199l.691.69-.708.708L6.293 12H8a4 4 0 0 0 4-4M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">起動時</text><rect x="20" y="186" width="720" height="146" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="186" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i1" x="25" y="191" width="16" height="16"/><text x="54" y="204" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">毎段階</text><g data-s="1"><use href="#ncg2-i2" x="112.0" y="62.0" width="36" height="36" data-pulse="1:200"/><text x="130" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Warmup</text><text x="130" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">Capture なしで一回実行</text><g data-badge="1"><circle cx="170.6" cy="118" r="9" fill="#5b2a86"/><text x="170.6" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#ncg2-i3" x="362.0" y="62.0" width="36" height="36" data-pulse="2:200"/><text x="380" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Capture</text><text x="380" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">実行せずに Kernel を記録</text><path d="M170 80 H340" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="2:100"/><g data-badge="2"><circle cx="424.7" cy="118" r="9" fill="#5b2a86"/><text x="424.7" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><use href="#ncg2-i4" x="612.0" y="62.0" width="36" height="36" data-pulse="3:200"/><text x="630" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Instantiate</text><text x="630" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">実行可能な Graph を生成</text><path d="M420 80 H590" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="3:100"/><g data-badge="3"><circle cx="691.1" cy="118" r="9" fill="#5b2a86"/><text x="691.1" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="56" y="236" width="170" height="40" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="141.0" y="260.5" font-size="12.5" fill="#3a3340" text-anchor="middle">固定入力 Buffer</text><text x="141" y="296" font-size="12" fill="#7d5fa3" text-anchor="middle">毎段階同じ Address</text><path d="M30 256 H52" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:100"/><text x="36" y="228" font-size="12" fill="#7d5fa3" text-anchor="start">新しい Token ID を書く</text><path d="M230 256 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:400"/><text x="307" y="248" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">新しい入力で Replay</text><use href="#ncg2-i5" x="402.0" y="238.0" width="36" height="36" data-pulse="4:600"/><text x="420" y="298" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Replay</text><text x="420" y="316" font-size="12" fill="#7d5fa3" text-anchor="middle">一回の Launch で全 Kernel</text><path d="M446 256 H474" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:700"/><rect x="480" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="507.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="538" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="565.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="596" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="623.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="654" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="681.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><path d="M630 150 C 630 178, 420 170, 420 200" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ncg2-a)" data-draw="4:100"/><g data-badge="4"><circle cx="456.2" cy="294" r="9" fill="#5b2a86"/><text x="456.2" y="298" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Runner がその Shape を Capture なしで一回 Warmup します。</span></li><li><span>同じ作業を Stream で Capture します。<br>Stream は順番に実行される GPU 作業の Queue です。<br>Kernel は記録されるだけで実行されません。</span></li><li><span>記録した Graph を実行可能な Graph に Instantiate します。</span></li><li><span>毎段階で新しい入力を固定 Buffer に書き一回の Launch で Graph を Replay します。</span></li></ol>
+<figcaption>起動から毎回の Serving 段階までの CUDA Graph 一つの一生</figcaption>
+</figure>
+
+        <h3 id="fixed">固定された Address と Shape<a class="anchor" href="#fixed" aria-label="この節への Link">#</a></h3>
+
+        <p>通常の Replay では Capture された Kernel は毎回同じ Memory Address を読み書きします。
+        変わるのはその Address にある値だけです。
+        CUDA は実行可能な Graph の引数を更新できますが Serving Engine は普通固定 Buffer を使います。
+        vLLM は Replay のたびに新しい Token ID と位置を固定入力 Buffer に複製します。</p>
+
+        <p>Shape も固定されます。
+        要求 8 個で Capture した Graph は要求 8 個しか実行できません。
+        そのため vLLM は複数の Size を Capture し各 Batch を次の Capture Size まで Padding します。
+        一覧を明示しなければ既定の Size は 1 と 2 と 4 でその後は 256 未満の 8 の倍数と 256 から上限までの 16 の倍数です(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/config/compilation.py#L874-L888" target="_blank" rel="noopener noreferrer">compilation.py</a>)。</p>
+
+        <ul>
+          <li>計算例
+            <ul>
+              <li>Token 一つの Decode 要求 5 個が一段階に来ます。</li>
+              <li>次の Capture Size は 8 です。</li>
+              <li>Runner は Padding の行を 3 行埋めて Size 8 の Graph を Replay します。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>どの Capture 済み Graph にも合わない Batch は Replay なしで実行されます。
+        正確な Size は vLLM の Version と設定によって違います。
+        Capture Size 一つごとに起動時間と Memory がかかります。
+        そのため vLLM は既定の一覧に上限を設けています。</p>
+
+        <h3 id="breaks">Capture を壊す呼び出し<a class="anchor" href="#breaks" aria-label="この節への Link">#</a></h3>
+
+        <p>Guide は Capture 中の Stream を同期したり問い合わせたりすることは許されないと述べています。
+        Host への <code>cudaMemcpy()</code> のような同期呼び出しも許されません。
+        CUDA はこうした呼び出しを記録せずに Error を返します。</p>
+
+        <p>Host への複製は Library の呼び出しの中に隠れていることがあります。
+        PyTorch PR #210049 では Offset を受け取る <code>_grouped_mm</code> が Offset を Host に複製する Kernel に Fallback していました。
+        cuBLASLt が受け付けるのは Group 1 個から 1024 個までなので一部の GPU では fp16 と Group 1025 個の組み合わせがこの Fallback を通りました。
+        この場合を Capture 安全と判定する検査では Capture の失敗を防げません。</p>
+
+        <h3 id="piecewise">Piecewise Graph<a class="anchor" href="#piecewise" aria-label="この節への Link">#</a></h3>
+
+        <p>Prefill の Attention は各要求が Batch のどこで始まりどこで終わるかによって変わります。
+        すべての Attention Kernel をこの条件で Capture できるわけではありません。
+        vLLM は Attention 呼び出しの間の作業を別々の Graph として Capture しその間の Attention を Eager で実行できます。
+        これが Piecewise Graph です。
+        Full Graph は Attention まで含み一回の Replay で済みます。</p>
+
+        <h2 id="jit">初回利用時の Compile<a class="anchor" href="#jit" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="specialize">Specialization<a class="anchor" href="#specialize" aria-label="この節への Link">#</a></h3>
+
+        <p>Triton の Kernel は Python で書かれ実行の直前に GPU Code へ Compile されます。
+        Triton は引数の Specialization ごとに別の Binary を Compile します。
+        引数の Type と Compile 時の定数がこれに含まれます。
+        整数引数の一部の性質も含まれます。
+        新しい Specialization は新しい Compile を意味します。</p>
+
+        <p><code>torch.compile</code> はより高い水準で動きます。
+        Model を Graph に Trace しそれに合う Kernel を生成します。
+        Compile した Kernel は Disk の Cache に置けるので同じ Specialization で再び起動すれば Compile を省けます。</p>
+
+        <h3 id="autotune">Autotuning<a class="anchor" href="#autotune" aria-label="この節への Link">#</a></h3>
+
+        <p>Kernel の最速の設定は入力によって違います。
+        Tile の Size と Warp の数がその例です。
+        <code>@triton.autotune</code> は Config の一覧と Key と呼ぶ引数名の一覧を受け取ります(<a href="https://triton-lang.org/main/python-api/generated/triton.autotune.html" target="_blank" rel="noopener noreferrer">triton.autotune</a>)。
+        Autotuner が初めて見る Key の値で呼び出しが来ると Config の時間を測り最速のものを残します。
+        Config は先に Pruning されることがあります。
+        以前に見た Key は保存された勝者を再利用します。</p>
+
+        <p>Autotuning と Compile は別々の Cache です。
+        新しい Key は Benchmark を始めます。
+        新しい Specialization は Compile を始めます。
+        まだ Compile されていない Config を Benchmark すると両方が起きます。</p>
+
+        <p>Cache の Key には名前を挙げた引数より多くのものが入ります。
+        Triton 3.9.0 の Autotuner は dtype を持つすべての引数の dtype も付け加えます。
+        Tensor には dtype があり <code>None</code> にはありません。
+        そのため起動時に <code>None</code> を渡し Serving 中に Tensor を渡すと Key が二つになります。
+        図の <code>len</code> は Key に名前を挙げた引数で <code>opt</code> は dtype が Key に入る省略可能な Tensor 引数です。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 286" role="img" aria-labelledby="ncg3-t ncg3-d" class="figure-svg"><title id="ncg3-t">Key ごとの Kernel Autotuning</title><desc id="ncg3-d">Key K1 での最初の呼び出しは Config 3 個を Benchmark し最速のものを K1 に保存します。後で新しい Key K2 で来た呼び出しは Cache になく再び Benchmark します。</desc><defs><marker id="ncg3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m6.026 12.342 3-9 .948.316-3 9ZM4.647 4.646l.707.708L2.707 8l2.647 2.646-.707.708L1.293 8ZM13.293 8l-2.647-2.646.708-.708L14.707 8l-3.353 3.354-.708-.708Z"/></symbol><symbol id="ncg3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="ncg3-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="250" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Kernel 呼び出し</text><rect x="290" y="20" width="220" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="290" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i1" x="295" y="25" width="16" height="16"/><text x="324" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Benchmark</text><rect x="530" y="20" width="210" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="530" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i2" x="535" y="25" width="16" height="16"/><text x="564" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Autotune Cache</text><g data-s="1"><rect x="40" y="70" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="92" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">最初の呼び出し</text><text x="52" y="112" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1: len=1024, opt=None</text><path d="M254 96 H300" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="1:100"/><g data-badge="1"><circle cx="166.8" cy="88" r="9" fill="#5b2a86"/><text x="166.8" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="306" y="62" font-size="12" fill="#7d5fa3" text-anchor="start">Kernel 時間 (短いほど速い)</text><text x="306" y="91" font-size="12" fill="#3a3340" text-anchor="start">Config 1</text><rect x="370" y="78" width="100.3" height="18" fill="#ef99ad"/><text x="306" y="125" font-size="12" fill="#3a3340" text-anchor="start">Config 2</text><rect x="370" y="112" width="62.9" height="18" fill="#7266bc"/><text x="306" y="159" font-size="12" fill="#3a3340" text-anchor="start">Config 3</text><rect x="370" y="146" width="127.5" height="18" fill="#ef99ad"/><text x="306" y="196" font-size="12" fill="#7d5fa3" text-anchor="start">Config ごとに時間を計測</text><g data-badge="2"><circle cx="462.9" cy="192" r="9" fill="#5b2a86"/><text x="462.9" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="438.9" y="126" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">最速</text></g><g data-s="3"><path d="M500 112 C 516 112, 524 96, 540 96" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="3:100"/><rect x="546" y="74" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="92" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1</text><text x="556" y="110" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ Config 2</text><text x="546" y="140" font-size="12" fill="#7d5fa3" text-anchor="start">以後の K1 は再利用</text><g data-badge="3"><circle cx="678.8" cy="136" r="9" fill="#5b2a86"/><text x="678.8" y="140" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="40" y="166" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="188" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">新しい Key で呼び出し</text><text x="52" y="208" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2: len=1024, opt=fp16</text><path d="M254 192 C 276 192, 280 222, 300 222" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:100"/><path d="M470 222 C 520 222, 524 196, 540 196" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:600"/><rect x="546" y="174" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="192" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2</text><text x="556" y="210" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ 別の勝者</text><text x="306" y="226" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">K2 用に再び Benchmark</text><g data-badge="4"><circle cx="217.20000000000002" cy="184" r="9" fill="#5b2a86"/><text x="217.20000000000002" y="188" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>最初の呼び出しが Key K1 で来ます。</span></li><li><span>Autotuner が Config ごとに Kernel を実行して時間を測ります。</span></li><li><span>最速の Config が K1 に保存されます。<br>以後の K1 の呼び出しはそれを再利用します。</span></li><li><span>別の Key K2 での呼び出しは Cache にありません。<br>Autotuner は Config を再び Benchmark し勝者を K2 に保存します。</span></li></ol>
+<figcaption>Triton は Key ごとに一度 Config を Benchmark し勝者を再利用する</figcaption>
+</figure>
+
+        <h3 id="key-example">起動後に変わった Key<a class="anchor" href="#key-example" aria-label="この節への Link">#</a></h3>
+
+        <p>SGLang Issue #51628 で A10G 1 枚と Nemotron-H-4B を使ってこれを再現しました。</p>
+
+        <ul>
+          <li>起動
+            <ul>
+              <li><code>_chunk_scan_fwd_kernel</code> の最初の Autotune が Ready の前に Config 18 個で動きました。</li>
+              <li>その呼び出しでは省略可能な Pointer 三つが <code>None</code> でした。</li>
+            </ul>
+          </li>
+          <li>最初の Burst
+            <ul>
+              <li>Serving は同じ Pointer に Tensor を渡しました。</li>
+              <li>Key が変わり Ready の後に二回目の Autotune が動きました。</li>
+            </ul>
+          </li>
+          <li>影響
+            <ul>
+              <li>既定の Flag で Ready 後の Mamba2 Compile 53 回。</li>
+              <li>最初の Burst の TTFT p99 83.0 s。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>L4 と別の Model では同じ検査で何も出ませんでした。
+        Prefill の CUDA Graph Capture が起動時に Kernel を Compile していたからです。
+        NemotronH はこの Capture を無効にします。</p>
+
+        <h2 id="startup">起動時間と最初の Burst<a class="anchor" href="#startup" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="precompile">Precompile<a class="anchor" href="#precompile" aria-label="この節への Link">#</a></h3>
+
+        <p>Workload が固定で Cache が空なら Compile と Autotune の作業はなくなりません。
+        動かせるだけです。
+        Ready の前に行えば起動が長くなります。
+        Ready の後に行えば最初の要求が待ちます。
+        起動時間と最初の Burst の Latency がこの二つの側を測ります。</p>
+
+        <p>SGLang PR #51984 は Model の Load の後に Mamba2 の Prefill Layout を一通り回して事前に Compile します。
+        同じ A10G の構成と Chunked Prefill 2048 で測定しました。
+        TTFT は最初の出力 Token までの時間で p99 は要求の 99 Percent がその下に収まる値です。
+        ITL は二つの出力 Token の間隔です。</p>
+
+        <ul>
+          <li>Ready 後の Mamba2 Compile
+            <ul>
+              <li>48 → 0 減少</li>
+            </ul>
+          </li>
+          <li>最初の Burst の TTFT p99
+            <ul>
+              <li>76.3 s → 42.1 s 減少</li>
+            </ul>
+          </li>
+          <li>Launch から Ready まで
+            <ul>
+              <li>155.0 s → 172.3 s 増加</li>
+            </ul>
+          </li>
+          <li>同時実行 16 の ITL
+            <ul>
+              <li>23.38 ms → 23.37 ms</li>
+            </ul>
+          </li>
+        </ul>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 156" role="img" aria-labelledby="ncg4-t ncg4-d" class="figure-svg"><title id="ncg4-t">Precompile の有無による起動時間と最初の Burst の TTFT p99</title><desc id="ncg4-d">A10G 1 枚と Nemotron-H-4B です。Launch から Ready までは main の 155.0 s から Precompile PR の 172.3 s に増えました。最初の Burst の TTFT p99 は 76.3 s から 42.1 s に減りました。</desc><defs><marker id="ncg4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="20" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Launch から Ready まで</text><text x="112" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="120" y="54" width="186.0" height="24" fill="#ef99ad"/><text x="312.0" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">155.0 s</text><text x="112" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="120" y="98" width="206.76000000000002" height="24" fill="#7266bc"/><text x="332.76" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">172.3 s</text><path d="M120 46 V142" stroke="#7d5fa3" stroke-width="1.2"/><text x="410" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">最初の Burst の TTFT p99</text><text x="502" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="510" y="54" width="91.55999999999999" height="24" fill="#ef99ad"/><text x="607.56" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">76.3 s</text><text x="502" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="510" y="98" width="50.52" height="24" fill="#7266bc"/><text x="566.52" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">42.1 s</text><path d="M510 46 V142" stroke="#7d5fa3" stroke-width="1.2"/></g></svg>
+<figcaption>A10G 1 枚と Chunked Prefill 2048 での SGLang PR #51984: 起動は 17.3 s 延び最初の Burst の TTFT p99 は 76.3 s から 42.1 s に減った</figcaption>
+</figure>
+
+        <h3 id="ready">Serving の準備完了<a class="anchor" href="#ready" aria-label="この節への Link">#</a></h3>
+
+        <p>Compile が終わる前に通る Readiness の検査は実際の Traffic を遅い経路に送ります。
+        <a href="warmup.html">Warmup</a> の記事は JVM の Service で生じる同じ隙間を扱います。
+        <a href="ttft-throughput.html">TTFT</a> の記事は最初の Burst が受ける Latency を定義します。</p>
+
+        <h3 id="warmup-side">長い Warmup の副作用<a class="anchor" href="#warmup-side" aria-label="この節への Link">#</a></h3>
+
+        <p>Compile はほかの Thread にも必要な CPU 時間を使います。
+        LeRobot では <code>torch.compile</code> が Warmup する間にすでに Robot の Rollout Loop が動いています。
+        LeRobot PR #4293 では Compile を模した負荷が Camera の読み込み Thread を飢えさせました。
+        Camera Reader は最新の Frame が 500 ms より古かったため <code>TimeoutError</code> を出しました。
+        PR は Warmup 中のこの Timeout を再試行します。
+        Review でこの再試行に上限がないことを見つけました: Compile の前に止まった Camera で 8 s の間に読み込みの試行が 240 回出ました。</p>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節への Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/sglang-mamba2-serving-compile-repro.html">2回目のAutotuneを初回Burstに残したままA10GでServing中にCompileされたSGLangのMamba2 Kernel</a></li>
+          <li><a href="../open-source/sglang-mamba2-precompile-a10g.html">A10G で SGLang の Mamba2 Kernel を事前 Compile して初回 Burst の TTFT p99 が 76.3s から 42.1s に減り起動時間が 17.3s 増えた結果</a></li>
+          <li><a href="../open-source/pytorch-grouped-mm-cudagraph-group-count.html">PyTorch の Grouped GEMM の CUDA Graph 判定が見落とした cuBLASLt の Group 上限と Cache Key を Review 後に両方追加</a></li>
+          <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">Hardwareなしで再現したLeRobotのCompile Warmup中のCamera Timeoutと修正で見つけた無制限の再試行</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

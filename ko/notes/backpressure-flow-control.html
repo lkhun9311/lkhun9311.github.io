@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>포화, Flow Control, Backpressure | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/backpressure-flow-control.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/backpressure-flow-control.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/backpressure-flow-control.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/backpressure-flow-control.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/backpressure-flow-control.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Router가 모든 Backend가 찼다는 것을 알아내는 방법과 기다리는 요청을 Flow Control이 다루는 방식, Backpressure가 보내는 쪽을 늦추는 방식." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="포화, Flow Control, Backpressure" />
+  <meta property="og:description" content="Router가 모든 Backend가 찼다는 것을 알아내는 방법과 기다리는 요청을 Flow Control이 다루는 방식, Backpressure가 보내는 쪽을 늦추는 방식." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/backpressure-flow-control.html", "ko": "backpressure-flow-control.html", "ja": "../../ja/notes/backpressure-flow-control.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>포화, Flow Control, Backpressure</h1>
+        <p class="article-date notranslate">2027년 1월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="backpressure-flow-control"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#saturation" title="포화">포화</a>
+              <ul>
+                <li><a href="#signal" title="포화 신호">포화 신호</a></li>
+                <li><a href="#units" title="요청 수와 Token 수">요청 수와 Token 수</a></li>
+                <li><a href="#filter" title="Pod당 한도">Pod당 한도</a></li>
+              </ul></li>
+            <li><a href="#choices" title="가득 찬 Pool에 대한 세 가지 답">가득 찬 Pool에 대한 세 가지 답</a>
+              <ul>
+                <li><a href="#forward" title="그래도 보내기">그래도 보내기</a></li>
+                <li><a href="#hold" title="Queue에 붙잡아 두기">Queue에 붙잡아 두기</a></li>
+                <li><a href="#reject" title="거절하기">거절하기</a></li>
+              </ul></li>
+            <li><a href="#flow-control" title="Flow Control">Flow Control</a>
+              <ul>
+                <li><a href="#queue" title="Pool 앞의 Queue">Pool 앞의 Queue</a></li>
+                <li><a href="#order" title="내보내는 순서">내보내는 순서</a></li>
+                <li><a href="#race" title="내보낸 뒤 거절되는 요청">내보낸 뒤 거절되는 요청</a></li>
+              </ul></li>
+            <li><a href="#backpressure" title="Backpressure">Backpressure</a>
+              <ul>
+                <li><a href="#propagate" title="거꾸로 전해지는 신호">거꾸로 전해지는 신호</a></li>
+                <li><a href="#retry" title="곧바로 하는 재시도">곧바로 하는 재시도</a></li>
+              </ul></li>
+            <li><a href="#misconceptions" title="흔한 오해">흔한 오해</a>
+              <ul>
+                <li><a href="#queue-fix" title="과부하의 해결책으로서의 Queue">과부하의 해결책으로서의 Queue</a></li>
+                <li><a href="#fewer-429" title="429 감소와 용량 증가">429 감소와 용량 증가</a></li>
+                <li><a href="#latency" title="거절이 늘 때 낮아지는 지연">거절이 늘 때 낮아지는 지연</a></li>
+              </ul></li>
+            <li><a href="#used" title="쓰이는 곳">쓰이는 곳</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>Pool은 측정한 부하가 설정한 용량에 닿으면 포화 상태입니다. Flow Control은 자리가 났을 때 기다리던 요청 가운데 무엇을 먼저 보낼지 정합니다. Backpressure는 보내는 쪽이 일을 더 쌓지 않고 속도를 늦추게 하는 신호입니다.</strong></p>
+
+        <p>요청은 Server가 처리를 끝내는 속도에 맞춰 오지 않습니다.
+        몰릴 때는 더 빨리 옵니다.
+        남는 요청은 어딘가로 가야 합니다.
+        Queue에서 기다릴 수 있습니다.
+        거절될 수 있습니다.
+        이미 가득 찬 Server로 보내질 수도 있습니다.
+        어느 쪽이든 대가가 있고 어느 쪽이든 먼저 Pool이 찼다는 것을 알아낼 방법이 있어야 합니다.</p>
+
+        <p>이 Note는 llm-d Router를 주된 예로 씁니다.
+        이 Router는 Endpoint Picker(EPP)라고도 부릅니다.
+        Gateway는 요청을 어느 Model Server Pod가 받을지 Router에 묻습니다.
+        그다음 Gateway가 요청을 그 Pod로 넘깁니다.
+        Router가 Pod를 고르는 방법은 <a href="inference-routing.html">추론 Routing</a>이 설명합니다.
+        이 Note는 어느 Pod에도 자리가 없을 때 Router가 하는 일을 다룹니다.
+        수락, 보류, 거절이라는 일반적인 결정은 <a href="admission-control.html">Admission Control</a>이 다룹니다.
+        429와 503의 뜻은 <a href="api-gateway.html">API Gateway</a>가 다룹니다.</p>
+
+<figure class="diagram">
+<div class="diagram-scroll" tabindex="0" role="region" aria-label="Scroll 가능한 도해">
+<svg viewBox="-2 8 784 306" role="img" aria-labelledby="bp1ko-t bp1ko-d" class="figure-svg"><title id="bp1ko-t">llm-d Router 뒤의 가득 찬 Model Server Pool</title><desc id="bp1ko-d">Client가 Gateway를 거쳐 llm-d Router로 요청을 보냅니다. Router의 Flow Control Queue는 요청을 high, default, sheddable 세 우선순위 Band로 나눠 둡니다. Saturation Detector가 InferencePool에 있는 Pod의 부하를 읽고 Queue가 언제 요청을 내보낼지 정합니다. 그다음 Scheduler Filter가 Pod를 고릅니다. 모든 Pod가 가득 차 있어서 요청은 Queue에서 기다립니다. Queue가 가득 차거나 요청이 너무 오래 기다리면 Router가 Client에 429로 답합니다.</desc><defs><marker id="bp1ko-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="bp1ko-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="bp1ko-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b9a7dc"/></marker><symbol id="bp1ko-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M2.456 8h7.088l1.607 6H.848ZM3 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697L8.776 9ZM6 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 6 2m6.244 8h-1.316V9h2.084l1.339 5H12v-1h1.048Zm-2.4-7.495Q9.922 2.5 10 2.5a2.5 2.5 0 0 1 .317 4.98l-.126-.992a1.5 1.5 0 0 0-.285-2.985Z"/></symbol><symbol id="bp1ko-i1" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.642 9.939c-.337.426-.728.783-1.142 1.13-.414-.347-.805-.704-1.142-1.13-.391-.494-.858-1.241-.858-2.057C8.5 6.875 9.421 6 10.5 6s2 .875 2 1.882c0 .816-.467 1.563-.858 2.057M10.5 7c-.578 0-1 .477-1 .882 0 .464.283.983.642 1.437.124.157.249.295.358.408.109-.113.234-.251.358-.408.359-.454.642-.973.642-1.437 0-.405-.422-.882-1-.882"/><path fill="#4f5bd5" d="M14.5 1.779v10.568l-4.47 1.676L6 13.016l-4.5 1.125V3.11l4.53-1.133L10 3.466Zm-12 7.928v3.153l3.5-.875 3.97.992 3.53-1.323V3.222L10 4.534 5.97 3.023 2.5 3.89v4.403l1.5-1.5 2 2L6.793 8H8v1h-.793L6 10.207l-2-2Z"/></symbol><symbol id="bp1ko-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M5 2h3v2h6v1H8v2H5V5H2V4h3Zm3 6h3v2h3v1h-3v2H8v-2H2v-1h6ZM6 3v3h1V3Zm3 6v3h1V9Z"/></symbol><symbol id="bp1ko-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M13 6H3V5h10Zm-2 3H5V8h6Zm-2 3H7v-1h2Z"/></symbol><symbol id="bp1ko-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="bp1ko-i5" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="bp1ko-i5-defs13820" />
+  <sodipodi:namedview
+     id="bp1ko-i5-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="bp1ko-i5-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="bp1ko-i5-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="bp1ko-i5-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="bp1ko-i5-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="bp1ko-i5-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="bp1ko-i5-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="bp1ko-i5-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="bp1ko-i5-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="bp1ko-i5-path914" />
+    </g>
+  </g>
+</symbol><symbol id="bp1ko-i6" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="bp1ko-i6-defs13820" />
+  <sodipodi:namedview
+     id="bp1ko-i6-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="bp1ko-i6-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="bp1ko-i6-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="bp1ko-i6-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="bp1ko-i6-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="bp1ko-i6-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="bp1ko-i6-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="bp1ko-i6-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="bp1ko-i6-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="bp1ko-i6-path914" />
+    </g>
+  </g>
+</symbol></defs><g font-family="Inter, sans-serif"><g><use href="#bp1ko-i0" x="28.0" y="104" width="36" height="36"/><text x="46" y="158" font-size="13" fill="#3a3340" text-anchor="middle">Client</text></g><g><use href="#bp1ko-i1" x="132.0" y="104" width="36" height="36"/><text x="150" y="158" font-size="13" fill="#3a3340" text-anchor="middle">Gateway</text></g><path d="M70 122 H 126" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp1ko-a)"/><path d="M174 122 H 236" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp1ko-a)"/><rect x="240" y="14" width="300" height="262" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="240" y="14" width="26" height="26" fill="#326ce5"/><use href="#bp1ko-i2" x="245" y="19" width="16" height="16"/><text x="274" y="32" font-size="13" fill="#3a3340"><tspan font-weight="600">llm-d Router (EPP)</tspan></text><text x="330" y="66" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">Flow Control에서 대기</text><rect x="256" y="76" width="148" height="26" rx="4" fill="#faf7fd" stroke="#c9b8e8" stroke-width="1"/><text x="262" y="93" font-size="11.5" fill="#3a3340" text-anchor="start">high</text><rect x="380" y="82" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="256" y="110" width="148" height="26" rx="4" fill="#faf7fd" stroke="#c9b8e8" stroke-width="1"/><text x="262" y="127" font-size="11.5" fill="#3a3340" text-anchor="start">default</text><rect x="380" y="116" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="365" y="116" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="350" y="116" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="256" y="144" width="148" height="26" rx="4" fill="#faf7fd" stroke="#c9b8e8" stroke-width="1"/><text x="262" y="161" font-size="11.5" fill="#3a3340" text-anchor="start">sheddable</text><rect x="380" y="150" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="365" y="150" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="350" y="150" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><rect x="335" y="150" width="11" height="14" rx="2" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><g><use href="#bp1ko-i3" x="456.0" y="70" width="36" height="36"/><text x="474" y="124" font-size="13" fill="#3a3340" text-anchor="middle">Scheduler Filter</text></g><g><use href="#bp1ko-i4" x="422.0" y="182" width="36" height="36"/><text x="440" y="236" font-size="13" fill="#3a3340" text-anchor="middle">Saturation Detector</text></g><path d="M406 112 C 430 112, 440 88, 452 88" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp1ko-a)"/><path d="M418 200 C 360 200, 330 198, 330 176" fill="none" stroke="#b9a7dc" stroke-width="1.6" marker-end="url(#bp1ko-p)"/><text x="352" y="224" font-size="11.5" fill="#3a3340" text-anchor="middle">방출을 제어</text><rect x="580" y="14" width="196" height="262" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="580" y="14" width="26" height="26" fill="#326ce5"/><use href="#bp1ko-i5" x="585" y="19" width="16" height="16"/><text x="614" y="32" font-size="13" fill="#3a3340"><tspan font-weight="600">InferencePool</tspan></text><use href="#bp1ko-i6" x="595.0" y="52" width="34" height="34"/><rect x="642" y="64" width="110" height="10" rx="2" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="642" y="64" width="110.0" height="10" rx="2" fill="#7266bc"/><text x="697" y="94" font-size="11.5" fill="#3a3340" text-anchor="middle">가득 참</text><use href="#bp1ko-i6" x="595.0" y="120" width="34" height="34"/><rect x="642" y="132" width="110" height="10" rx="2" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="642" y="132" width="110.0" height="10" rx="2" fill="#7266bc"/><text x="697" y="162" font-size="11.5" fill="#3a3340" text-anchor="middle">가득 참</text><use href="#bp1ko-i6" x="595.0" y="188" width="34" height="34"/><rect x="642" y="200" width="110" height="10" rx="2" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="642" y="200" width="110.0" height="10" rx="2" fill="#7266bc"/><text x="697" y="230" font-size="11.5" fill="#3a3340" text-anchor="middle">가득 참</text><path d="M498 88 C 540 88, 550 70, 578 70" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp1ko-a)"/><path d="M578 200 H 466" fill="none" stroke="#b9a7dc" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#bp1ko-p)"/><text x="534" y="192" font-size="11.5" fill="#3a3340" text-anchor="end">부하 읽기</text><path d="M256 160 C 200 180, 100 220, 62 158" fill="none" stroke="#cc0022" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#bp1ko-r)"/><text x="150" y="222" font-size="12" fill="#cc0022" text-anchor="middle" font-weight="600">Queue가 차면 429</text><text x="150" y="238" font-size="11.5" fill="#cc0022" text-anchor="middle">대기가 길어져도 429</text></g></svg>
+</div>
+<figcaption>모든 Pod가 가득 찬 요청 경로</figcaption>
+</figure>
+
+        <h2 id="saturation">포화<a class="anchor" href="#saturation" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="signal">포화 신호</h3>
+
+        <p><strong>Saturation Detector</strong>는 Pool의 상태를 숫자 하나로 바꿉니다.
+        0은 Detector가 부하를 보지 못한다는 뜻입니다.
+        1은 측정한 부하가 설정한 용량에 닿았다는 뜻입니다.
+        1보다 크면 그 숫자가 부하가 용량을 얼마나 넘었는지 말합니다.
+        여기서 용량은 설정값이고 GPU를 잰 값이 아닙니다.
+        이 숫자는 Pool 전체에 대한 것입니다.
+        그래서 Pod 하나에 자리가 남아 있어도 Pool은 1로 읽힐 수 있습니다.</p>
+
+        <p>Detector에는 부하와 용량이 필요합니다.
+        llm-d Router에는 이 둘을 다른 방법으로 얻는 Detector가 두 개 있습니다.</p>
+
+        <ul>
+          <li><strong>concurrency-detector</strong>는 Router가 Pod마다 배정했지만 아직 끝난 것을 보지 못한 요청을 셉니다.
+            <ul>
+              <li>Router 안의 In-flight Load Producer가 그 수를 요청 수와 추정 Token 수로 관리합니다.</li>
+              <li>용량은 <code>maxConcurrency</code> 같은 Pod당 설정 한도입니다.</li>
+              <li>Metric을 기다리지 않으므로 새 요청에 곧바로 반응합니다.</li>
+              <li>실제 GPU Memory를 보지 못합니다. Token 추정이 틀리면 값이 실제와 어긋납니다.</li>
+            </ul>
+          </li>
+          <li><strong>utilization-detector</strong>는 Model Server가 보고하는 Metric을 읽습니다.
+            <ul>
+              <li>Pod마다 대기 Queue 깊이와 KV Cache 사용률을 각자의 기준값으로 나누고 둘 중 큰 비율을 씁니다.</li>
+              <li>Pool의 숫자는 그 비율들의 평균입니다(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/framework/plugins/flowcontrol/saturationdetector/utilization/README.md">utilization-detector README</a>).</li>
+              <li>두 Scrape 사이의 변화는 다음 Scrape까지 보이지 않습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>concurrency-detector는 Pool 포화도를 모든 Pod의 처리 중 부하를 모든 Pod의 용량으로 나눈 값으로 계산합니다(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/framework/plugins/flowcontrol/saturationdetector/concurrency/README.md">concurrency-detector README</a>).</p>
+
+        <h3 id="units">요청 수와 Token 수</h3>
+
+        <p>부하는 요청 수로 셀 수도 있고 Token 수로 셀 수도 있습니다.
+        둘이 다른 말을 할 수 있습니다.
+        Prompt가 긴 요청 하나가 Pod의 Memory를 채우는 동안에도 요청 수는 낮을 수 있습니다.
+        그래서 concurrency-detector에는 Mode가 세 가지 있습니다.</p>
+
+        <ul>
+          <li><code>requests</code>: 처리 중 요청 수를 <code>maxConcurrency</code>로 나눕니다.</li>
+          <li><code>tokens</code>: 처리 중 Token 수를 <code>maxTokenConcurrency</code>로 나눕니다. 이 Token은 처리 중 요청에 대한 Router의 추정이고 Engine이 실제로 쓰는 KV Cache가 아닙니다.</li>
+          <li><code>hybrid</code>: Pod마다 더 큰 비율을 골라 Pod 전체로 평균합니다. Pool 전체 비율 가운데 그보다 높은 값이 있으면 그 값으로 올립니다.</li>
+        </ul>
+
+        <p>그림 2가 예 하나를 계산합니다.
+        Pod 세 개가 각각 요청 4개와 Token 1,024개를 허용합니다.
+        세 Mode는 같은 Pool을 0.58, 0.52, 0.79로 읽습니다.
+        Pod A가 Token으로 거의 찼고 Pod B가 요청으로 찼기 때문에 hybrid가 가장 높습니다.
+        Pool 합계는 둘 다 가립니다.
+        가벼운 Pod가 합계를 끌어내리기 때문입니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 14 784 346" role="img" aria-labelledby="bp2ko-t bp2ko-d" class="figure-svg"><title id="bp2ko-t">세 Mode로 읽은 같은 Pool</title><desc id="bp2ko-d">Pod 세 개가 각각 요청 4개와 Token 1,024개를 허용합니다. Pod A에는 요청 1개와 Token 900개가 있습니다. Pod B에는 요청 4개와 Token 400개가 있습니다. Pod C에는 요청 2개와 Token 300개가 있습니다. requests Mode는 12 중 7로 0.58입니다. tokens Mode는 3,072 중 1,600으로 0.52입니다. hybrid Mode는 Pod마다 더 큰 비율을 씁니다. 그 값은 0.88, 1.00, 0.50이고 평균은 0.79입니다.</desc><defs><symbol id="bp2ko-i0" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="bp2ko-i0-defs13820" />
+  <sodipodi:namedview
+     id="bp2ko-i0-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="bp2ko-i0-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="bp2ko-i0-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="bp2ko-i0-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="bp2ko-i0-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="bp2ko-i0-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="bp2ko-i0-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="bp2ko-i0-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="bp2ko-i0-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="bp2ko-i0-path914" />
+    </g>
+  </g>
+</symbol><symbol id="bp2ko-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#bp2ko-i0" x="19.0" y="36" width="34" height="34"/><text x="36" y="88" font-size="12.5" fill="#3a3340" text-anchor="middle">Pod A</text><rect x="120" y="30" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="30" width="55.0" height="18" fill="#ef99ad"/><text x="348" y="44" font-size="12" fill="#3a3340" text-anchor="start">1 / 4</text><rect x="120" y="56" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="56" width="193.359375" height="18" fill="#7266bc"/><text x="348" y="70" font-size="12" fill="#3a3340" text-anchor="start">900 / 1,024</text><use href="#bp2ko-i0" x="19.0" y="122" width="34" height="34"/><text x="36" y="174" font-size="12.5" fill="#3a3340" text-anchor="middle">Pod B</text><rect x="120" y="116" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="116" width="220.0" height="18" fill="#ef99ad"/><text x="348" y="130" font-size="12" fill="#3a3340" text-anchor="start">4 / 4</text><rect x="120" y="142" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="142" width="85.9375" height="18" fill="#7266bc"/><text x="348" y="156" font-size="12" fill="#3a3340" text-anchor="start">400 / 1,024</text><use href="#bp2ko-i0" x="19.0" y="208" width="34" height="34"/><text x="36" y="260" font-size="12.5" fill="#3a3340" text-anchor="middle">Pod C</text><rect x="120" y="202" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="202" width="110.0" height="18" fill="#ef99ad"/><text x="348" y="216" font-size="12" fill="#3a3340" text-anchor="start">2 / 4</text><rect x="120" y="228" width="220" height="18" fill="#ffffff" stroke="#6b4a94" stroke-width="1"/><rect x="120" y="228" width="64.453125" height="18" fill="#7266bc"/><text x="348" y="242" font-size="12" fill="#3a3340" text-anchor="start">300 / 1,024</text><rect x="456" y="290" width="14" height="14" fill="#ef99ad"/><text x="478" y="302" font-size="12.5" fill="#3a3340" text-anchor="start">처리 중 요청(Pod당 한도 4)</text><rect x="456" y="314" width="14" height="14" fill="#7266bc"/><text x="478" y="326" font-size="12.5" fill="#3a3340" text-anchor="start">처리 중 Token(Pod당 한도 1,024)</text><rect x="454" y="336" width="18" height="16" fill="none" stroke="#5b2a86" stroke-width="2"/><text x="478" y="349" font-size="12.5" fill="#3a3340" text-anchor="start">이 단계에서 쓰는 막대</text><rect x="452" y="22" width="324" height="254" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="452" y="22" width="26" height="26" fill="#326ce5"/><use href="#bp2ko-i1" x="457" y="27" width="16" height="16"/><text x="486" y="40" font-size="13" fill="#3a3340"><tspan font-weight="600">Pool 포화도</tspan></text><g data-s="1"><g data-only="1"><rect x="116" y="26" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="112" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="198" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/></g><text x="486" y="70" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">requests Mode</text><text x="486" y="90" font-size="12.5" fill="#3a3340" text-anchor="start">요청 7 / 12</text><text x="760" y="90" font-size="15" fill="#5b2a86" text-anchor="end" font-weight="700">0.58</text><g data-badge="1"><circle cx="470" cy="66" r="9" fill="#5b2a86"/><text x="470" y="70" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><g data-only="2"><rect x="116" y="52" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="138" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="224" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/></g><text x="486" y="138" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">tokens Mode</text><text x="486" y="158" font-size="12.5" fill="#3a3340" text-anchor="start">Token 1,600 / 3,072</text><text x="760" y="158" font-size="15" fill="#5b2a86" text-anchor="end" font-weight="700">0.52</text><g data-badge="2"><circle cx="470" cy="134" r="9" fill="#5b2a86"/><text x="470" y="138" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-only="3"><rect x="116" y="52" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="112" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/><rect x="116" y="198" width="228" height="26" fill="none" stroke="#5b2a86" stroke-width="2"/></g><text x="486" y="206" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">hybrid Mode</text><text x="486" y="226" font-size="12.5" fill="#3a3340" text-anchor="start">0.88, 1.00, 0.50의 평균</text><text x="760" y="226" font-size="15" fill="#5b2a86" text-anchor="end" font-weight="700">0.79</text><text x="486" y="246" font-size="12" fill="#3a3340" text-anchor="start">Pod마다 더 높은 비율로 계산</text><text x="486" y="264" font-size="12" fill="#3a3340" text-anchor="start">max(0.58, 0.52, 0.79) = 0.79</text><g data-badge="3"><circle cx="470" cy="202" r="9" fill="#5b2a86"/><text x="470" y="206" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span><code>requests</code> Mode는 모든 Pod의 처리 중 요청을 더해 전체 한도로 나눕니다.<br>7 / 12 = 0.58.</span></li><li><span><code>tokens</code> Mode는 같은 계산을 Token으로 합니다.<br>1,600 / 3,072 = 0.52.<br>Pod A 혼자서는 0.88입니다.<br>가벼운 두 Pod가 Pool 합계를 끌어내립니다.</span></li><li><span><code>hybrid</code> Mode는 Pod마다 더 큰 비율을 씁니다.<br>A는 Token, B와 C는 요청 비율입니다.<br>0.88, 1.00, 0.50의 평균은 0.79입니다.<br>Pool 전체 비율 가운데 더 높은 값이 있으면 그 값을 씁니다.</span></li></ol>
+<figcaption>같은 Pod 세 개를 concurrency-detector의 세 Mode로 계산한 Pool 포화도(예시 값)</figcaption>
+</figure>
+
+        <h3 id="filter">Pod당 한도</h3>
+
+        <p>Pool의 숫자는 Pool 전체에 자리가 있는지에 답합니다.
+        그래도 요청은 Pod 하나에 들어가야 합니다.
+        그래서 concurrency-detector는 Scheduling의 Filter로도 일합니다.
+        Pod의 부하가 <code>capacity × (1 + headroom)</code>을 넘게 되면 그 Pod를 뺍니다.
+        Token Mode에서는 비교하기 전에 들어오는 요청의 Cache 안 된 Token을 더합니다.
+        처리 중 Token이 없는 Pod는 Token 확인을 늘 통과합니다.
+        그래서 한도보다 큰 요청도 놀고 있는 Pod로 갈 수 있습니다.
+        그 요청을 돌릴지는 Engine의 한도가 정합니다.</p>
+
+        <h2 id="choices">가득 찬 Pool에 대한 세 가지 답<a class="anchor" href="#choices" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="forward">그래도 보내기</h3>
+
+        <p><code>failOpen</code>은 기본으로 true입니다.
+        그러면 Filter가 Pod를 모두 빼게 될 때 Pod 전체를 그대로 돌려줍니다.
+        Scorer가 가득 찬 Pod 가운데 가장 나은 Pod를 고릅니다.
+        이 Filter 때문에 요청이 실패하지는 않습니다.
+        대신 고른 Engine이 요청을 Queue에 쌓습니다.
+        이 Site의 tokens Mode 재현에서 요청 2,880개 가운데 1,927개가 Pod의 부하를 1,024 Token 한도 위로 올린 채 나갔습니다.
+        최고치는 추정 Token 4,358개였습니다.</p>
+
+        <h3 id="hold">Queue에 붙잡아 두기</h3>
+
+        <p>Flow Control은 Pod에 자리가 날 때까지 요청을 Router 안에 둡니다.
+        다음 절이 이 부분을 다룹니다.</p>
+
+        <h3 id="reject">거절하기</h3>
+
+        <p><code>failOpen: false</code>이면 Filter가 Pod를 하나도 돌려주지 않고 요청은 실패합니다.
+        Scheduling Profile은 설정된 Filter와 Scorer의 묶음 하나입니다.
+        요청 하나가 Profile 여러 개를 거칠 수 있습니다.
+        PR #4751부터 Router는 실패한 모든 Profile에서 포화 Filter가 마지막 Pod를 뺐을 때 이유 <code>rejected-saturated</code>와 함께 429로 답합니다.
+        Pool에 Pod가 없거나 다른 종류의 Filter가 Profile을 비웠을 때는 여전히 <code>rejected-no-endpoints</code>와 함께 503으로 답합니다.
+        그래서 Client는 가득 찬 Pool과 빈 Pool을 구별할 수 있습니다.</p>
+
+        <h2 id="flow-control">Flow Control<a class="anchor" href="#flow-control" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="queue">Pool 앞의 Queue</h3>
+
+        <p>Flow Control은 기본으로 꺼져 있고 <code>flowControl</code> Feature Gate로 켭니다(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#enabling-disabling-and-tuning">Flow Control README</a>).
+        켜져 있으면 Pool이 포화된 것을 본 요청은 Router 안에서 기다립니다.
+        꺼져 있으면 더 단순한 Admission 확인이 Pool이 포화일 때 Sheddable 요청을 거절합니다.
+        Sheddable 요청은 우선순위가 음수인 요청입니다.
+        나머지 요청은 Scheduling으로 넘어갑니다.
+        거기서 Filter를 통과하는 Pod가 없으면 여전히 실패할 수 있습니다.
+        그렇지 않으면 각 Server의 자체 Queue에서 기다립니다.
+        Router의 Queue는 순서를 고를 수 있습니다.
+        Server의 Queue는 다른 Server에서 기다리는 요청을 보지 못합니다.</p>
+
+        <p>Router의 Queue에는 한도가 세 가지 있습니다.</p>
+
+        <ul>
+          <li><strong>사용 한도.</strong> Router는 Pool 포화도가 그 우선순위 Band의 한도보다 낮을 때만 그 Band에서 요청을 내보냅니다.</li>
+          <li><strong>Queue 크기.</strong> <code>maxRequests</code>와 <code>maxBytes</code>가 Band마다 상한을 둡니다. <code>maxRequestsPerFlow</code>는 Flow마다 상한을 둡니다. 들어가지 못한 요청은 곧바로 거절됩니다. Pool에 Pod가 있으면 429이고 없으면 503입니다.</li>
+          <li><strong>대기 시간.</strong> <code>defaultRequestTTL</code>은 Pool에 Pod가 있는 동안 요청이 기다릴 수 있는 시간을 정합니다. Band마다 이 값을 바꿀 수 있습니다. 시간이 다하면 요청은 429로 버려집니다. Pool에 Pod가 없는 동안에는 따로 <code>noEndpointRequestTTL</code>이 적용될 수 있습니다. 그때 버려지는 요청은 503을 받습니다.</li>
+        </ul>
+
+        <h3 id="order">내보내는 순서</h3>
+
+        <p>자리가 나면 Router는 세 단계로 다음 요청을 고릅니다(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#per-team-qos-classes">Flow Control README</a>).</p>
+
+        <ol>
+          <li><strong>우선순위 Band.</strong> 우선순위가 높은 쪽이 먼저 갑니다.</li>
+          <li><strong>Flow.</strong> Band 안에서는 공정성 Policy가 Flow를 고릅니다. Flow는 대개 Tenant 하나나 Workload 하나입니다. Round Robin과 가중 공정 분배가 그런 Policy의 두 예입니다.</li>
+          <li><strong>요청.</strong> Flow 안에서는 순서 Policy가 요청을 고릅니다. 먼저 온 순서와 가장 이른 마감 순서가 그런 Policy의 두 예입니다.</li>
+        </ol>
+
+        <p>순서마다 치르는 대가는 <a href="inference-scheduling-fairness.html">추론 Scheduling의 공정성</a>이 다룹니다.</p>
+
+        <h3 id="race">내보낸 뒤 거절되는 요청</h3>
+
+        <p>Flow Control과 Filter는 둘 다 포화를 판단합니다.
+        읽는 숫자는 서로 다릅니다.
+        이 예에서 Band의 사용 한도는 1입니다.
+        그래서 Flow Control은 현재 부하로 계산한 Pool 포화도가 1보다 낮으면 요청을 내보냅니다.
+        Filter는 Pod마다 현재 부하에 새 요청을 더해 확인합니다.
+        그래서 요청이 첫 확인을 통과하고 두 번째 확인에서 떨어질 수 있습니다.
+        그림 3이 그 과정을 보여 줍니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 4 784 312" role="img" aria-labelledby="bp3ko-t bp3ko-d" class="figure-svg"><title id="bp3ko-t">Flow Control이 내보내고 Filter가 거부한 요청</title><desc id="bp3ko-d">Flow Control이 현재 부하로 Pool 포화도를 3,072 중 1,800인 0.59로 계산합니다. 1보다 작으므로 Cache 안 된 Token 600개를 가진 요청 R을 내보냅니다. Scheduler Filter가 그 Token을 Pod마다 더합니다. 부하는 1,200, 1,100, 1,300이 되고 모두 한도 1,024를 넘습니다. Filter가 모든 Pod를 빼고 Router는 rejected-saturated와 함께 429로 답합니다.</desc><defs><marker id="bp3ko-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="bp3ko-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="bp3ko-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="bp3ko-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M4.456 8h7.088l1.607 6H2.848ZM5 4a3 3 0 1 1 6 0 3 3 0 0 1-6 0m.223 5-1.072 4h7.697l-1.072-4ZM8 2a2 2 0 1 0-.001 3.999A2 2 0 0 0 8 2"/></symbol><symbol id="bp3ko-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M5 2h3v2h6v1H8v2H5V5H2V4h3Zm3 6h3v2h3v1h-3v2H8v-2H2v-1h6ZM6 3v3h1V3Zm3 6v3h1V9Z"/></symbol><symbol id="bp3ko-i2" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="bp3ko-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="bp3ko-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M13 6H3V5h10Zm-2 3H5V8h6Zm-2 3H7v-1h2Z"/></symbol><symbol id="bp3ko-i5" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="bp3ko-i5-defs13820" />
+  <sodipodi:namedview
+     id="bp3ko-i5-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="bp3ko-i5-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="bp3ko-i5-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="bp3ko-i5-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="bp3ko-i5-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="bp3ko-i5-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="bp3ko-i5-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="bp3ko-i5-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="bp3ko-i5-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="bp3ko-i5-path914" />
+    </g>
+  </g>
+</symbol><symbol id="bp3ko-i6" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="bp3ko-i6-defs13820" />
+  <sodipodi:namedview
+     id="bp3ko-i6-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="bp3ko-i6-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="bp3ko-i6-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="bp3ko-i6-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="bp3ko-i6-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="bp3ko-i6-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="bp3ko-i6-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="bp3ko-i6-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="bp3ko-i6-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="bp3ko-i6-path914" />
+    </g>
+  </g>
+</symbol><symbol id="bp3ko-i7" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><g><use href="#bp3ko-i0" x="22.0" y="120" width="36" height="36"/><text x="40" y="174" font-size="13" fill="#3a3340" text-anchor="middle">Client</text></g><rect x="90" y="10" width="330" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="90" y="10" width="26" height="26" fill="#326ce5"/><use href="#bp3ko-i1" x="95" y="15" width="16" height="16"/><text x="124" y="28" font-size="13" fill="#3a3340"><tspan font-weight="600">llm-d Router (EPP)</tspan></text><g><use href="#bp3ko-i2" x="142.0" y="50" width="36" height="36"/><text x="160" y="104" font-size="13" fill="#3a3340" text-anchor="middle">Flow Control</text></g><rect x="110" y="122" width="100" height="24" rx="12" fill="#ffffff" stroke="#7266bc" stroke-width="1.3"/><text x="160.0" y="138.5" font-size="12.5" fill="#3a3340" text-anchor="middle">R (Token 600)</text><g><use href="#bp3ko-i3" x="322.0" y="50" width="36" height="36"/><text x="340" y="104" font-size="13" fill="#3a3340" text-anchor="middle">Saturation Detector</text></g><g><use href="#bp3ko-i4" x="237.0" y="200" width="36" height="36"/><text x="255" y="254" font-size="13" fill="#3a3340" text-anchor="middle">Scheduler Filter</text></g><rect x="440" y="10" width="336" height="300" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="440" y="10" width="26" height="26" fill="#326ce5"/><use href="#bp3ko-i5" x="445" y="15" width="16" height="16"/><text x="474" y="28" font-size="13" fill="#3a3340"><tspan font-weight="600">R을 더한 Pod 부하</tspan></text><use href="#bp3ko-i6" x="451.0" y="48" width="30" height="30"/><text x="466" y="94" font-size="12" fill="#3a3340" text-anchor="middle">Pod A</text><rect x="486" y="56" width="102.00000000000001" height="20" fill="#ef99ad"/><text x="490" y="71" font-size="12" fill="#3a3340" text-anchor="start">600</text><use href="#bp3ko-i6" x="451.0" y="124" width="30" height="30"/><text x="466" y="170" font-size="12" fill="#3a3340" text-anchor="middle">Pod B</text><rect x="486" y="132" width="85.0" height="20" fill="#ef99ad"/><text x="490" y="147" font-size="12" fill="#3a3340" text-anchor="start">500</text><use href="#bp3ko-i6" x="451.0" y="200" width="30" height="30"/><text x="466" y="246" font-size="12" fill="#3a3340" text-anchor="middle">Pod C</text><rect x="486" y="208" width="119.00000000000001" height="20" fill="#ef99ad"/><text x="490" y="223" font-size="12" fill="#3a3340" text-anchor="start">700</text><line x1="660.08" y1="40" x2="660.08" y2="266" stroke="#a58fe0" stroke-width="1.4" stroke-dasharray="5 4"/><text x="660.08" y="282" font-size="12" fill="#7d5fa3" text-anchor="middle">한도 1,024</text><rect x="456" y="268" width="13" height="13" fill="#ef99ad"/><text x="476" y="279" font-size="12" fill="#3a3340" text-anchor="start">현재 부하</text><rect x="456" y="288" width="13" height="13" fill="#7266bc"/><text x="476" y="299" font-size="12" fill="#3a3340" text-anchor="start">R의 Cache 안 된 Token</text><g data-s="1"><text x="340" y="130" font-size="12.5" fill="#3a3340" text-anchor="middle">1,800 / 3,072 = 0.59</text><text x="340" y="148" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="600">0.59 < 1</text><path d="M184 68 C 220 68, 230 120, 250 180" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp3ko-a)" data-draw="1:300"/><text x="228" y="168" font-size="12" fill="#1a7f37" text-anchor="end" font-weight="600">R 방출</text><path d="M316 68 H 190" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#bp3ko-m)" data-draw="1:0"/><g data-badge="1"><circle cx="252" cy="58" r="9" fill="#5b2a86"/><text x="252" y="62" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="588.0" y="56" width="102.00000000000001" height="20" fill="#7266bc" fill-opacity="0.85" data-reveal="2:0"/><use href="#bp3ko-i7" x="694.0" y="56" width="20" height="20"/><text x="718.0" y="71" font-size="12" fill="#cc0022" text-anchor="start" font-weight="600">1,200</text><rect x="571.0" y="132" width="102.00000000000001" height="20" fill="#7266bc" fill-opacity="0.85" data-reveal="2:200"/><use href="#bp3ko-i7" x="677.0" y="132" width="20" height="20"/><text x="701.0" y="147" font-size="12" fill="#cc0022" text-anchor="start" font-weight="600">1,100</text><rect x="605.0" y="208" width="102.00000000000001" height="20" fill="#7266bc" fill-opacity="0.85" data-reveal="2:400"/><use href="#bp3ko-i7" x="711.0" y="208" width="20" height="20"/><text x="735.0" y="223" font-size="12" fill="#cc0022" text-anchor="start" font-weight="600">1,300</text><path d="M279 210 C 340 210, 380 140, 436 140" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#bp3ko-a)" data-draw="2:0"/><text x="344" y="232" font-size="12" fill="#3a3340" text-anchor="middle">부하 + 600</text><g data-badge="2"><circle cx="398" cy="160" r="9" fill="#5b2a86"/><text x="398" y="164" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M232 222 C 160 280, 70 270, 46 180" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#bp3ko-r)" data-draw="3:0"/><text x="370" y="286" font-size="12" fill="#cc0022" text-anchor="middle" font-weight="600">남은 Pod 없음</text><rect x="118" y="270" width="200" height="24" rx="12" fill="#fde8ea" stroke="#cc0022" stroke-width="1.3"/><text x="218.0" y="286.5" font-size="12.5" fill="#cc0022" text-anchor="middle">429 rejected-saturated</text><g data-badge="3"><circle cx="108" cy="282" r="9" fill="#5b2a86"/><text x="108" y="286" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Flow Control이 현재 부하로 Pool 포화도를 계산합니다.<br>1,800 / 3,072 = 0.59는 1보다 작으므로 R을 내보냅니다.</span></li><li><span>Filter가 R의 Cache 안 된 Token 600개를 Pod마다 더합니다.<br>1,200, 1,100, 1,300 모두 1,024를 넘습니다.<br>Filter가 Pod 세 개를 모두 뺍니다.</span></li><li><span>남은 Pod가 없습니다.<br>Router가 <code>rejected-saturated</code>와 함께 429로 답합니다.<br>PR #4751 전에는 같은 경우에 <code>rejected-no-endpoints</code>와 함께 503이 나갔습니다.</span></li></ol>
+<figcaption>서로 다른 수를 읽는 두 확인(tokens Mode, failOpen: false, headroom 0의 예시 값) <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0. Kubernetes icons (https://github.com/kubernetes/community) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <p>이 Site의 재현은 kind에서 모의 Pod로 이런 경우를 셌습니다.
+        tokens Mode에서는 몰려든 요청 2,880개 가운데 1,803개가 내보내진 뒤 거절되었습니다.
+        hybrid Mode에서는 1,313개였습니다.
+        requests Mode에서는 0개였습니다.</p>
+
+        <p>그 차이의 대부분은 Dispatch Reservation으로 설명됩니다.
+        Flow Control은 요청을 내보낼 때 그 요청의 부하가 Pod에 기록될 때까지 자리 하나를 예약합니다.
+        requests Mode는 이 예약을 셉니다.
+        그래서 다음 방출은 이미 그 요청을 봅니다.
+        hybrid는 예약을 Pool 전체 요청 비율에서만 세고 tokens Mode는 세지 않습니다.</p>
+
+        <h2 id="backpressure">Backpressure<a class="anchor" href="#backpressure" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="propagate">거꾸로 전해지는 신호</h3>
+
+        <p>Backpressure는 가득 찬 단계가 앞 단계를 밀어내는 것을 말합니다.
+        앞 단계가 반응해야만 효과가 있습니다.</p>
+
+        <ul>
+          <li><strong>한도가 있는 Queue.</strong> Queue가 차면 보내는 쪽이 막히거나 새 일이 거절됩니다. 한도가 없는 Queue는 거절하지 않습니다. 그러면 과부하는 더 긴 대기로만 드러나고 끝내 Memory가 바닥납니다.</li>
+          <li><strong>상태 Code.</strong> <code>Retry-After</code> Header가 붙은 429는 Client에게 기다렸다가 다시 보내라고 요청합니다.</li>
+          <li><strong>호출한 쪽이 일을 맡기.</strong> <code>CallerRunsPolicy</code>를 쓰는 Java Thread Pool에서는 거절된 작업을 제출한 Thread가 직접 돌립니다. 그 Thread는 바빠서 더 제출하지 못합니다. 그 대가는 <a href="thread-pool.html">Thread Pool 포화</a>가 다룹니다.</li>
+        </ul>
+
+        <p>거절은 보내는 쪽이 그 뒤로 덜 보낼 때만 Backpressure가 됩니다.
+        곧바로 다시 보내는 Client는 부하를 그대로 두거나 늘립니다.
+        자기 한도가 없는 Client도 같은 문제를 겪습니다.
+        응답에 10초가 걸리는데 5초마다 Polling을 시작하는 화면은 요청 두 개를 늘 처리 중으로 둡니다.
+        이 Site의 한 화면은 Prefetch를 줄이고 Modal이 열려 있는 동안 Polling을 멈춰 고쳤습니다.</p>
+
+        <h3 id="retry">곧바로 하는 재시도</h3>
+
+        <p>거절된 요청을 곧바로 Queue에 다시 넣으면 붙잡아 두는 것처럼 보입니다.
+        다시 나올 때까지 아무것도 바뀌지 않았다면 그렇지 않습니다.
+        이 Site에서 llm-d Router의 재Queue Branch는 요청을 금방 다시 내보냈습니다.
+        시험한 구성들에서 그 간격의 중앙값은 1에서 7ms였습니다.
+        요청은 같은 가득 찬 Pod에 부딪혀 다시 거절되었습니다.
+        최종 429는 tokens Mode에서 1,810개에서 1,802개로 바뀌었고 hybrid Mode에서 1,311개에서 1,369개로 바뀌었습니다.
+        쓸모 있는 보류는 거절을 일으킨 조건이 바뀔 때까지 기다립니다.</p>
+
+        <h2 id="misconceptions">흔한 오해<a class="anchor" href="#misconceptions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="queue-fix">과부하의 해결책으로서의 Queue</h3>
+
+        <p>Queue는 기다림을 한 곳에서 다른 곳으로 옮깁니다.
+        용량을 늘리지는 않습니다.
+        요청이 끝나는 속도보다 계속 빨리 오면 Queue는 한도가 요청을 버릴 때까지 자랍니다.
+        부하가 가득 찰수록 대기가 왜 빨리 늘어나는지는 <a href="utilisation-and-queueing.html">사용률과 Queueing</a>에 있습니다.</p>
+
+        <h3 id="fewer-429">429 감소와 용량 증가</h3>
+
+        <p>503을 429로 바꾸면 Message가 바뀔 뿐 개수는 그대로입니다.
+        같은 요청이 여전히 거절됩니다.
+        변경 전후로 결과를 세어 보면 어느 쪽인지 알 수 있습니다.</p>
+
+        <h3 id="latency">거절이 늘 때 낮아지는 지연</h3>
+
+        <p>요청을 더 많이 거절하는 구성은 성공한 요청의 p99가 더 낮게 나올 수 있습니다.
+        GPU를 두고 다투는 일이 줄어 실제로 빨라진 부분이 있을 수 있습니다.
+        거절된 요청이 표본에서 빠진 부분도 있습니다.
+        p99 옆에 거절률과 성공 처리량을 함께 적으면 어느 부분인지 구별됩니다.
+        <a href="admission-control.html">Admission Control</a>이 이런 숫자를 읽는 법을 설명합니다.</p>
+
+        <h2 id="used">쓰이는 곳<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+        <ul>
+          <li><a href="../open-source/llm-d-router-saturation-429.html">포화로 비운 후보를 503 대신 429로 알리는 llm-d Router</a>: 빈 Pool과 구별되는 가득 찬 Pool.</li>
+          <li><a href="../open-source/llm-d-router-flow-control-release-reject-repro.html">kind에서 Scheduler Filter가 거부한 llm-d Flow Control의 방출이 requests Mode에서는 멈추고 tokens와 hybrid Mode에서는 계속된 결과</a>: 서로 다른 숫자를 읽는 두 관문.</li>
+          <li><a href="../open-source/llm-d-router-subset-saturation-scopes.html">llm-d Flow Control의 포화도 판정에서 Endpoint Subsetting을 다루는 두 가지 방안과 지원 중단 결정으로 닫힌 Issue</a>: 포화 확인이 어느 Pod를 다루는가.</li>
+          <li><a href="../writing/parallelism-made-the-tail-worse.html">병렬화 뒤 1.85배 늘어난 Volume 목록의 P99</a>: 넘친 작업을 요청 Thread에서 돌리는 공유 Executor.</li>
+          <li><a href="../writing/slow-screens-6-polling-pileup.html">Prefetch를 줄이고 Polling을 멈춰 다시 열리게 된 Volume 생성 Modal</a>: 계속 보내던 Client.</li>
+        </ul>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

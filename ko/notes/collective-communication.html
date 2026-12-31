@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-GPU Job의 Rank와 Collective와 Rendezvous | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/collective-communication.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/collective-communication.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/collective-communication.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/collective-communication.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/collective-communication.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Multi-GPU Job은 GPU마다 Process 하나를 두고 Rank로 번호를 매깁니다. All-reduce 같은 Collective는 모든 Rank가 필요하고 Rendezvous는 Rank들이 서로를 찾는 방법입니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Multi-GPU Job의 Rank와 Collective와 Rendezvous" />
+  <meta property="og:description" content="Multi-GPU Job은 GPU마다 Process 하나를 두고 Rank로 번호를 매깁니다. All-reduce 같은 Collective는 모든 Rank가 필요하고 Rendezvous는 Rank들이 서로를 찾는 방법입니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/collective-communication.html", "ko": "collective-communication.html", "ja": "../../ja/notes/collective-communication.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Multi-GPU Job의 Rank와 Collective와 Rendezvous</h1>
+        <p class="article-date notranslate">2027년 1월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="collective-communication"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#ranks" title="Rank와 World Size">Rank와 World Size</a>
+              <ul>
+                <li><a href="#rank-kinds" title="Global Rank와 Local Rank와 Node Rank">Global Rank와 Local Rank와 Node Rank</a></li>
+                <li><a href="#rank-example" title="계산 예">계산 예</a></li>
+                <li><a href="#serving-ranks" title="Model Serving의 Rank">Model Serving의 Rank</a></li>
+              </ul>
+            </li>
+            <li><a href="#rendezvous" title="Rendezvous">Rendezvous</a>
+              <ul>
+                <li><a href="#meeting" title="다른 Rank 찾기">다른 Rank 찾기</a></li>
+                <li><a href="#timeouts" title="합류 Timeout과 Collective Timeout">합류 Timeout과 Collective Timeout</a></li>
+              </ul>
+            </li>
+            <li><a href="#collectives" title="Collective 연산">Collective 연산</a>
+              <ul>
+                <li><a href="#collective-rule" title="모든 Rank의 참여">모든 Rank의 참여</a></li>
+                <li><a href="#allreduce" title="All-reduce">All-reduce</a></li>
+                <li><a href="#ring" title="Ring All-reduce">Ring All-reduce</a></li>
+              </ul>
+            </li>
+            <li><a href="#failure" title="Rank 실패">Rank 실패</a>
+              <ul>
+                <li><a href="#stall" title="실패한 Rank가 Group을 막는 방식">실패한 Rank가 Group을 막는 방식</a></li>
+                <li><a href="#restart" title="모든 Rank의 동시 재시작">모든 Rank의 동시 재시작</a></li>
+                <li><a href="#serving-stop" title="나머지 Rank 중지">나머지 Rank 중지</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="이 개념이 쓰인 글">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>Multi-GPU Job은 보통 GPU마다 Process 하나를 실행합니다. 각 Process는 자기 Group 안의 번호인 Rank를 가지고 Group의 크기가 World Size입니다. Process들은 Rendezvous로 서로를 찾고 Group의 모든 구성원이 참여해야 하는 Collective 연산으로 Data를 주고받습니다.</strong></p>
+
+        <p>GPU 하나로는 부족할 때가 많습니다.
+        Training Job은 Data를 여러 GPU에 나눌 수 있습니다.
+        Model Server는 Model 하나를 여러 GPU에 나눌 수 있습니다.
+        Data Parallelism과 Tensor Parallelism은 <a href="lora-and-parallelism.html">LoRA와 Parallelism</a> 글에서 설명합니다.
+        어느 쪽이든 Process들은 누가 누구인지 합의하고 Program의 같은 지점에서 Tensor를 주고받아야 합니다.
+        Process 하나가 GPU 여러 개를 다룰 수도 있지만 이 글은 흔한 구성인 GPU당 Process 하나를 가정합니다.
+        Node는 Machine이나 Container 하나이고 Worker는 이런 Process 하나입니다.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 304" role="img" aria-labelledby="ncc1-t ncc1-d" class="figure-svg"><title id="ncc1-t">Node 두 대에 걸친 Job의 Rank와 World Size</title><desc id="ncc1-d">GPU 4개씩 가진 Node 두 대. Node 0은 Rank 0부터 3까지를 실행하고 Node 1은 Rank 4부터 7까지를 실행합니다. 각 Rank는 자기 Node 안의 Local Rank도 가집니다. 모든 Rank는 Rendezvous Endpoint 하나에서 만납니다.</desc><defs><marker id="ncc1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncc1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncc1-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol><symbol id="ncc1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M9.938 3.291 8 2.173 6.062 3.291l.5.866L8 3.327l1.438.83zM4.5 5.348l.938-.541-.5-.866L3 5.059v2.238h1V6.214l.938.541.5-.866zm7 0-.938-.541.5-.866L13 5.059v2.238h-1V6.214l-.938.541-.5-.866zM4 8.596v1.659l1.438.83-.5.866L3 10.833V8.596zm8 0v1.659l-1.438.83.5.866L13 10.833V8.596zm-3.5 3.68v-1.082h-1v1.082l-.938-.541-.5.866L8 13.72l1.938-1.119-.5-.866zm.938-5.737L8 7.369l-1.438-.83-.5.866 1.438.83v1.66h1v-1.66l1.438-.83z"/></symbol><symbol id="ncc1-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#ncc1-i0" x="363.0" y="19.0" width="34" height="34"/><text x="380" y="74" font-size="13" fill="#3a3340" text-anchor="middle">Rendezvous Endpoint</text><rect x="30" y="104" width="330" height="156" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="30" y="104" width="26" height="26" fill="#326ce5"/><use href="#ncc1-i1" x="35" y="109" width="16" height="16"/><text x="64" y="122" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Node 0</text><path d="M380 82 C 380 96, 195 88, 195 102" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="5 4"/><use href="#ncc1-i2" x="63.0" y="145.0" width="34" height="34"/><text x="80" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 0</text><text x="80" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 0</text><use href="#ncc1-i2" x="140.0" y="145.0" width="34" height="34"/><text x="157" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 1</text><text x="157" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 1</text><use href="#ncc1-i2" x="217.0" y="145.0" width="34" height="34"/><text x="234" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 2</text><text x="234" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 2</text><use href="#ncc1-i2" x="294.0" y="145.0" width="34" height="34"/><text x="311" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 3</text><text x="311" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 3</text><text x="195" y="244" font-size="12.5" fill="#7d5fa3" text-anchor="middle">Node Rank 0</text><rect x="400" y="104" width="330" height="156" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="400" y="104" width="26" height="26" fill="#326ce5"/><use href="#ncc1-i1" x="405" y="109" width="16" height="16"/><text x="434" y="122" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Node 1</text><path d="M380 82 C 380 96, 565 88, 565 102" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="5 4"/><use href="#ncc1-i2" x="433.0" y="145.0" width="34" height="34"/><text x="450" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 4</text><text x="450" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 0</text><use href="#ncc1-i2" x="510.0" y="145.0" width="34" height="34"/><text x="527" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 5</text><text x="527" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 1</text><use href="#ncc1-i2" x="587.0" y="145.0" width="34" height="34"/><text x="604" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 6</text><text x="604" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 2</text><use href="#ncc1-i2" x="664.0" y="145.0" width="34" height="34"/><text x="681" y="200" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 7</text><text x="681" y="218" font-size="12" fill="#7d5fa3" text-anchor="middle">Local Rank 3</text><text x="565" y="244" font-size="12.5" fill="#7d5fa3" text-anchor="middle">Node Rank 1</text><text x="380" y="290" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="600">World Size = 8</text></g></svg>
+<figcaption>Node 두 대의 Rank 8개 (이 예에서는 GPU마다 Process 하나)</figcaption>
+</figure>
+
+        <h2 id="ranks">Rank와 World Size<a class="anchor" href="#ranks" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="rank-kinds">Global Rank와 Local Rank와 Node Rank<a class="anchor" href="#rank-kinds" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>PyTorch의 Launcher인 <code>torchrun</code>은 각 Worker에 다음 값을 환경 변수로 줍니다(<a href="https://github.com/pytorch/pytorch/blob/14c2ead9282f688632e7e0e045cca8b53ca7b0e6/torch/distributed/run.py#L214-L240" target="_blank" rel="noopener noreferrer">run.py</a>).</p>
+
+        <ul>
+          <li><code>RANK</code>
+            <ul>
+              <li>Job 전체에서의 Global Rank.</li>
+            </ul>
+          </li>
+          <li><code>WORLD_SIZE</code>
+            <ul>
+              <li>전체 Worker 수.</li>
+            </ul>
+          </li>
+          <li><code>LOCAL_RANK</code>와 <code>LOCAL_WORLD_SIZE</code>
+            <ul>
+              <li>Node 하나 안의 Rank와 그 Node의 Worker 수.</li>
+              <li>Worker는 보통 Local Rank로 자기 GPU를 고릅니다.</li>
+            </ul>
+          </li>
+          <li><code>GROUP_RANK</code>
+            <ul>
+              <li>Node마다 Worker Group 하나를 실행할 때의 Node 번호.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>같은 문서는 <code>RANK</code>가 재시작 사이에 안정적이지 않다고 경고합니다.
+        Code는 Rank와 Machine 사이에 고정된 연결이 있다고 가정하면 안 됩니다.</p>
+
+        <h3 id="rank-example">계산 예<a class="anchor" href="#rank-example" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Rank는 0부터 셉니다.
+        모든 Node가 같은 수의 Worker를 실행하고 Rank를 Node 순서대로 나눠 주면 Global Rank는 나머지 두 수에서 나옵니다.</p>
+
+        <p><code>rank = node_rank × local_world_size + local_rank</code></p>
+
+        <ul>
+          <li>GPU 4개씩 가진 Node 두 대
+            <ul>
+              <li>World Size 8.</li>
+              <li>Node 1의 Local Rank 2는 Global Rank 1 × 4 + 2 = 6.</li>
+            </ul>
+          </li>
+          <li>LeaderWorkerSet 위의 Dynamo
+            <ul>
+              <li>LeaderWorkerSet Group의 각 Pod는 <code>LWS_WORKER_INDEX</code>를 받습니다(<a href="https://lws.sigs.k8s.io/docs/reference/labels-annotations-and-environment-variables/" target="_blank" rel="noopener noreferrer">LWS 환경 변수</a>).</li>
+              <li>Dynamo PR #19131은 시작 Rank를 <code>$(( 8 * ${LWS_WORKER_INDEX} ))</code>로 만듭니다.</li>
+              <li>Local Rank가 8개일 때 Worker Index 1은 Rank 8에서 시작합니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>이 PR 전에는 Shell 산술식 안에 변수가 <code>$(LWS_WORKER_INDEX)</code>로 적혀 있었습니다.
+        Kubelet은 그 자리에서 변수를 펼치지 않았고 Shell은 이를 Command로 실행했습니다.
+        Worker들은 Engine이 시작되기 전에 종료됐습니다.</p>
+
+        <h3 id="serving-ranks">Model Serving의 Rank<a class="anchor" href="#serving-ranks" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Serving Engine도 Rank를 씁니다.
+        GPU 8개의 Tensor Parallel Group은 큰 Weight 행렬을 나눠 가진 Rank 8개입니다.
+        Data Parallel Replica는 각자 자기 요청을 처리하고 Replica 하나가 다시 Tensor Parallel Rank 여러 개에 걸칠 수 있습니다.
+        llm-d의 Inference Simulator에서는 Data Parallel Rank마다 한 Process 안에서 자기 Server를 실행합니다.</p>
+
+        <p>누군가는 모든 Node에서 Rank를 시작해야 합니다.
+        Dynamo의 Operator는 Tensor Parallelism과 Pipeline Parallelism을 쓰는 Multi-node vLLM용 Ray 실행을 생성할 수 있습니다.
+        Issue #17158에서 Container Command가 <code>sh -c</code> Script일 때 덧붙인 Flag <code>--distributed-executor-backend ray</code>가 vLLM에 닿지 않는다는 것을 찾았습니다.
+        Shell이 Script 뒤의 첫 단어를 자기 <code>$0</code>으로 가져갔습니다.</p>
+
+        <h2 id="rendezvous">Rendezvous<a class="anchor" href="#rendezvous" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="meeting">다른 Rank 찾기<a class="anchor" href="#meeting" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Collective보다 먼저 Process들은 서로를 찾아야 합니다.
+        Rendezvous는 그 첫 만남입니다.
+        PyTorch에서는 모든 Node가 같은 Rendezvous ID와 Backend와 Endpoint로 <code>torchrun</code> Agent를 실행합니다.
+        Agent들은 Endpoint에서 만나 어느 Node가 참여하고 각 Node가 어느 Rank를 받는지 합의합니다.
+        <code>c10d</code> Backend는 이를 위해 작은 Key-Value Store를 둡니다.
+        그다음 Agent들은 <code>MASTER_ADDR</code>와 <code>MASTER_PORT</code>를 주고 Worker를 시작합니다.
+        이 값은 Rank 0의 Host와 Worker들이 Process Group을 세울 때 쓰는 Port를 가리킵니다.
+        Process Group은 함께 Collective를 실행하는 Rank의 집합입니다.</p>
+
+        <p>옛 주소가 새 만남을 깨뜨릴 수 있습니다.
+        EKS Training 재시작에서는 시도마다 새 Rendezvous Service와 새 <code>MASTER_ADDR</code>를 주었습니다.
+        같은 이름을 다시 쓰면 DNS Cache가 옛 Rank 0을 돌려줄 수 있었습니다.</p>
+
+        <h3 id="timeouts">합류 Timeout과 Collective Timeout<a class="anchor" href="#timeouts" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>두 가지 기다림에는 두 가지 상한이 필요합니다.</p>
+
+        <ul>
+          <li>합류 Timeout
+            <ul>
+              <li>Store 생성과 Training 전에 모든 Rank가 서로를 기다리는 Barrier를 덮습니다.</li>
+              <li>교체된 Node는 아직 Image를 받고 Storage를 Mount하는 중일 수 있습니다.</li>
+              <li>EKS Test에서는 600 s였습니다.</li>
+            </ul>
+          </li>
+          <li>Collective Timeout
+            <ul>
+              <li>Training 중 Collective 안에서 기다리는 Rank를 덮습니다.</li>
+              <li>EKS Test에서는 60 s였습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>kind 예행연습에서는 60 s 상한이 합류에도 적용됐습니다.
+        한 Rank가 먼저 시작해 Client 2개 중 1개만 합류한 상태로 Store에서 기다리다 약 61 s 뒤 실패했습니다.
+        상한을 나누어 이를 고쳤습니다.
+        이런 상한을 고르는 법은 <a href="timeout.html">Timeout</a> 글에서 다룹니다.</p>
+
+        <h2 id="collectives">Collective 연산<a class="anchor" href="#collectives" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="collective-rule">모든 Rank의 참여<a class="anchor" href="#collective-rule" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Collective 연산은 Rank Group 전체가 함께 수행하는 교환입니다.
+        Group은 Job의 모든 Rank일 수도 있고 Tensor Parallel Group 하나 같은 하위 Group일 수도 있습니다.
+        NCCL은 GPU 사이 Collective를 위한 NVIDIA의 Library입니다.
+        NCCL 문서는 Collective를 Group의 모든 Rank에서 같은 개수와 같은 Data Type으로 호출해야 한다고 말합니다(<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html" target="_blank" rel="noopener noreferrer">NCCL collective operations</a>).
+        그렇지 않으면 결과가 정의되지 않고 멈출 수도 있습니다.
+        Rank들은 Collective도 같은 순서로 호출해야 합니다.</p>
+
+        <p>Reduction은 모든 Rank의 Buffer를 원소별로 합칩니다.
+        보통은 합이고 최댓값도 있습니다.
+        아래 목록은 합을 씁니다.</p>
+
+        <ul>
+          <li>Broadcast
+            <ul>
+              <li>Root Rank 하나의 Buffer를 모든 Rank에 복사.</li>
+            </ul>
+          </li>
+          <li>All-gather
+            <ul>
+              <li>Rank마다 한 조각씩 모아 모든 Rank에 모든 조각을 전달.</li>
+            </ul>
+          </li>
+          <li>Reduce-scatter
+            <ul>
+              <li>모든 Rank의 Buffer를 더하고 각 Rank에 합의 한 부분을 전달.</li>
+            </ul>
+          </li>
+          <li>All-reduce
+            <ul>
+              <li>모든 Rank의 Buffer를 더하고 모든 Rank에 전체 합을 전달.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="allreduce">All-reduce<a class="anchor" href="#allreduce" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>All-reduce를 가장 흔히 쓰는 곳은 Data Parallel Training입니다.
+        각 Rank는 자기 Batch에서 Gradient를 계산합니다.
+        All-reduce가 Gradient를 더하고 PyTorch DDP는 그 합을 World Size로 나눠 평균을 얻습니다.
+        그다음 모든 Rank가 같은 Update를 적용하므로 Model 사본들이 같게 유지됩니다.
+        Serving의 Tensor Parallelism도 보통 Layer 안에서 All-reduce로 부분 결과를 합칩니다.</p>
+
+        <h3 id="ring">Ring All-reduce<a class="anchor" href="#ring" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>NCCL 문서는 Reduce-scatter 뒤에 All-gather를 하면 All-reduce와 같다고 설명합니다.
+        Ring Algorithm은 이 방식으로 All-reduce를 만듭니다.
+        Rank들은 Ring을 이루고 각 Rank는 다음 Rank에게만 보냅니다.</p>
+
+        <ul>
+          <li>Rank N개의 준비
+            <ul>
+              <li>각 Rank가 자기 Buffer를 Chunk N개로 나눕니다.</li>
+            </ul>
+          </li>
+          <li>N − 1 Round의 Reduce-scatter
+            <ul>
+              <li>Rank들은 서로 다른 Chunk에서 시작합니다: Rank r은 먼저 Chunk r을 보냅니다.</li>
+              <li>받은 쪽은 그 Chunk의 자기 사본을 더하고 다음 Round에 그 부분합을 넘깁니다.</li>
+              <li>N − 1 Round 뒤 각 Rank는 Chunk 하나의 전체 합을 가집니다.</li>
+            </ul>
+          </li>
+          <li>N − 1 Round의 All-gather
+            <ul>
+              <li>Rank들은 완성된 합을 Ring을 따라 돌립니다.</li>
+              <li>N − 1 Round가 더 지나면 모든 Rank가 모든 합을 가집니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Rank가 4개면 3 + 3 = 6 Round입니다.
+        Round마다 Rank 하나가 자기 Buffer의 4분의 1을 보냅니다.
+        NCCL은 Tree 같은 다른 Algorithm도 고를 수 있고 <code>NCCL_ALGO</code>가 따로 정하지 않으면 자동으로 고릅니다(<a href="https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html" target="_blank" rel="noopener noreferrer">NCCL environment variables</a>).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 300" role="img" aria-labelledby="ncc2-t ncc2-d" class="figure-svg"><title id="ncc2-t">Rank 4개에 걸친 Ring All-reduce</title><desc id="ncc2-d">각 Rank는 자기 값의 Chunk A부터 D까지를 가집니다. Reduce-scatter 단계가 끝나면 각 Rank는 Chunk 하나의 전체 합을 가집니다. All-gather 단계가 끝나면 모든 Rank가 합 네 개를 모두 가집니다.</desc><defs><marker id="ncc2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncc2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncc2-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><g data-s="1"><use href="#ncc2-i0" x="112.0" y="20.0" width="28" height="28"/><text x="126" y="66" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 0</text><path d="M152 34 H265" fill="none" stroke="#7266bc" stroke-width="1.4" marker-end="url(#ncc2-a)"/><use href="#ncc2-i0" x="277.0" y="20.0" width="28" height="28"/><text x="291" y="66" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 1</text><path d="M317 34 H430" fill="none" stroke="#7266bc" stroke-width="1.4" marker-end="url(#ncc2-a)"/><use href="#ncc2-i0" x="442.0" y="20.0" width="28" height="28"/><text x="456" y="66" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 2</text><path d="M482 34 H595" fill="none" stroke="#7266bc" stroke-width="1.4" marker-end="url(#ncc2-a)"/><use href="#ncc2-i0" x="607.0" y="20.0" width="28" height="28"/><text x="621" y="66" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 3</text><path d="M621 16 V8 H126 V16" fill="none" stroke="#7266bc" stroke-width="1.4" marker-end="url(#ncc2-a)"/><text x="380" y="98" font-size="12.5" fill="#7d5fa3" text-anchor="middle">시작: 각 Rank가 자기 Chunk를 가짐</text><rect x="55" y="112" width="34" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="72.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">A0</text><rect x="91" y="112" width="34" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="108.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">B0</text><rect x="127" y="112" width="34" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="144.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">C0</text><rect x="163" y="112" width="34" height="28" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="180.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D0</text><rect x="220" y="112" width="34" height="28" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="237.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">A1</text><rect x="256" y="112" width="34" height="28" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="273.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">B1</text><rect x="292" y="112" width="34" height="28" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="309.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">C1</text><rect x="328" y="112" width="34" height="28" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="345.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D1</text><rect x="385" y="112" width="34" height="28" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="402.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">A2</text><rect x="421" y="112" width="34" height="28" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="438.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">B2</text><rect x="457" y="112" width="34" height="28" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="474.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">C2</text><rect x="493" y="112" width="34" height="28" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="510.0" y="130.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D2</text><rect x="550" y="112" width="34" height="28" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="567.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">A3</text><rect x="586" y="112" width="34" height="28" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="603.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">B3</text><rect x="622" y="112" width="34" height="28" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="639.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">C3</text><rect x="658" y="112" width="34" height="28" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="675.0" y="130.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">D3</text><g data-badge="1"><circle cx="502.9" cy="93" r="9" fill="#5b2a86"/><text x="502.9" y="97" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="380" y="168" font-size="12.5" fill="#7d5fa3" text-anchor="middle">Reduce-scatter 뒤: Rank마다 전체 합 하나</text><g data-badge="2"><circle cx="526.0" cy="163" r="9" fill="#5b2a86"/><text x="526.0" y="167" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="55" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="91" y="184" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="108.0" y="202.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣB</text><rect x="127" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="163" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="220" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="256" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="292" y="184" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="309.0" y="202.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣC</text><rect x="328" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="385" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="421" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="457" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="493" y="184" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="510.0" y="202.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣD</text><rect x="550" y="184" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="567.0" y="202.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣA</text><rect x="586" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="622" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><rect x="658" y="184" width="34" height="28" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/></g><g data-s="3"><text x="380" y="240" font-size="12.5" fill="#7d5fa3" text-anchor="middle">All-gather 뒤: 모든 Rank에 모든 합</text><g data-badge="3"><circle cx="506.2" cy="235" r="9" fill="#5b2a86"/><text x="506.2" y="239" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="55" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="72.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣA</text><rect x="91" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="108.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣB</text><rect x="127" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="144.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣC</text><rect x="163" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="180.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣD</text><rect x="220" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="237.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣA</text><rect x="256" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="273.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣB</text><rect x="292" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="309.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣC</text><rect x="328" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="345.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣD</text><rect x="385" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="402.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣA</text><rect x="421" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="438.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣB</text><rect x="457" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="474.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣC</text><rect x="493" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="510.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣD</text><rect x="550" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="567.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣA</text><rect x="586" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="603.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣB</text><rect x="622" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="639.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣC</text><rect x="658" y="256" width="34" height="28" fill="#ffffff" stroke="#7266bc" stroke-width="2"/><text x="675.0" y="274.5" font-size="12.5" fill="#7266bc" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">ΣD</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>각 Rank가 자기 값의 Chunk 네 개를 가집니다.<br>Rank들은 Ring을 이루고 각자 다음 Rank에게만 보냅니다.</span></li><li><span>Reduce-scatter 3 Round가 끝나면 각 Rank는 Chunk 하나의 전체 합을 가집니다.<br>Rank r은 Chunk r을 먼저 보내므로 Chunk (r + 1) mod 4를 완성합니다.<br>A부터 D를 0부터 3으로 셉니다.<br>완성된 합만 표시했습니다.</span></li><li><span>All-gather 3 Round가 끝나면 모든 Rank가 합 네 개를 모두 가집니다.</span></li></ol>
+<figcaption>Rank 4개 예의 Ring All-reduce: ΣA = A0 + A1 + A2 + A3 (원소별 합)</figcaption>
+</figure>
+
+        <h2 id="failure">Rank 실패<a class="anchor" href="#failure" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="stall">실패한 Rank가 Group을 막는 방식<a class="anchor" href="#stall" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Collective는 Group의 모든 Rank 없이는 끝나지 않습니다.
+        Rank 하나가 죽으면 나머지는 다음 Collective에 들어가 오지 않을 상대를 기다립니다.
+        Timeout이 기다림을 끝내거나 무언가가 멈춰 줄 때까지 그 자리에 있습니다.
+        통신 Error나 Launcher가 더 일찍 기다림을 끝낼 수도 있습니다.
+        Data Parallel Training은 단계마다 모든 Rank에 걸친 All-reduce가 있으므로 건강한 Rank 64개와 죽은 Rank 1개로는 진전이 없습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 386" role="img" aria-labelledby="ncc3-t ncc3-d" class="figure-svg"><title id="ncc3-t">실패한 Rank 하나가 멈춰 세우는 Job 전체</title><desc id="ncc3-d">Rank 1이 죽습니다. Rank 0은 All-reduce 안에서 Timeout까지 기다립니다. Launcher가 모든 Rank를 멈춥니다. 새 Rendezvous가 같은 Checkpoint에서 두 Rank를 다시 시작합니다.</desc><defs><marker id="ncc3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncc3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncc3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m4.286 8-.683-1.092Q3.316 6.999 3 7a2 2 0 1 1 1.612-3.183l1.404-.562a2 2 0 1 1 3.968 0l1.404.561a2 2 0 1 1 1.01 3.092L11.715 8l.683 1.092Q12.684 9.001 13 9a2 2 0 1 1-1.612 3.184l-1.404.561Q10 12.87 10 13a2 2 0 1 1-3.984-.255l-1.404-.562a2 2 0 1 1-1.009-3.091ZM14 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0m-5 2a1 1 0 1 0-2 0 1 1 0 0 0 2 0m5-8a1 1 0 1 0-2 0 1 1 0 0 0 2 0M3 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0-5a1 1 0 1 0 0-2 1 1 0 0 0 0 2M3 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5.603-1.092a2 2 0 0 1-1.205 0L6.421 6.47l.176.105A2 2 0 0 1 8 6a2 2 0 0 1 1.403.575l.176-.105ZM8 11q.317.001.603.092l.976-1.561-.176-.106A2 2 0 0 1 8 10a2 2 0 0 1-1.403-.575l-.176.105.977 1.562Q7.684 11.001 8 11M6.388 4.184l-1.404.561Q5 4.871 5 5q-.001.297-.082.568l.646.387.986-1.578a2 2 0 0 1-.162-.193m-.824 5.861-.646.387a2 2 0 0 1 .066.823l1.404.561q.075-.102.162-.193Zm5.452-5.3-1.404-.562a2 2 0 0 1-.162.194l.987 1.578.645-.387a2 2 0 0 1-.066-.823M9.45 11.623q.088.092.162.194l1.404-.562a2 2 0 0 1 .066-.823l-.645-.387Zm.659-2.941L10.536 8l-.427-.682-.191.114a2 2 0 0 1 0 1.136ZM5.891 7.318 5.465 8l.426.682.191-.114a2 2 0 0 1 0-1.136Zm5.234 1.625-.158.254.507.304Zm-.158-2.14.158.254.349-.558Zm-6.44 2.698.507-.304-.159-.254Zm.507-2.698-.507-.304.348.558Z"/></symbol><symbol id="ncc3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol><symbol id="ncc3-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="ncc3-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 2h9.977L14 4.312V14H2Zm1 1v10h1V8h8v5h1V4.688L11.523 3H11v4H5V3Zm8 10V9H5v4ZM6 3v3h4V3Z"/></symbol><symbol id="ncc3-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol><symbol id="ncc3-i5" viewBox="0 0 16 16"><path fill="#8d364b" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="440" height="350" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncc3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Training Job</text><rect x="480" y="20" width="260" height="350" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="480" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncc3-i1" x="485" y="25" width="16" height="16"/><text x="514" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">공유 Service</text><use href="#ncc3-i2" x="102.0" y="92.0" width="36" height="36"/><text x="120" y="148" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 0</text><use href="#ncc3-i2" x="342.0" y="92.0" width="36" height="36"/><text x="360" y="148" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Rank 1</text><path d="M150 110 H330" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4"/><text x="240" y="100" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">All-reduce</text><use href="#ncc3-i3" x="593.0" y="123.0" width="34" height="34"/><text x="610" y="178" font-size="13" fill="#3a3340" text-anchor="middle">Checkpoint</text><use href="#ncc3-i4" x="593.0" y="239.0" width="34" height="34"/><text x="610" y="294" font-size="13" fill="#3a3340" text-anchor="middle">Rendezvous Endpoint</text><g data-s="1"><g stroke="#cc0022" stroke-width="2.4"><path d="M340 90 l40 40 M380 90 l-40 40"/></g><text x="360" y="166" font-size="12.5" fill="#cc0022" text-anchor="middle">Process 종료됨</text><g data-badge="1"><circle cx="421.6" cy="162" r="9" fill="#5b2a86"/><text x="421.6" y="166" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#ncc3-i5" x="107.0" y="167.0" width="26" height="26" data-pulse="2:200"/><text x="120" y="212" font-size="12.5" fill="#8d364b" text-anchor="middle">Collective 안에서 대기</text><text x="120" y="230" font-size="12.5" fill="#8d364b" text-anchor="middle">Timeout까지</text><g data-badge="2"><circle cx="206.6" cy="208" r="9" fill="#5b2a86"/><text x="206.6" y="212" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><rect x="40" y="250" width="400" height="44" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="240" y="277" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">이번 시도의 모든 Rank 중지</text><g data-badge="3"><circle cx="347.0" cy="272" r="9" fill="#5b2a86"/><text x="347.0" y="276" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="40" y="310" width="400" height="44" fill="#ffffff" stroke="#7266bc" stroke-width="1.6"/><text x="240" y="337" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">시도 2: 새 Rendezvous와 Checkpoint 복원</text><g data-badge="4"><circle cx="388.6" cy="332" r="9" fill="#5b2a86"/><text x="388.6" y="336" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><path d="M588 140 C 500 140, 520 322, 444 322" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncc3-a)" data-draw="4:500"/><path d="M588 256 C 530 256, 530 342, 444 342" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncc3-a)" data-draw="4:100"/></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Rank 1의 Process가 종료됩니다.</span></li><li><span>Rank 0은 All-reduce 안에 있습니다.<br>이 예에서는 더 이른 Error가 오지 않아 Collective Timeout까지 기다립니다.</span></li><li><span>Launcher나 Controller가 이번 시도의 모든 Rank를 멈춥니다.</span></li><li><span>새 시도가 시작됩니다.<br>두 Rank가 새 Rendezvous에서 만나 같은 Checkpoint를 Load합니다.</span></li></ol>
+<figcaption>Rank들이 Checkpoint에서 함께 다시 시작하는 Job의 Rank 실패</figcaption>
+</figure>
+
+        <h3 id="restart">모든 Rank의 동시 재시작<a class="anchor" href="#restart" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p><code>torchrun</code>은 Group 전체를 재시작해서 이 문제를 다룹니다.
+        Worker 중 하나라도 실패하면 모든 Worker를 멈추고 <code>max_restarts</code>까지 다시 시작합니다(<a href="https://github.com/pytorch/pytorch/blob/14c2ead9282f688632e7e0e045cca8b53ca7b0e6/torch/distributed/run.py#L294-L315" target="_blank" rel="noopener noreferrer">run.py</a>).
+        Node가 빠지거나 들어오면 새 Worker Group이 만들어지고 Worker들은 새 <code>RANK</code>와 <code>WORLD_SIZE</code>로 시작합니다.
+        살아남은 Worker도 곧바로 종료되므로 문서는 Checkpoint를 두라고 권합니다.</p>
+
+        <p>EKS Training 재시작은 같은 생각을 Kubernetes Controller로 구현했습니다.</p>
+
+        <ul>
+          <li>Group
+            <ul>
+              <li>Membership이 고정된 Process Group을 쓰는 Rank 2개 NCCL Job.</li>
+              <li>다른 Rank가 단계 한가운데 있을 때 새 Rank 하나만 합류할 수 없습니다.</li>
+            </ul>
+          </li>
+          <li>재시작
+            <ul>
+              <li>Controller는 두 Rank가 모두 멈출 때까지 기다립니다.</li>
+              <li>새 시도를 만들고 두 Rank는 EFS의 같은 Checkpoint에서 이어 갑니다.</li>
+            </ul>
+          </li>
+          <li>결과
+            <ul>
+              <li>주입한 장애 8가지 모두 Checkpoint에서 이어졌습니다.</li>
+              <li>두 Rank의 최종 Parameter는 장애 없는 실행과 1e-6 안에서 같았습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Checkpoint에 무엇이 들어가야 하는지는 <a href="training-checkpoint.html">Training Checkpoint</a> 글에서 설명합니다.
+        모든 Rank를 함께 배치해야 하는 이유는 <a href="gang-scheduling.html">Gang Scheduling</a> 글에서 설명합니다.</p>
+
+        <h3 id="serving-stop">나머지 Rank 중지<a class="anchor" href="#serving-stop" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>한 Process 안에 Rank 여러 개를 둔 Server에도 같은 규칙이 적용됩니다.
+        llm-d의 Inference Simulator에서는 Data Parallel Rank가 각자 <code>errgroup.Group</code> 안에서 돌았습니다.
+        Rank 하나가 실패해도 나머지는 계속 Serving했고 Process는 끝나지 않았습니다.
+        병합된 수정은 <code>errgroup.WithContext</code>를 써서 실패한 Rank가 공유 Context를 취소하게 합니다.
+        나머지 Rank는 그 Context를 지켜보다가 종료합니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/eks-distributed-training-restart.html">주입한 장애 8건을 모두 Checkpoint로 이어 간 EKS 분산 학습</a></li>
+          <li><a href="../writing/gpuaas-platform-architecture.html">GPU를 Tenant 자원으로 관리하는 GPUaaS Control Plane 구조</a></li>
+          <li><a href="../open-source/inference-sim-exit-non-zero.html">시작에 실패해도 0으로 끝나던 llm-d-inference-sim</a></li>
+          <li><a href="../open-source/dynamo-lws-rank-expansion-review.html">Dynamo LWS vLLM Data Parallel Worker를 멈추게 한 중첩 Rank 참조와 수정의 Revert 확인</a></li>
+          <li><a href="../open-source/dynamo-ray-leader-sh-c-executor-flag.html">sh -c 명령에서 Shell의 $0이 되어 vLLM에 닿지 않는 Dynamo Ray Leader의 Flag</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

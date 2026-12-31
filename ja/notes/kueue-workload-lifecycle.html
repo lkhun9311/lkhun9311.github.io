@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kueue Workload の Admission、Eviction、Requeue | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/kueue-workload-lifecycle.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kueue-workload-lifecycle.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/kueue-workload-lifecycle.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/kueue-workload-lifecycle.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kueue-workload-lifecycle.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Kueue Workload が Quota に合わせて Admission され Preemption や Timeout で Eviction されたあと Requeue されて再び Admission される流れと Elastic Job が Workload Slice で大きくなる仕組み。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Kueue Workload の Admission、Eviction、Requeue" />
+  <meta property="og:description" content="Kueue Workload が Quota に合わせて Admission され Preemption や Timeout で Eviction されたあと Requeue されて再び Admission される流れと Elastic Job が Workload Slice で大きくなる仕組み。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/kueue-workload-lifecycle.html", "ko": "../../ko/notes/kueue-workload-lifecycle.html", "ja": "kueue-workload-lifecycle.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Kueue Workload の Admission、Eviction、Requeue</h1>
+        <p class="article-date notranslate">2027年 1月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kueue-workload-lifecycle"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#job" title="Job と Workload">Job と Workload</a>
+              <ul>
+                <li><a href="#suspend" title="関門としての suspend Flag">関門としての suspend Flag</a></li>
+                <li><a href="#conditions" title="Workload の Condition">Workload の Condition</a></li>
+              </ul></li>
+            <li><a href="#admission" title="Admission">Admission</a>
+              <ul>
+                <li><a href="#two-phase" title="Quota の予約と Admission Check">Quota の予約と Admission Check</a></li>
+                <li><a href="#order" title="Queue の中の順序">Queue の中の順序</a></li>
+              </ul></li>
+            <li><a href="#eviction" title="Eviction">Eviction</a>
+              <ul>
+                <li><a href="#reasons" title="Eviction の理由">Eviction の理由</a></li>
+                <li><a href="#steps" title="Eviction がすること">Eviction がすること</a></li>
+              </ul></li>
+            <li><a href="#requeue" title="Requeue">Requeue</a>
+              <ul>
+                <li><a href="#when" title="すぐの Requeue と遅らせた Requeue">すぐの Requeue と遅らせた Requeue</a></li>
+                <li><a href="#backoff" title="Ready Timeout のあとの Backoff">Ready Timeout のあとの Backoff</a></li>
+                <li><a href="#fresh" title="新しい決定としての再 Admission">新しい決定としての再 Admission</a></li>
+              </ul></li>
+            <li><a href="#elastic" title="Elastic Job と Workload Slice">Elastic Job と Workload Slice</a>
+              <ul>
+                <li><a href="#slices" title="Requeue なしの Size 変更">Requeue なしの Size 変更</a></li>
+                <li><a href="#partial" title="部分 Scale-up">部分 Scale-up</a></li>
+              </ul></li>
+            <li><a href="#misconceptions" title="よくある誤解">よくある誤解</a>
+              <ul>
+                <li><a href="#not-deleted" title="Eviction と削除">Eviction と削除</a></li>
+                <li><a href="#engine-preemption" title="Kueue の Preemption と Engine の Preemption">Kueue の Preemption と Engine の Preemption</a></li>
+                <li><a href="#quota-gpus" title="解放された Quota と空いた GPU">解放された Quota と空いた GPU</a></li>
+              </ul></li>
+            <li><a href="#used" title="使われている場所">使われている場所</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>Kueue は Batch Job がいつ Quota を使ってよいかを決めます。その決定は Workload Object に記録されます。Workload は Job が終わる前に Admission、Eviction、Requeue を経て再び Admission されることがあります。</strong></p>
+
+        <p>Kueue は Kubernetes 用の Job Queue です。
+        Pod を Node に配置することはしません。
+        それは今も kube-scheduler の仕事です。
+        Kueue はその手前で Job 全体を始めてよいかを決めます。</p>
+
+        <p>Kueue は自分が管理する Job ごとに <strong>Workload</strong> を作ります。
+        Workload は Job の Pod を PodSet というまとまりで記述します。
+        PodSet 一つには Pod Template とその Template を使う Pod の数が入っています。
+        Pod Template には Pod 一つが要求する CPU、Memory、GPU が書かれています。
+        Kueue が Admission する単位が Workload です(<a href="https://kueue.sigs.k8s.io/docs/concepts/workload/">Kueue のドキュメント</a>)。
+        一つの Job が Admission を何度も通ることがあります。
+        優先度の高い Job が押し出すことがあります。
+        Queue が止まることがあります。
+        Pod が時間内に Ready にならないこともあります。
+        そのたびに Workload は Queue に戻って次の Admission を待ちます。</p>
+
+        <p>図 1 がこの循環の全体です。
+        この Note の残りは遷移を一つずつたどります。</p>
+
+<figure class="diagram">
+<div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollできる図">
+<svg viewBox="-2 22 784 278" role="img" aria-labelledby="kq1ja-t kq1ja-d" class="figure-svg"><title id="kq1ja-t">Kueue Workload の一生</title><desc id="kq1ja-d">Workload は Job が止まっている間 Pending から始まります。Quota に収まると QuotaReserved になります。Admission Check を通ると Admitted になります。すると Kueue が Job の停止を解き、Pod は Job が終わるまで動いて Workload は Finished になります。Admitted の Workload は Preemption、Ready Timeout、Queue の Drain で Eviction されることがあります。Kueue が Job を止めて Pod が止まります。Workload がまだ Active なら Quota が解放されて Pending に戻ります。無効なら再有効化されるまで Queue の外にいます。</desc><defs><marker id="kq1ja-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="kq1ja-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="kq1ja-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b9a7dc"/></marker><symbol id="kq1ja-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="kq1ja-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq1ja-i1-defs13820" />
+  <sodipodi:namedview
+     id="kq1ja-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq1ja-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq1ja-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq1ja-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq1ja-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq1ja-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq1ja-i1-g3340"
+       transform="translate(0.19821438,1.0923103)">
+      <path
+         sodipodi:nodetypes="cccsscccccsccccccsscssccccssscscccccccscccccsccccccccccccccsccccccscccsccccccsccccccccccsccccccccccccccccccc"
+         inkscape:connector-curvature="0"
+         id="kq1ja-i1-path6933"
+         d="m 7.6643247,3.2185244 c -0.00874,0 -0.3153973,0.114869 -0.6814892,0.255202 -0.3660922,0.140326 -0.6799322,0.260197 -0.697384,0.266452 -0.017452,0.0063 -0.031787,0.01797 -0.031787,0.02588 0,0.0079 0.073047,0.204806 0.1623361,0.437539 0.089289,0.232732 0.1607937,0.431393 0.158764,0.441647 -0.00249,0.01261 -0.08309,0.04904 -0.248772,0.11233 -0.1348269,0.0515 -0.2436373,0.09885 -0.2416288,0.10519 0.00535,0.01693 1.6596799,0.755489 1.685687,0.752565 0.017467,-0.002 0.099812,-0.176733 0.3952135,-0.838824 0.2052227,-0.459967 0.3730696,-0.843272 0.3730696,-0.85186 0,-0.0086 -0.00438,-0.01389 -0.00965,-0.01178 -0.2018484,0.08106 -0.4893423,0.183997 -0.5011163,0.17948 -0.00867,-0.0035 -0.090417,-0.201228 -0.1816239,-0.43986 C 7.7387952,3.3721444 7.6745823,3.2185164 7.6643202,3.2185164 Z m 2.1501928,2.215556 c -2.2081446,0 -4.1566855,1.408429 -4.852756,3.5076367 -0.2548091,0.7684534 -0.3197364,1.6315619 -0.183945,2.4461109 0.1905627,1.143092 0.7745362,2.193072 1.6547911,2.975625 0.05075,0.04512 0.094827,0.08215 0.098045,0.08215 0.00321,0 0.2379835,-0.232485 0.5216545,-0.516475 0.2894218,-0.289748 0.5211646,-0.530909 0.5280827,-0.549513 0.030336,-0.08159 -0.037243,-0.22968 -0.1610858,-0.353247 -0.12775,-0.127463 -0.2642395,-0.190528 -0.350746,-0.161978 -0.022843,0.0075 -0.1247838,0.100542 -0.2782393,0.25413 -0.133175,0.133287 -0.2508183,0.242343 -0.2614521,0.242343 -0.022481,0 -0.150351,-0.156221 -0.2832395,-0.346103 -0.3045811,-0.43521 -0.5262815,-0.927757 -0.6557732,-1.457274 -0.04227,-0.172849 -0.097759,-0.500071 -0.088936,-0.524511 0.00401,-0.01113 0.089381,-0.01447 0.373605,-0.01447 0.3994528,0 0.4219443,-0.0028 0.4691492,-0.06286 0.048952,-0.06223 0.074544,-0.154369 0.080364,-0.289134 0.0062,-0.143589 -0.012352,-0.241332 -0.061613,-0.325385 -0.049366,-0.08424 -0.047912,-0.0841 -0.4745069,-0.08429 -0.2081513,-9.3e-5 -0.3858913,-0.0049 -0.3950355,-0.01071 -0.014428,-0.0091 -0.013972,-0.03442 0.00321,-0.191981 0.073354,-0.6721305 0.3217755,-1.3595193 0.6920264,-1.9144581 0.085696,-0.1284438 0.2399143,-0.328781 0.2530583,-0.328781 0.00718,0 0.1494039,0.135719 0.3160995,0.301636 l 0.3030636,0.3016318 0.062327,-0.0064 c 0.175522,-0.01811 0.405418,-0.228523 0.4543266,-0.4159287 0.00858,-0.03286 0.012325,-0.07526 0.00839,-0.0943 C 7.580153,7.872215 7.4977136,7.7818494 7.2774985,7.5605513 7.0047833,7.2864986 6.9783406,7.2564354 6.9931864,7.2383825 7.0452244,7.1750925 7.363229,6.9432393 7.5718103,6.8165574 8.0910404,6.5012025 8.7938212,6.2638034 9.3301825,6.2225744 l 0.09554,-0.0073 0.0034,0.4468281 0.0034,0.4466449 0.04786,0.04465 c 0.137582,0.128299 0.5118594,0.1324638 0.6566665,0.0073 l 0.04554,-0.03947 0.0057,-0.4484323 0.0059,-0.4484339 0.09233,0.00169 c 0.113385,0.0024 0.385702,0.04885 0.59416,0.1016169 0.59871,0.1515299 1.162725,0.432814 1.64354,0.8195369 0.06063,0.04876 0.110367,0.09734 0.110367,0.1078651 0,0.010541 -0.133756,0.1529399 -0.297169,0.316458 l -0.29717,0.2971679 7.34e-4,0.06626 c 0.002,0.1984881 0.271845,0.4686097 0.468971,0.4696847 l 0.06661,6.78e-4 0.297347,-0.2971685 c 0.163519,-0.163414 0.302952,-0.297171 0.309851,-0.297171 0.0069,0 0.05508,0.05696 0.107152,0.126621 0.400383,0.5356355 0.682455,1.1854219 0.7965,1.8349843 0.03927,0.2237034 0.0615,0.4498535 0.04607,0.4684345 -0.01095,0.0132 -0.08367,0.01607 -0.40325,0.01607 l -0.390036,0 -0.03376,0.02841 c -0.07416,0.0624 -0.128331,0.259391 -0.112331,0.408786 0.01297,0.121129 0.04778,0.217001 0.09822,0.271096 l 0.04429,0.04751 0.393249,0.0034 c 0.389665,0.0033 0.393071,0.0035 0.393071,0.02732 0,0.0534 -0.03806,0.279765 -0.07536,0.448255 -0.120507,0.544293 -0.367004,1.099957 -0.685954,1.546031 -0.135113,0.188966 -0.245486,0.323055 -0.265738,0.323065 -0.0096,5e-6 -0.126275,-0.10909 -0.259487,-0.242522 -0.273172,-0.273622 -0.283188,-0.280029 -0.38825,-0.249486 -0.187587,0.05453 -0.39264,0.280888 -0.410394,0.452897 l -0.0064,0.06126 0.455933,0.464864 c 0.583107,0.594534 0.590812,0.601878 0.617913,0.587374 0.04346,-0.02326 0.329631,-0.295499 0.453791,-0.431646 0.34547,-0.378825 0.603375,-0.753134 0.82418,-1.196535 0.544189,-1.092788 0.676134,-2.342889 0.373425,-3.5387069 C 14.508414,8.2880907 13.948493,7.3777365 13.176801,6.7000256 12.246604,5.8831144 11.053992,5.4341994 9.8145355,5.4341994 Z m -0.9645507,2.107152 c -0.2027993,0.00141 -0.4310042,0.1178071 -0.4966513,0.253416 -0.022318,0.0461 -0.023952,0.05857 -0.0125,0.09679 0.00723,0.024119 0.2156465,0.5646523 0.4632565,1.2011807 l 0.4502189,1.1572459 -0.040897,0.08304 c -0.1311303,0.265387 -0.082398,0.564087 0.1262616,0.772747 0.183795,0.183794 0.447462,0.245967 0.6884555,0.162158 0.04655,-0.01619 0.120048,-0.05372 0.163229,-0.08322 0.321157,-0.219438 0.385522,-0.672838 0.138406,-0.974553 C 10.248206,10.110487 10.161162,10.0521 9.9916789,9.9832309 9.9655789,9.9726209 9.9124589,9.8426555 9.5084195,8.8016961 9.2587326,8.1584083 9.0472723,7.6205566 9.0385567,7.6064116 c -0.029409,-0.04773 -0.081966,-0.06592 -0.1885888,-0.06518 z"
+         style="fill:#ffffff;fill-opacity:1;stroke-width:0.01153845" />
+      <path
+         transform="matrix(0.28222222,0,0,0.28222222,0.99262638,1.174181)"
+         inkscape:connector-curvature="0"
+         id="kq1ja-i1-path3344"
+         d="m 19.062498,46.468956 c -0.703011,-0.598733 -2.115758,-2.256368 -2.831392,-3.322192 -1.230282,-1.832311 -2.255707,-4.365136 -2.725409,-6.731826 -0.33362,-1.681014 -0.304034,-5.066952 0.05915,-6.769016 1.469224,-6.885567 6.496712,-12.185832 13.193976,-13.909841 5.012271,-1.290258 10.216806,-0.392403 14.59711,2.518207 1.329816,0.883632 3.615416,3.09608 4.496602,4.352685 3.421514,4.879218 4.316279,10.776288 2.473492,16.301891 -0.852857,2.557293 -2.196327,4.749308 -4.160978,6.789078 l -1.250362,1.29817 -1.852344,-1.849256 c -1.083861,-1.082054 -1.852345,-1.947502 -1.852345,-2.086065 0,-0.587565 0.984329,-1.578818 1.56779,-1.578818 0.12418,0 0.639404,0.401066 1.14494,0.891258 1.07232,1.039771 0.984824,1.058722 2.015352,-0.436517 1.319733,-1.914856 2.228877,-4.21594 2.587267,-6.548491 l 0.08163,-0.53125 -1.445278,0 -1.445277,0 -0.204284,-0.395042 c -0.238895,-0.461972 -0.199362,-1.714445 0.06414,-2.03194 0.132339,-0.159458 0.441283,-0.198018 1.586534,-0.198018 l 1.422195,0 0,-0.486191 c 0,-1.26262 -0.72098,-3.834803 -1.527994,-5.451309 -0.424907,-0.851118 -1.69499,-2.8125 -1.82122,-2.8125 -0.04584,0 -0.571191,0.485591 -1.167454,1.079091 -0.95412,0.949698 -1.123415,1.069226 -1.411873,0.996827 -0.505292,-0.12682 -1.303697,-0.914951 -1.386362,-1.36852 -0.06585,-0.361326 0.01813,-0.49051 0.987863,-1.519562 1.226634,-1.301667 1.243107,-1.157571 -0.250375,-2.190015 -1.872745,-1.294628 -4.64284,-2.371899 -6.621618,-2.575102 l -0.761533,-0.0782 -0.07549,1.597806 c -0.05499,1.163875 -0.125709,1.648018 -0.260384,1.782694 -0.277291,0.277291 -1.313511,0.336852 -1.863373,0.107105 l -0.465182,-0.194365 0,-1.631378 0,-1.631379 -0.46875,0.0027 c -1.220066,0.007 -4.130165,0.919278 -5.648283,1.770582 -0.949661,0.532535 -2.632967,1.739506 -2.632967,1.887901 0,0.06655 0.481056,0.612604 1.069013,1.213447 0.962614,0.983713 1.060343,1.126985 0.981908,1.439496 -0.112764,0.449287 -0.915211,1.249706 -1.366401,1.362948 -0.319324,0.08015 -0.451969,-0.01158 -1.44241,-0.997432 -0.632705,-0.629774 -1.149616,-1.049311 -1.230934,-0.999054 -0.220256,0.136126 -1.310186,1.80043 -1.750492,2.672971 -0.802789,1.590861 -1.803334,5.279249 -1.585845,5.846017 0.05211,0.135794 0.376782,0.175419 1.437309,0.175419 1.509377,0 1.675832,0.06924 1.827602,0.760244 0.04685,0.213297 0.04813,0.634885 0.0028,0.93686 -0.12142,0.80969 -0.36447,0.927896 -1.907906,0.927896 -1.492063,0 -1.430506,-0.08454 -1.096066,1.50533 0.488373,2.321644 1.600037,4.641719 3.168516,6.612784 l 0.243193,0.305612 0.997644,-0.899362 c 0.574344,-0.517764 1.1098,-0.899364 1.261975,-0.899364 0.337868,0 1.189289,0.765318 1.389705,1.249165 0.146859,0.354549 0.125161,0.404299 -0.476442,1.092401 -0.34667,0.396514 -1.182775,1.266043 -1.858011,1.932288 l -1.227701,1.211352 -0.584998,-0.498223 z"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="kq1ja-i2" viewBox="0 0 16 16"><path fill="#1a7f37" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1a7f37" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="kq1ja-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol><symbol id="kq1ja-i4" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="kq1ja-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.207 3.5 8.354.646l-.708.708L9.293 3H8a5 5 0 1 0 5 5h-1a4 4 0 1 1-4-4h1.293L7.646 5.646l.708.708z"/></symbol><symbol id="kq1ja-i6" viewBox="0 0 16 16"><path fill="#9a86c8" d="M5 12V4h1v8Zm5 0V4h1v8Z"/></symbol></defs><g font-family="Inter, sans-serif"><g><use href="#kq1ja-i0" x="62.0" y="34" width="36" height="36"/><text x="80" y="88" font-size="13" fill="#3a3340" text-anchor="middle">Pending</text></g><g><use href="#kq1ja-i1" x="272.0" y="34" width="36" height="36"/><text x="290" y="88" font-size="13" fill="#3a3340" text-anchor="middle">QuotaReserved</text></g><g><use href="#kq1ja-i2" x="482.0" y="34" width="36" height="36"/><text x="500" y="88" font-size="13" fill="#3a3340" text-anchor="middle">Admitted</text></g><g><use href="#kq1ja-i3" x="682.0" y="34" width="36" height="36"/><text x="700" y="88" font-size="13" fill="#3a3340" text-anchor="middle">Finished</text></g><rect x="4" y="98" width="152" height="24" rx="12" fill="#ffffff" stroke="#4f5bd5" stroke-width="1.3"/><text x="80.0" y="114.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Job 停止中</text><rect x="214" y="98" width="152" height="24" rx="12" fill="#ffffff" stroke="#4f5bd5" stroke-width="1.3"/><text x="290.0" y="114.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Job 停止中</text><rect x="424" y="98" width="152" height="24" rx="12" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/><text x="500.0" y="114.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Job 停止解除</text><rect x="624" y="98" width="152" height="24" rx="12" fill="#ffffff" stroke="#4f5bd5" stroke-width="1.3"/><text x="700.0" y="114.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Pod 終了</text><path d="M104 52 H 264" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq1ja-a)"/><text x="184" y="44" font-size="12" fill="#3a3340" text-anchor="middle">Quota に収まる</text><path d="M314 52 H 474" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq1ja-a)"/><text x="394" y="44" font-size="12" fill="#3a3340" text-anchor="middle">Admission Check 通過</text><path d="M524 52 H 674" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq1ja-a)"/><text x="599" y="44" font-size="12" fill="#3a3340" text-anchor="middle">Job 終了</text><path d="M500 126 V 196" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#kq1ja-r)"/><text x="512" y="158" font-size="12" fill="#cc0022" text-anchor="start">Preemption、Ready Timeout、</text><text x="512" y="174" font-size="12" fill="#cc0022" text-anchor="start">Queue の Drain</text><g><use href="#kq1ja-i4" x="482.0" y="200" width="36" height="36"/><text x="500" y="254" font-size="13" fill="#3a3340" text-anchor="middle">Evicted</text></g><rect x="418" y="264" width="164" height="24" rx="12" fill="#ffffff" stroke="#cc0022" stroke-width="1.3"/><text x="500.0" y="280.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Job 停止と Pod 終了</text><path d="M476 218 H 314" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq1ja-a)"/><text x="395" y="210" font-size="12" fill="#3a3340" text-anchor="middle">まだ Active なら</text><g><use href="#kq1ja-i5" x="272.0" y="200" width="36" height="36"/><text x="290" y="254" font-size="13" fill="#3a3340" text-anchor="middle">Requeued</text></g><path d="M266 218 C 150 218, 80 200, 80 130" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq1ja-a)"/><text x="170" y="238" font-size="12" fill="#3a3340" text-anchor="middle">Queue に戻る</text><path d="M524 218 H 676" fill="none" stroke="#b9a7dc" stroke-width="1.6" marker-end="url(#kq1ja-p)"/><text x="600" y="210" font-size="12" fill="#3a3340" text-anchor="middle">無効なら</text><g><use href="#kq1ja-i6" x="682.0" y="200" width="36" height="36"/><text x="700" y="254" font-size="13" fill="#3a3340" text-anchor="middle">Deactivated</text><text x="700" y="270" font-size="11.5" fill="#8a8a8a" text-anchor="middle">再有効化まで</text></g></g></svg>
+</div>
+<figcaption>Kueue Workload の状態と状態ごとの Job の suspend Flag</figcaption>
+</figure>
+
+        <h2 id="job">Job と Workload<a class="anchor" href="#job" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="suspend">関門としての suspend Flag</h3>
+
+        <p>Kubernetes の Job には <code>spec.suspend</code> という Field があります。
+        これが true の間 Job Controller は Pod を作りません。
+        動いている Pod も削除します。
+        Kueue はこの Field を関門として使います。</p>
+
+        <ul>
+          <li><strong>作成。</strong>User が Queue 名の Label を付けて Job を作ります。Kueue の Webhook が Job を止めた状態に保つのでまだ Pod は始まりません(<a href="https://kueue.sigs.k8s.io/docs/tasks/run/jobs/">Kueue のドキュメント</a>)。</li>
+          <li><strong>Admission。</strong>Kueue が <code>suspend</code> を false にします。
+            ResourceFlavor は特定の GPU Model を積んだ Node のように Node の種類を一つ指す名前です。
+            Kueue は割り当てた ResourceFlavor の Node Label を Pod Template の Node Selector に加えます。
+            これで kube-scheduler はその種類の Node しか選べなくなります(<a href="https://kueue.sigs.k8s.io/docs/concepts/resource_flavor/">Kueue のドキュメント</a>)。
+            Quota が特定の Node を押さえるわけではありません。</li>
+          <li><strong>Eviction。</strong>Kueue が <code>suspend</code> を true に戻します。Job Controller が Pod を削除します。</li>
+        </ul>
+
+        <p>この間ずっと Job Object は Cluster に残っています。
+        Eviction された Job は削除されたのではありません。
+        止まった Job です。
+        その Workload が再び Queue で待っています。</p>
+
+        <h3 id="conditions">Workload の Condition</h3>
+
+        <p>Kueue は決定を Workload の Status に Condition として書きます。
+        Condition ごとに状態と理由があります。
+        複数の Condition が同時に true になることがあります。
+        たとえば Workload が <code>Evicted</code> でありながらまだ Quota を押さえていることがあります。
+        この Note で使う Condition は次のとおりです(<a href="https://github.com/kubernetes-sigs/kueue/blob/69ccf993747649c19f2e34682309a7fb39bb7bbd/apis/kueue/v1beta2/workload_types.go#L1029-L1146">workload_types.go</a>)。</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にScrollすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollできる表: 横にScrollすると残りが見えます">
+        <table>
+          <caption>この Note で使う Workload の Condition</caption>
+          <thead><tr><th>Condition</th><th>True の意味</th></tr></thead>
+          <tbody>
+            <tr><td><code>QuotaReserved</code></td><td>ClusterQueue の Quota をこの Workload が押さえている</td></tr>
+            <tr><td><code>Admitted</code></td><td>Quota を押さえた上で ClusterQueue の Admission Check をすべて通った</td></tr>
+            <tr><td><code>PodsReady</code></td><td>要求した数以上の Pod が Ready か成功で終わった</td></tr>
+            <tr><td><code>Evicted</code></td><td>Kueue が Admission を取り消した。理由は Reason に書かれる</td></tr>
+            <tr><td><code>Preempted</code></td><td>Eviction は Preemption だった。範囲は Reason に書かれる</td></tr>
+            <tr><td><code>Requeued</code></td><td>Workload が再び Admission を争える</td></tr>
+            <tr><td><code>Finished</code></td><td>Job が成功か失敗で終わった</td></tr>
+          </tbody>
+        </table>
+        </div></div>
+
+        <h2 id="admission">Admission<a class="anchor" href="#admission" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="two-phase">Quota の予約と Admission Check</h3>
+
+        <p>Admission は二段階です(<a href="https://kueue.sigs.k8s.io/docs/concepts/admission/">Kueue のドキュメント</a>)。</p>
+
+        <ol>
+          <li><strong>Quota の予約。</strong>
+            <ul>
+              <li>LocalQueue は User が Namespace の中で指定する Queue です。</li>
+              <li>LocalQueue は ClusterQueue を指します。ClusterQueue は Quota を持ち複数の Namespace を受け持てます。</li>
+              <li>要求した Resource が ClusterQueue の Quota に収まれば Kueue がその分を予約して <code>QuotaReserved</code> を書きます。</li>
+              <li>Cohort は余った Quota を互いに貸せる ClusterQueue のまとまりです。<a href="cohort-borrowing.html">Cohort Borrowing</a> がこの部分を扱います。</li>
+            </ul>
+          </li>
+          <li><strong>Admission Check。</strong>ClusterQueue は Cluster Autoscaler に Node を求める ProvisioningRequest のような追加の確認を求めることができます。確認がすべて Ready になると Kueue が <code>Admitted</code> を書きます。確認がなければ二つの Condition が同時に true になります。</li>
+        </ol>
+
+        <h3 id="order">Queue の中の順序</h3>
+
+        <p>ClusterQueue は待っている Workload をまず優先度で並べます。次に作成時刻で並べます(<a href="https://kueue.sigs.k8s.io/docs/concepts/cluster_queue/#queueing-strategy">Kueue のドキュメント</a>)。
+        <code>StrictFIFO</code> では収まらない古い Workload が新しい Workload をふさぎます。
+        既定の <code>BestEffortFIFO</code> では収まる新しい Workload が先に進めます。
+        この Queue が kube-scheduler の前のどこにあるかは <a href="kubernetes-scheduling.html">Kubernetes Scheduling</a> にあります。</p>
+
+        <h2 id="eviction">Eviction<a class="anchor" href="#eviction" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="reasons">Eviction の理由</h3>
+
+        <p>Kueue が Admission を取り消す理由はいくつかあります。
+        理由は <code>Evicted</code> Condition に書かれます。</p>
+
+        <ul>
+          <li><code>Preempted</code>:別の Workload がその Quota を必要としました。Preemption は既定で無効です。ClusterQueue ごとに Policy で有効にします。
+            <ul>
+              <li>一つの ClusterQueue の中では <code>withinClusterQueue</code> が優先度の低い Workload を追い出せるようにします。設定によっては優先度が同じでより新しい Workload も追い出します。</li>
+              <li>Cohort の中では隣が借りた自分の Nominal Quota を <code>reclaimWithinCohort</code> によって ClusterQueue が取り戻せます。</li>
+            </ul>
+          </li>
+          <li><code>PodsReadyTimeout</code>:<code>waitForPodsReady.timeout</code> の間に Pod がすべて Ready になりませんでした。既定値は 30 分です。動いている Workload が Ready Pod を失ったときは別に <code>recoveryTimeout</code> がかかります。この確認は Kueue v0.19 から既定で有効です(<a href="https://kueue.sigs.k8s.io/docs/tasks/manage/setup_wait_for_pods_ready/">Kueue のドキュメント</a>)。</li>
+          <li><code>AdmissionCheck</code>:Admission の後に Admission Check が <code>Retry</code> になりました。<code>Rejected</code> になった Check は代わりに Workload を無効化します(<a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/">Kueue のドキュメント</a>)。</li>
+          <li><code>ClusterQueueStopped</code> または <code>LocalQueueStopped</code>:管理者が Queue の Stop Policy を <code>HoldAndDrain</code> にしました。<code>Hold</code> Policy は新しい Admission だけを止めます。</li>
+          <li><code>NodeFailures</code>:Topology-aware Scheduling で Workload の Pod が置かれた Node が故障しました。</li>
+          <li><code>Deactivated</code>:誰かか Kueue 自身が <code>spec.active</code> を false にしました。</li>
+        </ul>
+
+        <h3 id="steps">Eviction がすること</h3>
+
+        <p>図 2 は一回の Preemption をたどります。
+        例はこの Site で再現した構成から取りました。
+        一つの Cohort に入った二つの ClusterQueue がそれぞれ GPU 2 枚の Nominal Quota を持ちます。
+        team-a には <code>reclaimWithinCohort: Any</code> が設定されています。
+        team-b の Job は GPU 2 枚の Pod を 2 つ動かします。
+        自分の GPU 2 枚を使います。
+        残りの 2 枚は team-a から借ります。
+        そこへ team-a が自分の Quota に収まる GPU 2 枚の Job を出します。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 2 784 336" role="img" aria-labelledby="kq2ja-t kq2ja-d" class="figure-svg"><title id="kq2ja-t">Eviction されて Requeue される Borrower の Workload</title><desc id="kq2ja-d">一つの Cohort の二つの ClusterQueue がそれぞれ GPU 2 枚の Nominal Quota を持ちます。team-b の Job は GPU 2 枚の Pod を 2 つ動かして team-a の GPU 2 枚を借ります。team-a の Workload A が GPU 2 枚を必要としてそれを回収します。Workload B は Preempted の理由で Eviction され Kueue が Job B を止めます。Pod が終了を始めます。終了中の Pod は Active に数えません。そのため Kueue はすぐ Quota を解放して Workload B を Queue に戻します。Workload A は Admission されますが終了中の Pod がまだ GPU を使う間その Pod は待ちます。その Pod が終わると A の Pod が動きます。Workload B は空き GPU 4 枚を待ちます。</desc><defs><marker id="kq2ja-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="kq2ja-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M6 11a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 11m3-5a2 2 0 1 1 3.999-.001A2 2 0 0 1 9 6M3 6a2 2 0 1 1 3.999-.001A2 2 0 0 1 3 6M1 1h4v1H2v3H1Zm13 1h-3V1h4v4h-1ZM2 14h3v1H1v-4h1Zm13-3v4h-4v-1h3v-3Zm-7-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2m3-5a1 1 0 1 0 0 2 1 1 0 0 0 0-2M5 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="kq2ja-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq2ja-i1-defs13820" />
+  <sodipodi:namedview
+     id="kq2ja-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="23.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq2ja-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq2ja-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq2ja-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq2ja-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq2ja-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq2ja-i1-g3340"
+       transform="translate(0.19821438,1.0923103)">
+      <path
+         sodipodi:nodetypes="cccsscccccsccccccsscssccccssscscccccccscccccsccccccccccccccsccccccscccsccccccsccccccccccsccccccccccccccccccc"
+         inkscape:connector-curvature="0"
+         id="kq2ja-i1-path6933"
+         d="m 7.6643247,3.2185244 c -0.00874,0 -0.3153973,0.114869 -0.6814892,0.255202 -0.3660922,0.140326 -0.6799322,0.260197 -0.697384,0.266452 -0.017452,0.0063 -0.031787,0.01797 -0.031787,0.02588 0,0.0079 0.073047,0.204806 0.1623361,0.437539 0.089289,0.232732 0.1607937,0.431393 0.158764,0.441647 -0.00249,0.01261 -0.08309,0.04904 -0.248772,0.11233 -0.1348269,0.0515 -0.2436373,0.09885 -0.2416288,0.10519 0.00535,0.01693 1.6596799,0.755489 1.685687,0.752565 0.017467,-0.002 0.099812,-0.176733 0.3952135,-0.838824 0.2052227,-0.459967 0.3730696,-0.843272 0.3730696,-0.85186 0,-0.0086 -0.00438,-0.01389 -0.00965,-0.01178 -0.2018484,0.08106 -0.4893423,0.183997 -0.5011163,0.17948 -0.00867,-0.0035 -0.090417,-0.201228 -0.1816239,-0.43986 C 7.7387952,3.3721444 7.6745823,3.2185164 7.6643202,3.2185164 Z m 2.1501928,2.215556 c -2.2081446,0 -4.1566855,1.408429 -4.852756,3.5076367 -0.2548091,0.7684534 -0.3197364,1.6315619 -0.183945,2.4461109 0.1905627,1.143092 0.7745362,2.193072 1.6547911,2.975625 0.05075,0.04512 0.094827,0.08215 0.098045,0.08215 0.00321,0 0.2379835,-0.232485 0.5216545,-0.516475 0.2894218,-0.289748 0.5211646,-0.530909 0.5280827,-0.549513 0.030336,-0.08159 -0.037243,-0.22968 -0.1610858,-0.353247 -0.12775,-0.127463 -0.2642395,-0.190528 -0.350746,-0.161978 -0.022843,0.0075 -0.1247838,0.100542 -0.2782393,0.25413 -0.133175,0.133287 -0.2508183,0.242343 -0.2614521,0.242343 -0.022481,0 -0.150351,-0.156221 -0.2832395,-0.346103 -0.3045811,-0.43521 -0.5262815,-0.927757 -0.6557732,-1.457274 -0.04227,-0.172849 -0.097759,-0.500071 -0.088936,-0.524511 0.00401,-0.01113 0.089381,-0.01447 0.373605,-0.01447 0.3994528,0 0.4219443,-0.0028 0.4691492,-0.06286 0.048952,-0.06223 0.074544,-0.154369 0.080364,-0.289134 0.0062,-0.143589 -0.012352,-0.241332 -0.061613,-0.325385 -0.049366,-0.08424 -0.047912,-0.0841 -0.4745069,-0.08429 -0.2081513,-9.3e-5 -0.3858913,-0.0049 -0.3950355,-0.01071 -0.014428,-0.0091 -0.013972,-0.03442 0.00321,-0.191981 0.073354,-0.6721305 0.3217755,-1.3595193 0.6920264,-1.9144581 0.085696,-0.1284438 0.2399143,-0.328781 0.2530583,-0.328781 0.00718,0 0.1494039,0.135719 0.3160995,0.301636 l 0.3030636,0.3016318 0.062327,-0.0064 c 0.175522,-0.01811 0.405418,-0.228523 0.4543266,-0.4159287 0.00858,-0.03286 0.012325,-0.07526 0.00839,-0.0943 C 7.580153,7.872215 7.4977136,7.7818494 7.2774985,7.5605513 7.0047833,7.2864986 6.9783406,7.2564354 6.9931864,7.2383825 7.0452244,7.1750925 7.363229,6.9432393 7.5718103,6.8165574 8.0910404,6.5012025 8.7938212,6.2638034 9.3301825,6.2225744 l 0.09554,-0.0073 0.0034,0.4468281 0.0034,0.4466449 0.04786,0.04465 c 0.137582,0.128299 0.5118594,0.1324638 0.6566665,0.0073 l 0.04554,-0.03947 0.0057,-0.4484323 0.0059,-0.4484339 0.09233,0.00169 c 0.113385,0.0024 0.385702,0.04885 0.59416,0.1016169 0.59871,0.1515299 1.162725,0.432814 1.64354,0.8195369 0.06063,0.04876 0.110367,0.09734 0.110367,0.1078651 0,0.010541 -0.133756,0.1529399 -0.297169,0.316458 l -0.29717,0.2971679 7.34e-4,0.06626 c 0.002,0.1984881 0.271845,0.4686097 0.468971,0.4696847 l 0.06661,6.78e-4 0.297347,-0.2971685 c 0.163519,-0.163414 0.302952,-0.297171 0.309851,-0.297171 0.0069,0 0.05508,0.05696 0.107152,0.126621 0.400383,0.5356355 0.682455,1.1854219 0.7965,1.8349843 0.03927,0.2237034 0.0615,0.4498535 0.04607,0.4684345 -0.01095,0.0132 -0.08367,0.01607 -0.40325,0.01607 l -0.390036,0 -0.03376,0.02841 c -0.07416,0.0624 -0.128331,0.259391 -0.112331,0.408786 0.01297,0.121129 0.04778,0.217001 0.09822,0.271096 l 0.04429,0.04751 0.393249,0.0034 c 0.389665,0.0033 0.393071,0.0035 0.393071,0.02732 0,0.0534 -0.03806,0.279765 -0.07536,0.448255 -0.120507,0.544293 -0.367004,1.099957 -0.685954,1.546031 -0.135113,0.188966 -0.245486,0.323055 -0.265738,0.323065 -0.0096,5e-6 -0.126275,-0.10909 -0.259487,-0.242522 -0.273172,-0.273622 -0.283188,-0.280029 -0.38825,-0.249486 -0.187587,0.05453 -0.39264,0.280888 -0.410394,0.452897 l -0.0064,0.06126 0.455933,0.464864 c 0.583107,0.594534 0.590812,0.601878 0.617913,0.587374 0.04346,-0.02326 0.329631,-0.295499 0.453791,-0.431646 0.34547,-0.378825 0.603375,-0.753134 0.82418,-1.196535 0.544189,-1.092788 0.676134,-2.342889 0.373425,-3.5387069 C 14.508414,8.2880907 13.948493,7.3777365 13.176801,6.7000256 12.246604,5.8831144 11.053992,5.4341994 9.8145355,5.4341994 Z m -0.9645507,2.107152 c -0.2027993,0.00141 -0.4310042,0.1178071 -0.4966513,0.253416 -0.022318,0.0461 -0.023952,0.05857 -0.0125,0.09679 0.00723,0.024119 0.2156465,0.5646523 0.4632565,1.2011807 l 0.4502189,1.1572459 -0.040897,0.08304 c -0.1311303,0.265387 -0.082398,0.564087 0.1262616,0.772747 0.183795,0.183794 0.447462,0.245967 0.6884555,0.162158 0.04655,-0.01619 0.120048,-0.05372 0.163229,-0.08322 0.321157,-0.219438 0.385522,-0.672838 0.138406,-0.974553 C 10.248206,10.110487 10.161162,10.0521 9.9916789,9.9832309 9.9655789,9.9726209 9.9124589,9.8426555 9.5084195,8.8016961 9.2587326,8.1584083 9.0472723,7.6205566 9.0385567,7.6064116 c -0.029409,-0.04773 -0.081966,-0.06592 -0.1885888,-0.06518 z"
+         style="fill:#ffffff;fill-opacity:1;stroke-width:0.01153845" />
+      <path
+         transform="matrix(0.28222222,0,0,0.28222222,0.99262638,1.174181)"
+         inkscape:connector-curvature="0"
+         id="kq2ja-i1-path3344"
+         d="m 19.062498,46.468956 c -0.703011,-0.598733 -2.115758,-2.256368 -2.831392,-3.322192 -1.230282,-1.832311 -2.255707,-4.365136 -2.725409,-6.731826 -0.33362,-1.681014 -0.304034,-5.066952 0.05915,-6.769016 1.469224,-6.885567 6.496712,-12.185832 13.193976,-13.909841 5.012271,-1.290258 10.216806,-0.392403 14.59711,2.518207 1.329816,0.883632 3.615416,3.09608 4.496602,4.352685 3.421514,4.879218 4.316279,10.776288 2.473492,16.301891 -0.852857,2.557293 -2.196327,4.749308 -4.160978,6.789078 l -1.250362,1.29817 -1.852344,-1.849256 c -1.083861,-1.082054 -1.852345,-1.947502 -1.852345,-2.086065 0,-0.587565 0.984329,-1.578818 1.56779,-1.578818 0.12418,0 0.639404,0.401066 1.14494,0.891258 1.07232,1.039771 0.984824,1.058722 2.015352,-0.436517 1.319733,-1.914856 2.228877,-4.21594 2.587267,-6.548491 l 0.08163,-0.53125 -1.445278,0 -1.445277,0 -0.204284,-0.395042 c -0.238895,-0.461972 -0.199362,-1.714445 0.06414,-2.03194 0.132339,-0.159458 0.441283,-0.198018 1.586534,-0.198018 l 1.422195,0 0,-0.486191 c 0,-1.26262 -0.72098,-3.834803 -1.527994,-5.451309 -0.424907,-0.851118 -1.69499,-2.8125 -1.82122,-2.8125 -0.04584,0 -0.571191,0.485591 -1.167454,1.079091 -0.95412,0.949698 -1.123415,1.069226 -1.411873,0.996827 -0.505292,-0.12682 -1.303697,-0.914951 -1.386362,-1.36852 -0.06585,-0.361326 0.01813,-0.49051 0.987863,-1.519562 1.226634,-1.301667 1.243107,-1.157571 -0.250375,-2.190015 -1.872745,-1.294628 -4.64284,-2.371899 -6.621618,-2.575102 l -0.761533,-0.0782 -0.07549,1.597806 c -0.05499,1.163875 -0.125709,1.648018 -0.260384,1.782694 -0.277291,0.277291 -1.313511,0.336852 -1.863373,0.107105 l -0.465182,-0.194365 0,-1.631378 0,-1.631379 -0.46875,0.0027 c -1.220066,0.007 -4.130165,0.919278 -5.648283,1.770582 -0.949661,0.532535 -2.632967,1.739506 -2.632967,1.887901 0,0.06655 0.481056,0.612604 1.069013,1.213447 0.962614,0.983713 1.060343,1.126985 0.981908,1.439496 -0.112764,0.449287 -0.915211,1.249706 -1.366401,1.362948 -0.319324,0.08015 -0.451969,-0.01158 -1.44241,-0.997432 -0.632705,-0.629774 -1.149616,-1.049311 -1.230934,-0.999054 -0.220256,0.136126 -1.310186,1.80043 -1.750492,2.672971 -0.802789,1.590861 -1.803334,5.279249 -1.585845,5.846017 0.05211,0.135794 0.376782,0.175419 1.437309,0.175419 1.509377,0 1.675832,0.06924 1.827602,0.760244 0.04685,0.213297 0.04813,0.634885 0.0028,0.93686 -0.12142,0.80969 -0.36447,0.927896 -1.907906,0.927896 -1.492063,0 -1.430506,-0.08454 -1.096066,1.50533 0.488373,2.321644 1.600037,4.641719 3.168516,6.612784 l 0.243193,0.305612 0.997644,-0.899362 c 0.574344,-0.517764 1.1098,-0.899364 1.261975,-0.899364 0.337868,0 1.189289,0.765318 1.389705,1.249165 0.146859,0.354549 0.125161,0.404299 -0.476442,1.092401 -0.34667,0.396514 -1.182775,1.266043 -1.858011,1.932288 l -1.227701,1.211352 -0.584998,-0.498223 z"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:#eeeeee;stroke-width:0;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:11.23642349;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="kq2ja-i2" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq2ja-i2-defs13820" />
+  <sodipodi:namedview
+     id="kq2ja-i2-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq2ja-i2-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq2ja-i2-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq2ja-i2-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq2ja-i2-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq2ja-i2-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq2ja-i2-g3345"
+       transform="translate(0.30405635,1.0923112)">
+      <rect
+         y="10.877846"
+         x="5.4527321"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq2ja-i2-rect8971"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq2ja-i2-rect8973"
+         width="2.2029927"
+         height="2.1426713"
+         x="8.6047411"
+         y="10.877846" />
+      <rect
+         y="10.877846"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq2ja-i2-rect8975"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq2ja-i2-rect8977"
+         width="2.2029927"
+         height="2.1426713"
+         x="11.756749"
+         y="7.7276535" />
+      <rect
+         y="7.7607269"
+         x="8.6148129"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq2ja-i2-rect8979"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq2ja-i2-rect8981"
+         width="2.2029927"
+         height="2.1426713"
+         x="5.4728899"
+         y="7.7607269" />
+      <rect
+         y="4.6436005"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq2ja-i2-rect8983"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="kq2ja-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="kq2ja-i4" viewBox="0 0 16 16"><path fill="#1a7f37" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1a7f37" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="kq2ja-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M11.207 3.5 8.354.646l-.708.708L9.293 3H8a5 5 0 1 0 5 5h-1a4 4 0 1 1-4-4h1.293L7.646 5.646l.708.708z"/></symbol><symbol id="kq2ja-i6" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq2ja-i6-defs13820" />
+  <sodipodi:namedview
+     id="kq2ja-i6-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq2ja-i6-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq2ja-i6-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq2ja-i6-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq2ja-i6-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq2ja-i6-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq2ja-i6-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="kq2ja-i6-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="kq2ja-i6-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="kq2ja-i6-path914" />
+    </g>
+  </g>
+</symbol></defs><g font-family="Inter, sans-serif"><rect x="8" y="8" width="474" height="326" rx="4" fill="none" stroke="#7d5fa3" stroke-width="1.4" stroke-dasharray="6 4"/><rect x="8" y="8" width="26" height="26" fill="#7d5fa3"/><use href="#kq2ja-i0" x="13" y="13" width="16" height="16"/><text x="42" y="26" font-size="13" fill="#3a3340"><tspan font-weight="600">Cohort</tspan></text><rect x="24" y="46" width="214" height="272" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="24" y="46" width="26" height="26" fill="#326ce5"/><use href="#kq2ja-i1" x="29" y="51" width="16" height="16"/><text x="58" y="64" font-size="13" fill="#3a3340"><tspan font-weight="600">ClusterQueue team-a</tspan></text><rect x="252" y="46" width="214" height="272" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="252" y="46" width="26" height="26" fill="#326ce5"/><use href="#kq2ja-i1" x="257" y="51" width="16" height="16"/><text x="286" y="64" font-size="13" fill="#3a3340"><tspan font-weight="600">ClusterQueue team-b</tspan></text><text x="131" y="92" font-size="12" fill="#8a8a8a" text-anchor="middle">Nominal Quota GPU 2 枚</text><text x="359" y="92" font-size="12" fill="#8a8a8a" text-anchor="middle">Nominal Quota GPU 2 枚</text><rect x="500" y="8" width="276" height="326" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="500" y="8" width="26" height="26" fill="#326ce5"/><use href="#kq2ja-i2" x="505" y="13" width="16" height="16"/><text x="534" y="26" font-size="13" fill="#3a3340"><tspan font-weight="600">Workload B と Job</tspan></text><g data-only="1"><rect x="42" y="102" width="78" height="42" rx="4" fill="#7266bc" stroke="#3a3340" stroke-width="1.4" stroke-dasharray="5 3"/><text x="81.0" y="127.5" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">B</text><rect x="142" y="102" width="78" height="42" rx="4" fill="#7266bc" stroke="#3a3340" stroke-width="1.4" stroke-dasharray="5 3"/><text x="181.0" y="127.5" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">B</text><rect x="270" y="102" width="78" height="42" rx="4" fill="#7266bc"/><text x="309.0" y="127.5" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">B</text><rect x="370" y="102" width="78" height="42" rx="4" fill="#7266bc"/><text x="409.0" y="127.5" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">B</text><text x="131" y="164" font-size="12" fill="#3a3340" text-anchor="middle">B が借用</text><text x="359" y="164" font-size="12" fill="#3a3340" text-anchor="middle">B が使用</text></g><g data-only="2"><rect x="42" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="81.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text><rect x="142" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="181.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text><rect x="270" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="309.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text><rect x="370" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="409.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text></g><g data-only="3"><rect x="42" y="102" width="78" height="42" rx="4" fill="#ef99ad"/><text x="81.0" y="127.5" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">A</text><rect x="142" y="102" width="78" height="42" rx="4" fill="#ef99ad"/><text x="181.0" y="127.5" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">A</text><text x="131" y="164" font-size="12" fill="#3a3340" text-anchor="middle">A が使用</text><rect x="270" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="309.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text><rect x="370" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="409.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text></g><g data-only="4"><rect x="42" y="102" width="78" height="42" rx="4" fill="#ef99ad"/><text x="81.0" y="127.5" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">A</text><rect x="142" y="102" width="78" height="42" rx="4" fill="#ef99ad"/><text x="181.0" y="127.5" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">A</text><text x="131" y="164" font-size="12" fill="#3a3340" text-anchor="middle">A が使用</text><rect x="270" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="309.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text><rect x="370" y="102" width="78" height="42" rx="4" fill="#ffffff" stroke="#b9a7dc" stroke-width="1.2" stroke-dasharray="4 3"/><text x="409.0" y="127.5" font-size="12" fill="#8a8a8a" text-anchor="middle">空き</text></g><g data-only="1"><g><use href="#kq2ja-i3" x="113.0" y="196" width="36" height="36"/><text x="131" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload A</text><text x="131" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 2 枚が必要</text></g></g><g data-only="2"><g><use href="#kq2ja-i3" x="113.0" y="196" width="36" height="36"/><text x="131" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload A</text><text x="131" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 2 枚が必要</text></g></g><g data-only="3"><g><use href="#kq2ja-i4" x="113.0" y="196" width="36" height="36"/><text x="131" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload A</text><text x="131" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Admitted でも Pod は待機</text></g></g><g data-only="4"><g><use href="#kq2ja-i4" x="113.0" y="196" width="36" height="36"/><text x="131" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload A</text><text x="131" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">Admitted で Pod 実行</text></g></g><g data-only="2"><g><use href="#kq2ja-i5" x="341.0" y="196" width="36" height="36"/><text x="359" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload B</text><text x="359" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 4 枚が必要</text></g></g><g data-only="3"><g><use href="#kq2ja-i5" x="341.0" y="196" width="36" height="36"/><text x="359" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload B</text><text x="359" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 4 枚が必要</text></g></g><g data-only="4"><g><use href="#kq2ja-i5" x="341.0" y="196" width="36" height="36"/><text x="359" y="250" font-size="13" fill="#3a3340" text-anchor="middle">Workload B</text><text x="359" y="266" font-size="11.5" fill="#8a8a8a" text-anchor="middle">GPU 4 枚が必要</text></g></g><g data-only="1"><use href="#kq2ja-i6" x="571.0" y="50" width="34" height="34"/><use href="#kq2ja-i6" x="671.0" y="50" width="34" height="34"/><text x="588" y="102" font-size="12" fill="#3a3340" text-anchor="middle">GPU 2 枚</text><text x="688" y="102" font-size="12" fill="#3a3340" text-anchor="middle">GPU 2 枚</text></g><g data-only="2"><g opacity="0.4"><use href="#kq2ja-i6" x="571.0" y="50" width="34" height="34"/><use href="#kq2ja-i6" x="671.0" y="50" width="34" height="34"/></g><text x="638" y="104" font-size="12" fill="#cc0022" text-anchor="middle" font-weight="600">終了中で GPU 使用中</text></g><g data-only="3"><g opacity="0.4"><use href="#kq2ja-i6" x="571.0" y="50" width="34" height="34"/><use href="#kq2ja-i6" x="671.0" y="50" width="34" height="34"/></g><text x="638" y="104" font-size="12" fill="#cc0022" text-anchor="middle" font-weight="600">終了中で GPU 使用中</text></g><g data-only="4"><g opacity="0.12"><use href="#kq2ja-i6" x="571.0" y="50" width="34" height="34"/><use href="#kq2ja-i6" x="671.0" y="50" width="34" height="34"/></g><text x="638" y="104" font-size="12" fill="#8a8a8a" text-anchor="middle">終了済み</text></g><g data-s="1"><g data-only="1"><path d="M108 206 C 52 206, 44 180, 60 150" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq2ja-a)" data-draw="1:0"/><text x="36" y="214" font-size="12" fill="#3a3340" text-anchor="start">回収</text></g><rect x="532" y="122" width="226" height="24" rx="12" fill="#fde8ea" stroke="#cc0022" stroke-width="1.3"/><text x="645.0" y="138.5" font-size="12.5" fill="#cc0022" text-anchor="middle">Evicted=True (Preempted)</text><g data-badge="1"><circle cx="514" cy="134" r="9" fill="#5b2a86"/><text x="514" y="138" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="532" y="156" width="226" height="24" rx="12" fill="#ffffff" stroke="#cc0022" stroke-width="1.3"/><text x="645.0" y="172.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Job B suspend: true</text><rect x="532" y="190" width="226" height="24" rx="12" fill="#eef3fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="645.0" y="206.5" font-size="12.5" fill="#3a3340" text-anchor="middle">QuotaReserved=False</text><rect x="532" y="224" width="226" height="24" rx="12" fill="#eef3fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="645.0" y="240.5" font-size="12.5" fill="#3a3340" text-anchor="middle">Requeued=True</text><g data-badge="2"><circle cx="514" cy="202" r="9" fill="#5b2a86"/><text x="514" y="206" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-only="3"><rect x="532" y="258" width="226" height="24" rx="12" fill="#fdf3e1" stroke="#8a5300" stroke-width="1.3"/><text x="645.0" y="274.5" font-size="12.5" fill="#8a5300" text-anchor="middle">A の Pod が GPU を待つ</text><g data-badge="3"><circle cx="514" cy="270" r="9" fill="#5b2a86"/><text x="514" y="274" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g><g data-s="4"><rect x="532" y="258" width="226" height="24" rx="12" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.3"/><text x="645.0" y="274.5" font-size="12.5" fill="#1a7f37" text-anchor="middle">A の Pod 実行</text><rect x="532" y="292" width="226" height="24" rx="12" fill="#fdf3e1" stroke="#8a5300" stroke-width="1.3"/><text x="645.0" y="308.5" font-size="12.5" fill="#8a5300" text-anchor="middle">B は空き GPU 4 枚を待つ</text><g data-badge="4"><circle cx="514" cy="287" r="9" fill="#5b2a86"/><text x="514" y="291" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>team-a の Workload A に GPU 2 枚が必要です。<br>team-a の Nominal Quota の範囲内です。その分を team-b が借りています。<br>team-a は回収を許すので Kueue が Workload B を Preempt し <code>Evicted</code> に理由 <code>Preempted</code> を書きます。</span></li><li><span>Kueue が Job B に <code>suspend: true</code> を書き Pod が終了を始めます。<br>Job は終了中の Pod を Active に数えません。<br>そのため Kueue がすぐ Quota を解放し Workload B は team-b の Queue で待ちます。</span></li><li><span>Workload A が解放された Quota で Admission されます。<br>B の終了中の Pod が GPU を握っているので A の Pod はまだ待ちます。</span></li><li><span>B の Pod が終わり A の Pod が始まります。<br>Workload B は GPU 4 枚が必要なのでその分の Quota が空くまで待ちます。</span></li></ol>
+<figcaption>Cohort の中の回収で Eviction される Borrower(GPU の数はこの Site の再現構成)</figcaption>
+</figure>
+
+        <p>順序が大事です。
+        Kueue は Job が Active な Pod はないと報告した時点で Quota を戻します(<a href="https://github.com/kubernetes-sigs/kueue/blob/69ccf993747649c19f2e34682309a7fb39bb7bbd/pkg/controller/jobframework/reconciler.go#L794-L811">reconciler.go</a>)。
+        Kubernetes の Job は終了中の Pod を Active に数えません。
+        そのため古い Pod がまだ GPU を握っている間に Quota が戻ることがあります。
+        貸し手は Admission されます。
+        しかしその Pod は古い Pod が終わるまで Node で待ちます。</p>
+
+        <p>だから終了信号を無視する Borrower は Quota がすぐ移っても貸し手を遅らせます。
+        この Site では条件ごとに kind で 5 回ずつ回しました。
+        その場合の貸し手は平均 0.11 秒で Quota を得ました。
+        Pod が再び動くまでには 19.42 秒かかりました。
+        Preemption がなければ 23.40 秒待ちました。
+        信号を受けて終わる Borrower が相手なら 2.79 秒待ちました。</p>
+
+        <h2 id="requeue">Requeue<a class="anchor" href="#requeue" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="when">すぐの Requeue と遅らせた Requeue</h3>
+
+        <p>Quota が解放されたあと Kueue は Workload がいつ再び争えるかを決めます。
+        その決定は <code>Requeued</code> Condition に入ります。</p>
+
+        <ul>
+          <li><strong>すぐに。</strong><code>Preempted</code> や <code>NodeFailures</code> のあとは <code>Requeued</code> がすぐ true になります(<a href="https://github.com/kubernetes-sigs/kueue/blob/69ccf993747649c19f2e34682309a7fb39bb7bbd/pkg/workload/evict.go#L233-L235">evict.go</a>)。</li>
+          <li><strong>Backoff のあとに。</strong><code>PodsReadyTimeout</code> のあとは Backoff が終わるまで false のままです。</li>
+          <li><strong>Queue が再び動いたときに。</strong><code>ClusterQueueStopped</code> や <code>LocalQueueStopped</code> のあとは Queue が再び動くと true になります。</li>
+          <li><strong>再有効化のあとに。</strong>無効化された Workload は <code>spec.active</code> が再び true になるまで待ちます。</li>
+        </ul>
+
+        <h3 id="backoff">Ready Timeout のあとの Backoff</h3>
+
+        <p>Pod がいつまでも Ready にならない Job はこの仕組みがなければ Quota の取得と Timeout を繰り返します。
+        そこで Kueue は毎回もっと長く待ちます(<a href="https://kueue.sigs.k8s.io/docs/tasks/manage/setup_wait_for_pods_ready/#requeuing-strategy">Kueue のドキュメント</a>)。
+        最初の遅延は <code>backoffBaseSeconds</code> で既定値は 60 です。
+        そのあとの遅延は <code>backoffMaxSeconds</code> に届くまで倍になります。
+        その既定値は 3600 です。
+        既定値なら遅延はおよそ 60、120、240 秒と伸びて 3600 秒で止まります。
+        <code>.status.requeueState</code> に回数と次の時刻が残ります。
+        <code>backoffLimitCount</code> は既定では未設定なので Kueue は制限なく再試行します。
+        値を決めて回数がそこに達すると Kueue は Workload を無効化します。
+        既定の設定では戻った Workload は作成時刻ではなく Eviction の時刻で並べられます。</p>
+
+        <h3 id="fresh">新しい決定としての再 Admission</h3>
+
+        <p>再 Admission は同じ Admission を最初からやり直します。
+        古い割り当てではなくその時点の Quota を使います。
+        Workload は別の Flavor で戻ることがあります。
+        ほかの仕事が終わるまで戻れないこともあります。</p>
+
+        <p>Topology-aware Scheduling がなければ Admission は要求を Node の容量ではなく Quota と比べます。
+        ある Kueue の Issue では優先度の高い Job が Node を失いました。
+        <code>recoveryTimeout</code> が過ぎるとその Job は <code>PodsReadyTimeout</code> で Eviction されてから再び Admission されました。
+        Node がなくなっても設定された Quota は変わっていませんでした。
+        そのためその Job は優先度の低い Job を Preempt せずに再び入りました。
+        残った Node に空きがないので新しい Pod は Pending のままでした。</p>
+
+        <h2 id="elastic">Elastic Job と Workload Slice<a class="anchor" href="#elastic" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="slices">Requeue なしの Size 変更</h3>
+
+        <p>普通の Workload は Size が決まっています。
+        変えるには Job を Eviction して再び Admission する必要があります。
+        Elastic Job は <strong>Workload Slice</strong> でこれを避けます(<a href="https://kueue.sigs.k8s.io/docs/concepts/elastic_workload/">Kueue のドキュメント</a>)。
+        この機能は Beta です。
+        Job ごとに <code>kueue.x-k8s.io/elastic-job: "true"</code> Annotation で有効にします。</p>
+
+        <ul>
+          <li><strong>Scale-down。</strong>Kueue が減った Pod 数を既存の Workload に書きます。</li>
+          <li><strong>Scale-up。</strong>Kueue が増えた数で新しい Slice を作ります。増えた Pod は Scheduling Gate 付きで作られるので kube-scheduler はまだ配置しません。新しい Slice が Admission されると古い Slice は <code>Finished</code> になります。そして Kueue が Gate を外します。動いていた Pod は動き続けます。</li>
+        </ul>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 784 284" role="img" aria-labelledby="kq3ja-t kq3ja-d" class="figure-svg"><title id="kq3ja-t">新しい Workload Slice による Elastic Job の拡大</title><desc id="kq3ja-d">Job が parallelism 3 で Workload Slice 1 の上で動きます。Slice 1 は Pod 3 つで Admission されています。User が parallelism を 5 に上げます。Kueue が Pod 5 つ用の Slice 2 を作り Slice 1 が動く間 Slice 2 は Quota を待ちます。Slice 2 が Admission されると Slice 1 は Finished になり Job が Pod を 2 つ追加で始めます。最初の Pod 3 つは動き続けます。</desc><defs><marker id="kq3ja-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="kq3ja-i0" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq3ja-i0-defs13820" />
+  <sodipodi:namedview
+     id="kq3ja-i0-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq3ja-i0-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq3ja-i0-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq3ja-i0-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq3ja-i0-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq3ja-i0-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq3ja-i0-g3345"
+       transform="translate(0.30405635,1.0923112)">
+      <rect
+         y="10.877846"
+         x="5.4527321"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq3ja-i0-rect8971"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq3ja-i0-rect8973"
+         width="2.2029927"
+         height="2.1426713"
+         x="8.6047411"
+         y="10.877846" />
+      <rect
+         y="10.877846"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq3ja-i0-rect8975"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq3ja-i0-rect8977"
+         width="2.2029927"
+         height="2.1426713"
+         x="11.756749"
+         y="7.7276535" />
+      <rect
+         y="7.7607269"
+         x="8.6148129"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq3ja-i0-rect8979"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+      <rect
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1"
+         id="kq3ja-i0-rect8981"
+         width="2.2029927"
+         height="2.1426713"
+         x="5.4728899"
+         y="7.7607269" />
+      <rect
+         y="4.6436005"
+         x="11.756749"
+         height="2.1426713"
+         width="2.2029927"
+         id="kq3ja-i0-rect8983"
+         style="opacity:1;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0.70899999;stroke-linecap:butt;stroke-linejoin:round;stroke-miterlimit:10;stroke-dasharray:1.41800002, 1.41800002;stroke-dashoffset:23.0452919;stroke-opacity:1" />
+    </g>
+  </g>
+</symbol><symbol id="kq3ja-i1" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq3ja-i1-defs13820" />
+  <sodipodi:namedview
+     id="kq3ja-i1-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq3ja-i1-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq3ja-i1-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq3ja-i1-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq3ja-i1-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq3ja-i1-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq3ja-i1-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="kq3ja-i1-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="kq3ja-i1-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="kq3ja-i1-path914" />
+    </g>
+  </g>
+</symbol><symbol id="kq3ja-i2" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="kq3ja-i3" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="kq3ja-i3-defs13820" />
+  <sodipodi:namedview
+     id="kq3ja-i3-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="kq3ja-i3-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="kq3ja-i3-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="kq3ja-i3-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="kq3ja-i3-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="kq3ja-i3-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="kq3ja-i3-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="kq3ja-i3-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="kq3ja-i3-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="kq3ja-i3-path914" />
+    </g>
+  </g>
+</symbol></defs><g font-family="Inter, sans-serif"><g><use href="#kq3ja-i0" x="52.0" y="96" width="36" height="36"/><text x="70" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Job</text></g><rect x="470" y="30" width="306" height="190" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="470" y="30" width="26" height="26" fill="#326ce5"/><use href="#kq3ja-i1" x="475" y="35" width="16" height="16"/><text x="504" y="48" font-size="13" fill="#3a3340"><tspan font-weight="600">Job の Pod</tspan></text><g data-only="1"><rect x="20" y="166" width="100" height="24" rx="12" fill="#eef3fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="70.0" y="182.5" font-size="12.5" fill="#3a3340" text-anchor="middle">parallelism 3</text></g><g data-only="2"><rect x="20" y="166" width="100" height="24" rx="12" fill="#eef3fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="70.0" y="182.5" font-size="12.5" fill="#3a3340" text-anchor="middle">parallelism 5</text></g><g data-only="3"><rect x="20" y="166" width="100" height="24" rx="12" fill="#eef3fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="70.0" y="182.5" font-size="12.5" fill="#3a3340" text-anchor="middle">parallelism 5</text></g><g data-only="1"><g><use href="#kq3ja-i2" x="262.0" y="30" width="36" height="36"/><text x="280" y="84" font-size="13" fill="#3a3340" text-anchor="middle">Slice 1</text><text x="280" y="100" font-size="11.5" fill="#8a8a8a" text-anchor="middle">全体で Pod 3 つ</text></g><rect x="232" y="2" width="96" height="24" rx="12" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.3"/><text x="280.0" y="18.5" font-size="12.5" fill="#1a7f37" text-anchor="middle">Admitted</text></g><g data-only="2"><g><use href="#kq3ja-i2" x="262.0" y="30" width="36" height="36"/><text x="280" y="84" font-size="13" fill="#3a3340" text-anchor="middle">Slice 1</text><text x="280" y="100" font-size="11.5" fill="#8a8a8a" text-anchor="middle">全体で Pod 3 つ</text></g><rect x="232" y="2" width="96" height="24" rx="12" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.3"/><text x="280.0" y="18.5" font-size="12.5" fill="#1a7f37" text-anchor="middle">Admitted</text></g><g data-only="3"><g opacity="0.45"><g><use href="#kq3ja-i2" x="262.0" y="30" width="36" height="36"/><text x="280" y="84" font-size="13" fill="#3a3340" text-anchor="middle">Slice 1</text><text x="280" y="100" font-size="11.5" fill="#8a8a8a" text-anchor="middle">全体で Pod 3 つ</text></g></g><rect x="232" y="2" width="96" height="24" rx="12" fill="#f4f4f4" stroke="#8a8a8a" stroke-width="1.3"/><text x="280.0" y="18.5" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Finished</text></g><g data-only="2"><rect x="232" y="250" width="96" height="24" rx="12" fill="#fdf3e1" stroke="#8a5300" stroke-width="1.3"/><text x="280.0" y="266.5" font-size="12.5" fill="#8a5300" text-anchor="middle">Pending</text></g><g data-only="3"><rect x="232" y="250" width="96" height="24" rx="12" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.3"/><text x="280.0" y="266.5" font-size="12.5" fill="#1a7f37" text-anchor="middle">Admitted</text></g><g data-only="1"><text x="568" y="168" font-size="12" fill="#3a3340" text-anchor="middle">Pod 3 つが実行中</text></g><g data-only="2"><text x="568" y="168" font-size="12" fill="#3a3340" text-anchor="middle">Pod 3 つは実行を継続</text></g><g data-only="3"><text x="568" y="168" font-size="12" fill="#3a3340" text-anchor="middle">Pod 3 つは実行を継続</text></g><g data-only="3"><text x="724" y="168" font-size="12" fill="#1a7f37" text-anchor="middle" font-weight="600">新しい Pod 2 つ</text></g><use href="#kq3ja-i3" x="495.0" y="98" width="34" height="34"/><use href="#kq3ja-i3" x="551.0" y="98" width="34" height="34"/><use href="#kq3ja-i3" x="607.0" y="98" width="34" height="34"/><g data-only="1"><path d="M306 60 C 390 60, 400 112, 466 112" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)"/></g><g data-only="2"><path d="M306 60 C 390 60, 400 112, 466 112" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)"/></g><g data-only="3"><g opacity="0.2"><path d="M306 60 C 390 60, 400 112, 466 112" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)"/></g></g><g data-s="1"><path d="M96 108 C 170 108, 190 50, 254 50" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)" data-draw="1:0"/><g data-badge="1"><circle cx="196" cy="66" r="9" fill="#5b2a86"/><text x="196" y="70" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><g><use href="#kq3ja-i2" x="262.0" y="176" width="36" height="36"/><text x="280" y="230" font-size="13" fill="#3a3340" text-anchor="middle">Slice 2</text><text x="280" y="246" font-size="11.5" fill="#8a8a8a" text-anchor="middle">全体で Pod 5 つ</text></g><path d="M96 116 C 170 116, 190 194, 254 194" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)" data-draw="2:0"/><g data-badge="2"><circle cx="196" cy="178" r="9" fill="#5b2a86"/><text x="196" y="182" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M306 206 C 390 206, 400 132, 466 128" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#kq3ja-a)" data-draw="3:0"/><use href="#kq3ja-i3" x="679.0" y="98" width="34" height="34" data-pulse="3:400"/><use href="#kq3ja-i3" x="735.0" y="98" width="34" height="34" data-pulse="3:400"/><g data-badge="3"><circle cx="400" cy="176" r="9" fill="#5b2a86"/><text x="400" y="180" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Job が parallelism 3 で動きます。<br>Workload Slice 1 が Pod 3 つで Admission されています。</span></li><li><span>User が Job の parallelism を 5 に上げます。<br>Kueue が Pod 5 つ用の Slice 2 を作り Slice 2 は Quota を待ちます。<br>Slice 1 とその Pod 3 つは動き続けます。</span></li><li><span>Slice 2 が Admission され Slice 1 は <code>Finished</code> になります。<br>Job が Pod を 2 つ追加で始めます。<br>動いていた Pod 3 つは再起動しません。</span></li></ol>
+<figcaption>Workload Slice で Pod 3 つから 5 つに広げる Elastic な Scale-up <span class="fig-credit">Icon: "NVIDIA GUI Icons" (https://github.com/NVIDIA/icons) CC BY 4.0. Kubernetes icons (https://github.com/kubernetes/community) CC BY 4.0.</span></figcaption>
+</figure>
+
+        <h3 id="partial">部分 Scale-up</h3>
+
+        <p>Kueue には Alpha の部分戦略もあります。
+        <code>ElasticJobsViaWorkloadSlicesWithPartialReplicaScaleUp</code> Feature Gate と <code>kueue.x-k8s.io/elastic-job-scale-up-strategy: "partial"</code> Annotation が必要です。
+        すると新しい Slice が要求より少ない Pod で Admission されることがあります。
+        Kueue は全体の数のための待機 Workload を別に持ちます。
+        この Site ではそれを Scale-up Probe と呼びます。
+        Quota がさらに空くと Probe が Slice に取って代わります。
+        こうして二つの状態が同時にあることになります。
+        Quota を押さえた Admission 済みの Slice と Quota を押さえていない Probe です。
+        この Site のいくつかの修正は止まった Job が二つのうち間違った方から始まった問題を扱っています。</p>
+
+        <h2 id="misconceptions">よくある誤解<a class="anchor" href="#misconceptions" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="not-deleted">Eviction と削除</h3>
+
+        <p>Eviction された Job はそのまま残っています。
+        Job は止まっています。
+        Workload は Queue で待っています。
+        無効化された Workload だけは誰かが再び有効にするまで Queue の外にいます。</p>
+
+        <h3 id="engine-preemption">Kueue の Preemption と Engine の Preemption</h3>
+
+        <p>どちらも Preemption と呼びます。
+        しかし働く層が違います。
+        Kueue は Job 全体を Preempt します。
+        Pod が止まります。
+        Quota は別の Job に移ります。
+        vLLM のような推論 Engine は動いている Server の中で Request を一つ Preempt します。
+        その Request の KV Cache Block を空けてあとで計算し直します。
+        Pod は止まりません。
+        Engine 側の例は <a href="llm-serving-basics.html">LLM Serving の基礎</a> にあります。</p>
+
+        <h3 id="quota-gpus">解放された Quota と空いた GPU</h3>
+
+        <p>Quota の解放は帳簿の処理です。
+        GPU は古い Pod が終わって初めて空きます。
+        Eviction の例のとおり二つの間は数秒ずれることがあります。
+        借りた Quota で起きるこの違いは <a href="cohort-borrowing.html">Cohort Borrowing</a> が説明しています。</p>
+
+        <h2 id="used">使われている場所<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+        <ul>
+          <li><a href="../open-source/kueue-inactive-clusterqueue-reclaim.html">Kueueで非ActiveなClusterQueueからQuotaを回収できなかった問題</a>:Preemption が届かなかった Borrower。</li>
+          <li><a href="../writing/gpu-quota-control-plane.html">Preemptされたと思われていたKueue Borrower Workloadの実際の挙動</a>:GPU の帳簿としての ClusterQueue と SIGTERM を無視した Borrower。</li>
+          <li><a href="../writing/twenty-three-runs-one-condition.html">借り手が終了信号を受けて終了したときだけ23秒から3秒に縮んだ貸し手の待ち時間</a>:Eviction と Quota の返却の間の時間。</li>
+          <li><a href="../open-source/kueue-non-tas-node-failure-readmission.html">Quota が変わらず Node 障害後に短い Kueue の Recovery Timeout でも復旧しなかった非 TAS の Job</a>:Quota だけを見る再 Admission。</li>
+          <li><a href="../open-source/kueue-cohort-requeue-cycle-tests.html">別の Cohort Tree へ移った後に待機 Workload が残った Kueue の修正に入った Cohort Cycle の Test 2 件</a>:どの待機 Workload が再試行されるか。</li>
+          <li><a href="../open-source/kueue-elastic-partial-scaleup-suspended-job.html">Quotaを確保しても開始できなかったKueueのElastic Job</a>:止まった Job、Admission 済みの Slice、Probe。</li>
+          <li><a href="../open-source/kueue-rayjob-partial-readmission-tests.html">PreemptされたKueue RayJobが再承認されたSliceでSuspend解除されることを確かめるTest</a>:RayJob での同じ場合。</li>
+          <li><a href="../open-source/kueue-reactivated-slice-scale-up-order.html">再有効化後の Scale-up の順序を Code が保証しておらず作成者が削除した Kueue KEP の一文</a>:無効化のあとの Slice。</li>
+        </ul>
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/figplay.js?v=f9b8c34258"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>失敗した KV Load の復旧 | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/kv-load-recovery.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/kv-load-recovery.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/kv-load-recovery.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/kv-load-recovery.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/kv-load-recovery.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="KV Load は Prompt の一部の Block だけで失敗することがあります。Engine は有効な Prefix を残して残りを再計算するか要求を失敗させ毎回の再試行は要求を前に進めなければなりません。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="失敗した KV Load の復旧" />
+  <meta property="og:description" content="KV Load は Prompt の一部の Block だけで失敗することがあります。Engine は有効な Prefix を残して残りを再計算するか要求を失敗させ毎回の再試行は要求を前に進めなければなりません。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/kv-load-recovery.html", "ko": "../../ko/notes/kv-load-recovery.html", "ja": "kv-load-recovery.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>失敗した KV Load の復旧</h1>
+        <p class="article-date notranslate">2027年 1月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="kv-load-recovery"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#partial" title="部分的な失敗">部分的な失敗</a>
+              <ul>
+                <li><a href="#prefix-rule" title="有効な Prefix">有効な Prefix</a></li>
+                <li><a href="#example" title="計算例">計算例</a></li>
+                <li><a href="#last-token" title="Prompt の最後の Token">Prompt の最後の Token</a></li>
+              </ul>
+            </li>
+            <li><a href="#report" title="失敗の報告">失敗の報告</a>
+              <ul>
+                <li><a href="#contract" title="Connector が報告する内容">Connector が報告する内容</a></li>
+                <li><a href="#silent" title="成功として報告された失敗">成功として報告された失敗</a></li>
+              </ul>
+            </li>
+            <li><a href="#policy" title="失敗時の Policy">失敗時の Policy</a>
+              <ul>
+                <li><a href="#fail-recompute" title="Fail と Recompute">Fail と Recompute</a></li>
+                <li><a href="#sync-async" title="同期 Load と非同期 Load">同期 Load と非同期 Load</a></li>
+              </ul>
+            </li>
+            <li><a href="#shared" title="共有された Prefix Block">共有された Prefix Block</a></li>
+            <li><a href="#progress" title="前進の保証">前進の保証</a>
+              <ul>
+                <li><a href="#loop" title="同じ Load の繰り返し">同じ Load の繰り返し</a></li>
+                <li><a href="#stuck" title="Scheduler に閉じ込められた要求">Scheduler に閉じ込められた要求</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節への Link">#</a></h2>
+
+        <p class="term-oneline"><strong>KV Load は保存しておいた Key と Value を GPU Memory に複製し Engine が Prompt の一部を飛ばせるようにします。一部の Block の Load が失敗したら Engine はまだ有効な部分だけを残して残りを自分で計算するか要求を失敗させなければなりません。</strong></p>
+
+        <p>推論 Engine は Prompt Token の Key と Value を <a href="kv-cache.html">KV Cache</a> に置きます。
+        これを計算する作業が Prefill 段階の大部分です。
+        同じ Prefix を以前に計算していれば KV をほかの場所から持ってこられます。
+        <a href="kv-offloading.html">KV Offloading</a> で CPU や File の階層から持ってくるか <a href="kv-transfer.html">KV Transfer</a> でほかの Worker から持ってきます。
+        vLLM ではこの複製を担う部品を Connector と呼びます。</p>
+
+        <p>Load は失敗することがあります。
+        Store に Key がないことがあります。
+        Metadata の検索が Error を出すことがあります。
+        読み込みが求めたより少ない Byte しか返さないことがあります。
+        vLLM Issue #69058 に出てきた三つの原因です。
+        失敗は Prompt の一部の Block にだけ起き残りの Block は正常に Load されることがあります。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 278" role="img" aria-labelledby="nkl1-t nkl1-d" class="figure-svg"><title id="nkl1-t">一つの Prompt の Load された Block と失敗した Block と再計算する Block</title><desc id="nkl1-d">16 Token の Block に分けた 65 Token の Prompt です。Block 0 と 1 は Load されます。Block 2 は失敗します。Block 3 は Load されますが失敗の後ろにあります。Token 32 からは Engine が自分で計算します。</desc><defs><marker id="nkl1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nkl1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nkl1-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 4h14v5H8.5v3H10v1h4v1h-4v1H6v-1H2v-1h4v-1h1.5V9H1Zm1 1v3h12V5Zm5 9h2v-1H7ZM4 7H3V6h1Z"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#nkl1-i0" x="362.0" y="22.0" width="36" height="36"/><text x="380" y="80" font-size="13" fill="#3a3340" text-anchor="middle">KV Store</text><path d="M380 88 C 380 110, 165.0 104, 165.0 146" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl1-a)"/><rect x="109.0" y="150" width="112" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="165.0" y="174.5" font-size="13" fill="#3a3340" text-anchor="middle">Load 済み</text><text x="165.0" y="210" font-size="12" fill="#7d5fa3" text-anchor="middle">Token 0–15</text><path d="M380 88 C 380 110, 283.0 104, 283.0 146" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl1-a)"/><rect x="227.0" y="150" width="112" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="283.0" y="174.5" font-size="13" fill="#3a3340" text-anchor="middle">Load 済み</text><text x="283.0" y="210" font-size="12" fill="#7d5fa3" text-anchor="middle">Token 16–31</text><path d="M380 88 C 380 110, 401.0 104, 401.0 146" fill="none" stroke="#cc0022" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#nkl1-r)"/><g stroke="#cc0022" stroke-width="2"><path d="M384.5 104 l12 12 M396.5 104 l-12 12"/></g><rect x="345.0" y="150" width="112" height="40" fill="#ffffff" stroke="#cc0022" stroke-width="1.8"/><text x="401.0" y="174.5" font-size="13" fill="#cc0022" text-anchor="middle">失敗</text><text x="401.0" y="210" font-size="12" fill="#7d5fa3" text-anchor="middle">Token 32–47</text><path d="M380 88 C 380 110, 519.0 104, 519.0 146" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl1-a)"/><rect x="463.0" y="150" width="112" height="40" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2" stroke-dasharray="4 3"/><text x="519.0" y="174.5" font-size="13" fill="#7d5fa3" text-anchor="middle">未使用の Load</text><text x="519.0" y="210" font-size="12" fill="#7d5fa3" text-anchor="middle">Token 48–63</text><rect x="581.0" y="150" width="70" height="40" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="616.0" y="174.5" font-size="12.5" fill="#3a3340" text-anchor="middle">最後</text><text x="616.0" y="210" font-size="12" fill="#7d5fa3" text-anchor="middle">Token 64</text><text x="616.0" y="225" font-size="11" fill="#7d5fa3" text-anchor="middle">常に実行</text><path d="M109.0 234 V240 H339.0 V234" fill="none" stroke="#7266bc" stroke-width="1.4"/><text x="224.0" y="260" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="600">有効な Prefix: 保持</text><path d="M345.0 234 V240 H651.0 V234" fill="none" stroke="#7266bc" stroke-width="1.4"/><text x="498.0" y="260" font-size="13" fill="#7266bc" text-anchor="middle" font-weight="600">Engine が計算</text></g></svg>
+<figcaption>一部だけ Load された Prompt: Engine は最初に失敗した Block の手前までの Prefix だけを残す</figcaption>
+</figure>
+
+        <p>この記事は vLLM を例にします。
+        Load の失敗を扱う Scheduler の Code は <a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/v1/core/sched/scheduler.py#L4318-L4590" target="_blank" rel="noopener noreferrer">scheduler.py</a> にあります。</p>
+
+        <h2 id="partial">部分的な失敗<a class="anchor" href="#partial" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="prefix-rule">有効な Prefix<a class="anchor" href="#prefix-rule" aria-label="この節への Link">#</a></h3>
+
+        <p>Engine は KV を固定 Size の Block に保存します。
+        Scheduler は要求の進み具合を一つの数で記録します: 先頭から何 Token が終わったとみなすか。
+        vLLM はこの値を <code>num_computed_tokens</code> と呼びます。
+        次の段階はその位置から計算を始めます。
+        この数は帳簿にすぎず KV が実際にある証拠ではありません。
+        Load が始まるとき Scheduler は Load が埋める Token を先に数えます。
+        復旧はこの数を実際に届いた KV に合わせ直す作業です。</p>
+
+        <p>一つの数では Prefix しか表せません。
+        Block 2 が空なのに Block 3 は終わったと言う方法はありません。
+        そのため Block が一つ失敗すると有効な Prefix は最初に失敗した Block の先頭で終わります。
+        後ろの Block の KV は正しいかもしれませんが vLLM はその再利用をあきらめて計算し直します。</p>
+
+        <p>vLLM はこの規則を <code>_update_requests_with_invalid_blocks</code> で適用します。
+        要求の Block を順に見て失敗集合に入った最初の Block で止まります。
+        まだ Load を待っている要求は <code>num_computed_tokens</code> をその Block の先頭まで減らします。
+        すでに Load された KV で実行された要求なら Scheduler は失敗した Block とその後ろの Block をすべて追い出しの対象に集めます。</p>
+
+        <h3 id="example">計算例<a class="anchor" href="#example" aria-label="この節への Link">#</a></h3>
+
+        <p>65 Token の Prompt と 16 Token の Block を考えます。</p>
+
+        <ul>
+          <li>保存された写し
+            <ul>
+              <li>Block 0 から 3 が Token 0 から 63 を覆います。</li>
+              <li>Token 64 が Prompt の最後の Token です。</li>
+            </ul>
+          </li>
+          <li>Load の結果
+            <ul>
+              <li>Block 0 と 1 と 3 が Load されます。</li>
+              <li>Block 2 は失敗します。</li>
+            </ul>
+          </li>
+          <li>復旧
+            <ul>
+              <li>有効な Prefix は Block 0 と 1 で 32 Token です。</li>
+              <li>Engine は Token 32 から 64 までの 33 Token を計算します。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>失敗がなければ Engine が計算するのは 1 Token でした。
+        失敗があると 33 Token を計算します。
+        遅くなりますが結果は正しいです。
+        誤った結果は 64 Token を計算済みと数えて Block 2 を KV があるかのように読む場合です。
+        vLLM Issue #69058 が HF3FS Connector で報告したのがこの場合です。</p>
+
+        <h3 id="last-token">Prompt の最後の Token<a class="anchor" href="#last-token" aria-label="この節への Link">#</a></h3>
+
+        <p>Cache がすべて当たっても Prompt の最後の Token は覆われません。
+        最初の出力 Token の Logit を得るには Model がこの Token を実行する必要があります。
+        そのため vLLM はすべての Cache Hit を <code>num_tokens - 1</code> に制限します(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/v1/request.py#L362-L366" target="_blank" rel="noopener noreferrer">request.py</a>)。</p>
+
+        <p>この再計算は前の Token の KV を読みます。
+        <a href="sliding-window-attention.html">Sliding Window Attention</a> では最後の Window だけを読みます。
+        vLLM PR #65584 では N Token をすべて受け取った Decoder が N − 1 の位置の再計算にまだ必要な Block をすでに解放していました。</p>
+
+        <h2 id="report">失敗の報告<a class="anchor" href="#report" aria-label="この節への Link">#</a></h2>
+
+        <p>Scheduler は失敗した読み込みに自分では気づけません。
+        どの Block が届かなかったかを Connector が知らせる必要があります。
+        Load が終わったことと成功したことは別の事実です。
+        Connector は転送作業が終わると要求を受信完了として報告し失敗した Block を一緒に報告します。
+        要求が待つ間に動く Load は非同期で Forward 段階の中で動く Load は同期です。
+        二つの方式は失敗時の Policy の節で説明します。</p>
+
+        <h3 id="contract">Connector が報告する内容<a class="anchor" href="#contract" aria-label="この節への Link">#</a></h3>
+
+        <p>Connector の基底 Class が Scheduler に必要なものを定めています(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/distributed/kv_transfer/kv_connector/v1/base.py#L554-L572" target="_blank" rel="noopener noreferrer">base.py</a>)。
+        vLLM PR #69095 の Review では Connector が守るべき場合がさらに出てきました。</p>
+
+        <ul>
+          <li>失敗した Block ID
+            <ul>
+              <li>非同期 Load なら要求を受信完了と報告する段階より遅れずに出ます。</li>
+              <li>同期 Load なら失敗を見つけた段階に出ます。</li>
+            </ul>
+          </li>
+          <li>完了の報告
+            <ul>
+              <li>要求は残った最後の Load が終わった後にだけ完了と報告されます。</li>
+              <li>PR Head では Worker が再び報告したとき Scheduler はすでに要求を消していました。</li>
+            </ul>
+          </li>
+          <li>部分的な失敗の後の境界
+            <ul>
+              <li>Engine が再計算した Block は保存し直す必要があります。</li>
+              <li>PR Head では保存が元の Load の終わりから始まったままでした。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="silent">成功として報告された失敗<a class="anchor" href="#silent" aria-label="この節への Link">#</a></h3>
+
+        <ul>
+          <li>事例
+            <ul>
+              <li>vLLM Issue #69058: HF3FS Connector が失敗した Load を完了として報告しました。</li>
+              <li><code>get_block_ids_with_load_errors</code> が常に空の集合を返していました。</li>
+            </ul>
+          </li>
+          <li>影響
+            <ul>
+              <li>Scheduler が埋まっていない Block を Cache Hit と数えました。</li>
+              <li>失敗時の Policy が一度も適用されませんでした。</li>
+              <li>要求が誤った出力で終わることがあり Log には何も残りません。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="policy">失敗時の Policy<a class="anchor" href="#policy" aria-label="この節への Link">#</a></h2>
+
+        <h3 id="fail-recompute">Fail と Recompute<a class="anchor" href="#fail-recompute" aria-label="この節への Link">#</a></h3>
+
+        <p>vLLM では運用者が <code>kv_load_failure_policy</code> で扱い方を選びます(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/config/kv_transfer.py#L117-L120" target="_blank" rel="noopener noreferrer">kv_transfer.py</a>)。</p>
+
+        <ul>
+          <li><code>fail</code> (既定値)
+            <ul>
+              <li>要求が Error の終了理由で終わります。</li>
+              <li>Client は Error を受け取り再試行できます。</li>
+            </ul>
+          </li>
+          <li><code>recompute</code>
+            <ul>
+              <li>Scheduler が有効な Prefix を残し残りを再び Scheduling します。</li>
+              <li>再計算が成功すれば Client は Error なしで少し遅い応答を受け取ります。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>二つの Policy には共通の規則が一つあります。
+        誤った KV を持つ Block がほかの要求に見つかる <a href="prefix-cache.html">Prefix Cache</a> に残ってはいけません。
+        Forward Pass がすでに使った Load なら Scheduler は要求を失敗させるか再び Scheduling する前に誤った Block を追い出します。
+        Code の Comment はどの要求も古い KV に Hit しないようにするためだと説明しています。
+        まだ待機中の Load なら有効な Prefix だけが Cache に入ります。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 300" role="img" aria-labelledby="nkl2-t nkl2-d" class="figure-svg"><title id="nkl2-t">Recompute Policy で Block が一つ失敗した KV Load</title><desc id="nkl2-d">Connector が保存済み Block を 4 個見つけ Scheduler は 64 Token を計算済みと数えます。Block 2 の Load が失敗します。Connector がそれを報告します。Scheduler は数を 32 に減らし残りを計算します。</desc><defs><marker id="nkl2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nkl2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nkl2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="nkl2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol><symbol id="nkl2-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 4h14v5H8.5v3H10v1h4v1h-4v1H6v-1H2v-1h4v-1h1.5V9H1Zm1 1v3h12V5Zm5 9h2v-1H7ZM4 7H3V6h1Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="470" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nkl2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">要求の GPU Memory</text><rect x="510" y="20" width="230" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="510" y="20" width="26" height="26" fill="#326ce5"/><use href="#nkl2-i1" x="515" y="25" width="16" height="16"/><text x="544" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Scheduler</text><rect x="20" y="200" width="470" height="84" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="200" width="26" height="26" fill="#326ce5"/><use href="#nkl2-i2" x="25" y="205" width="16" height="16"/><text x="54" y="218" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">KV Connector</text><rect x="40" y="70" width="88" height="40" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="84.0" y="128" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 0</text><rect x="134" y="70" width="88" height="40" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="178.0" y="128" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 1</text><rect x="228" y="70" width="88" height="40" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="272.0" y="128" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 2</text><rect x="322" y="70" width="88" height="40" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="366.0" y="128" font-size="12" fill="#7d5fa3" text-anchor="middle">Block 3</text><rect x="416" y="70" width="56" height="40" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="444" y="128" font-size="12" fill="#7d5fa3" text-anchor="middle">最後の Token</text><text x="256" y="262" font-size="12.5" fill="#7d5fa3" text-anchor="middle">保存された KV を GPU Block に複製</text><g data-s="1"><path d="M40 136 V142 H410 V136" fill="none" stroke="#7266bc" stroke-width="1.4"/><path d="M225 242 V146" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl2-a)" data-draw="1:100"/><text x="235" y="190" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">保存済み Block 4 個を Load</text><g data-badge="1"><circle cx="426.4" cy="186" r="9" fill="#5b2a86"/><text x="426.4" y="190" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><text x="530" y="70" font-size="12.5" fill="#7d5fa3" text-anchor="start">計算済み Token</text><text x="530" y="100" font-size="20" fill="#3a3340" text-anchor="start" font-weight="700">64</text></g><g data-s="2"><rect x="40" y="70" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="84.0" y="94.5" font-size="13" fill="#3a3340" text-anchor="middle">Load 済み</text><rect x="134" y="70" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="178.0" y="94.5" font-size="13" fill="#3a3340" text-anchor="middle">Load 済み</text><rect x="228" y="70" width="88" height="40" fill="#ffffff" stroke="#cc0022" stroke-width="1.8"/><text x="272.0" y="94.5" font-size="13" fill="#cc0022" text-anchor="middle">失敗</text><rect x="322" y="70" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="366.0" y="94.5" font-size="13" fill="#3a3340" text-anchor="middle">Load 済み</text><g data-badge="2"><circle cx="236" cy="58" r="9" fill="#5b2a86"/><text x="236" y="62" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="250" y="62" font-size="12" fill="#cc0022" text-anchor="start">失敗</text></g><g data-s="3"><path d="M490 242 C 560 242, 600 220, 600 174" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl2-a)" data-draw="3:100"/><text x="608" y="222" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">失敗 Block: 2</text><g data-badge="3"><circle cx="709.7" cy="218" r="9" fill="#5b2a86"/><text x="709.7" y="222" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="528" y="82" width="200" height="26" fill="#ffffff"/><text x="530" y="100" font-size="20" fill="#3a3340" text-anchor="start" font-weight="700">64 → 32</text><text x="530" y="130" font-size="12.5" fill="#3a3340" text-anchor="start">有効な Prefix は</text><text x="530" y="150" font-size="12.5" fill="#3a3340" text-anchor="start">Block 2 の手前まで</text><rect x="228" y="70" width="88" height="40" fill="#7266bc" stroke="#cc0022" stroke-width="2.4"/><text x="272.0" y="94.5" font-size="13" fill="#ffffff" text-anchor="middle">計算</text><rect x="322" y="70" width="88" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="366.0" y="94.5" font-size="13" fill="#ffffff" text-anchor="middle">計算</text><rect x="416" y="70" width="56" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="444.0" y="94.5" font-size="12" fill="#ffffff" text-anchor="middle">計算</text><text x="370.0" y="62" font-size="12" fill="#7d5fa3" text-anchor="middle">未使用の Load</text><g data-badge="4"><circle cx="630" cy="93" r="9" fill="#5b2a86"/><text x="630" y="97" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Connector が Prompt に合う保存済み Block を 4 個見つけます。<br>Scheduler は 64 Token を計算済みと数え Load が始まります。</span></li><li><span>Block 0 と 1 と 3 が埋まります。<br>Block 2 は Key がないか読み込みが短く終わったため失敗します。</span></li><li><span>Connector が Block 2 を失敗として報告します。</span></li><li><span>Scheduler は計算済みの数を 32 Token に直します。<br>Engine が Block 2 と 3 と最後の Token を自分で計算します。</span></li></ol>
+<figcaption>Recompute Policy で Block が一つ失敗した Load</figcaption>
+</figure>
+
+        <h3 id="sync-async">同期 Load と非同期 Load<a class="anchor" href="#sync-async" aria-label="この節への Link">#</a></h3>
+
+        <p>Connector の Load の仕方は二通りあり復旧も違います。</p>
+
+        <ul>
+          <li>非同期 Load
+            <ul>
+              <li>複製が動く間要求は <code>WAITING_FOR_REMOTE_KVS</code> の状態で待ちます。</li>
+              <li>まだどの Forward Pass も KV を読んでいません。</li>
+              <li>Scheduler は <code>num_computed_tokens</code> を有効な Prefix まで減らし有効な Block だけを Cache に入れます。</li>
+            </ul>
+          </li>
+          <li>同期 Load
+            <ul>
+              <li>複製が Forward Pass と同じ段階の中で動きます。</li>
+              <li>Forward Pass がすでに不完全な KV を読んだのでその出力は信用できません。</li>
+              <li>Scheduler は誤った Block を追い出し要求を Preempt してその出力を捨てます。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>KV Cache Group が二つ以上ある Model にはより粗い報告が必要です。
+        Block ID は Group の中でだけ一意なので失敗 ID の単一の集合からは要求を特定できません。
+        こうした Connector は代わりに失敗した要求を報告します。
+        同期 Load なら vLLM はその要求を最初から再計算します。
+        Recurrent State は一部の Prefix から再開できないからです(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/v1/core/sched/scheduler.py#L4398-L4411" target="_blank" rel="noopener noreferrer">scheduler.py</a>)。
+        この State は <a href="hybrid-model-state.html">Hybrid Model State</a> の記事で説明しています。</p>
+
+        <h2 id="shared">共有された Prefix Block<a class="anchor" href="#shared" aria-label="この節への Link">#</a></h2>
+
+        <p><a href="prefix-cache.html">Prefix Cache</a> は同じ Prefix を持つ要求に同じ物理 Block を指させます。
+        そのため失敗した Block が複数の要求に属することがあります。
+        Load が失敗した要求だけを復旧するとほかの要求は誤った KV を読み続けます。</p>
+
+        <p>vLLM はこれを二か所で扱います。
+        誤った Block とその後ろの Block を Prefix Cache から追い出し新しい要求が Hit しないようにします。
+        同期 Load の失敗を要求単位で報告する経路では実行中の要求と Remote KV を待つ要求も調べます。
+        そのうち最初の誤った Block 以降の Block を持つ要求も一緒に復旧します。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 290" role="img" aria-labelledby="nkl3-t nkl3-d" class="figure-svg"><title id="nkl3-t">二つの要求が共有する失敗した Block</title><desc id="nkl3-d">要求 A と B は Prefix Cache を通じて物理 Block 5 を共有します。Block 5 への Load が失敗します。Scheduler は Block 5 とその後ろの Block を Cache から追い出し両方の要求がそこから再計算します。</desc><defs><marker id="nkl3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nkl3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nkl3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="nkl3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="470" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nkl3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">GPU Memory</text><rect x="510" y="20" width="230" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="510" y="20" width="26" height="26" fill="#326ce5"/><use href="#nkl3-i1" x="515" y="25" width="16" height="16"/><text x="544" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Prefix Cache</text><text x="96" y="97" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">要求 A</text><text x="96" y="215" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">要求 B</text><rect x="110" y="72" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="154.0" y="96.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#7</text><rect x="110" y="190" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="154.0" y="214.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#7</text><rect x="204" y="72" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="248.0" y="96.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#3</text><rect x="204" y="190" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="248.0" y="214.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#3</text><rect x="298" y="72" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="342.0" y="96.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#5</text><rect x="298" y="190" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="342.0" y="214.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#5</text><rect x="392" y="72" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="436.0" y="96.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#8</text><rect x="392" y="190" width="88" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="436.0" y="214.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#11</text><text x="570" y="64" font-size="12" fill="#7d5fa3" text-anchor="middle">Prefix Hash</text><text x="690" y="64" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU Block</text><rect x="530" y="74" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="570.0" y="94.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">h0</text><path d="M614 90 H646" fill="none" stroke="#7266bc" stroke-width="1.3" marker-end="url(#nkl3-a)"/><rect x="650" y="74" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="690.0" y="94.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#7</text><rect x="530" y="116" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="570.0" y="136.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">h1</text><path d="M614 132 H646" fill="none" stroke="#7266bc" stroke-width="1.3" marker-end="url(#nkl3-a)"/><rect x="650" y="116" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="690.0" y="136.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#3</text><rect x="530" y="158" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="570.0" y="178.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">h2</text><path d="M614 174 H646" fill="none" stroke="#7266bc" stroke-width="1.3" marker-end="url(#nkl3-a)"/><rect x="650" y="158" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="690.0" y="178.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#5</text><rect x="530" y="200" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="570.0" y="220.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">h3</text><path d="M614 216 H646" fill="none" stroke="#7266bc" stroke-width="1.3" marker-end="url(#nkl3-a)"/><rect x="650" y="200" width="80" height="32" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="690.0" y="220.5" font-size="13" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#8</text><g data-s="1"><rect x="298" y="72" width="88" height="40" fill="#ffffff" stroke="#cc0022" stroke-width="1.8"/><text x="342.0" y="96.5" font-size="13" fill="#cc0022" text-anchor="middle">失敗</text><g data-badge="1"><circle cx="342.0" cy="58" r="9" fill="#5b2a86"/><text x="342.0" y="62" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M342.0 116 V186" stroke="#cc0022" stroke-width="1.6" stroke-dasharray="4 3"/><rect x="298" y="190" width="88" height="40" fill="#ffffff" stroke="#cc0022" stroke-width="1.8"/><text x="342.0" y="214.5" font-size="13" fill="#cc0022" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">#5</text><text x="352.0" y="157.0" font-size="12.5" fill="#cc0022" text-anchor="start">共有 Block #5</text><g data-badge="2"><circle cx="451.0" cy="153.0" r="9" fill="#5b2a86"/><text x="451.0" y="157.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><rect x="528" y="156" width="204" height="36" fill="#ffffff" fill-opacity="0.7"/><path d="M530 174 H730" stroke="#7266bc" stroke-width="1.8"/><rect x="528" y="198" width="204" height="36" fill="#ffffff" fill-opacity="0.7"/><path d="M530 216 H730" stroke="#7266bc" stroke-width="1.8"/><g data-badge="3"><circle cx="548" cy="252" r="9" fill="#5b2a86"/><text x="548" y="256" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><text x="562" y="256" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">#5 以降を追い出し</text></g><g data-s="4"><rect x="298" y="72" width="88" height="40" fill="#7266bc" stroke="#cc0022" stroke-width="2.4"/><text x="342.0" y="96.5" font-size="12.5" fill="#ffffff" text-anchor="middle">計算</text><rect x="298" y="190" width="88" height="40" fill="#7266bc" stroke="#cc0022" stroke-width="2.4"/><text x="342.0" y="214.5" font-size="12.5" fill="#ffffff" text-anchor="middle">計算</text><rect x="392" y="72" width="88" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="436.0" y="96.5" font-size="12.5" fill="#ffffff" text-anchor="middle">計算</text><rect x="392" y="190" width="88" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="436.0" y="214.5" font-size="12.5" fill="#ffffff" text-anchor="middle">計算</text><text x="110" y="254" font-size="12.5" fill="#3a3340" text-anchor="start">A と B の両方が再計算</text><g data-badge="4"><circle cx="271.1" cy="250" r="9" fill="#5b2a86"/><text x="271.1" y="254" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>要求 A の物理 Block 5 への Load が失敗します。</span></li><li><span>要求 B はすでに Prefix Cache を通じて同じ Block 5 を指しています。</span></li><li><span>Scheduler は Block 5 とその後ろのすべての Block を Prefix Cache から追い出します。<br>表は要求 A の Chain を示します。<br>以後どの要求もこれらを Cache Hit として得られません。</span></li><li><span>両方の要求が Block 5 から再計算します。</span></li></ol>
+<figcaption>二つ目の要求が Prefix Cache で共有している失敗した Block</figcaption>
+</figure>
+
+        <p>共有された Prefix は Timing の Bug が隠れる場所でもあります。
+        vLLM PR #65159 を Fuzzing したとき一つの Seed は後の PR Head でもまだ止まりました。
+        その Sequence には処理中の共有 Prefix がありました。
+        Prompt は計算済みと記録され Scheduler にはその要求のために Scheduling するものが残っていませんでした。</p>
+
+        <h2 id="progress">前進の保証<a class="anchor" href="#progress" aria-label="この節への Link">#</a></h2>
+
+        <p>前進の保証とは要求がいずれ終わるか Error で失敗することです。
+        一回の再試行で要求が進まないことはあっても同じ状態を永遠に繰り返してはいけません。
+        復旧の経路は各段階が正しくても終わらないことがあります。
+        Review と Test でこの形を二つ見ました。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 362" role="img" aria-labelledby="nkl4-t nkl4-d" class="figure-svg"><title id="nkl4-t">同じ所を回る Retry Loop と前進の保証</title><desc id="nkl4-d">上: Load が失敗し要求は計算済み Token 0 個に戻り次の検索が同じ Key をまた返します。下: 失敗の後に要求へ印を付け再び検索せずに Prompt を自分で計算します。</desc><defs><marker id="nkl4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nkl4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="nkl4-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.207 3.5 8.354.646l-.708.708L9.293 3H8a5 5 0 1 0 5 5h-1a4 4 0 1 1-4-4h1.293L7.646 5.646l.708.708z"/></symbol><symbol id="nkl4-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M12 3v10h1V3zM9.793 7.5H2v1h7.793l-3.147 3.146.708.708L11.707 8 7.354 3.646l-.708.708z"/></symbol><symbol id="nkl4-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 6.5a4.5 4.5 0 1 1 8.016 2.809l4.338 4.337-.707.708-4.338-4.338A4.5 4.5 0 0 1 2 6.5M6.5 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7"/></symbol><symbol id="nkl4-i3" viewBox="0 0 16 16"><path fill="#cc0022" d="M7.5 5.5h1V9h-1Zm0 4.5h1v1h-1Z"/><path fill="#cc0022" d="M15.707 8 8 15.707.293 8 8 .293ZM8 14.293 14.293 8 8 1.707 1.707 8Z" clip-rule="evenodd"/></symbol><symbol id="nkl4-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M11.532 4.464c-1.98-1.979-4.961-1.742-6.886.182L3.001 6.292 3 4H2l.002 3.998L6 8V7l-2.292-.001 1.646-1.645c1.59-1.591 3.935-1.718 5.471-.182a4 4 0 0 1 0 5.656l.707.708a5 5 0 0 0 0-7.072"/></symbol><symbol id="nkl4-i5" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 2h1v1h5.384l.535 2H14v7H9.152l-.536-2H4v4H3Zm1 7h5.384l.535 2H13V6H9.152l-.536-2H4Z"/></symbol><symbol id="nkl4-i6" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="170" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#nkl4-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">進まない</text><rect x="20" y="206" width="720" height="140" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="206" width="26" height="26" fill="#326ce5"/><use href="#nkl4-i1" x="25" y="211" width="16" height="16"/><text x="54" y="224" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">前進の保証</text><g data-s="1"><use href="#nkl4-i2" x="113.0" y="67.0" width="34" height="34" data-pulse="1:200"/><text x="130" y="120" font-size="13" fill="#3a3340" text-anchor="middle">検索が Key を発見</text><use href="#nkl4-i3" x="363.0" y="67.0" width="34" height="34" data-pulse="1:200"/><text x="380" y="120" font-size="13" fill="#3a3340" text-anchor="middle">Load 失敗</text><use href="#nkl4-i4" x="613.0" y="67.0" width="34" height="34" data-pulse="1:200"/><text x="630" y="120" font-size="13" fill="#3a3340" text-anchor="middle">Token 0 個に戻る</text><path d="M160 84 H346" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl4-a)" data-draw="1:100"/><path d="M410 84 H596" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl4-a)" data-draw="1:500"/><g data-badge="1"><circle cx="253" cy="72" r="9" fill="#5b2a86"/><text x="253" y="76" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M630 140 C 630 176, 130 176, 130 144" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl4-a)" data-draw="2:100"/><text x="380" y="152" font-size="12.5" fill="#cc0022" text-anchor="middle" font-weight="600">また同じ Key</text><g data-badge="2"><circle cx="436.0" cy="148" r="9" fill="#5b2a86"/><text x="436.0" y="152" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><use href="#nkl4-i3" x="113.0" y="253.0" width="34" height="34" data-pulse="3:200"/><text x="130" y="306" font-size="13" fill="#3a3340" text-anchor="middle">Load 失敗</text><use href="#nkl4-i5" x="363.0" y="253.0" width="34" height="34" data-pulse="3:200"/><text x="380" y="306" font-size="13" fill="#3a3340" text-anchor="middle">要求に印</text><text x="380" y="324" font-size="12" fill="#7d5fa3" text-anchor="middle">次の外部検索を省略</text><use href="#nkl4-i6" x="613.0" y="253.0" width="34" height="34" data-pulse="3:200"/><text x="630" y="306" font-size="13" fill="#3a3340" text-anchor="middle">GPU で計算</text><text x="630" y="324" font-size="12" fill="#7d5fa3" text-anchor="middle">Prompt の処理完了</text><path d="M160 270 H346" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl4-a)" data-draw="3:100"/><g data-badge="3"><circle cx="253" cy="258" r="9" fill="#5b2a86"/><text x="253" y="262" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><path d="M410 270 H596" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nkl4-a)" data-draw="4:100"/><g data-badge="4"><circle cx="503" cy="258" r="9" fill="#5b2a86"/><text x="503" y="262" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>検索が Key を見つけ Load が失敗します。<br>要求は計算済み Token 0 個に戻ります。</span></li><li><span>次の検索が同じ Key を返し Load がまた失敗します。<br>要求はこの地点を越えられません。</span></li><li><span>下の列では失敗した Load が要求に印を付け次は外部検索を省きます。</span></li><li><span>印の付いた要求は GPU で Prompt を計算して終わります。</span></li></ol>
+<figcaption>同じ Key を回り続ける復旧と要求を前に進める復旧</figcaption>
+</figure>
+
+        <h3 id="loop">同じ Load の繰り返し<a class="anchor" href="#loop" aria-label="この節への Link">#</a></h3>
+
+        <ul>
+          <li>事例
+            <ul>
+              <li><code>recompute</code> で有効な Token が 0 個の要求が再び検索に戻りました。</li>
+              <li>HF3FS Connector が同じ Key をまた返し Load がまた失敗しました。</li>
+            </ul>
+          </li>
+          <li>防御
+            <ul>
+              <li>vLLM の <code>OffloadingConnector</code> は要求ごとに <code>load_failed</code> の印を持ちます。</li>
+              <li>Scheduler は要求に <code>has_failed_kv_load</code> を立てその要求の外部 KV 検索を省きます(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/v1/request.py#L368-L372" target="_blank" rel="noopener noreferrer">request.py</a>)。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="stuck">Scheduler に閉じ込められた要求<a class="anchor" href="#stuck" aria-label="この節への Link">#</a></h3>
+
+        <ul>
+          <li>事例
+            <ul>
+              <li>Async Scheduling は Scheduler の機能で非同期 Load とは別物です。</li>
+              <li>Scheduler は前の段階が戻る前に次の段階を計画しまだ届いていない結果のために出力の Placeholder を確保します。</li>
+              <li>同期 Load が失敗した後要求は古い段階の Placeholder を持ったまま <code>RUNNING</code> に残り Scheduler はその要求に Scheduling するものを見つけられませんでした。</li>
+            </ul>
+          </li>
+          <li>測定
+            <ul>
+              <li>Recompute Policy で動かした Fuzzer では vLLM main の Seed 200 個のうち 65 個が止まりました。</li>
+              <li>PR #65159 の最初の Version は 200 個すべてを終えました。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>処理中の段階と Placeholder は <a href="async-inference-scheduling.html">非同期推論 Scheduling</a> の記事で説明しています。</p>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節への Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/vllm-kv-load-failure-fuzzing.html">vLLM の KV Load 失敗時の復旧を Fuzzing し main で停止する Seed 65 件と PR の途中の Head での Shared Prefix による停止 1 件を発見</a></li>
+          <li><a href="../open-source/vllm-hf3fs-failed-load-tests.html">vLLM の HF3FS Connector の Load 失敗 Test: main で失敗し CPU での Local 修正で成功</a></li>
+          <li><a href="../open-source/vllm-hf3fs-load-failure-review-fixes.html">vLLM の HF3FS Load 失敗 PR を Test してさらに 3 つの失敗を見つけ作成者が私の修正と Test の Commit を取り込んだ</a></li>
+          <li><a href="../open-source/vllm-swa-backoff-reverse-pull-cap.html">mainで動かずReverse PullでもBlockを失ったvLLMのSliding Window P/D Backoff</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

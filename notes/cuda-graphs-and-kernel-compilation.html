@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUDA Graphs, Kernel Compilation and Autotuning | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="CUDA graphs replay many GPU kernels with one launch. Kernels compiled or autotuned on first use make the first requests wait unless the work happens before the server is ready." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="CUDA Graphs, Kernel Compilation and Autotuning" />
+  <meta property="og:description" content="CUDA graphs replay many GPU kernels with one launch. Kernels compiled or autotuned on first use make the first requests wait unless the work happens before the server is ready." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "cuda-graphs-and-kernel-compilation.html", "ko": "../ko/notes/cuda-graphs-and-kernel-compilation.html", "ja": "../ja/notes/cuda-graphs-and-kernel-compilation.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>CUDA Graphs, Kernel Compilation and Autotuning</h1>
+        <p class="article-date notranslate">Jan 2027</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="cuda-graphs-and-kernel-compilation"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="Overview">Overview</a></li>
+            <li><a href="#launch" title="Kernel launch cost">Kernel launch cost</a>
+              <ul>
+                <li><a href="#what-launch" title="A kernel launch">A kernel launch</a></li>
+                <li><a href="#decode" title="Why small-batch decode suffers most">Why small-batch decode suffers most</a></li>
+              </ul>
+            </li>
+            <li><a href="#graphs" title="CUDA graphs">CUDA graphs</a>
+              <ul>
+                <li><a href="#stages" title="Capture, instantiate and replay">Capture, instantiate and replay</a></li>
+                <li><a href="#fixed" title="Fixed addresses and shapes">Fixed addresses and shapes</a></li>
+                <li><a href="#breaks" title="What breaks capture">What breaks capture</a></li>
+                <li><a href="#piecewise" title="Piecewise graphs">Piecewise graphs</a></li>
+              </ul>
+            </li>
+            <li><a href="#jit" title="Compilation on first use">Compilation on first use</a>
+              <ul>
+                <li><a href="#specialize" title="Specialization">Specialization</a></li>
+                <li><a href="#autotune" title="Autotuning">Autotuning</a></li>
+                <li><a href="#key-example" title="A key that changed after startup">A key that changed after startup</a></li>
+              </ul>
+            </li>
+            <li><a href="#startup" title="Startup against the first burst">Startup against the first burst</a>
+              <ul>
+                <li><a href="#precompile" title="Precompilation">Precompilation</a></li>
+                <li><a href="#ready" title="Ready to serve">Ready to serve</a></li>
+                <li><a href="#warmup-side" title="Side effects of a long warmup">Side effects of a long warmup</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="Where it is used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>A CUDA graph records a sequence of GPU kernels once and replays it with a single launch. Kernel compilation and autotuning prepare those kernels on first use. All three shift cost between startup and serving.</strong></p>
+
+        <p>A model step on a GPU is many small programs called kernels.
+        The CPU starts each kernel with a launch.
+        When kernels are short the launches themselves can take as long as the work.
+        A CUDA graph removes most of that launch cost.</p>
+
+        <p>Before a kernel can run it has to exist as GPU code.
+        Libraries such as Triton compile kernels the first time they see a new kind of input.
+        They can also try several settings and keep the fastest one.
+        That is autotuning.
+        If this happens after the server says it is ready the first requests wait for it.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 344" role="img" aria-labelledby="ncg1-t ncg1-d" class="figure-svg"><title id="ncg1-t">Eager kernel launches next to one graph launch</title><desc id="ncg1-d">Top: the CPU launches six kernels one by one and the GPU waits between them. Bottom: the CPU launches one graph and the GPU runs the six kernels back to back.</desc><defs><marker id="ncg1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="380" y="30" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">launched one by one</text><text x="136" y="66" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="116" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 84 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 134 H700" stroke="#ece3f7" stroke-width="1"/><text x="380" y="190" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">launched as one CUDA graph</text><text x="136" y="226" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 244 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 294 H700" stroke="#ece3f7" stroke-width="1"/><rect x="160" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="182.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M182 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="193.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="248" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="270.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M270 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="258" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="281.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="336" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="358.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M358 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="346" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="369.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="424" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="446.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M446 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="434" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="457.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="512" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="534.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M534 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="522" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="545.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="600" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="622.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">launch</text><path d="M622 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="610" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="633.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><path d="M218 132 V140 H256 V132" fill="none" stroke="#7d5fa3" stroke-width="1.2"/><text x="237" y="156" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU waits</text><rect x="160" y="212" width="104" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="212.0" y="227.5" font-size="12" fill="#3a3340" text-anchor="middle">launch graph</text><path d="M180 236 V256" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="193.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="218" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="241.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="266" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="289.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="314" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="337.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="362" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="385.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="410" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="433.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><text x="472" y="278" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">finished earlier</text><path d="M150 316 H700" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#ncg1-a)"/><text x="700" y="334" font-size="12.5" fill="#7d5fa3" text-anchor="end">time</text></g></svg>
+<figcaption>For short kernels that wait on the CPU a graph launch removes the gaps between them</figcaption>
+</figure>
+
+        <h2 id="launch">Kernel launch cost<a class="anchor" href="#launch" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="what-launch">A kernel launch<a class="anchor" href="#what-launch" aria-label="Link to this section">#</a></h3>
+
+        <p>A launch is a call from the CPU that puts one kernel and its arguments on a GPU stream.
+        A stream is a queue of GPU work that runs in order.
+        Launches are asynchronous so the CPU can queue several kernels ahead of the GPU.
+        Trouble starts when kernels finish faster than the CPU can launch them.
+        Then the queue runs empty and the GPU sits idle until the next launch arrives unless another stream has work.
+        Running each kernel as soon as Python reaches it like this is called eager execution.</p>
+
+        <h3 id="decode">Why small-batch decode suffers most<a class="anchor" href="#decode" aria-label="Link to this section">#</a></h3>
+
+        <p>In decode each request adds one token per step.
+        With few requests in the batch the activations have few rows and many kernels finish quickly.
+        A model with dozens of layers still launches several kernels per layer.
+        The vLLM design document puts it this way: during decode the CPU can spend as much time launching small kernels as the GPU spends running them (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/design/cuda_graphs.md" target="_blank" rel="noopener noreferrer">cuda_graphs.md</a>).
+        The <a href="prefill-decode.html">prefill and decode</a> note explains the two phases.</p>
+
+        <h2 id="graphs">CUDA graphs<a class="anchor" href="#graphs" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="stages">Capture, instantiate and replay<a class="anchor" href="#stages" aria-label="Link to this section">#</a></h3>
+
+        <p>The CUDA programming guide splits graph work into three stages: definition, instantiation and execution (<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html" target="_blank" rel="noopener noreferrer">CUDA Graphs</a>).
+        Much of the setup is done once at instantiation so each later launch is cheap.</p>
+
+        <ul>
+          <li>Definition by stream capture
+            <ul>
+              <li><code>cudaStreamBeginCapture()</code> puts a stream into capture mode.</li>
+              <li>Work sent to the stream is recorded and not run.</li>
+              <li><code>cudaStreamEndCapture()</code> returns the graph.</li>
+            </ul>
+          </li>
+          <li>Instantiation
+            <ul>
+              <li>The graph becomes an executable graph.</li>
+            </ul>
+          </li>
+          <li>Execution
+            <ul>
+              <li>One launch runs every recorded kernel in the order of their dependencies.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Serving engines usually run each shape once before capture.
+        The first run allocates memory and loads code that should not end up inside the graph.
+        vLLM's runner warms up the selected shapes without replay and then captures them.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 348" role="img" aria-labelledby="ncg2-t ncg2-d" class="figure-svg"><title id="ncg2-t">Capture, instantiate and replay of a CUDA graph</title><desc id="ncg2-d">At startup the runner warms up, captures the kernels into a graph and instantiates it. In each step it writes new inputs into a fixed buffer and replays the graph.</desc><defs><marker id="ncg2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 11.707v2l-1.5 1.5L4.793 13.5l1-1L5 11.707l-1.146 1.147-.707-.708L4.293 11l-.793-.793-1 1L.793 9.5l1.5-1.5h2l3.096-3.096q.402-.402.867-.75c1.268-.946 2.956-1.61 4.402-1.128l.237.079.079.237c.483 1.447-.182 3.134-1.128 4.402q-.348.465-.75.867Zm2.776-4.224L8.517 5.224a7 7 0 0 0-.421.387L4.207 9.5l.793.793.647-.647.707.708-.647.646.793.793 3.889-3.889q.2-.2.387-.421M9.335 4.628l2.038 2.037c.588-.946.877-1.947.718-2.756-.809-.159-1.81.13-2.756.719M7 12.707l-.793.793.293.293.5-.5ZM3.293 9h-.586l-.5.5.293.293Z"/></symbol><symbol id="ncg2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.211 3.505 8.354.646l-.708.707 1.651 1.652H8.004a5 5 0 0 0-4.831 6.294l.966-.258a4 4 0 0 1 3.865-5.036h1.29L7.647 5.646l.706.708zm1.623 3.196q.168.623.169 1.295a5 5 0 0 1-5 5l-1.295-.001 1.646 1.652-.708.706-2.849-2.858 2.849-2.849.707.708-1.642 1.641 1.292.001a4 4 0 0 0 3.865-5.036z"/></symbol><symbol id="ncg2-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M5 3.629 12.492 8 5 12.37ZM6 5.37v5.26L10.508 8Z"/></symbol><symbol id="ncg2-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 8a5 5 0 1 1 10.001.001A5 5 0 0 1 3 8m5-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="ncg2-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 2h12v12H2Zm1 1v10h10V3h-3v3H6V3Zm1.646 4.568L8.51 8.603l-1.035 3.864-3.864-1.036Zm.708 1.224-.518 1.932 1.932.518.517-1.932ZM7 3v2h2V3Zm4.5 7H9V9h2.5Zm-.5 1v1H9v-1Z"/></symbol><symbol id="ncg2-i5" viewBox="0 0 16 16"><path fill="#7266bc" d="M7.354 1.646 9.707 4H8a4 4 0 0 0-2.116 7.395l-.53.848a5 5 0 0 1 1.983-9.199l-.691-.69ZM12 8a4 4 0 0 0-1.884-3.395l.53-.848a5 5 0 0 1-1.983 9.199l.691.69-.708.708L6.293 12H8a4 4 0 0 0 4-4M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">at startup</text><rect x="20" y="186" width="720" height="146" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="186" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i1" x="25" y="191" width="16" height="16"/><text x="54" y="204" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">in each step</text><g data-s="1"><use href="#ncg2-i2" x="112.0" y="62.0" width="36" height="36" data-pulse="1:200"/><text x="130" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">warm up</text><text x="130" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">run once without capture</text><g data-badge="1"><circle cx="174.7" cy="118" r="9" fill="#5b2a86"/><text x="174.7" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#ncg2-i3" x="362.0" y="62.0" width="36" height="36" data-pulse="2:200"/><text x="380" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">capture</text><text x="380" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">record kernels without running</text><path d="M170 80 H340" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="2:100"/><g data-badge="2"><circle cx="424.7" cy="118" r="9" fill="#5b2a86"/><text x="424.7" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><use href="#ncg2-i4" x="612.0" y="62.0" width="36" height="36" data-pulse="3:200"/><text x="630" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">instantiate</text><text x="630" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">build the executable graph</text><path d="M420 80 H590" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="3:100"/><g data-badge="3"><circle cx="691.1" cy="118" r="9" fill="#5b2a86"/><text x="691.1" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="56" y="236" width="170" height="40" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="141.0" y="260.5" font-size="12.5" fill="#3a3340" text-anchor="middle">static input buffer</text><text x="141" y="296" font-size="12" fill="#7d5fa3" text-anchor="middle">same address in every step</text><path d="M30 256 H52" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:100"/><text x="36" y="228" font-size="12" fill="#7d5fa3" text-anchor="start">write new token IDs</text><path d="M230 256 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:400"/><text x="307" y="248" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">replay with new inputs</text><use href="#ncg2-i5" x="402.0" y="238.0" width="36" height="36" data-pulse="4:600"/><text x="420" y="298" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">replay</text><text x="420" y="316" font-size="12" fill="#7d5fa3" text-anchor="middle">one launch for all kernels</text><path d="M446 256 H474" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:700"/><rect x="480" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="507.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="538" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="565.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="596" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="623.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="654" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="681.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><path d="M630 150 C 630 178, 420 170, 420 200" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ncg2-a)" data-draw="4:100"/><g data-badge="4"><circle cx="456.2" cy="294" r="9" fill="#5b2a86"/><text x="456.2" y="298" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The runner warms up the shape once without capture.</span></li><li><span>It captures the same work on a stream.<br>A stream is a queue of GPU work that runs in order.<br>The kernels are recorded and not run.</span></li><li><span>It instantiates the recorded graph into an executable graph.</span></li><li><span>In each step it writes new inputs into the static buffer and replays the graph with one launch.</span></li></ol>
+<figcaption>The life of one CUDA graph from startup to every serving step</figcaption>
+</figure>
+
+        <h3 id="fixed">Fixed addresses and shapes<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
+
+        <p>With plain replay a captured kernel reads and writes the same memory addresses every time.
+        Only the values at those addresses change.
+        CUDA can update the parameters of an executable graph but serving engines usually keep fixed buffers instead.
+        vLLM copies new token IDs and positions into persistent input buffers before each replay.</p>
+
+        <p>The shapes are fixed too.
+        A graph captured for 8 requests can only run 8 requests.
+        vLLM therefore captures a list of sizes and pads each batch up to the next captured size.
+        Without an explicit list the default sizes are 1, 2 and 4 and then every multiple of 8 below 256 and every multiple of 16 from 256 up to the cap (<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/config/compilation.py#L874-L888" target="_blank" rel="noopener noreferrer">compilation.py</a>).</p>
+
+        <ul>
+          <li>Worked example
+            <ul>
+              <li>5 single-token decode requests arrive in one step.</li>
+              <li>The next captured size is 8.</li>
+              <li>The runner fills 3 padding rows and replays the graph for 8.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>A batch that fits no captured graph runs without replay.
+        The exact sizes depend on the vLLM version and its configuration.
+        Every captured size costs startup time and memory.
+        That is why vLLM caps the default list.</p>
+
+        <h3 id="breaks">What breaks capture<a class="anchor" href="#breaks" aria-label="Link to this section">#</a></h3>
+
+        <p>The guide says it is invalid to synchronize or query a stream that is being captured.
+        Synchronous calls such as <code>cudaMemcpy()</code> to the host are not allowed either.
+        CUDA returns an error instead of recording them.</p>
+
+        <p>A host copy can hide inside a library call.
+        In PyTorch PR #210049 <code>_grouped_mm</code> with offsets fell back to a kernel that copies the offsets to the host.
+        The fallback was taken for fp16 with 1025 groups on some GPUs because cuBLASLt accepts 1 to 1024 groups.
+        A check that called that case capture-safe would let capture fail.</p>
+
+        <h3 id="piecewise">Piecewise graphs<a class="anchor" href="#piecewise" aria-label="Link to this section">#</a></h3>
+
+        <p>Attention for prefill depends on where each request starts and ends in the batch.
+        Not every attention kernel can be captured for that.
+        vLLM can capture the work between two attention calls as separate graphs and run attention eagerly between them.
+        This is a piecewise graph.
+        A full graph includes attention and needs only one replay.</p>
+
+        <h2 id="jit">Compilation on first use<a class="anchor" href="#jit" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="specialize">Specialization<a class="anchor" href="#specialize" aria-label="Link to this section">#</a></h3>
+
+        <p>Triton kernels are written in Python and compiled to GPU code just in time.
+        Triton compiles a separate binary for each specialization of the arguments.
+        Argument types and compile-time constants are part of it.
+        Some properties of integer arguments are part of it too.
+        A new specialization means a new compile.</p>
+
+        <p><code>torch.compile</code> works at a higher level.
+        It traces the model into graphs and generates kernels for them.
+        Compiled kernels can be kept in a cache on disk so a later start with the same specialization can skip the compile.</p>
+
+        <h3 id="autotune">Autotuning<a class="anchor" href="#autotune" aria-label="Link to this section">#</a></h3>
+
+        <p>The fastest settings for a kernel depend on the input.
+        Examples are the tile size and the number of warps.
+        <code>@triton.autotune</code> takes a list of configs and a list of argument names called the key (<a href="https://triton-lang.org/main/python-api/generated/triton.autotune.html" target="_blank" rel="noopener noreferrer">triton.autotune</a>).
+        When a call brings key values that the autotuner has not seen it times the configs and keeps the fastest.
+        Configs can be pruned first.
+        A key that was seen before reuses the stored winner.</p>
+
+        <p>Autotuning and compilation are two separate caches.
+        A new key starts a benchmark.
+        A new specialization starts a compile.
+        Benchmarking a config that has not been compiled yet triggers both.</p>
+
+        <p>The cache key holds more than the named arguments.
+        In Triton 3.9.0 the autotuner also appends the dtype of every argument that has one.
+        A tensor has a dtype and <code>None</code> does not.
+        So passing <code>None</code> at startup and a tensor while serving gives two different keys.
+        In the figure <code>len</code> stands for an argument named in the key and <code>opt</code> for an optional tensor argument whose dtype joins the key.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 286" role="img" aria-labelledby="ncg3-t ncg3-d" class="figure-svg"><title id="ncg3-t">Autotuning a kernel per key</title><desc id="ncg3-d">The first call with key K1 benchmarks three configs and stores the fastest under K1. A later call with a new key K2 misses the cache and benchmarks again.</desc><defs><marker id="ncg3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m6.026 12.342 3-9 .948.316-3 9ZM4.647 4.646l.707.708L2.707 8l2.647 2.646-.707.708L1.293 8ZM13.293 8l-2.647-2.646.708-.708L14.707 8l-3.353 3.354-.708-.708Z"/></symbol><symbol id="ncg3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="ncg3-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="250" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">kernel calls</text><rect x="290" y="20" width="220" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="290" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i1" x="295" y="25" width="16" height="16"/><text x="324" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">benchmark</text><rect x="530" y="20" width="210" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="530" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i2" x="535" y="25" width="16" height="16"/><text x="564" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">autotune cache</text><g data-s="1"><rect x="40" y="70" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="92" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">first call</text><text x="52" y="112" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1: len=1024, opt=None</text><path d="M254 96 H300" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="1:100"/><g data-badge="1"><circle cx="138.0" cy="88" r="9" fill="#5b2a86"/><text x="138.0" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="306" y="62" font-size="12" fill="#7d5fa3" text-anchor="start">kernel time (shorter is faster)</text><text x="306" y="91" font-size="12" fill="#3a3340" text-anchor="start">config 1</text><rect x="370" y="78" width="100.3" height="18" fill="#ef99ad"/><text x="306" y="125" font-size="12" fill="#3a3340" text-anchor="start">config 2</text><rect x="370" y="112" width="62.9" height="18" fill="#7266bc"/><text x="306" y="159" font-size="12" fill="#3a3340" text-anchor="start">config 3</text><rect x="370" y="146" width="127.5" height="18" fill="#ef99ad"/><text x="306" y="196" font-size="12" fill="#7d5fa3" text-anchor="start">time each config</text><g data-badge="2"><circle cx="418.8" cy="192" r="9" fill="#5b2a86"/><text x="418.8" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="438.9" y="126" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">fastest</text></g><g data-s="3"><path d="M500 112 C 516 112, 524 96, 540 96" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="3:100"/><rect x="546" y="74" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="92" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1</text><text x="556" y="110" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ config 2</text><text x="546" y="140" font-size="12" fill="#7d5fa3" text-anchor="start">later K1 calls reuse it</text><g data-badge="3"><circle cx="711.8" cy="136" r="9" fill="#5b2a86"/><text x="711.8" y="140" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="40" y="166" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="188" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">call with a new key</text><text x="52" y="208" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2: len=1024, opt=fp16</text><path d="M254 192 C 276 192, 280 222, 300 222" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:100"/><path d="M470 222 C 520 222, 524 196, 540 196" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:600"/><rect x="546" y="174" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="192" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2</text><text x="556" y="210" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ its own winner</text><text x="306" y="226" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">benchmark again for K2</text><g data-badge="4"><circle cx="202.8" cy="184" r="9" fill="#5b2a86"/><text x="202.8" y="188" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The first call arrives with key K1.</span></li><li><span>The autotuner runs the kernel with each config and times it.</span></li><li><span>The fastest config is stored under K1.<br>Later calls with K1 reuse it.</span></li><li><span>A call with a different key K2 misses the cache.<br>The autotuner benchmarks the configs again and stores a winner under K2.</span></li></ol>
+<figcaption>Triton benchmarks the configs once per key and reuses the winner</figcaption>
+</figure>
+
+        <h3 id="key-example">A key that changed after startup<a class="anchor" href="#key-example" aria-label="Link to this section">#</a></h3>
+
+        <p>I reproduced this in SGLang issue #51628 on one A10G with Nemotron-H-4B.</p>
+
+        <ul>
+          <li>Startup
+            <ul>
+              <li>The first autotune of <code>_chunk_scan_fwd_kernel</code> ran before ready over 18 configs.</li>
+              <li>Three optional pointers were <code>None</code> in that call.</li>
+            </ul>
+          </li>
+          <li>First burst
+            <ul>
+              <li>Serving passed tensors for the same pointers.</li>
+              <li>The key changed and a second autotune ran after ready.</li>
+            </ul>
+          </li>
+          <li>Effect
+            <ul>
+              <li>53 Mamba2 compiles after ready with default flags.</li>
+              <li>First-burst TTFT p99 of 83.0 s.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>On an L4 with another model the same check found nothing.
+        Prefill CUDA graph capture had compiled the kernels at startup.
+        NemotronH turns that capture off.</p>
+
+        <h2 id="startup">Startup against the first burst<a class="anchor" href="#startup" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="precompile">Precompilation<a class="anchor" href="#precompile" aria-label="Link to this section">#</a></h3>
+
+        <p>For a fixed workload and a cold cache the compile and autotune work does not go away.
+        It can only move.
+        Doing it before ready makes startup longer.
+        Doing it after ready makes the first requests wait.
+        Startup time and first-burst latency measure the two sides.</p>
+
+        <p>SGLang PR #51984 sweeps the Mamba2 prefill layouts after model loading.
+        I measured it on the same A10G setup with chunked prefill 2048.
+        TTFT is the time to the first output token and p99 is the value that 99 percent of requests stay under.
+        ITL is the gap between two output tokens.</p>
+
+        <ul>
+          <li>Mamba2 compiles after ready: 48 → 0</li>
+          <li>First-burst TTFT p99: 76.3 s → 42.1 s</li>
+          <li>Launch to ready: 155.0 s → 172.3 s</li>
+          <li>ITL at concurrency 16: 23.38 ms → 23.37 ms</li>
+        </ul>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 156" role="img" aria-labelledby="ncg4-t ncg4-d" class="figure-svg"><title id="ncg4-t">Startup time and first-burst TTFT p99 with and without precompilation</title><desc id="ncg4-d">One A10G with Nemotron-H-4B. Launch to ready grew from 155.0 s on main to 172.3 s with the precompile PR. First-burst TTFT p99 fell from 76.3 s to 42.1 s.</desc><defs><marker id="ncg4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="20" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">launch to ready</text><text x="112" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="120" y="54" width="186.0" height="24" fill="#ef99ad"/><text x="312.0" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">155.0 s</text><text x="112" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="120" y="98" width="206.76000000000002" height="24" fill="#7266bc"/><text x="332.76" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">172.3 s</text><path d="M120 46 V142" stroke="#7d5fa3" stroke-width="1.2"/><text x="410" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">first-burst TTFT p99</text><text x="502" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="510" y="54" width="91.55999999999999" height="24" fill="#ef99ad"/><text x="607.56" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">76.3 s</text><text x="502" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="510" y="98" width="50.52" height="24" fill="#7266bc"/><text x="566.52" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">42.1 s</text><path d="M510 46 V142" stroke="#7d5fa3" stroke-width="1.2"/></g></svg>
+<figcaption>SGLang PR #51984 on one A10G with chunked prefill 2048: startup grew by 17.3 s and first-burst TTFT p99 fell from 76.3 s to 42.1 s</figcaption>
+</figure>
+
+        <h3 id="ready">Ready to serve<a class="anchor" href="#ready" aria-label="Link to this section">#</a></h3>
+
+        <p>A readiness check that passes before compilation ends sends real traffic into the slow path.
+        The <a href="warmup.html">warmup</a> note covers the same gap for JVM services.
+        The <a href="ttft-throughput.html">TTFT</a> note defines the latency that the first burst sees.</p>
+
+        <h3 id="warmup-side">Side effects of a long warmup<a class="anchor" href="#warmup-side" aria-label="Link to this section">#</a></h3>
+
+        <p>Compilation uses CPU time that other threads may need.
+        In LeRobot the robot rollout loop already runs while <code>torch.compile</code> warms up.
+        In LeRobot PR #4293 a simulated compile starved the camera read thread.
+        The camera reader then raised <code>TimeoutError</code> because its latest frame was older than 500 ms.
+        The PR retries that timeout during warmup.
+        My review found that the retry had no bound: a camera stopped before compilation gave 240 read attempts in 8 s.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/sglang-mamba2-serving-compile-repro.html">SGLang Mamba2 kernels that compiled during serving on an A10G with a second autotune left for the first burst</a></li>
+          <li><a href="../open-source/sglang-mamba2-precompile-a10g.html">SGLang Mamba2 kernel precompilation on an A10G cut first-burst TTFT p99 from 76.3s to 42.1s and added 17.3s to startup</a></li>
+          <li><a href="../open-source/pytorch-grouped-mm-cudagraph-group-count.html">A PyTorch grouped GEMM CUDA graph check that missed the cuBLASLt group limit and a cache key both added after review</a></li>
+          <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">A LeRobot camera timeout during compile warmup reproduced without hardware and an unbounded retry found in the fix</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=042323b68f"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>

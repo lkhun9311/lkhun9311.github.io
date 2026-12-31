@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUDA Graph와 Kernel Compile과 Autotuning | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/cuda-graphs-and-kernel-compilation.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="CUDA Graph는 많은 GPU Kernel을 Launch 한 번으로 Replay합니다. 처음 쓸 때 Compile하거나 Autotuning하는 Kernel은 Server가 Ready가 되기 전에 그 일을 끝내지 않으면 첫 요청들을 기다리게 합니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="CUDA Graph와 Kernel Compile과 Autotuning" />
+  <meta property="og:description" content="CUDA Graph는 많은 GPU Kernel을 Launch 한 번으로 Replay합니다. 처음 쓸 때 Compile하거나 Autotuning하는 Kernel은 Server가 Ready가 되기 전에 그 일을 끝내지 않으면 첫 요청들을 기다리게 합니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/cuda-graphs-and-kernel-compilation.html", "ko": "cuda-graphs-and-kernel-compilation.html", "ja": "../../ja/notes/cuda-graphs-and-kernel-compilation.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>CUDA Graph와 Kernel Compile과 Autotuning</h1>
+        <p class="article-date notranslate">2027년 1월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="cuda-graphs-and-kernel-compilation"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#launch" title="Kernel Launch 비용">Kernel Launch 비용</a>
+              <ul>
+                <li><a href="#what-launch" title="Kernel Launch">Kernel Launch</a></li>
+                <li><a href="#decode" title="작은 Batch Decode의 Launch 부담">작은 Batch Decode의 Launch 부담</a></li>
+              </ul>
+            </li>
+            <li><a href="#graphs" title="CUDA Graph">CUDA Graph</a>
+              <ul>
+                <li><a href="#stages" title="Capture와 Instantiate와 Replay">Capture와 Instantiate와 Replay</a></li>
+                <li><a href="#fixed" title="고정된 주소와 Shape">고정된 주소와 Shape</a></li>
+                <li><a href="#breaks" title="Capture를 깨는 호출">Capture를 깨는 호출</a></li>
+                <li><a href="#piecewise" title="Piecewise Graph">Piecewise Graph</a></li>
+              </ul>
+            </li>
+            <li><a href="#jit" title="처음 쓸 때의 Compile">처음 쓸 때의 Compile</a>
+              <ul>
+                <li><a href="#specialize" title="Specialization">Specialization</a></li>
+                <li><a href="#autotune" title="Autotuning">Autotuning</a></li>
+                <li><a href="#key-example" title="시작 뒤에 바뀐 Key">시작 뒤에 바뀐 Key</a></li>
+              </ul>
+            </li>
+            <li><a href="#startup" title="시작 시간과 첫 Burst">시작 시간과 첫 Burst</a>
+              <ul>
+                <li><a href="#precompile" title="Precompile">Precompile</a></li>
+                <li><a href="#ready" title="Serving 준비 완료">Serving 준비 완료</a></li>
+                <li><a href="#warmup-side" title="긴 Warmup의 부작용">긴 Warmup의 부작용</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="이 개념이 쓰인 글">이 개념이 쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>CUDA Graph는 GPU Kernel의 순서를 한 번 기록해 두고 Launch 한 번으로 Replay합니다. Kernel Compile과 Autotuning은 처음 쓸 때 그 Kernel을 준비합니다. 셋 모두 비용을 시작 시간과 Serving 사이에서 옮깁니다.</strong></p>
+
+        <p>GPU에서 Model 한 단계는 Kernel이라는 작은 Program 여러 개로 이루어집니다.
+        CPU는 Launch로 각 Kernel을 시작합니다.
+        Kernel이 짧으면 Launch 자체가 작업만큼 오래 걸릴 수 있습니다.
+        CUDA Graph는 이 Launch 비용 대부분을 없앱니다.</p>
+
+        <p>Kernel이 실행되려면 먼저 GPU Code로 존재해야 합니다.
+        Triton 같은 Library는 새로운 종류의 입력을 처음 볼 때 Kernel을 Compile합니다.
+        여러 설정을 시험해 가장 빠른 것을 고를 수도 있습니다.
+        이것이 Autotuning입니다.
+        이 일이 Server가 Ready라고 알린 뒤에 일어나면 첫 요청들이 그만큼 기다립니다.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 344" role="img" aria-labelledby="ncg1-t ncg1-d" class="figure-svg"><title id="ncg1-t">하나씩 Launch한 Kernel과 Graph 한 번의 Launch</title><desc id="ncg1-d">위: CPU가 Kernel 6개를 하나씩 Launch하고 GPU는 그 사이에 기다립니다. 아래: CPU가 Graph 하나를 Launch하고 GPU는 Kernel 6개를 연달아 실행합니다.</desc><defs><marker id="ncg1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="380" y="30" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">하나씩 Launch</text><text x="136" y="66" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="116" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 84 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 134 H700" stroke="#ece3f7" stroke-width="1"/><text x="380" y="190" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">CUDA Graph 하나로 Launch</text><text x="136" y="226" font-size="12.5" fill="#7d5fa3" text-anchor="end">CPU</text><text x="136" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="end">GPU</text><path d="M150 244 H700" stroke="#ece3f7" stroke-width="1"/><path d="M150 294 H700" stroke="#ece3f7" stroke-width="1"/><rect x="160" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="182.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M182 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="193.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="248" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="270.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M270 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="258" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="281.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="336" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="358.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M358 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="346" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="369.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="424" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="446.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M446 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="434" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="457.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="512" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="534.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M534 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="522" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="545.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="600" y="52" width="44" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="622.0" y="67.5" font-size="12" fill="#3a3340" text-anchor="middle">Launch</text><path d="M622 76 V96" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="610" y="100" width="46" height="26" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="633.0" y="117.5" font-size="12" fill="#3a3340" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><path d="M218 132 V140 H256 V132" fill="none" stroke="#7d5fa3" stroke-width="1.2"/><text x="237" y="156" font-size="12" fill="#7d5fa3" text-anchor="middle">GPU 대기</text><rect x="160" y="212" width="104" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="212.0" y="227.5" font-size="12" fill="#3a3340" text-anchor="middle">Graph Launch</text><path d="M180 236 V256" fill="none" stroke="#7266bc" stroke-width="1.2" marker-end="url(#ncg1-a)"/><rect x="170" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="193.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="218" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="241.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="266" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="289.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="314" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="337.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><rect x="362" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="385.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k5</text><rect x="410" y="260" width="46" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="433.0" y="277.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k6</text><text x="472" y="278" font-size="12.5" fill="#7266bc" text-anchor="start" font-weight="600">더 일찍 끝남</text><path d="M150 316 H700" stroke="#7d5fa3" stroke-width="1.2" marker-end="url(#ncg1-a)"/><text x="700" y="334" font-size="12.5" fill="#7d5fa3" text-anchor="end">시간</text></g></svg>
+<figcaption>CPU를 기다리는 짧은 Kernel이라면 Graph Launch가 그 사이 빈틈을 없앤다</figcaption>
+</figure>
+
+        <h2 id="launch">Kernel Launch 비용<a class="anchor" href="#launch" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="what-launch">Kernel Launch<a class="anchor" href="#what-launch" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Launch는 CPU가 Kernel 하나와 그 인자를 GPU Stream에 넣는 호출입니다.
+        Stream은 순서대로 실행되는 GPU 작업 Queue입니다.
+        Launch는 비동기라서 CPU는 GPU보다 앞서 Kernel 여러 개를 Queue에 넣을 수 있습니다.
+        문제는 CPU가 Launch하는 속도보다 Kernel이 더 빨리 끝날 때 생깁니다.
+        그러면 Queue가 비고 다른 Stream에 일이 없는 한 GPU는 다음 Launch가 올 때까지 쉽니다.
+        이렇게 Python이 Kernel에 닿는 즉시 하나씩 실행하는 방식을 Eager 실행이라고 합니다.</p>
+
+        <h3 id="decode">작은 Batch Decode의 Launch 부담<a class="anchor" href="#decode" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Decode에서는 요청마다 단계당 Token 하나를 더합니다.
+        Batch에 요청이 적으면 Activation의 행이 적고 많은 Kernel이 금방 끝납니다.
+        Layer가 수십 개인 Model은 그래도 Layer마다 Kernel을 여러 개 Launch합니다.
+        vLLM 설계 문서는 Decode 중에 CPU가 작은 Kernel을 Launch하는 데 GPU가 실행하는 만큼의 시간을 쓸 수 있다고 설명합니다(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/docs/design/cuda_graphs.md" target="_blank" rel="noopener noreferrer">cuda_graphs.md</a>).
+        두 단계는 <a href="prefill-decode.html">Prefill과 Decode</a> 글에서 설명합니다.</p>
+
+        <h2 id="graphs">CUDA Graph<a class="anchor" href="#graphs" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="stages">Capture와 Instantiate와 Replay<a class="anchor" href="#stages" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>CUDA Programming Guide는 Graph 작업을 정의와 Instantiation과 실행의 세 단계로 나눕니다(<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html" target="_blank" rel="noopener noreferrer">CUDA Graphs</a>).
+        준비 작업 상당수를 Instantiation 때 한 번 해 두므로 이후 Launch는 가볍습니다.</p>
+
+        <ul>
+          <li>Stream Capture로 정의
+            <ul>
+              <li><code>cudaStreamBeginCapture()</code>가 Stream을 Capture Mode로 바꿉니다.</li>
+              <li>Stream에 보낸 작업은 실행되지 않고 기록됩니다.</li>
+              <li><code>cudaStreamEndCapture()</code>가 Graph를 돌려줍니다.</li>
+            </ul>
+          </li>
+          <li>Instantiation
+            <ul>
+              <li>Graph가 실행 가능한 Graph가 됩니다.</li>
+            </ul>
+          </li>
+          <li>실행
+            <ul>
+              <li>Launch 한 번이 기록된 모든 Kernel을 의존 순서대로 실행합니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Serving Engine은 보통 Capture 전에 각 Shape를 한 번 실행합니다.
+        첫 실행은 Graph 안에 들어가면 안 되는 Memory 할당과 Code Load를 합니다.
+        vLLM의 Runner는 고른 Shape를 Replay 없이 Warmup한 뒤 Capture합니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 348" role="img" aria-labelledby="ncg2-t ncg2-d" class="figure-svg"><title id="ncg2-t">CUDA Graph의 Capture와 Instantiate와 Replay</title><desc id="ncg2-d">시작할 때 Runner는 Warmup을 하고 Kernel을 Graph로 Capture한 뒤 Instantiate합니다. 매 단계에서는 새 입력을 고정 Buffer에 쓰고 Graph를 Replay합니다.</desc><defs><marker id="ncg2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg2-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 11.707v2l-1.5 1.5L4.793 13.5l1-1L5 11.707l-1.146 1.147-.707-.708L4.293 11l-.793-.793-1 1L.793 9.5l1.5-1.5h2l3.096-3.096q.402-.402.867-.75c1.268-.946 2.956-1.61 4.402-1.128l.237.079.079.237c.483 1.447-.182 3.134-1.128 4.402q-.348.465-.75.867Zm2.776-4.224L8.517 5.224a7 7 0 0 0-.421.387L4.207 9.5l.793.793.647-.647.707.708-.647.646.793.793 3.889-3.889q.2-.2.387-.421M9.335 4.628l2.038 2.037c.588-.946.877-1.947.718-2.756-.809-.159-1.81.13-2.756.719M7 12.707l-.793.793.293.293.5-.5ZM3.293 9h-.586l-.5.5.293.293Z"/></symbol><symbol id="ncg2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M11.211 3.505 8.354.646l-.708.707 1.651 1.652H8.004a5 5 0 0 0-4.831 6.294l.966-.258a4 4 0 0 1 3.865-5.036h1.29L7.647 5.646l.706.708zm1.623 3.196q.168.623.169 1.295a5 5 0 0 1-5 5l-1.295-.001 1.646 1.652-.708.706-2.849-2.858 2.849-2.849.707.708-1.642 1.641 1.292.001a4 4 0 0 0 3.865-5.036z"/></symbol><symbol id="ncg2-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="M5 3.629 12.492 8 5 12.37ZM6 5.37v5.26L10.508 8Z"/></symbol><symbol id="ncg2-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 8a5 5 0 1 1 10.001.001A5 5 0 0 1 3 8m5-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol><symbol id="ncg2-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 2h12v12H2Zm1 1v10h10V3h-3v3H6V3Zm1.646 4.568L8.51 8.603l-1.035 3.864-3.864-1.036Zm.708 1.224-.518 1.932 1.932.518.517-1.932ZM7 3v2h2V3Zm4.5 7H9V9h2.5Zm-.5 1v1H9v-1Z"/></symbol><symbol id="ncg2-i5" viewBox="0 0 16 16"><path fill="#7266bc" d="M7.354 1.646 9.707 4H8a4 4 0 0 0-2.116 7.395l-.53.848a5 5 0 0 1 1.983-9.199l-.691-.69ZM12 8a4 4 0 0 0-1.884-3.395l.53-.848a5 5 0 0 1-1.983 9.199l.691.69-.708.708L6.293 12H8a4 4 0 0 0 4-4M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="720" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">시작할 때</text><rect x="20" y="186" width="720" height="146" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="186" width="26" height="26" fill="#326ce5"/><use href="#ncg2-i1" x="25" y="191" width="16" height="16"/><text x="54" y="204" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">매 단계</text><g data-s="1"><use href="#ncg2-i2" x="112.0" y="62.0" width="36" height="36" data-pulse="1:200"/><text x="130" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Warmup</text><text x="130" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">Capture 없이 한 번 실행</text><g data-badge="1"><circle cx="170.6" cy="118" r="9" fill="#5b2a86"/><text x="170.6" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><use href="#ncg2-i3" x="362.0" y="62.0" width="36" height="36" data-pulse="2:200"/><text x="380" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Capture</text><text x="380" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">실행 없이 Kernel 기록</text><path d="M170 80 H340" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="2:100"/><g data-badge="2"><circle cx="424.7" cy="118" r="9" fill="#5b2a86"/><text x="424.7" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><use href="#ncg2-i4" x="612.0" y="62.0" width="36" height="36" data-pulse="3:200"/><text x="630" y="122" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Instantiate</text><text x="630" y="140" font-size="12" fill="#7d5fa3" text-anchor="middle">실행 가능한 Graph 생성</text><path d="M420 80 H590" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="3:100"/><g data-badge="3"><circle cx="691.1" cy="118" r="9" fill="#5b2a86"/><text x="691.1" y="122" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="56" y="236" width="170" height="40" fill="#fde9ec" stroke="#ef99ad" stroke-width="1.2"/><text x="141.0" y="260.5" font-size="12.5" fill="#3a3340" text-anchor="middle">고정 입력 Buffer</text><text x="141" y="296" font-size="12" fill="#7d5fa3" text-anchor="middle">매 단계 같은 주소</text><path d="M30 256 H52" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:100"/><text x="36" y="228" font-size="12" fill="#7d5fa3" text-anchor="start">새 Token ID 쓰기</text><path d="M230 256 H384" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:400"/><text x="307" y="248" font-size="12" fill="#7266bc" text-anchor="middle" font-weight="600">새 입력으로 Replay</text><use href="#ncg2-i5" x="402.0" y="238.0" width="36" height="36" data-pulse="4:600"/><text x="420" y="298" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Replay</text><text x="420" y="316" font-size="12" fill="#7d5fa3" text-anchor="middle">Launch 한 번으로 모든 Kernel</text><path d="M446 256 H474" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg2-a)" data-draw="4:700"/><rect x="480" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="507.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k1</text><rect x="538" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="565.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k2</text><rect x="596" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="623.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k3</text><rect x="654" y="243" width="54" height="26" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="681.0" y="260.5" font-size="12" fill="#ffffff" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">k4</text><path d="M630 150 C 630 178, 420 170, 420 200" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ncg2-a)" data-draw="4:100"/><g data-badge="4"><circle cx="456.2" cy="294" r="9" fill="#5b2a86"/><text x="456.2" y="298" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Runner가 그 Shape를 Capture 없이 한 번 Warmup합니다.</span></li><li><span>같은 작업을 Stream에서 Capture합니다.<br>Stream은 순서대로 실행되는 GPU 작업 Queue입니다.<br>Kernel은 기록만 되고 실행되지 않습니다.</span></li><li><span>기록된 Graph를 실행 가능한 Graph로 Instantiate합니다.</span></li><li><span>매 단계 새 입력을 고정 Buffer에 쓰고 Launch 한 번으로 Graph를 Replay합니다.</span></li></ol>
+<figcaption>시작부터 매 Serving 단계까지 CUDA Graph 하나의 일생</figcaption>
+</figure>
+
+        <h3 id="fixed">고정된 주소와 Shape<a class="anchor" href="#fixed" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>일반 Replay에서 Capture된 Kernel은 매번 같은 Memory 주소를 읽고 씁니다.
+        바뀌는 것은 그 주소에 든 값뿐입니다.
+        CUDA는 실행 가능한 Graph의 인자를 고칠 수 있지만 Serving Engine은 보통 고정 Buffer를 씁니다.
+        vLLM은 Replay마다 새 Token ID와 위치를 고정 입력 Buffer에 복사합니다.</p>
+
+        <p>Shape도 고정됩니다.
+        요청 8개로 Capture한 Graph는 요청 8개만 실행할 수 있습니다.
+        그래서 vLLM은 여러 크기를 Capture하고 각 Batch를 다음 Capture 크기까지 Padding합니다.
+        목록을 따로 주지 않으면 기본 크기는 1과 2와 4이고 그다음은 256 미만의 8의 배수와 256부터 상한까지의 16의 배수입니다(<a href="https://github.com/vllm-project/vllm/blob/0389dcf6aa53a359538b4a282632cda9d862079f/vllm/config/compilation.py#L874-L888" target="_blank" rel="noopener noreferrer">compilation.py</a>).</p>
+
+        <ul>
+          <li>계산 예
+            <ul>
+              <li>Token 하나짜리 Decode 요청 5개가 한 단계에 들어옵니다.</li>
+              <li>다음 Capture 크기는 8입니다.</li>
+              <li>Runner는 Padding 행 3개를 채우고 크기 8 Graph를 Replay합니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>어떤 Capture Graph에도 맞지 않는 Batch는 Replay 없이 실행됩니다.
+        정확한 크기는 vLLM Version과 설정에 따라 다릅니다.
+        Capture 크기 하나마다 시작 시간과 Memory가 듭니다.
+        그래서 vLLM은 기본 목록에 상한을 둡니다.</p>
+
+        <h3 id="breaks">Capture를 깨는 호출<a class="anchor" href="#breaks" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Guide는 Capture 중인 Stream을 동기화하거나 조회하는 것이 허용되지 않는다고 말합니다.
+        Host로 가는 <code>cudaMemcpy()</code> 같은 동기 호출도 허용되지 않습니다.
+        CUDA는 이런 호출을 기록하지 않고 Error를 돌려줍니다.</p>
+
+        <p>Host 복사는 Library 호출 안에 숨어 있을 수 있습니다.
+        PyTorch PR #210049에서 Offset을 받는 <code>_grouped_mm</code>은 Offset을 Host로 복사하는 Kernel로 Fallback했습니다.
+        cuBLASLt가 Group 1개부터 1024개까지만 받기 때문에 일부 GPU에서 fp16과 Group 1025개 조합이 이 Fallback을 탔습니다.
+        이 경우를 Capture 안전이라고 판정하는 검사는 Capture 실패를 막지 못합니다.</p>
+
+        <h3 id="piecewise">Piecewise Graph<a class="anchor" href="#piecewise" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Prefill의 Attention은 각 요청이 Batch 안 어디서 시작하고 끝나는지에 따라 달라집니다.
+        모든 Attention Kernel을 이런 조건으로 Capture할 수 있는 것은 아닙니다.
+        vLLM은 Attention 호출 사이의 작업을 별도 Graph로 Capture하고 그 사이 Attention은 Eager로 실행할 수 있습니다.
+        이것이 Piecewise Graph입니다.
+        Full Graph는 Attention까지 포함하고 Replay 한 번이면 됩니다.</p>
+
+        <h2 id="jit">처음 쓸 때의 Compile<a class="anchor" href="#jit" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="specialize">Specialization<a class="anchor" href="#specialize" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Triton Kernel은 Python으로 쓰고 실행 직전에 GPU Code로 Compile합니다.
+        Triton은 인자의 Specialization마다 별도 Binary를 Compile합니다.
+        인자 Type과 Compile 시점 상수가 여기에 들어갑니다.
+        정수 인자의 일부 성질도 들어갑니다.
+        새 Specialization은 새 Compile을 뜻합니다.</p>
+
+        <p><code>torch.compile</code>은 더 높은 수준에서 동작합니다.
+        Model을 Graph로 Trace하고 그에 맞는 Kernel을 생성합니다.
+        Compile된 Kernel은 Disk Cache에 둘 수 있어서 같은 Specialization으로 다시 시작하면 Compile을 건너뛸 수 있습니다.</p>
+
+        <h3 id="autotune">Autotuning<a class="anchor" href="#autotune" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Kernel의 가장 빠른 설정은 입력에 따라 다릅니다.
+        Tile 크기와 Warp 수가 그 예입니다.
+        <code>@triton.autotune</code>은 Config 목록과 Key라고 부르는 인자 이름 목록을 받습니다(<a href="https://triton-lang.org/main/python-api/generated/triton.autotune.html" target="_blank" rel="noopener noreferrer">triton.autotune</a>).
+        Autotuner가 처음 보는 Key 값으로 호출이 오면 Config들의 시간을 재고 가장 빠른 것을 남깁니다.
+        Config는 먼저 Pruning될 수 있습니다.
+        전에 본 Key는 저장된 승자를 재사용합니다.</p>
+
+        <p>Autotuning과 Compile은 서로 다른 Cache입니다.
+        새 Key는 Benchmark를 시작합니다.
+        새 Specialization은 Compile을 시작합니다.
+        아직 Compile되지 않은 Config를 Benchmark하면 둘 다 일어납니다.</p>
+
+        <p>Cache Key에는 이름을 준 인자보다 많은 것이 들어갑니다.
+        Triton 3.9.0의 Autotuner는 dtype이 있는 모든 인자의 dtype도 덧붙입니다.
+        Tensor에는 dtype이 있고 <code>None</code>에는 없습니다.
+        그래서 시작할 때 <code>None</code>을 넘기고 Serving 중에 Tensor를 넘기면 Key가 둘이 됩니다.
+        그림에서 <code>len</code>은 Key에 이름을 준 인자이고 <code>opt</code>는 dtype이 Key에 들어가는 선택적 Tensor 인자입니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 286" role="img" aria-labelledby="ncg3-t ncg3-d" class="figure-svg"><title id="ncg3-t">Key별 Kernel Autotuning</title><desc id="ncg3-d">Key K1으로 온 첫 호출은 Config 3개를 Benchmark하고 가장 빠른 것을 K1에 저장합니다. 나중에 새 Key K2로 온 호출은 Cache에 없어서 다시 Benchmark합니다.</desc><defs><marker id="ncg3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="ncg3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="m6.026 12.342 3-9 .948.316-3 9ZM4.647 4.646l.707.708L2.707 8l2.647 2.646-.707.708L1.293 8ZM13.293 8l-2.647-2.646.708-.708L14.707 8l-3.353 3.354-.708-.708Z"/></symbol><symbol id="ncg3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 2a6 6 0 0 0-3.213 11.068l-.536.845a7 7 0 1 1 7.498-.001l-.536-.844A6 6 0 0 0 8 2M6.5 8a1.5 1.5 0 0 1 2.995-.117l2.982.799-.259.966-2.981-.799A1.5 1.5 0 0 1 6.5 8M8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="ncg3-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M14 11c0 1.007-.875 1.755-1.904 2.223C11.022 13.711 9.573 14 8 14s-3.022-.289-4.096-.777C2.875 12.755 2 12.007 2 11V5c0-1.007.875-1.755 1.904-2.223C4.978 2.289 6.427 2 8 2s3.022.289 4.096.777C13.125 3.245 14 3.993 14 5ZM4.318 3.687C3.356 4.125 3 4.626 3 5s.356.875 1.318 1.313C5.234 6.729 6.536 7 8 7s2.766-.271 3.682-.687C12.644 5.875 13 5.374 13 5s-.356-.875-1.318-1.313C10.766 3.271 9.464 3 8 3s-2.766.271-3.682.687M13 9.698c-.271.202-.58.378-.904.525C11.022 10.711 9.573 11 8 11s-3.022-.289-4.096-.777A5 5 0 0 1 3 9.698V11c0 .374.356.875 1.318 1.313C5.234 12.729 6.536 13 8 13s2.766-.271 3.682-.687C12.644 11.875 13 11.374 13 11Zm0-3c-.271.202-.58.378-.904.525C11.022 7.711 9.573 8 8 8s-3.022-.289-4.096-.777A5 5 0 0 1 3 6.698V8c0 .374.356.875 1.318 1.313C5.234 9.729 6.536 10 8 10s2.766-.271 3.682-.687C12.644 8.875 13 8.374 13 8Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="20" y="20" width="250" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="20" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i0" x="25" y="25" width="16" height="16"/><text x="54" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Kernel 호출</text><rect x="290" y="20" width="220" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="290" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i1" x="295" y="25" width="16" height="16"/><text x="324" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Benchmark</text><rect x="530" y="20" width="210" height="250" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="530" y="20" width="26" height="26" fill="#326ce5"/><use href="#ncg3-i2" x="535" y="25" width="16" height="16"/><text x="564" y="38" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Autotune Cache</text><g data-s="1"><rect x="40" y="70" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="92" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">첫 호출</text><text x="52" y="112" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1: len=1024, opt=None</text><path d="M254 96 H300" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="1:100"/><g data-badge="1"><circle cx="116.4" cy="88" r="9" fill="#5b2a86"/><text x="116.4" y="92" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="306" y="62" font-size="12" fill="#7d5fa3" text-anchor="start">Kernel 시간 (짧을수록 빠름)</text><text x="306" y="91" font-size="12" fill="#3a3340" text-anchor="start">Config 1</text><rect x="370" y="78" width="100.3" height="18" fill="#ef99ad"/><text x="306" y="125" font-size="12" fill="#3a3340" text-anchor="start">Config 2</text><rect x="370" y="112" width="62.9" height="18" fill="#7266bc"/><text x="306" y="159" font-size="12" fill="#3a3340" text-anchor="start">Config 3</text><rect x="370" y="146" width="127.5" height="18" fill="#ef99ad"/><text x="306" y="196" font-size="12" fill="#7d5fa3" text-anchor="start">Config마다 시간 측정</text><g data-badge="2"><circle cx="444.0" cy="192" r="9" fill="#5b2a86"/><text x="444.0" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><text x="438.9" y="126" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">가장 빠름</text></g><g data-s="3"><path d="M500 112 C 516 112, 524 96, 540 96" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="3:100"/><rect x="546" y="74" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="92" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K1</text><text x="556" y="110" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ Config 2</text><text x="546" y="140" font-size="12" fill="#7d5fa3" text-anchor="start">이후 K1 호출은 재사용</text><g data-badge="3"><circle cx="698.6" cy="136" r="9" fill="#5b2a86"/><text x="698.6" y="140" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><rect x="40" y="166" width="210" height="52" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="52" y="188" font-size="12.5" fill="#3a3340" text-anchor="start" font-weight="600">새 Key로 호출</text><text x="52" y="208" font-size="12" fill="#7d5fa3" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2: len=1024, opt=fp16</text><path d="M254 192 C 276 192, 280 222, 300 222" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:100"/><path d="M470 222 C 520 222, 524 196, 540 196" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ncg3-a)" data-draw="4:600"/><rect x="546" y="174" width="180" height="44" fill="#faf7fd" stroke="#ece3f7" stroke-width="1.2"/><text x="556" y="192" font-size="12" fill="#3a3340" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">K2</text><text x="556" y="210" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">→ 별도 승자</text><text x="306" y="226" font-size="12" fill="#7266bc" text-anchor="start" font-weight="600">K2용 Benchmark 다시</text><g data-badge="4"><circle cx="159.60000000000002" cy="184" r="9" fill="#5b2a86"/><text x="159.60000000000002" y="188" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>첫 호출이 Key K1으로 들어옵니다.</span></li><li><span>Autotuner가 Config마다 Kernel을 실행하고 시간을 잽니다.</span></li><li><span>가장 빠른 Config가 K1에 저장됩니다.<br>이후 K1 호출은 이를 재사용합니다.</span></li><li><span>다른 Key K2로 온 호출은 Cache에 없습니다.<br>Autotuner는 Config를 다시 Benchmark하고 승자를 K2에 저장합니다.</span></li></ol>
+<figcaption>Triton은 Key마다 한 번 Config를 Benchmark하고 승자를 재사용한다</figcaption>
+</figure>
+
+        <h3 id="key-example">시작 뒤에 바뀐 Key<a class="anchor" href="#key-example" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>SGLang Issue #51628에서 A10G 한 장과 Nemotron-H-4B로 이를 재현했습니다.</p>
+
+        <ul>
+          <li>시작
+            <ul>
+              <li><code>_chunk_scan_fwd_kernel</code>의 첫 Autotune이 Ready 전에 Config 18개로 돌았습니다.</li>
+              <li>그 호출에서는 선택적 Pointer 세 개가 <code>None</code>이었습니다.</li>
+            </ul>
+          </li>
+          <li>첫 Burst
+            <ul>
+              <li>Serving은 같은 Pointer에 Tensor를 넘겼습니다.</li>
+              <li>Key가 바뀌었고 Ready 뒤에 두 번째 Autotune이 돌았습니다.</li>
+            </ul>
+          </li>
+          <li>영향
+            <ul>
+              <li>기본 Flag에서 Ready 뒤 Mamba2 Compile 53회.</li>
+              <li>첫 Burst TTFT p99 83.0 s.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>L4와 다른 Model에서는 같은 검사로 아무것도 나오지 않았습니다.
+        Prefill CUDA Graph Capture가 시작할 때 Kernel을 Compile해 두었기 때문입니다.
+        NemotronH는 이 Capture를 끕니다.</p>
+
+        <h2 id="startup">시작 시간과 첫 Burst<a class="anchor" href="#startup" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="precompile">Precompile<a class="anchor" href="#precompile" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Workload가 고정되고 Cache가 비어 있다면 Compile과 Autotune 작업은 사라지지 않습니다.
+        옮길 수 있을 뿐입니다.
+        Ready 전에 하면 시작이 길어집니다.
+        Ready 뒤에 하면 첫 요청들이 기다립니다.
+        시작 시간과 첫 Burst Latency가 이 두 쪽을 잽니다.</p>
+
+        <p>SGLang PR #51984는 Model Load 뒤에 Mamba2 Prefill Layout을 훑어 미리 Compile합니다.
+        같은 A10G 구성과 Chunked Prefill 2048로 측정했습니다.
+        TTFT는 첫 출력 Token까지의 시간이고 p99는 요청의 99 Percent가 그 아래에 드는 값입니다.
+        ITL은 두 출력 Token 사이의 간격입니다.</p>
+
+        <ul>
+          <li>Ready 뒤 Mamba2 Compile
+            <ul>
+              <li>48 → 0 감소</li>
+            </ul>
+          </li>
+          <li>첫 Burst TTFT p99
+            <ul>
+              <li>76.3 s → 42.1 s 감소</li>
+            </ul>
+          </li>
+          <li>Launch부터 Ready까지
+            <ul>
+              <li>155.0 s → 172.3 s 증가</li>
+            </ul>
+          </li>
+          <li>동시성 16의 ITL
+            <ul>
+              <li>23.38 ms → 23.37 ms</li>
+            </ul>
+          </li>
+        </ul>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 156" role="img" aria-labelledby="ncg4-t ncg4-d" class="figure-svg"><title id="ncg4-t">Precompile 유무에 따른 시작 시간과 첫 Burst TTFT p99</title><desc id="ncg4-d">A10G 한 장과 Nemotron-H-4B. Launch부터 Ready까지는 main의 155.0 s에서 Precompile PR의 172.3 s로 늘었습니다. 첫 Burst TTFT p99는 76.3 s에서 42.1 s로 줄었습니다.</desc><defs><marker id="ncg4-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ncg4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="20" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Launch부터 Ready까지</text><text x="112" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="120" y="54" width="186.0" height="24" fill="#ef99ad"/><text x="312.0" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">155.0 s</text><text x="112" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="120" y="98" width="206.76000000000002" height="24" fill="#7266bc"/><text x="332.76" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">172.3 s</text><path d="M120 46 V142" stroke="#7d5fa3" stroke-width="1.2"/><text x="410" y="30" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">첫 Burst TTFT p99</text><text x="502" y="71" font-size="12.5" fill="#3a3340" text-anchor="end">main</text><rect x="510" y="54" width="91.55999999999999" height="24" fill="#ef99ad"/><text x="607.56" y="71" font-size="12.5" fill="#3a3340" text-anchor="start">76.3 s</text><text x="502" y="115" font-size="12.5" fill="#3a3340" text-anchor="end">precompile</text><rect x="510" y="98" width="50.52" height="24" fill="#7266bc"/><text x="566.52" y="115" font-size="12.5" fill="#3a3340" text-anchor="start">42.1 s</text><path d="M510 46 V142" stroke="#7d5fa3" stroke-width="1.2"/></g></svg>
+<figcaption>A10G 한 장과 Chunked Prefill 2048에서 본 SGLang PR #51984: 시작은 17.3 s 늘었고 첫 Burst TTFT p99는 76.3 s에서 42.1 s로 줄었다</figcaption>
+</figure>
+
+        <h3 id="ready">Serving 준비 완료<a class="anchor" href="#ready" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Compile이 끝나기 전에 통과하는 Readiness 검사는 실제 Traffic을 느린 경로로 보냅니다.
+        <a href="warmup.html">Warmup</a> 글은 JVM Service에서 생기는 같은 틈을 다룹니다.
+        <a href="ttft-throughput.html">TTFT</a> 글은 첫 Burst가 겪는 Latency를 정의합니다.</p>
+
+        <h3 id="warmup-side">긴 Warmup의 부작용<a class="anchor" href="#warmup-side" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Compile은 다른 Thread에도 필요한 CPU 시간을 씁니다.
+        LeRobot에서는 <code>torch.compile</code>이 Warmup하는 동안 이미 Robot Rollout Loop가 돕니다.
+        LeRobot PR #4293에서는 Compile을 흉내 낸 부하가 Camera 읽기 Thread를 굶겼습니다.
+        Camera Reader는 최신 Frame이 500 ms보다 오래돼서 <code>TimeoutError</code>를 냈습니다.
+        PR은 Warmup 중 이 Timeout을 재시도합니다.
+        Review에서 이 재시도에 상한이 없다는 것을 찾았습니다: Compile 전에 멈춘 Camera에서 8 s 동안 읽기 시도가 240번 나왔습니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/sglang-mamba2-serving-compile-repro.html">두 번째 Autotune을 첫 Burst로 미룬 채 A10G에서 Serving 중 Compile된 SGLang Mamba2 Kernel</a></li>
+          <li><a href="../open-source/sglang-mamba2-precompile-a10g.html">A10G에서 SGLang Mamba2 Kernel 사전 Compile로 첫 Burst의 TTFT p99가 76.3s에서 42.1s로 줄고 기동 시간이 17.3s 늘어난 결과</a></li>
+          <li><a href="../open-source/pytorch-grouped-mm-cudagraph-group-count.html">PyTorch Grouped GEMM의 CUDA Graph 판정이 놓친 cuBLASLt Group 한도와 Cache Key를 Review 뒤 모두 추가</a></li>
+          <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">Hardware 없이 재현한 LeRobot Compile Warmup 중 Camera Timeout과 수정에서 찾은 무한 재시도</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=042323b68f"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+<script src="../../assets/figplay.js?v=f9b8c34258"></script>
+</body>
+</html>
