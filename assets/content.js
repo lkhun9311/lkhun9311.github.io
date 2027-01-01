@@ -532,7 +532,7 @@
         },
         {
           title: "Testing that a preempted Kueue RayJob is unsuspended on its readmitted slice",
-          title_ko: "선점된 Kueue RayJob이 다시 승인된 Slice에서 Suspend가 풀리는지 확인하는 Test",
+          title_ko: "Kueue RayJob 재승인 뒤 Suspend 해제 Test",
           title_ja: "PreemptされたKueue RayJobが再承認されたSliceでSuspend解除されることを確かめるTest",
           url: "open-source/kueue-rayjob-partial-readmission-tests.html",
           source: "oss", sourceLabel: "Open Source", project: "Kubernetes SIGs",
@@ -545,7 +545,7 @@
         },
         {
           title: "vLLM clears stale R-SWA block IDs and fences pending stores before reuse",
-          title_ko: "vLLM은 무효한 R-SWA Block ID를 초기화하고 재사용 전에 Pending Store를 Fencing한다",
+          title_ko: "vLLM R-SWA Offload의 무효 Block ID 재사용 차단",
           title_ja: "vLLMで無効なR-SWAのBlock IDを初期化して再利用前にPending StoreをFencingする",
           url: "open-source/vllm-offload-rswa-stale-ids-fence.html",
           source: "oss", sourceLabel: "Open Source", project: "vLLM",
@@ -558,7 +558,7 @@
         },
         {
           title: "Non-blocking stdout cuts llm-d EPP timeouts from 876 to zero in testing",
-          title_ko: "llm-d Test에서 Non-blocking stdout으로 EPP의 Timeout을 876건에서 0건으로 줄였다",
+          title_ko: "Non-blocking stdout으로 llm-d EPP의 Timeout 제거",
           title_ja: "llm-dのTestでNon-blocking stdoutによりEPPのTimeoutを876件から0件に減らした",
           url: "open-source/llm-d-router-nonblocking-stdout-logs.html",
           source: "oss", sourceLabel: "Open Source", project: "llm-d",
@@ -571,7 +571,7 @@
         },
         {
           title: "Per-worker counter slots clear stale request counts on worker respawn in inference-perf",
-          title_ko: "inference-perf는 Worker별 Counter Slot으로 재생성 시 잘못 남은 요청 수를 바로잡는다",
+          title_ko: "Worker 재생성 뒤 틀어지던 inference-perf 요청 수",
           title_ja: "inference-perfではWorkerごとのCounter Slotで再生成時に残った誤ったRequest数を正す",
           url: "open-source/inference-perf-worker-death-counters.html",
           source: "oss", sourceLabel: "Open Source", project: "Kubernetes SIGs",
@@ -1207,7 +1207,7 @@
         },
         {
           title: "A GPU experiment harness that rejected all non-preview runs because 4 validity gates were missing",
-          title_ko: "유효성 Gate 4개가 빠져 Preview가 아닌 모든 실행을 거절한 GPU 실험 Harness",
+          title_ko: "모든 실행을 거절한 GPU 실험 Harness의 Gate 4개",
           title_ja: "有効性Gate 4つの欠落によってPreview以外のすべての実行を拒否したGPU実験Harness",
           url: "writing/refusal-paths-exercised-for-real.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1387,7 +1387,7 @@
         },
         {
           title: "A benchmark harness that could not reuse connections because it left 429 response bodies unread",
-          title_ko: "429 Body를 읽지 않아 Connection을 재사용하지 못한 Benchmark Harness",
+          title_ko: "429 Body를 읽지 않아 끊긴 Benchmark Connection 재사용",
           title_ja: "429応答のBodyを読み取らずConnectionを再利用できなかったBenchmark Harness",
           url: "writing/every-rejection-opened-a-new-connection.html",
           source: "side", sourceLabel: "Personal Project",
@@ -1411,7 +1411,7 @@
         },
         {
           title: "Meeting the TTFT target up to 2.31 req/s on a shared GPU by separating engines with time-slicing",
-          title_ko: "Engine을 Time-slicing으로 나눠 2.31req/s까지 TTFT 목표를 지킨 GPU 공유",
+          title_ko: "Time-slicing GPU 공유의 TTFT 한계 2.31req/s",
           title_ja: "Time-slicingでEngineを分離して2.31req/sまでTTFT目標を達成したGPU共有構成",
           url: "writing/the-ladder-that-could-not-be-climbed.html",
           homeRank: 2,
@@ -1460,7 +1460,7 @@
         */
         {
           title: "False premises in a migration document found by breaking old versions on purpose",
-          title_ko: "옛 Version을 직접 깨뜨려 보고 찾은 이관 문서의 잘못된 전제",
+          title_ko: "이관 문서의 잘못된 전제",
           title_ja: "旧Versionを実際に動かして障害を起こすことで発見した移行文書の誤った前提",
           url: "writing/three-documents-on-a-false-premise.html",
           source: "company", sourceLabel: "Company Work",
@@ -1580,7 +1580,7 @@
         */
         {
           title: "Restoring a volume creation dialog that would not open by cutting prefetch and pausing polling",
-          title_ko: "Prefetch를 줄이고 Polling을 멈춰 다시 열리게 된 Volume 생성 Modal",
+          title_ko: "열리지 않던 Volume 생성 Modal의 Prefetch와 Polling 정리",
           title_ja: "Prefetchを減らしPollingを止めて再び開くようになったVolume作成Modal",
           url: "writing/slow-screens-6-polling-pileup.html",
           source: "company", sourceLabel: "Company Work",
@@ -1593,7 +1593,7 @@
         /* unlisted 2026-11-23: slow-screens-4-client-per-loop
         {
           title: "Cutting Keystone authentications on a monitoring screen load from one per project to one per request",
-          title_ko: "Client를 반복문 밖에서 만들어 Project마다 하던 인증이 요청당 1회가 된 Monitoring 화면",
+          title_ko: "Monitoring 화면의 Project별 반복 인증 제거",
           title_ja: "ClientをLoopの外で作りProjectごとの認証がRequestあたり1回になったMonitoring画面",
           url: "writing/slow-screens-4-client-per-loop.html",
           source: "company", sourceLabel: "Company Work",
@@ -1606,7 +1606,7 @@
         */
         {
           title: "Cutting role lookup latency from 1,409ms to 250ms by eliminating repeated Keystone lookups",
-          title_ko: "Keystone 반복 조회를 없애 1,409ms에서 250ms로 줄어든 Role 조회",
+          title_ko: "Role 조회의 Keystone 반복 호출 제거",
           title_ja: "Keystoneへの繰り返し問い合わせをなくして1,409msから250msになったRole取得時間",
           url: "writing/slow-screens-3-role-lookup.html",
           source: "company", sourceLabel: "Company Work",
@@ -1618,7 +1618,7 @@
         },
         {
           title: "Cutting instance lookup time from 54s to 1s by cleaning up soft-deleted rows and swap",
-          title_ko: "Soft Delete 행과 Swap을 정리해 54s에서 1s가 된 Instance 조회",
+          title_ko: "Instance 조회의 54s 지연 제거",
           title_ja: "Soft Deleteされた行とSwapの整理によって54秒から1秒になったInstance取得時間",
           url: "writing/slow-screens-2-instance-list.html",
           source: "company", sourceLabel: "Company Work",
@@ -1629,9 +1629,9 @@
           tags: ["IaaS", "Backend", "Performance"]
         },
         {
-          title: "Eliminating timeouts when listing volumes by comparing six configurations",
+          title: "Removing timeouts from the volume list",
           title_ko: "Volume 목록의 Timeout 제거",
-          title_ja: "6つの構成を比較して解消したVolume一覧取得時のTimeout",
+          title_ja: "Volume一覧のTimeout解消",
           url: "writing/slow-screens-1-volume-list.html",
           homeRank: 5,
           source: "company", sourceLabel: "Company Work",
