@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JIT Compilation | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/jit-compilation.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/jit-compilation.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/jit-compilation.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/jit-compilation.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/jit-compilation.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="実行中によく使うCodeを機械語に変える方式。最初の数回の実行が遅い理由です。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="JIT Compilation" />
+  <meta property="og:description" content="実行中によく使うCodeを機械語に変える方式。最初の数回の実行が遅い理由です。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/jit-compilation.html", "ko": "../../ko/notes/jit-compilation.html", "ja": "jit-compilation.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>JIT Compilation</h1>
+        <p class="article-date notranslate">2027年 01月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="jit-compilation"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a>
+              <ul>
+                <li><a href="#problem" title="JITが解く問題">JITが解く問題</a></li>
+              </ul>
+            </li>
+            <li><a href="#how" title="JITの動作の順序">JITの動作の順序</a>
+              <ul>
+                <li><a href="#hot" title="よく実行されるCodeの見つけ方">よく実行されるCodeの見つけ方</a></li>
+                <li><a href="#example" title="計算の例">計算の例</a></li>
+              </ul>
+            </li>
+            <li><a href="#slow-start" title="最初のRequestが遅い理由">最初のRequestが遅い理由</a></li>
+            <li><a href="#where" title="JITを使う場所">JITを使う場所</a>
+              <ul>
+                <li><a href="#jvm" title="JavaのJVM">JavaのJVM</a></li>
+                <li><a href="#gpu" title="PyTorchのtorch.compile">PyTorchのtorch.compile</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="よくある混同">よくある混同</a></li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="このSectionへのLink">#</a></h2>
+        <p><strong>JIT CompilationはProgramの実行中によく実行されるCodeを機械語に変える方式です。</strong><br>JITはJust-In-Timeの略で「必要なちょうどそのとき」という意味です。<br>Compileは人が書いたCodeを機械がそのまま実行できる形に翻訳することです。</p>
+        <h3 id="problem">JITが解く問題</h3>
+        <p>CPUが実行できるのは機械語だけです。<br>機械語はCPUへの命令を数で書いたものです。<br>人が書いたCodeを機械語につなぐ方法は大きく2つありそれぞれに弱点があります。</p>
+        <ul>
+          <li>Interpreter
+            <ul>
+              <li>Codeを1行ずつ読みながらその場で実行するProgram</li>
+              <li>すぐに始まるが同じ行も実行のたびに読み直すため遅い</li>
+            </ul>
+          </li>
+          <li>AOT(Ahead-Of-Time) Compile
+            <ul>
+              <li>実行の前に全体を翻訳</li>
+              <li>実行は速いが始める前に翻訳を待つ</li>
+            </ul>
+          </li>
+        </ul>
+        <p>JITは2つを組み合わせます。<br>最初はInterpreterですぐに始めよく使う部分だけを実行中に翻訳します。</p>
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="0 6 760 302" role="img" aria-labelledby="jit1-t" class="figure-svg"><title id="jit1-t">Codeを実行する3つの方法</title><defs><marker id="jit1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker></defs><g font-family="Inter, sans-serif"><line x1="300" y1="14" x2="300" y2="262" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><text x="306" y="24" font-size="12" fill="#7d5fa3" font-weight="400" text-anchor="start">Programの開始</text><g data-s="1"><text x="36" y="60.5" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="start">Interpreter</text></g><g data-badge="1"><circle cx="16" cy="56" r="10" fill="#5b2a86"/><text x="16" y="60.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">1</text></g><g data-s="1" data-wipe="1:0:320"><rect x="300" y="42" width="80" height="28" rx="3" fill="#ef99ad"/><text x="340" y="60.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">1</text></g><g data-s="1" data-wipe="1:344:320"><rect x="386" y="42" width="80" height="28" rx="3" fill="#ef99ad"/><text x="426" y="60.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">2</text></g><g data-s="1" data-wipe="1:688:320"><rect x="472" y="42" width="80" height="28" rx="3" fill="#ef99ad"/><text x="512" y="60.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">3</text></g><g data-s="1" data-wipe="1:1032:320"><rect x="558" y="42" width="80" height="28" rx="3" fill="#ef99ad"/><text x="598" y="60.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">4</text></g><g data-s="1" data-wipe="1:1376:320"><rect x="644" y="42" width="80" height="28" rx="3" fill="#ef99ad"/><text x="684" y="60.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">5</text></g><g data-s="2"><text x="36" y="130.5" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="start">AOT Compile</text></g><g data-badge="2"><circle cx="16" cy="126" r="10" fill="#5b2a86"/><text x="16" y="130.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">2</text></g><g data-s="2" data-wipe="2:0:496"><rect x="170" y="112" width="124" height="28" rx="3" fill="#efdcae"/><text x="232" y="130.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">Compile</text></g><g data-s="2" data-wipe="2:520:96"><rect x="300" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="312" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">1</text></g><g data-s="2" data-wipe="2:640:96"><rect x="330" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="342" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">2</text></g><g data-s="2" data-wipe="2:760:96"><rect x="360" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="372" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">3</text></g><g data-s="2" data-wipe="2:880:96"><rect x="390" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="402" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">4</text></g><g data-s="2" data-wipe="2:1000:96"><rect x="420" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="432" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">5</text></g><g data-s="2" data-wipe="2:1120:96"><rect x="450" y="112" width="24" height="28" rx="3" fill="#7266bc"/><text x="462" y="130.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">6</text></g><g data-s="3"><text x="36" y="200.5" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="start">JIT Compile</text></g><g data-badge="3"><circle cx="16" cy="196" r="10" fill="#5b2a86"/><text x="16" y="200.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">3</text></g><g data-s="3" data-wipe="3:0:320"><rect x="300" y="182" width="80" height="28" rx="3" fill="#ef99ad"/><text x="340" y="200.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">1</text></g><g data-s="3" data-wipe="3:344:320"><rect x="386" y="182" width="80" height="28" rx="3" fill="#ef99ad"/><text x="426" y="200.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">2</text></g><g data-s="3" data-wipe="3:344:320"><rect x="386" y="216" width="80" height="28" rx="3" fill="#efdcae"/><text x="426" y="234.5" font-size="12" fill="#3a3340" font-weight="600" text-anchor="middle">Compile</text></g><g data-s="3" data-wipe="3:688:96"><rect x="472" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="484" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">3</text></g><g data-s="3" data-wipe="3:808:96"><rect x="502" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="514" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">4</text></g><g data-s="3" data-wipe="3:928:96"><rect x="532" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="544" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">5</text></g><g data-s="3" data-wipe="3:1048:96"><rect x="562" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="574" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">6</text></g><g data-s="3" data-wipe="3:1168:96"><rect x="592" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="604" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">7</text></g><g data-s="3" data-wipe="3:1288:96"><rect x="622" y="182" width="24" height="28" rx="3" fill="#7266bc"/><text x="634" y="200.5" font-size="12" fill="#fff" font-weight="600" text-anchor="middle">8</text></g><path d="M300 262 H736" fill="none" stroke="#7266bc" stroke-width="1.5" marker-end="url(#jit1-a)"/><text x="740" y="280" font-size="12" fill="#7d5fa3" font-weight="400" text-anchor="end">時間</text><rect x="16" y="290" width="14" height="14" rx="2" fill="#ef99ad"/><text x="37" y="301.5" font-size="12.5" fill="#3a3340" font-weight="400" text-anchor="start">Interpreterで実行</text><rect x="206" y="290" width="14" height="14" rx="2" fill="#7266bc"/><text x="227" y="301.5" font-size="12.5" fill="#3a3340" font-weight="400" text-anchor="start">機械語で実行</text><rect x="396" y="290" width="14" height="14" rx="2" fill="#efdcae"/><text x="417" y="301.5" font-size="12.5" fill="#3a3340" font-weight="400" text-anchor="start">機械語に変える作業</text></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>Interpreterはすぐに始まります。<br>その代わり5回とも同じ時間がかかります。</span></li><li><span>AOTは始める前に全体を翻訳します。<br>始めた後は毎回速くなります。</span></li><li><span>JITはすぐに始まり最初の2回は遅くなります。<br>その間に裏で翻訳し3回目の実行から速くなります。</span></li></ol>
+          <figcaption>Codeを実行する3つの方法</figcaption>
+        </figure>
+        <p>図1の数字は何回目の実行かを示します。<br>棒の長さは説明のための例です。</p>
+        <h2 id="how">JITの動作の順序<a class="anchor" href="#how" aria-label="このSectionへのLink">#</a></h2>
+        <h3 id="hot">よく実行されるCodeの見つけ方</h3>
+        <p>すべてのCodeを翻訳すると翻訳の時間が無駄になります。<br>1回だけ実行するCodeは翻訳の間に終わっていることもあります。<br>そこでJITは実行回数を数えよく実行される部分だけを選びます。<br>この部分をHot Codeと呼びます。</p>
+        <figure class="diagram fig-play fp-trail">
+          <svg viewBox="0 4 760 232" role="img" aria-labelledby="jit2-t" class="figure-svg"><title id="jit2-t">1つのMethodが機械語に変わる過程</title><defs><marker id="jit2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker></defs><g font-family="Inter, sans-serif"><g data-s="1"><rect x="16" y="96" width="140" height="58" rx="8" fill="#ffffff" stroke="#7266bc" stroke-width="1.5"/><text x="86" y="120" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="middle">Method呼び出し</text><text x="86" y="139" font-size="12" fill="#6b6475" font-weight="400" text-anchor="middle">同じ処理の繰り返し</text></g><path data-s="1" data-draw="1:200:500" d="M156 110 C 190 110, 180 51, 216 51" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#jit2-a)"/><g data-s="1" data-fade="1:600:250"><rect x="220" y="22" width="170" height="58" rx="8" fill="#ffffff" stroke="#7266bc" stroke-width="1.5"/><text x="305" y="46" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="middle">Interpreter</text><text x="305" y="65" font-size="12" fill="#6b6475" font-weight="400" text-anchor="middle">1行ずつ読んで実行</text></g><g data-badge="1"><circle cx="16" cy="86" r="10" fill="#5b2a86"/><text x="16" y="90.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">1</text></g><g data-s="2" data-fade="2:0:300"><rect x="250" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><rect x="268" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><rect x="286" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><rect x="304" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><rect x="322" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><rect x="340" y="92" width="14" height="10" rx="2" fill="#ef99ad"/><text x="305" y="121" font-size="12.5" fill="#8d364b" font-weight="600" text-anchor="middle">実行回数の増加</text></g><g data-badge="2"><circle cx="232" cy="97" r="10" fill="#5b2a86"/><text x="232" y="101.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">2</text></g><path data-s="3" data-draw="3:0:500" d="M390 51 H516" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#jit2-a)"/><g data-s="3" data-fade="3:300:250"><text x="453" y="40" font-size="12.5" fill="#4f3fa0" font-weight="600" text-anchor="middle">よく実行される</text></g><g data-s="3" data-fade="3:450:250"><rect x="520" y="22" width="200" height="58" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.5"/><text x="620" y="46" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="middle">JIT Compiler</text><text x="620" y="65" font-size="12" fill="#6b6475" font-weight="400" text-anchor="middle">機械語に翻訳</text></g><g data-badge="3"><circle cx="508" cy="20" r="10" fill="#5b2a86"/><text x="508" y="24.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">3</text></g><path data-s="4" data-draw="4:0:500" d="M620 80 V166" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#jit2-a)"/><g data-s="4" data-fade="4:450:250"><rect x="520" y="170" width="200" height="58" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.5"/><text x="620" y="194" font-size="13.5" fill="#3a3340" font-weight="700" text-anchor="middle">Code Cache</text><text x="620" y="213" font-size="12" fill="#6b6475" font-weight="400" text-anchor="middle">機械語の保管</text></g><g data-badge="4"><circle cx="508" cy="168" r="10" fill="#5b2a86"/><text x="508" y="172.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">4</text></g><path data-s="5" data-draw="5:0:500" d="M156 140 C 200 140, 200 199, 516 199" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#jit2-a)"/><g data-s="5" data-fade="5:300:250"><text x="338" y="221" font-size="12.5" fill="#4f3fa0" font-weight="600" text-anchor="middle">次の呼び出しは機械語をそのまま実行</text></g><g data-badge="5"><circle cx="178" cy="172" r="10" fill="#5b2a86"/><text x="178" y="176.5" font-size="13" fill="#fff" font-weight="700" text-anchor="middle">5</text></g></g></svg>
+          <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+          <ol class="fp-steps"><li><span>Methodは名前を付けてまとめたCodeです。<br>最初の呼び出しではInterpreterが1行ずつ読んで実行します。</span></li><li><span>実行のたびに回数を数えます。</span></li><li><span>回数が増えるとJIT Compilerに渡します。<br>JIT CompilerがこのMethodを機械語に翻訳します。</span></li><li><span>翻訳した機械語はCode CacheというMemory領域に保管します。</span></li><li><span>次の呼び出しはInterpreterを通らず保管した機械語をそのまま実行します。</span></li></ol>
+          <figcaption>1つのMethodが機械語に変わる過程</figcaption>
+        </figure>
+        <h3 id="example">計算の例</h3>
+        <p>数値は理解を助けるための例です。<br>あるMethodがInterpreterで10ms、機械語で1msかかるとします。<br>100回実行した後に機械語へ変わり全部で1,000回実行します。</p>
+        <table><caption>1,000回実行した全体の時間の例</caption><thead><tr><th>方法</th><th>計算</th><th>全体の時間</th></tr></thead><tbody><tr><td>Interpreterだけ</td><td>1,000 × 10ms</td><td>10,000ms</td></tr><tr><td>JITを使用</td><td>100 × 10ms + 900 × 1ms</td><td>1,900ms</td></tr></tbody></table>
+        <p>全体は5倍以上速くなりましたが最初の100回は1回も速くなっていません。<br>Serverならこの100回は先に来た利用者のRequestです。</p>
+        <h2 id="slow-start">最初のRequestが遅い理由<a class="anchor" href="#slow-start" aria-label="このSectionへのLink">#</a></h2>
+        <p>Serverを起動した直後には翻訳済みの機械語がありません。<br>そのため同じRequestでも最初は遅く時間がたつと速くなります。<br>この区間を<a href="warmup.html">Warm-up</a>と呼びます。</p>
+        <ul>
+          <li>負荷試験
+            <ul>
+              <li>最初の区間を混ぜると実際より遅い結果</li>
+              <li>2つの構成を比べるとき先に測った側が不利になる可能性</li>
+            </ul>
+          </li>
+          <li>再起動
+            <ul>
+              <li>Code CacheはProcessのMemoryにあるため止めると消失</li>
+              <li>起動し直すと最初から翻訳</li>
+            </ul>
+          </li>
+        </ul>
+        <h2 id="where">JITを使う場所<a class="anchor" href="#where" aria-label="このSectionへのLink">#</a></h2>
+        <h3 id="jvm">JavaのJVM</h3>
+        <p>JVM(Java Virtual Machine)はJavaのProgramを実行するProgramです。<br>JavaのCodeはまずBytecodeという中間の形になりJVMがこのBytecodeを実行します。<br>OracleのHotSpot JVMは標準の設定で<a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html" target="_blank" rel="noopener">よく実行されるMethodだけを機械語にCompileし残りはInterpreterで実行します</a>。<br>速く翻訳するCompilerとより良い機械語を作るCompilerを<a href="https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html" target="_blank" rel="noopener">段階的に組み合わせます</a>。</p>
+        <h3 id="gpu">PyTorchのtorch.compile</h3>
+        <p>PyTorchはAI Modelを作って実行するLibraryです。<br><code>torch.compile</code>はPyTorchのCodeを<a href="https://docs.pytorch.org/tutorials/intermediate/torch_compile_tutorial.html" target="_blank" rel="noopener">JITでCompileし最適化されたKernelに変えます</a>。<br>KernelはGPUで動く小さなProgramです。<br>最初の実行で翻訳するため最初のRequestが長く待つことがあります。<br>GPU側の詳しい内容は<a href="cuda-graphs-and-kernel-compilation.html">CUDA GraphとKernel Compile</a>にあります。</p>
+        <h2 id="confusions">よくある混同<a class="anchor" href="#confusions" aria-label="このSectionへのLink">#</a></h2>
+        <ul>
+          <li>「JITを使えば必ず速い」
+            <ul>
+              <li>短く終わるProgramは翻訳の効果が出る前に終わる可能性</li>
+            </ul>
+          </li>
+          <li>「JavaはCompileする言語なのでJITは不要」
+            <ul>
+              <li>先に行うCompileの結果は機械語ではなくBytecode</li>
+              <li>Bytecodeを機械語に変えるのがJITの役割</li>
+            </ul>
+          </li>
+          <li>「Code CacheもDataのCache」
+            <ul>
+              <li>入っているのは照会結果ではなく翻訳済みの機械語</li>
+            </ul>
+          </li>
+        </ul>
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="このSectionへのLink">#</a></h2>
+        <ul>
+          <li>JVMの温まり具合が負荷試験の条件に入るか: <a href="../writing/slow-screens-8-load-test-harness.html">結果Fileがなくても完了と報告していたJMeter Harness</a></li>
+          <li><code>torch.compile</code>が終わる前のCamera Timeout: <a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">Hardwareなしで再現したLeRobotのCompile Warmup中のCamera Timeoutと修正で見つけた無制限の再試行</a></li>
+          <li>Warm-up区間全体の説明: <a href="warmup.html">Warm-up</a></li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=f4b2436c8a"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+<script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
