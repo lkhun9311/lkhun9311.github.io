@@ -64,7 +64,9 @@ JOSA_CONS = ["Pool", "Console", "Plane", "Lock", "Connection", "Transaction", "T
              "Arm", "Swap", "Plugin", "Stub", "Baseline", "Mutation", "Polling", "Pooling"]
 JOSA_VOWEL = ["Cache", "Thread", "Backend", "Client", "Instance", "Harness", "Worker",
               "Executor", "Payload", "Loader", "Device", "Producer", "Monolith", "Cloud", "Pooler"]
-JOSA_BAD = ([(w, re.compile(r"(?<![A-Za-z])" + w + r"(를|는|가|와|로)(?![A-Za-z])"), "받침이 있으니 을·은·이·과·으로")
+# ㄹ 받침 뒤에는 「으로」가 아니라 「로」가 온다(풀로, 콘솔로).
+JOSA_RIEUL = {"Pool", "Console"}
+JOSA_BAD = ([(w, re.compile(r"(?<![A-Za-z])" + w + (r"(를|는|가|와)" if w in JOSA_RIEUL else r"(를|는|가|와|로)") + r"(?![A-Za-z])"), "받침이 있으니 을·은·이·과·으로")
              for w in JOSA_CONS] +
             # ⚠️ `이` 는 주격조사이기도 하고 **서술격조사 이다**의 앞머리이기도 하다.
             # 「Harness이고」·「Monolith이다」는 받침이 없어도 맞다. 뒤에 어미가 붙으면 건너뛴다.

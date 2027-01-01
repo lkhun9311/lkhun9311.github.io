@@ -10,7 +10,7 @@
      data-wipe    a bar is uncovered from left to right at an even speed, so its length reads as time
      data-fade    a label fades in where it stands
      data-zoom    a small mark grows from 94 percent while it fades in
-     data-pulse   an icon wobbles a little in place
+     data-pulse   an icon settles from 94 percent in place
      data-turn    an icon turns half a circle
      data-swap-on / data-swap-off  one icon fades in while another fades out (the -off part carries opacity="0")
    data-badge="k" shows a number badge only while step k plays, grows into place when the step starts, and every badge shows at rest.
@@ -23,7 +23,7 @@
   var DRAW_MS = 700;
   var FX = ["data-draw", "data-reveal", "data-wipe", "data-fade", "data-zoom", "data-pulse", "data-turn", "data-swap-on", "data-swap-off"];
   // A bar that stands for time moves at an even speed, and labels settle quickly (ChatGPT motion review, 2027-01-01).
-  var EASE = { "data-wipe": "linear", "data-fade": "cubic-bezier(0, 0, 0.2, 1)", "data-zoom": "cubic-bezier(0.22, 1, 0.36, 1)" };
+  var EASE = { "data-wipe": "linear", "data-fade": "cubic-bezier(0, 0, 0.2, 1)", "data-zoom": "cubic-bezier(0.22, 1, 0.36, 1)", "data-pulse": "cubic-bezier(0.22, 1, 0.36, 1)" };
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Reads "k:d" into a step and a delay.
@@ -98,13 +98,13 @@
           "data-wipe": [{ clipPath: "inset(-2px 100% -2px -2px)" }, { clipPath: "inset(-2px -2px -2px -2px)" }],
           "data-fade": [{ opacity: 0 }, { opacity: 1 }],
           "data-zoom": [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "scale(1)" }],
-          "data-pulse": [{ transform: "rotate(0deg)" }, { transform: "rotate(-9deg)", offset: 0.25 }, { transform: "rotate(7deg)", offset: 0.55 }, { transform: "rotate(-3deg)", offset: 0.8 }, { transform: "rotate(0deg)" }],
+          "data-pulse": [{ transform: "scale(0.94)" }, { transform: "scale(1)" }],
           "data-turn": [{ transform: "rotate(0deg)" }, { transform: "rotate(180deg)" }],
           "data-swap-on": [{ opacity: 0 }, { opacity: 1 }],
           "data-swap-off": [{ opacity: 1 }, { opacity: 0 }]
         }[f.kind];
         if (f.kind === "data-pulse" && el.tagName.toLowerCase() !== "use") {
-          // Only icons wobble.
+          // Only icons move.
           // A box, line or label marked for a pulse stays still (user request, 2026-12-25).
           var icons = el.querySelectorAll("use");
           for (var ii = 0; ii < icons.length; ii++) {
