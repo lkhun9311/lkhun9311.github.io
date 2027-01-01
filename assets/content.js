@@ -1425,7 +1425,7 @@
         },
         {
           title: "Why Did an Operator That Passed Every Test Crash on EKS?",
-          title_ko: "모든 Test를 통과한 Operator는 EKS에서 왜 비정상 종료되었을까?",
+          title_ko: "모든 Test를 통과한 Operator가 EKS에서 왜 비정상 종료되었을까?",
           title_ja: "すべてのTestに通った Operator はなぜ EKS で落ちたのか",
           url: "writing/the-dependency-only-the-tests-installed.html",
           source: "side", sourceLabel: "Personal Project",
