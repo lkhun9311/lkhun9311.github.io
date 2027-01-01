@@ -61,8 +61,10 @@ for path in sorted(glob.glob("writing/*.html") + glob.glob("notes/*.html")):
         if len(parts) != 4:
             continue
         checked += 1
-        height = float(parts[3])
-        width = float(parts[2])
+        # 여백을 잘라 낸 그림은 viewBox 가 0 에서 시작하지 않는다.
+        # 끝 좌표는 시작점에 폭과 높이를 더한 값이다.
+        height = float(parts[1]) + float(parts[3])
+        width = float(parts[0]) + float(parts[2])
         name = "%s#%s" % (path, (re.search(r'aria-labelledby="([^" ]+)', svg) or ["", "?"])[1])
 
         try:
