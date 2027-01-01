@@ -14,14 +14,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
   <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
   <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
-  <meta name="description" content="1 つのBase Modelで複数の LoRA Adapterを提供してそのAdapterを待つRequestを扱います。続いてData並列とTensor並列のRankを説明します。" />
+  <meta name="description" content="1 つの Base Model に載せた複数の LoRA Adapter を説明し続いて Data、Tensor、Pipeline Parallel を扱います。Memory の計算例と Rank が 1 つ失敗したときの影響も説明します。" />
   <meta property="og:type" content="article" />
   <meta property="og:locale" content="ja_JP" />
   <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:locale:alternate" content="ko_KR" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="LoRA と並列化" />
-  <meta property="og:description" content="1 つのBase Modelで複数の LoRA Adapterを提供してそのAdapterを待つRequestを扱います。続いてData並列とTensor並列のRankを説明します。" />
+  <meta property="og:description" content="1 つの Base Model に載せた複数の LoRA Adapter を説明し続いて Data、Tensor、Pipeline Parallel を扱います。Memory の計算例と Rank が 1 つ失敗したときの影響も説明します。" />
   <meta property="og:locale" content="ko_KR" />
   <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
 </head>
@@ -72,29 +72,115 @@
       <aside class="article-aside" data-aside="notes" data-slug="lora-and-parallelism"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#무엇">概要</a></li>
-            <li><a href="#lora">Base Model 1 つを共有する LoRA Adapter</a></li>
-            <li><a href="#병렬">Data Parallel と Tensor Parallel</a></li>
-            <li><a href="#오해">よくある誤解</a></li>
+          <ul class="toc-tree">
+            <li><a href="#무엇" title="概要">概要</a></li>
+            <li><a href="#lora" title="Base Model 1 つを共有する LoRA Adapter">Base Model 1 つを共有する LoRA Adapter</a>
+              <ul>
+                <li><a href="#lora-memory" title="1 つの Base Model と小さな Adapter">1 つの Base Model と小さな Adapter</a></li>
+                <li><a href="#lora-batch" title="Batch ごとの Adapter 数の上限">Batch ごとの Adapter 数の上限</a></li>
+                <li><a href="#lora-counts" title="Adapter ごとの待機数">Adapter ごとの待機数</a></li>
+              </ul>
+            </li>
+            <li><a href="#병렬" title="Data Parallel と Tensor Parallel と Pipeline Parallel">Data Parallel と Tensor Parallel と Pipeline Parallel</a>
+              <ul>
+                <li><a href="#parallel-kinds" title="GPU を増やして使う 3 つの方法">GPU を増やして使う 3 つの方法</a></li>
+                <li><a href="#layout" title="GPU 8 個での Replica と Shard の配置">GPU 8 個での Replica と Shard の配置</a></li>
+              </ul>
+            </li>
+            <li><a href="#memory" title="GPU あたりの Memory の計算例">GPU あたりの Memory の計算例</a>
+              <ul>
+                <li><a href="#memory-weights" title="Weight">Weight</a></li>
+                <li><a href="#memory-kv" title="KV Cache">KV Cache</a></li>
+                <li><a href="#memory-compare" title="配置ごとの比較">配置ごとの比較</a></li>
+              </ul>
+            </li>
+            <li><a href="#failure" title="1 つの Rank の障害">1 つの Rank の障害</a>
+              <ul>
+                <li><a href="#failure-replica" title="同じ Replica の中への影響">同じ Replica の中への影響</a></li>
+                <li><a href="#failure-others" title="ほかの Replica への影響">ほかの Replica への影響</a></li>
+                <li><a href="#failure-supervisor" title="監督 Process の役割">監督 Process の役割</a></li>
+              </ul>
+            </li>
+            <li><a href="#오해" title="よくある誤解">よくある誤解</a></li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
-
         <h2 id="무엇">概要<a class="anchor" href="#무엇" aria-label="この節へのLink">#</a></h2>
 
         <p class="term-oneline"><strong>LoRA に対応する Server は 1 つの Base Model と複数の小さな Adapter を同時に Memory に保持できます。並列化は Model と Request の処理を複数の GPU や Process にどう分けるかを決めます。</strong></p>
 
-        <p>推論 Server ではこれらの手法を利用して GPU Memory と演算能力をより効率的に使える場合があります。
-        LoRA を使う Serving Engine では同じ Base Model に対応する複数の Adapter がその Base Model の Weight を共有できます。
-        並列処理では複数の Worker が作業を分担します。各 Worker を識別する番号を Rank と呼びます。</p>
+        <p>どちらも推論 Server が GPU の Memory と演算をうまく使う助けになります。
+        LoRA は Fine-tuning した複数の派生 Model で 1 つの Base Model を共有します。
+        並列化は作業を複数の Worker に分けます。
+        Worker ごとに付く番号が Rank です。
+        この Note では両方を順に説明し Model の分け方によって Request に使える Memory がどれだけ残るかを計算します。</p>
+
+        <h2 id="lora">Base Model 1 つを共有する LoRA Adapter<a class="anchor" href="#lora" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="lora-memory">1 つの Base Model と小さな Adapter<a class="anchor" href="#lora-memory" aria-label="この節へのLink">#</a></h3>
+
+        <p>全体を Fine-tuning した Model を別に Serving するにはその Model の Weight 全体が必要です。
+        LoRA（Low-Rank Adaptation）は調整する Weight 行列ごとに Rank の低い小さな行列を 2 つ学習し Base Weight は固定したままにします。
+        Adapter の大きさは調整した Weight と LoRA Rank によって変わります。
+        通常は Model 全体より小さくなります。
+        そのため Server は Base Model を 1 回だけ Load しその横に複数の Adapter を置けます。</p>
+
+        <p>LoRA Rank はこの小さな行列の内側の大きさです。
+        Worker の番号である Rank とは関係がありません。</p>
+
+        <h3 id="lora-batch">Batch ごとの Adapter 数の上限<a class="anchor" href="#lora-batch" aria-label="この節へのLink">#</a></h3>
+
+        <p>LoRA を使う Request は使用する Adapter を指定します。
+        Server は 1 つの Batch で使える異なる Adapter の数を制限します。
+        vLLM ではこの値が <code>max_loras</code> です。
+        現在の Batch の上限を超える Request は次の Scheduling の順番を待ちます。</p>
 
         <figure class="diagram fig-play fp-trail">
-          <svg viewBox="-2 -2 788 230" role="img" aria-labelledby="nlp1-t nlp1-d" class="figure-svg"><title id="nlp1-t">1 つのBase Modelに載せた LoRA Adapter</title><desc id="nlp1-d">LoRA を使う各Requestは使用するAdapterを指定します。同じBatchで 1 つのBase ModelにAdapter A と B を使い C を使うRequestは待機します。</desc><defs><marker id="nlp1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nlp1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nlp1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nlp1-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nlp1-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nlp1-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nlp1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i3" viewBox="0 0 16 16"><path fill="#326ce5" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nlp1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i6" viewBox="0 0 16 16"><path fill="#a7adea" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nlp1-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="224" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nlp1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">推論Server</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">例: vLLM</tspan></text><rect x="14" y="40" width="756" height="170" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><path d="M18 40H40V66H14V44A4 4 0 0 1 18 40Z" fill="#326ce5"/><use href="#nlp1-i1" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">LoRA</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">Base Model 1 つとAdapter複数</tspan></text><g data-s="1"><g><use href="#nlp1-i3" x="72.0" y="96" width="36" height="36" data-pulse="1:200"/><text x="90" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Request</text><text x="90" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Adapterを指定</text></g><g data-badge="1"><circle cx="44.1" cy="144.2" r="9" fill="#5b2a86"/><text x="44.1" y="148.7" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M116 114 H 254" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:600"/><g><use href="#nlp1-i4" x="272.0" y="96" width="36" height="36" data-pulse="1:1100"/><text x="290" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Batch内のAdapter</text><rect x="258" y="154" width="28" height="18" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="272" y="167" font-size="12.5" fill="#4f5bd5" text-anchor="middle">A</text><rect x="294" y="154" width="28" height="18" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="308" y="167" font-size="12.5" fill="#4f5bd5" text-anchor="middle">B</text></g><path d="M316 114 H 454" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="1:1600"/><g><use href="#nlp1-i5" x="472.0" y="96" width="36" height="36" data-pulse="1:2100"/><text x="490" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Base Model</text><text x="490" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">1 回だけLoad</text></g><g><use href="#nlp1-i6" x="662.0" y="96" width="36" height="36" data-pulse="1:3000"/><text x="680" y="150" font-size="13" fill="#3a3340" text-anchor="middle">C のRequest</text><text x="680" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">待機したまま</text></g><path d="M290 90 C 300 62, 660 62, 676 88" fill="none" stroke="#8a8a8a" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:2500"/><text x="560" y="58" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Batch内のAdapter数が上限に到達</text></g></g></svg>
+          <svg viewBox="-2 -2 788 230" role="img" aria-labelledby="nlp1-t nlp1-d" class="figure-svg"><title id="nlp1-t">1 つのBase Modelに載せた LoRA Adapter</title><desc id="nlp1-d">LoRA を使う各Requestは使用するAdapterを指定します。同じBatchで 1 つのBase ModelにAdapter A と B を使い C を使うRequestは待機します。</desc><defs><marker id="nlp1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nlp1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nlp1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nlp1-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nlp1-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nlp1-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nlp1-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nlp1-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp1-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp1-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nlp1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i3" viewBox="0 0 16 16"><path fill="#326ce5" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nlp1-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp1-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp1-i6" viewBox="0 0 16 16"><path fill="#a7adea" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nlp1-i7" viewBox="0 0 16 16"><path fill="#3a3340" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="224" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nlp1-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">推論Server</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">例: vLLM</tspan></text><rect x="14" y="40" width="756" height="170" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><path d="M18 40H40V66H14V44A4 4 0 0 1 18 40Z" fill="#326ce5"/><use href="#nlp1-i1" x="19" y="45" width="16" height="16"/><text x="48" y="58" font-size="13" fill="#3a3340"><tspan font-weight="600">LoRA</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">Base Model 1 つとAdapter複数</tspan></text><g data-s="1"><g><use href="#nlp1-i3" x="72.0" y="96" width="36" height="36" data-pulse="1:200"/><text x="90" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Request</text><text x="90" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Adapterを指定</text></g><g data-badge="1"><circle cx="44.1" cy="144.2" r="9" fill="#5b2a86"/><text x="44.1" y="148.7" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M116 114 H 254" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:600"/><g><use href="#nlp1-i4" x="272.0" y="96" width="36" height="36" data-pulse="1:1100"/><text x="290" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Batch内のAdapter</text><rect x="258" y="154" width="28" height="18" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="272" y="167" font-size="12.5" fill="#4f5bd5" text-anchor="middle">A</text><rect x="294" y="154" width="28" height="18" rx="4" fill="#eef0fd" stroke="#4f5bd5" stroke-width="1.3"/><text x="308" y="167" font-size="12.5" fill="#4f5bd5" text-anchor="middle">B</text></g><path d="M316 114 H 454" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp1-b)" data-draw="1:1600"/><g><use href="#nlp1-i5" x="472.0" y="96" width="36" height="36" data-pulse="1:2100"/><text x="490" y="150" font-size="13" fill="#3a3340" text-anchor="middle">Base Model</text><text x="490" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">1 回だけLoad</text></g><g><use href="#nlp1-i6" x="662.0" y="96" width="36" height="36" data-pulse="1:3000"/><text x="680" y="150" font-size="13" fill="#3a3340" text-anchor="middle">C のRequest</text><text x="680" y="166" font-size="12.5" fill="#8a8a8a" text-anchor="middle">待機したまま</text></g><path d="M290 90 C 300 62, 660 62, 676 88" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nlp1-a)" data-draw="1:2500"/><text x="560" y="58" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Batch内のAdapter数が上限に到達</text></g></g></svg>
           <div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
           <ol class="fp-steps"><li><span>Request が使用する Adapter を指定します。Adapter A と B は対応する同じ Base Model で実行されます。この例では Batch が Adapter 数の上限に達しているので C を使う Request は待機したままです。</span></li></ol>
           <figcaption>1 つのBase Modelに載せた LoRA Adapter</figcaption>
         </figure>
+
+        <h3 id="lora-counts">Adapter ごとの待機数<a class="anchor" href="#lora-counts" aria-label="この節へのLink">#</a></h3>
+
+        <p>Server は Adapter ごとに実行中の Request 数と待機中の Request 数を報告できます。
+        Router はこの数とどの Server にどの Adapter が Load されているかを合わせて見ることができます。
+        そのためには数が正確でなければなりません。</p>
+
+        <p>llm-d-inference-sim は Adapter ごとに待機参照を持ちます。
+        Adapter の待機 Queue を通った Request だけが参照を 1 つ増やすのでそうした Request だけが 1 つ減らせます。
+        空いた Worker が直接受け取った Request はこの数を変えてはいけません。</p>
+
+        <h2 id="병렬">Data Parallel と Tensor Parallel と Pipeline Parallel<a class="anchor" href="#병렬" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="parallel-kinds">GPU を増やして使う 3 つの方法<a class="anchor" href="#parallel-kinds" aria-label="この節へのLink">#</a></h3>
+
+        <p><strong>Replica</strong> は Request に答えられる Model 1 組です。
+        <strong>Shard</strong> は Replica を分けたときに 1 つの GPU が持つ Weight の一部です。</p>
+
+        <ul>
+          <li><strong>Data Parallel（DP）</strong>は Replica を増やします。
+            <ul>
+              <li>Replica ごとに自分の分の Request を処理します。</li>
+              <li>Replica が増えると Throughput が上がることがあります。</li>
+              <li>1 つの Request が速くなるわけではありません。</li>
+            </ul>
+          </li>
+          <li><strong>Tensor Parallel（TP）</strong>は Layer の中の大きな Weight 行列を分けます。
+            <ul>
+              <li>GPU はすべての Layer を一緒に計算しながら部分結果をやり取りします。</li>
+              <li>やり取りが頻繁なので GPU 間の接続の速さが重要です。</li>
+            </ul>
+          </li>
+          <li><strong>Pipeline Parallel（PP）</strong>は GPU または GPU のまとまりごとに Stage と呼ぶ Layer の区間を割り当てます。
+            <ul>
+              <li>ある Stage の出力は次の Stage に渡ります。</li>
+              <li>1 回の Forward Pass の Stage は順番に動きます。Batch が複数あれば複数の Stage が同時に働けます。</li>
+            </ul>
+          </li>
+        </ul>
 
         <figure class="diagram fig-play fp-trail">
           <svg viewBox="-2 -2 788 268" role="img" aria-labelledby="nlp2-t nlp2-d" class="figure-svg"><title id="nlp2-t">Data並列とTensor並列</title><desc id="nlp2-d">左: Data並列の 2 つのRankがそれぞれModel全体を持ちます。右: 2 つの GPU がそれぞれ重みの一部を持って部分結果をやり取りします。</desc><defs><marker id="nlp2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nlp2-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nlp2-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="nlp2-i0" viewBox="0.0 0.0 96.0 96.0"><clipPath id="nlp2-i0-g31e21232314_0_33.0"><path d="m0 0l96.0 0l0 96.0l-96.0 0l0 -96.0z" clip-rule="nonzero"/></clipPath><g clip-path="url(#nlp2-i0-g31e21232314_0_33.0)"><path fill="#d9d9d9" d="m41.04961 80.271324l1.8897629 0l0 2.3307114l-1.8897629 0z" fill-rule="evenodd"/><path fill="#d9d9d9" d="m42.221855 81.45145l1.8897629 0l0 2.3307037l-1.8897629 0z" fill-rule="evenodd"/><g filter="url(#nlp2-i0-shadowFilter-g31e21232314_0_33.1)"><use xlink:href="#nlp2-i0-g31e21232314_0_33.1" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp2-i0-shadowFilter-g31e21232314_0_33.1" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp2-i0-g31e21232314_0_33.1"><path fill="#d9d9d9" d="m42.22417 28.470434l0 55.307083l-27.653543 -55.307083z" fill-rule="evenodd"/></g><g filter="url(#nlp2-i0-shadowFilter-g31e21232314_0_33.2)"><use xlink:href="#nlp2-i0-g31e21232314_0_33.2" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp2-i0-shadowFilter-g31e21232314_0_33.2" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp2-i0-g31e21232314_0_33.2"><path fill="#d9d9d9" d="m42.223038 83.77752l21.729656 0l18.653545 -70.385826l-25.574802 13.461943z" fill-rule="evenodd"/></g><g filter="url(#nlp2-i0-shadowFilter-g31e21232314_0_33.3)"><use xlink:href="#nlp2-i0-g31e21232314_0_33.3" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp2-i0-shadowFilter-g31e21232314_0_33.3" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp2-i0-g31e21232314_0_33.3"><path fill="#fdb515" d="m41.0477 27.293962l0 55.30709l-27.653542 -55.30709z" fill-rule="evenodd"/></g><g filter="url(#nlp2-i0-shadowFilter-g31e21232314_0_33.4)"><use xlink:href="#nlp2-i0-g31e21232314_0_33.4" transform="matrix(1.0 0.0 0.0 1.0 0.0 2.0)"/></g><defs><filter id="nlp2-i0-shadowFilter-g31e21232314_0_33.4" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="2.0" result="blur"/><feComponentTransfer in="blur" color-interpolation-filters="sRGB"><feFuncR type="linear" slope="0" intercept="0.0"/><feFuncG type="linear" slope="0" intercept="0.0"/><feFuncB type="linear" slope="0" intercept="0.0"/><feFuncA type="linear" slope="0.0" intercept="0"/></feComponentTransfer></filter></defs><g id="nlp2-i0-g31e21232314_0_33.4"><path fill="#30a2ff" d="m41.046566 82.60105l21.72966 0l18.653545 -70.385826l-25.574806 13.461943z" fill-rule="evenodd"/></g></g></symbol><symbol id="nlp2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp2-i2" viewBox="0 0 16 16"><path fill="#ffffff" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp2-i3" viewBox="0 0 16 16"><path fill="#3a3340" d="M3 3h10v7H3Zm1 1v5h8V4Zm10 8H2v-1h12Z"/></symbol><symbol id="nlp2-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="nlp2-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="nlp2-i6" viewBox="0 0 16 16"><path fill="#a7adea" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nlp2-i7" viewBox="0 0 16 16"><path fill="#326ce5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="262" rx="4" fill="none" stroke="#4f5bd5" stroke-width="1.4"/><use href="#nlp2-i0" x="5" y="4" width="20" height="20"/><text x="35" y="19" font-size="13" fill="#3a3340"><tspan font-weight="600">推論Server</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">例: vLLM</tspan></text><g transform="translate(0,-170)"><rect x="14" y="222" width="756" height="198" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4" stroke-dasharray="6 4"/><path d="M18 222H40V248H14V226A4 4 0 0 1 18 222Z" fill="#326ce5"/><use href="#nlp2-i2" x="19" y="227" width="16" height="16"/><text x="48" y="240" font-size="13" fill="#3a3340"><tspan font-weight="600">並列化</tspan><tspan dx="10" font-size="12.5" fill="#8a8a8a">GPU に作業を分ける</tspan></text><g data-s="1"><text x="200" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">Data並列</text><text x="200" y="298" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Rankごとに自分のRequestを処理</text><g><use href="#nlp2-i7" x="112.0" y="310" width="36" height="36" data-pulse="1:300"/><text x="130" y="364" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text><text x="130" y="380" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Model全体</text></g><g><use href="#nlp2-i7" x="252.0" y="310" width="36" height="36" data-pulse="1:700"/><text x="270" y="364" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><text x="270" y="380" font-size="12.5" fill="#8a8a8a" text-anchor="middle">Model全体</text></g><g data-badge="1"><circle cx="91.1" cy="358.2" r="9" fill="#5b2a86"/><text x="91.1" y="362.7" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><text x="580" y="282" font-size="13" font-weight="600" fill="#3a3340" text-anchor="middle">Tensor並列</text><text x="580" y="298" font-size="12.5" fill="#8a8a8a" text-anchor="middle">1 つのModelを GPU に分割</text><g><use href="#nlp2-i5" x="482.0" y="310" width="36" height="36" data-pulse="2:300"/><text x="504" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 0</text><text x="504" y="380" font-size="12.5" fill="#8a8a8a" text-anchor="middle">重みの分割された一部</text></g><g><use href="#nlp2-i5" x="642.0" y="310" width="36" height="36" data-pulse="2:700"/><text x="660" y="364" font-size="13" fill="#3a3340" text-anchor="middle">GPU 1</text><text x="660" y="380" font-size="12.5" fill="#8a8a8a" text-anchor="middle">重みの分割された一部</text></g><g data-badge="2"><circle cx="431.5" cy="359.6" r="9" fill="#5b2a86"/><text x="431.5" y="364.1" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="500" y="308" width="20" height="40" fill="#fffaf0" opacity="0.8"/><rect x="640" y="308" width="20" height="40" fill="#fffaf0" opacity="0.8"/><path d="M528 322 H 632" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp2-b)" data-draw="2:1100"/><path d="M632 334 H 528" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#nlp2-b)" data-draw="2:1100"/><text x="580" y="398" font-size="12.5" fill="#4f5bd5" text-anchor="middle">部分結果を交換</text></g></g></g></svg>
@@ -103,49 +189,182 @@
           <figcaption>Data並列とTensor並列</figcaption>
         </figure>
 
-        <p>Data Parallel は Model の Replica を増やします。
-        Tensor Parallel は Replica 内の Tensor と演算を分割します。</p>
+        <p>vLLM の Guide は次の順序を勧めています（<a href="https://github.com/vllm-project/vllm/blob/e2009d6db7f152022e04792a9bb743fe9aac6a63/docs/serving/parallelism_scaling.md" target="_blank" rel="noopener noreferrer">Parallelism and Scaling</a>）。</p>
 
-        <h2 id="lora">Base Model 1 つを共有する LoRA Adapter<a class="anchor" href="#lora" aria-label="この節へのLink">#</a></h2>
+        <ol>
+          <li>Model が GPU 1 個に収まるなら GPU 1 個を使います。</li>
+          <li>GPU 1 個には大きすぎるが Node 1 つに収まるなら Tensor Parallel を使います。</li>
+          <li>Node 1 つにも大きすぎるなら Pipeline Parallel を加えます。TP は Node あたりの GPU 数にし PP は Node 数にします。</li>
+        </ol>
 
-        <p>Model 全体を Fine-tuning した結果を独立した Model として Serving する場合は対応する Model 全体の Weight が必要になります。
-        基本的な LoRA (Low-Rank Adaptation) は適応対象の Weight 行列ごとに小さな低 Rank 行列を 2 つ学習して Base Weight は固定したままにします。
-        Adapter の大きさは適応対象と LoRA Rank によって変わりますが通常は Model 全体より小さくなります。</p>
+        <h3 id="layout">GPU 8 個での Replica と Shard の配置<a class="anchor" href="#layout" aria-label="この節へのLink">#</a></h3>
 
-        <p>そのため対応する Serving Engine では同じ Base Model を 1 回だけ Load してそれに対応する複数の Adapter を配置できます。
-        LoRA を利用する Request は使う Adapter を指定します。
-        vLLM では <code>max_loras</code> で同じ Batch に含められる異なる LoRA Adapter の最大数を設定します。
-        この上限を超える Adapter を必要とする Request はその Batch に追加できず後続の Scheduling を待ちます。</p>
+        <p>3 つは組み合わせられます。
+        必要な GPU 数は 3 つの大きさの積です。</p>
 
-        <p>Server は Adapter ごとの数を報告できます。
-        たとえばその Adapter で実行中の Request 数とその Adapter を待っている Request 数です。
-        Router はこうした数とどの Adapter がどこに読み込まれているかを合わせて見て Server を選べます。
-        llm-d-inference-sim はそのために Adapter ごとの待機参照を持っています。
-        待機中の Request 数を正しく保つには待機参照を追加した Request だけがその参照を取り除く必要があります。</p>
+        <p><code>GPU 数 = DP × TP × PP</code></p>
 
-        <h2 id="병렬">Data Parallel と Tensor Parallel<a class="anchor" href="#병렬" aria-label="この節へのLink">#</a></h2>
+        <p>GPU が 8 個あれば使い方は何通りもあります。
+        次の図は 1 つの Model を置く 4 つの方法です。
+        数字の求め方は次の節で説明します。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 0 788 588" role="img" aria-labelledby="lp3-t lp3-d" class="figure-svg"><title id="lp3-t">GPU ごとに 72 GB を使えるときに GPU 8 個へ Qwen2.5-72B を置く 4 つの方法。</title><desc id="lp3-d">GPU 8 個を 4 通りに配置します。DP 8 では GPU ごとに Weight 全体の 145.4 GB が必要ですが使えるのは 72 GB なので収まりません。DP 2 と TP 4 では GPU ごとに 4 分の 1 の 36.4 GB を持ち KV に 35.6 GB が残ります。TP 8 では 8 分の 1 の 18.2 GB を持ち 53.8 GB が残ります。TP 4 と PP 2 でも 18.2 GB ですが最初の GPU 4 個が Layer 1〜40 を持ち残りが Layer 41〜80 を持ちます。</desc><defs><marker id="lp3-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e59aa6"/></marker><marker id="lp3-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="lp3-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="lp3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="lp3-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker></defs><g font-family="Inter, sans-serif"><g data-s="1"><text x="4" y="104" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">DP 8</text><text x="4" y="122" font-size="12.5" fill="#6b6475" text-anchor="start">TP 1</text><rect x="138.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="200.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="262.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="324.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="386.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="448.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="510.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><rect x="572.5" y="25" width="58" height="116" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><text x="385" y="19" font-size="12.5" fill="#326ce5" text-anchor="middle">GPU 1 個の Replica が 8 つ</text><rect x="142" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="142" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="168.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="204" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="204" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="230.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="266" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="266" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="292.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="328" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="328" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="354.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="390" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="390" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="416.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="452" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="452" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="478.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="514" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="514" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="540.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><rect x="576" y="31.0" width="52" height="105.0" fill="#ef99ad"/><rect x="576" y="84" width="52" height="52" fill="none" stroke="#cc0022" stroke-width="2"/><text x="602.0" y="156" font-size="12.5" fill="#6b6475" text-anchor="middle">全体</text><text x="4" y="156" font-size="12.5" fill="#6b6475" text-anchor="start">Weight の割合</text><text x="650" y="106" font-size="13" fill="#cc0022" text-anchor="start" font-weight="600">145.4 GB &gt; 72 GB</text><text x="650" y="124" font-size="13" fill="#cc0022" text-anchor="start">収まらない</text></g><g data-badge="1"><circle cx="118" cy="99" r="10" fill="#5b2a86"/><text x="118" y="103.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-s="2" data-fade="2:0:350"><text x="4" y="216" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">DP 2</text><text x="4" y="234" font-size="12.5" fill="#6b6475" text-anchor="start">TP 4</text><rect x="138.5" y="191" width="244" height="62" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><text x="261.0" y="185" font-size="12.5" fill="#326ce5" text-anchor="middle">Replica 0</text><rect x="386.5" y="191" width="244" height="62" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><text x="509.0" y="185" font-size="12.5" fill="#326ce5" text-anchor="middle">Replica 1</text><rect x="142" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="142" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="168.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="204" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="204" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="230.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="266" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="266" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="292.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="328" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="328" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="354.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="390" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="390" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="416.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="452" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="452" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="478.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="514" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="514" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="540.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><rect x="576" y="196" width="52" height="25.7" fill="#7266bc"/><rect x="576" y="221.7" width="52" height="26.3" fill="#ef99ad"/><text x="602.0" y="268" font-size="12.5" fill="#6b6475" text-anchor="middle">1/4</text><text x="4" y="268" font-size="12.5" fill="#6b6475" text-anchor="start">Weight の割合</text><text x="650" y="218" font-size="13" fill="#3a3340" text-anchor="start">Weight 36.4 GB</text><text x="650" y="236" font-size="13" fill="#3a3340" text-anchor="start">KV ≤ 35.6 GB</text></g><g data-badge="2"><circle cx="118" cy="211" r="10" fill="#5b2a86"/><text x="118" y="215.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-s="3" data-fade="3:0:350"><text x="4" y="328" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">DP 1</text><text x="4" y="346" font-size="12.5" fill="#6b6475" text-anchor="start">TP 8</text><rect x="138.5" y="303" width="492" height="62" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><text x="385.0" y="297" font-size="12.5" fill="#326ce5" text-anchor="middle">Replica 1 つ</text><rect x="142" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="142" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="168.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="204" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="204" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="230.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="266" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="266" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="292.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="328" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="328" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="354.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="390" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="390" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="416.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="452" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="452" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="478.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="514" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="514" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="540.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><rect x="576" y="308" width="52" height="38.9" fill="#7266bc"/><rect x="576" y="346.9" width="52" height="13.1" fill="#ef99ad"/><text x="602.0" y="380" font-size="12.5" fill="#6b6475" text-anchor="middle">1/8</text><text x="4" y="380" font-size="12.5" fill="#6b6475" text-anchor="start">Weight の割合</text><text x="650" y="330" font-size="13" fill="#3a3340" text-anchor="start">Weight 18.2 GB</text><text x="650" y="348" font-size="13" fill="#3a3340" text-anchor="start">KV ≤ 53.8 GB</text></g><g data-badge="3"><circle cx="118" cy="323" r="10" fill="#5b2a86"/><text x="118" y="327.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-s="4" data-fade="4:0:350"><text x="4" y="440" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">DP 1</text><text x="4" y="458" font-size="12.5" fill="#6b6475" text-anchor="start">TP 4 × PP 2</text><rect x="138.5" y="415" width="492" height="62" rx="5" fill="none" stroke="#326ce5" stroke-width="1.2" stroke-dasharray="5 4"/><text x="385.0" y="409" font-size="12.5" fill="#326ce5" text-anchor="middle">Replica 1 つ</text><rect x="142" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="142" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="168.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="204" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="204" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="230.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="266" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="266" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="292.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="328" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="328" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="354.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="390" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="390" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="416.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="452" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="452" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="478.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="514" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="514" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="540.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><rect x="576" y="420" width="52" height="38.9" fill="#7266bc"/><rect x="576" y="458.9" width="52" height="13.1" fill="#ef99ad"/><text x="602.0" y="492" font-size="12.5" fill="#6b6475" text-anchor="middle">1/2 × 1/4</text><text x="4" y="492" font-size="12.5" fill="#6b6475" text-anchor="start">Weight の割合</text><text x="650" y="442" font-size="13" fill="#3a3340" text-anchor="start">Weight 18.2 GB</text><text x="650" y="460" font-size="13" fill="#3a3340" text-anchor="start">KV ≤ 53.8 GB</text><path d="M385 416 V 476" stroke="#7266bc" stroke-width="1.6"/><path d="M142 500 V 505 H 380 V 500" fill="none" stroke="#7266bc" stroke-width="1.4"/><text x="261" y="522" font-size="12.5" fill="#7266bc" text-anchor="middle">Stage 0: Layer 1〜40</text><path d="M390 500 V 505 H 628 V 500" fill="none" stroke="#7266bc" stroke-width="1.4"/><text x="509" y="522" font-size="12.5" fill="#7266bc" text-anchor="middle">Stage 1: Layer 41〜80</text></g><g data-badge="4"><circle cx="118" cy="435" r="10" fill="#5b2a86"/><text x="118" y="439.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><rect x="4" y="544" width="14" height="14" fill="#ef99ad"/><text x="26" y="555.5" font-size="13" fill="#3a3340" text-anchor="start">Weight</text><rect x="250" y="544" width="14" height="14" fill="#7266bc"/><text x="272" y="555.5" font-size="13" fill="#3a3340" text-anchor="start">KV Cache に使える上限</text><rect x="250" y="566" width="22" height="14" rx="3" fill="none" stroke="#326ce5" stroke-dasharray="5 4" stroke-width="1.2"/><text x="280" y="577.5" font-size="13" fill="#3a3340" text-anchor="start">Replica 1 つ</text><rect x="5" y="567" width="13" height="13" fill="none" stroke="#cc0022" stroke-width="2"/><text x="26" y="577.5" font-size="13" fill="#3a3340" text-anchor="start">1 つの GPU で使える 72 GB</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Data Parallel 8 では GPU ごとに Model 全体が必要です。<br>145.4 GB の Weight は 72 GB に収まりません。</span></li><li><span>GPU 4 個の Replica が 2 つです。<br>GPU ごとに大きな Weight 行列の 4 分の 1 を持ちます。</span></li><li><span>GPU 8 個の Replica が 1 つです。<br>GPU ごとに 8 分の 1 を持ち Weight は 1 組だけです。</span></li><li><span>GPU 4 個の Pipeline Stage が 2 つです。<br>Stage ごとに Layer の半分を受け持ち GPU ごとにその 4 分の 1 を持ちます。</span></li></ol>
+<figcaption>GPU ごとに 72 GB を使えるときに GPU 8 個へ Qwen2.5-72B を置く 4 つの方法</figcaption>
+</figure>
+
+        <p>Rank の番号はこの配置の中で付きます。
+        番号の決め方と Data のやり取りは <a href="collective-communication.html">Rank と Collective</a> で説明します。</p>
+
+        <h2 id="memory">GPU あたりの Memory の計算例<a class="anchor" href="#memory" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="memory-weights">Weight<a class="anchor" href="#memory-weights" aria-label="この節へのLink">#</a></h3>
+
+        <p>例に使う Model は Qwen2.5-72B-Instruct です。
+        Weight File の大きさは合計 145,412,407,296 Byte です（<a href="https://huggingface.co/Qwen/Qwen2.5-72B-Instruct/blob/main/model.safetensors.index.json" target="_blank" rel="noopener noreferrer">Weight の Index</a>）。
+        1 GB を 10<sup>9</sup> Byte とすると 145.4 GB です。</p>
+
+        <p>80 GB の GPU が 8 個あり Server がその 90% を使えると仮定します。
+        すると GPU ごとに 80 × 0.9 = 72 GB を使えます。
+        この例は Activation などほかの Memory を省いているので実際の空きはもっと小さくなります。</p>
 
         <ul>
-          <li><strong>Data Parallel は Model 全体に対応する Replica を複数動かします。</strong>この Data Parallel の例では各 Worker に Rank を 1 つずつ割り当てます。各 Worker は 1 つの Replica で担当の Request を処理します。Replica を増やすと Throughput が上がる場合があります。この例では Model 全体が各 Rank の GPU Memory に収まる必要があります。</li>
-          <li><strong>Tensor Parallel は Layer 内の Weight Tensor と演算を複数の GPU に分けます。</strong>GPU は 1 回の Forward Pass を一緒に計算しながら部分結果をやり取りします。GPU 1 個に収まらない Model を Serving する方法の 1 つです。Pipeline Parallel を使って Layer ごとに異なる GPU に配置する方法もあります。</li>
+          <li>TP 1
+            <ul>
+              <li>GPU ごとに 145.4 GB すべてが必要です。収まりません。</li>
+            </ul>
+          </li>
+          <li>TP 2
+            <ul>
+              <li>145.4 ÷ 2 = 72.7 GB です。まだ収まりません。</li>
+            </ul>
+          </li>
+          <li>TP 4
+            <ul>
+              <li>145.4 ÷ 4 = 36.4 GB です。GPU ごとに 72 − 36.4 = 35.6 GB が残ります。</li>
+            </ul>
+          </li>
+          <li>TP 8 または TP 4 × PP 2
+            <ul>
+              <li>145.4 ÷ 8 = 18.2 GB です。GPU ごとに 72 − 18.2 = 53.8 GB が残ります。</li>
+            </ul>
+          </li>
         </ul>
 
-        <p>小さな例です。
-        GPU 1 個に収まる Model を GPU 2 個で Data Parallel のみを使って Serving するとそれぞれ Request の一部を担当する 2 つの Rank として動きます。
-        GPU 2 個が必要な Model を Tensor Parallel 2 で動かす場合は 2 個の GPU が Replica 1 つとして働きます。
-        2 つを組み合わせることもできます。</p>
+        <h3 id="memory-kv">KV Cache<a class="anchor" href="#memory-kv" aria-label="この節へのLink">#</a></h3>
 
-        <p>Rank は分散実行に参加する Worker を識別する番号です。Rank 同士が独立して処理できるかどうかは並列化の方式によって変わります。
-        1 つの Rank の障害がほかの Rank に影響するかどうかは Rank の連携と監督のしかたで決まります。
-        すべての Rank が必要な Replica では 1 つの Rank が停止するとその Replica が正常な推論を継続できなくなる場合があります。ほかの Replica は引き続き応答できる場合があります。
-        Rank を監督する側が個々の障害が残りの Rank にとって何を意味するかを決める必要があります。</p>
+        <p>残りには <a href="kv-cache.html">KV Cache</a> が入ります。
+        Model は Token ごとにすべての Layer で Key と Value を 1 つずつ保存します。
+        設定によると Layer は 80 で Key-Value Head は 8 です（<a href="https://huggingface.co/Qwen/Qwen2.5-72B-Instruct/blob/main/config.json" target="_blank" rel="noopener noreferrer">config.json</a>）。
+        Head ごとに 8192 ÷ 64 = 128 次元で数値 1 つは 2 Byte です。</p>
+
+        <p><code>2 × 80 × 8 × 128 × 2 Byte = Token あたり 327,680 Byte</code></p>
+
+        <p>Replica はこの KV も Weight と同じように自分の GPU に分けて置きます。</p>
+
+        <h3 id="memory-compare">配置ごとの比較<a class="anchor" href="#memory-compare" aria-label="この節へのLink">#</a></h3>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">横にScrollすると残りが見えます</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scrollできる表: 横にScrollすると残りが見えます">
+        <table>
+          <caption>GPU ごとに 72 GB を使えるときの GPU 8 個の KV Cache の空き</caption>
+          <thead><tr><th scope="col">配置</th><th scope="col">Weight の組数</th><th scope="col">Weight の合計</th><th scope="col">KV の空きの合計</th><th scope="col">入る Token 数</th></tr></thead>
+          <tbody>
+            <tr><td>DP 2 × TP 4</td><td>2</td><td>290.8 GB</td><td>576 − 290.8 = 285.2 GB</td><td>約 870,000</td></tr>
+            <tr><td>TP 8</td><td>1</td><td>145.4 GB</td><td>576 − 145.4 = 430.6 GB</td><td>約 1,314,000</td></tr>
+            <tr><td>TP 4 × PP 2</td><td>1</td><td>145.4 GB</td><td>430.6 GB</td><td>約 1,314,000</td></tr>
+          </tbody>
+        </table>
+        </div></div>
+
+        <p>2 組目の Weight は 145.4 GB を占めます。これは約 444,000 Token 分の空きです。
+        その代わり DP 2 には別々に働き別々に故障する Replica が 2 つあります。
+        Cache も別々です。
+        ある Replica の Prefix Cache はもう一方の役に立たないのでどの Replica を選ぶかが重要です。
+        選び方は <a href="inference-routing.html">Inference Routing</a> で説明します。</p>
+
+        <p>この計算で分かるのは何が収まるかだけです。
+        どの配置が速いかは分かりません。
+        速さは自分の Request で Benchmark を取って確かめる必要があります。</p>
+
+        <h2 id="failure">1 つの Rank の障害<a class="anchor" href="#failure" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="failure-replica">同じ Replica の中への影響<a class="anchor" href="#failure-replica" aria-label="この節へのLink">#</a></h3>
+
+        <p>Replica の各 Rank は同じ Replica のほかの Rank にない Weight を持ちます。
+        そのため 1 つが落ちるとその Replica は Forward Pass を終えられません。
+        残りの Rank は Error や Timeout が起きるか監督 Process が止めるまで部分結果を待ちます。
+        その間 GPU は占有されたままです。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 328" role="img" aria-labelledby="lp4-t lp4-d" class="figure-svg"><title id="lp4-t">Rank 2 つの独立した Replica 2 つのうち片方で Rank が 1 つ落ちた場合</title><desc id="lp4-d">Router が Rank 2 つの Replica 2 つに Request を送ります。Replica 0 の Rank 1 が落ちます。Rank 0 は部分結果を待ち続け Replica 0 は Forward Pass を終えられません。Replica 0 の監督 Process が残りの Rank を止め Router は Replica 1 だけに Request を送ります。</desc><defs><marker id="lp4-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e59aa6"/></marker><marker id="lp4-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="lp4-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="lp4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="lp4-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><symbol id="lp4-i0" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M8 4h3.707l2.5 2.5-2.5 2.5H8v5H7V9H3V4h4V2h1ZM4 8h7.293l1.5-1.5-1.5-1.5H4Z"/></symbol><symbol id="lp4-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8 .921 14.992 5 8 9.079 1.008 5ZM2.992 5 8 7.921 13.008 5 8 2.079ZM1.238 7.926l.524-.852L8 10.913l6.238-3.839.524.852L8 12.087Zm0 3 .524-.852L8 13.913l6.238-3.839.524.852L8 15.087Z"/></symbol><symbol id="lp4-i2" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="lp4-i3" viewBox="0 0 16 16"><path fill="#a7adea" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol><symbol id="lp4-i4" viewBox="0 0 16 16"><path fill="#cc0022" d="M4 7h2v2H4Zm0 3h2v2H4Zm3 0h2v2H7Z"/><path fill="#cc0022" d="m.854.146 15 15-.708.708-.853-.854H1V1.707L.146.854ZM2 2.707V6h.5v4H2v4h4v-.5h4v.5h3.293l-2-2H10v-1.293L8.293 9H7V7.707L5.293 6H4V4.707Z" clip-rule="evenodd"/><path fill="#cc0022" d="m15 12.172-1-1V10h-.5V6h.5V2h-4v.5H6V2H4.828l-1-1H15Z"/><path fill="#cc0022" d="M12 9h-.172L10 7.172V7h2ZM9 6h-.172L7 4.172V4h2Zm1-2h2v2h-2Z"/></symbol><symbol id="lp4-i5" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M3.521 5.455C4.733 4.674 6.31 4 8 4s3.267.674 4.479 1.455c1.2.773 2.118 1.701 2.456 2.299l.139.246-.139.246c-.338.598-1.256 1.526-2.456 2.299C11.267 11.326 9.69 12 8 12s-3.267-.674-4.479-1.455c-1.2-.773-2.118-1.701-2.456-2.299L.926 8l.139-.246c.338-.598 1.256-1.526 2.456-2.299M2.103 8c.339.44 1.028 1.104 1.959 1.705C5.178 10.424 6.568 11 8 11s2.822-.576 3.938-1.295C12.87 9.104 13.557 8.44 13.897 8c-.34-.44-1.027-1.104-1.959-1.705C10.822 5.576 9.432 5 8 5s-2.822.576-3.938 1.295C3.131 6.896 2.442 7.56 2.103 8M6 8a2 2 0 1 1 3.999-.001A2 2 0 0 1 6 8m2-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#lp4-i0" x="39.0" y="138" width="34" height="34"/><text x="56" y="188" font-size="13" fill="#3a3340" text-anchor="middle">Router</text><rect x="170" y="0" width="614" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="170" y="0" width="26" height="26" fill="#326ce5"/><use href="#lp4-i1" x="175" y="5" width="16" height="16"/><text x="204" y="18" font-size="13" fill="#3a3340"><tspan font-weight="600">Replica 0</tspan></text><rect x="170" y="172" width="614" height="150" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="170" y="172" width="26" height="26" fill="#326ce5"/><use href="#lp4-i1" x="175" y="177" width="16" height="16"/><text x="204" y="190" font-size="13" fill="#3a3340"><tspan font-weight="600">Replica 1</tspan></text><use href="#lp4-i2" x="244" y="226" width="36" height="36"/><text x="262" y="280" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text><use href="#lp4-i2" x="452" y="226" width="36" height="36"/><text x="470" y="280" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><path d="M288 238 H 442" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#lp4-i)"/><path d="M444 250 H 290" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#lp4-i)"/><text x="366.0" y="228" font-size="12.5" fill="#3a3340" text-anchor="middle">部分結果</text><use href="#lp4-i5" x="673.0" y="226" width="34" height="34"/><text x="690" y="276" font-size="13" fill="#3a3340" text-anchor="middle">監督 Process</text><path d="M80 166 C 120 180, 120 246, 164 246" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#lp4-v)" data-draw="1:200:600"/><use href="#lp4-i5" x="673.0" y="54" width="34" height="34"/><text x="690" y="104" font-size="13" fill="#3a3340" text-anchor="middle">監督 Process</text><g data-only="1" opacity="0"><use href="#lp4-i2" x="244" y="54" width="36" height="36"/><text x="262" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text></g><g data-only="2" opacity="0"><use href="#lp4-i2" x="244" y="54" width="36" height="36"/><text x="262" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text></g><g data-only="3" opacity="0"><use href="#lp4-i2" x="244" y="54" width="36" height="36"/><text x="262" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text></g><g data-only="4"><use href="#lp4-i3" x="244" y="54" width="36" height="36"/><text x="262" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 0</text></g><g data-only="1" opacity="0"><use href="#lp4-i2" x="452" y="54" width="36" height="36"/><text x="470" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><path d="M288 66 H 442" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#lp4-i)"/><path d="M444 78 H 290" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#lp4-i)"/><text x="366.0" y="56" font-size="12.5" fill="#3a3340" text-anchor="middle">部分結果</text></g><g data-only="1" opacity="0"><path d="M80 144 C 120 130, 120 74, 164 74" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#lp4-v)"/></g><g data-only="2" opacity="0"><path d="M80 144 C 120 130, 120 74, 164 74" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#lp4-v)"/></g><g data-only="3" opacity="0"><path d="M80 144 C 120 130, 120 74, 164 74" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#lp4-v)"/></g><g data-only="2" opacity="0"><use href="#lp4-i4" x="452" y="54" width="36" height="36"/><text x="470" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><text x="470" y="126" font-size="13" fill="#cc0022" text-anchor="middle">落ちた</text></g><g data-only="3" opacity="0"><use href="#lp4-i4" x="452" y="54" width="36" height="36"/><text x="470" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><text x="470" y="126" font-size="13" fill="#cc0022" text-anchor="middle">落ちた</text></g><g data-only="4"><use href="#lp4-i4" x="452" y="54" width="36" height="36"/><text x="470" y="108" font-size="13" fill="#3a3340" text-anchor="middle">Rank 1</text><text x="470" y="126" font-size="13" fill="#cc0022" text-anchor="middle">落ちた</text></g><g data-only="3" opacity="0"><path d="M444 72 H 292" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#lp4-r)" stroke-dasharray="5 4" data-draw="3:0:600"/><text x="366.0" y="62" font-size="12.5" fill="#cc0022" text-anchor="middle">届かない結果</text></g><g data-only="4"><path d="M444 72 H 292" fill="none" stroke="#e59aa6" stroke-width="1.6" marker-end="url(#lp4-p)" stroke-dasharray="5 4"/><text x="366.0" y="62" font-size="12.5" fill="#cc0022" text-anchor="middle">届かない結果</text></g><g data-only="4"><path d="M80 144 C 120 130, 120 74, 164 74" fill="none" stroke="#b9b3de" stroke-width="1.6" stroke-dasharray="3 6"/></g><g data-only="4"><text x="118" y="262" font-size="12.5" fill="#7266bc" text-anchor="middle">新しい Request</text></g><g data-only="3" opacity="0"><text x="262" y="126" font-size="13" fill="#cc0022" text-anchor="middle">待機</text></g><g data-s="4"><path d="M666 64 C 620 28, 332 28, 282 52" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#lp4-r)" data-draw="4:0:800"/><text x="586.0" y="28" font-size="12.5" fill="#cc0022" text-anchor="middle" data-fade="4:600:250">Rank 0 を停止</text><text x="262" y="126" font-size="13" fill="#cc0022" text-anchor="middle" data-fade="4:800:250">待機後に停止</text></g><g data-badge="1"><circle cx="20" cy="155" r="10" fill="#5b2a86"/><text x="20" y="159.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="434" cy="72" r="10" fill="#5b2a86"/><text x="434" y="76.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-badge="3"><circle cx="328" cy="90" r="10" fill="#5b2a86"/><text x="328" y="94.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="650" cy="40" r="10" fill="#5b2a86"/><text x="650" y="44.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>2 つの Replica がどちらも Request を処理します。<br>同じ Replica の 2 つの Rank は部分結果をやり取りします。</span></li><li><span>Replica 0 の Rank 1 が落ちます。</span></li><li><span>Rank 0 は届かない部分結果を待ち続けます。<br>Replica 0 は Forward Pass を終えられません。</span></li><li><span>監督 Process が Replica 0 の残りの Rank も止めます。<br>Router は新しい Request をすべて Replica 1 に送ります。</span></li></ol>
+<figcaption>Rank 2 つの独立した Replica 2 つのうち片方で Rank が 1 つ落ちた場合</figcaption>
+</figure>
+
+        <h3 id="failure-others">ほかの Replica への影響<a class="anchor" href="#failure-others" aria-label="この節へのLink">#</a></h3>
+
+        <p>ほかの Replica が生き残るかどうかは Rank をどう束ねたかで決まります。</p>
+
+        <ul>
+          <li><strong>Server を別々に動かす場合</strong>
+            <ul>
+              <li>Replica ごとに Deploy しその前に Router を置きます。</li>
+              <li>Router が壊れた Replica を選ばなくなれば残りは応答を続けます。</li>
+            </ul>
+          </li>
+          <li><strong>1 つの Server が複数の Data Parallel Rank を管理する場合</strong>
+            <ul>
+              <li>Server が決めます。下に Link した vLLM の Code では Engine Process が 1 つ終わると Server が残りも終了します。</li>
+            </ul>
+          </li>
+          <li><strong>Mixture-of-Experts の Model で Data Parallel を使う場合</strong>
+            <ul>
+              <li>Data Parallel の Rank は互いに独立していません。Expert Layer を共有するので Forward Pass をそろえて実行する必要があります（<a href="https://github.com/vllm-project/vllm/blob/e2009d6db7f152022e04792a9bb743fe9aac6a63/docs/serving/data_parallel_deployment.md" target="_blank" rel="noopener noreferrer">vLLM Data Parallel Deployment</a>）。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="failure-supervisor">監督 Process の役割<a class="anchor" href="#failure-supervisor" aria-label="この節へのLink">#</a></h3>
+
+        <p>誰かが落ちた Rank に気付いて残りをどうするかを決めなければなりません。
+        半分だけ動く状態が最も困ります。
+        その Group を誰も再起動しないからです。</p>
+
+        <ul>
+          <li>Multiprocessing Executor を使う vLLM
+            <ul>
+              <li>Thread が Worker Process を監視します。1 つが落ちると残りの Worker を終了して Engine に知らせます（<a href="https://github.com/vllm-project/vllm/blob/e2009d6db7f152022e04792a9bb743fe9aac6a63/vllm/v1/executor/multiproc_executor.py#L387-L421" target="_blank" rel="noopener noreferrer">multiproc_executor.py</a>）。</li>
+              <li>1 つ上の段階では Server が Engine Process を監視します。1 つが終わると残りを終了します（<a href="https://github.com/vllm-project/vllm/blob/e2009d6db7f152022e04792a9bb743fe9aac6a63/vllm/v1/engine/utils.py#L376-L391" target="_blank" rel="noopener noreferrer">engine/utils.py</a>）。</li>
+            </ul>
+          </li>
+          <li>私が直す前の llm-d-inference-sim
+            <ul>
+              <li>Data Parallel の Rank が 1 つ失敗しても残りが Request を受け続け Process は終わりませんでした。</li>
+              <li>今は失敗した Rank が残りを止め Process が Status 1 で終わります。そのため Kubernetes が失敗を認識できます。</li>
+            </ul>
+          </li>
+        </ul>
 
         <h2 id="오해">よくある誤解<a class="anchor" href="#오해" aria-label="この節へのLink">#</a></h2>
 
         <ul>
-          <li>開始した Request がすべて待機枠を空けるわけではありません。llm-d-inference-sim では Adapter の待機 Queue を通った Request だけが待機参照を増やしていました。空いた Worker が直接受け取った Request は待機参照を減らしてはいけません。</li>
-          <li>Tensor Parallel は Data Parallel のように Replica を増やしません。GPU は同じ Request を一緒に処理して Forward Pass のたびに部分結果をやり取りします。</li>
-          <li>動いている Process が正常とは限りません。残りの Rank が独立して Request を処理できる構成では 1 つの Rank が停止しても Process が残り別の Rank で応答を続けることがあります。</li>
+          <li><strong>Tensor Parallel は Replica を増やしません。</strong>GPU は同じ Request を一緒に処理します。</li>
+          <li><strong>GPU を増やしても KV の空きが同じだけ増えるとは限りません。</strong>Replica を 1 つ増やすと Weight がもう 1 組 Memory を占めます。</li>
+          <li><strong>動いている Process が正常とは限りません。</strong>Rank が 1 つなくなっても Process が別の Rank で応答を続けることがあります。</li>
+        </ul>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/inference-sim-started-requests-only.html">拒否したRequestまで実行中として集計していたllm-d-inference-sim</a></li>
+          <li><a href="../open-source/inference-sim-exit-non-zero.html">起動に失敗しても終了Code 0を返していたllm-d-inference-sim</a></li>
+          <li><a href="../open-source/dynamo-lws-rank-expansion-review.html">Dynamo の LWS vLLM Data Parallel Worker を止めた入れ子の Rank 参照と修正の Revert 確認</a></li>
+          <li><a href="../open-source/dynamo-ray-leader-sh-c-executor-flag.html">sh -c の命令で Shell の $0 になり vLLM に届かない Dynamo の Ray Leader の Flag</a></li>
         </ul>
 
       </article>

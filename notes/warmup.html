@@ -14,14 +14,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
   <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
   <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
-  <meta name="description" content="The stretch at the front of a measurement that gets thrown away. It is not steady state." />
+  <meta name="description" content="The one-time work that slows the first requests. A measurement leaves it out and a server does it before traffic arrives." />
   <meta property="og:type" content="article" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="ko_KR" />
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="What is warm-up? | Kwanghun Lee" />
-  <meta property="og:description" content="The stretch at the front of a measurement that gets thrown away. It is not steady state." />
+  <meta property="og:description" content="The one-time work that slows the first requests. A measurement leaves it out and a server does it before traffic arrives." />
   <meta property="og:locale" content="ko_KR" />
   <link rel="stylesheet" href="../assets/styles.css?v=406457830c" />
 </head>
@@ -72,9 +72,38 @@
       <aside class="article-aside" data-aside="notes" data-slug="warmup"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#원인">Overview</a></li>
-            <li><a href="#길이">Length of the discarded window</a></li>
+          <ul class="toc-tree">
+            <li><a href="#원인" title="Overview">Overview</a>
+              <ul>
+                <li><a href="#two-uses" title="Two uses of the word">Two uses of the word</a></li>
+                <li><a href="#jvm" title="Sources in a JVM service">Sources in a JVM service</a></li>
+              </ul>
+            </li>
+            <li><a href="#gpu" title="Warm-up in GPU serving">Warm-up in GPU serving</a>
+              <ul>
+                <li><a href="#one-time" title="One-time work">One-time work</a></li>
+                <li><a href="#first-burst" title="The first burst">The first burst</a></li>
+                <li><a href="#one-request" title="The limit of one warmup request">The limit of one warmup request</a></li>
+              </ul>
+            </li>
+            <li><a href="#ready" title="Ready and ready to serve">Ready and ready to serve</a>
+              <ul>
+                <li><a href="#points" title="Three points in a start">Three points in a start</a></li>
+                <li><a href="#probe" title="What a readiness check proves">What a readiness check proves</a></li>
+              </ul>
+            </li>
+            <li><a href="#cost" title="Startup cost and first-request cost">Startup cost and first-request cost</a>
+              <ul>
+                <li><a href="#who-pays" title="Who waits">Who waits</a></li>
+                <li><a href="#longer-start" title="When a longer start hurts">When a longer start hurts</a></li>
+              </ul>
+            </li>
+            <li><a href="#길이" title="Length of the discarded window">Length of the discarded window</a>
+              <ul>
+                <li><a href="#cold" title="Measuring the cold start">Measuring the cold start</a></li>
+              </ul>
+            </li>
+            <li><a href="#used" title="Where it is used">Where it is used</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
@@ -87,6 +116,28 @@
 <figcaption>Warm-up left out until the metric flattens</figcaption>
 </figure>
 
+        <h3 id="two-uses">Two uses of the word<a class="anchor" href="#two-uses" aria-label="Link to this section">#</a></h3>
+
+        <p>The word is used in two ways.</p>
+
+        <ul>
+          <li>In a measurement
+            <ul>
+              <li>Warm-up is the early stretch that is left out of the result.</li>
+            </ul>
+          </li>
+          <li>In a server
+            <ul>
+              <li>Warm-up is work done before traffic arrives so that the first requests are not slow.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Both come from the same fact.
+        Some work happens only once and whoever arrives first waits for it.</p>
+
+        <h3 id="jvm">Sources in a JVM service<a class="anchor" href="#jvm" aria-label="Link to this section">#</a></h3>
+
         <p>Three typical sources of warm-up effects in JVM applications are listed below.</p>
 
         <ul>
@@ -94,10 +145,201 @@
           <li>Filling the connection pool<ul><li>If the pool starts with too few available connections early requests may incur the cost of creating new connections.</li></ul></li>
           <li>Cache and buffers<ul><li>With an empty database buffer cache early queries may require reads from storage if the required data is not cached elsewhere.</li></ul></li>
         </ul>
+        <h2 id="gpu">Warm-up in GPU serving<a class="anchor" href="#gpu" aria-label="Link to this section">#</a></h2>
+
+        <p>A server that runs a language model on a GPU has one-time work of its own.</p>
+
+        <h3 id="one-time">One-time work<a class="anchor" href="#one-time" aria-label="Link to this section">#</a></h3>
+
+        <ul>
+          <li>Model load
+            <ul>
+              <li>The weights are read from disk or the network and copied to GPU memory.</li>
+              <li>The server cannot answer anything before this ends.</li>
+            </ul>
+          </li>
+          <li>Kernel compilation
+            <ul>
+              <li>A kernel is a small program that runs on the GPU.</li>
+              <li>Libraries such as Triton compile a kernel the first time they see a new kind of input.</li>
+            </ul>
+          </li>
+          <li>Graph capture
+            <ul>
+              <li>The engine can record the kernels of one step as a CUDA graph and replay them with one launch.</li>
+              <li>It records one graph for each batch size it wants to speed up.</li>
+            </ul>
+          </li>
+          <li>Empty cache
+            <ul>
+              <li>The <a href="prefix-cache.html">prefix cache</a> starts empty so a shared prompt beginning is computed in full the first time.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p><a href="cuda-graphs-and-kernel-compilation.html">CUDA Graphs, Kernel Compilation and Autotuning</a> explains the second and third items.</p>
+
+        <h3 id="first-burst">The first burst<a class="anchor" href="#first-burst" aria-label="Link to this section">#</a></h3>
+
+        <p>A burst is a group of requests that arrive close together.
+        The first burst after a start is often the first time the server sees a large batch or a long prompt.
+        A new input shape can trigger a new compile.
+        Every request in that batch waits for it.
+        The wait shows up in the time to first token which the <a href="ttft-throughput.html">TTFT</a> note defines.</p>
+
+        <h3 id="one-request">The limit of one warmup request<a class="anchor" href="#one-request" aria-label="Link to this section">#</a></h3>
+
+        <p>Many servers send themselves a request before they accept traffic.
+        That request warms only the path it takes.</p>
+
+        <p>SGLang is an example.
+        For a text model it sends itself one short prompt at startup and marks the server as up when the answer comes back (<a href="https://github.com/sgl-project/sglang/blob/abbcf5762ee10c11da9638f923966f2fe22978ed/python/sglang/srt/entrypoints/http_server.py#L2677-L2796" target="_blank" rel="noopener noreferrer">http_server.py</a>).
+        In my run on one A10G with Nemotron-H-4B 53 Mamba2 kernels still compiled after ready.
+        <span class="em-hot hl-bad">First-burst TTFT p99 was 83.0s</span> (<a href="../open-source/sglang-mamba2-serving-compile-repro.html">reproduction</a>).</p>
+
+        <p>A warmup has to cover what real traffic will bring.
+        That means its batch sizes, prompt lengths and optional inputs.</p>
+
+        <h2 id="ready">Ready and ready to serve<a class="anchor" href="#ready" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="points">Three points in a start<a class="anchor" href="#points" aria-label="Link to this section">#</a></h3>
+
+        <ul>
+          <li>Started
+            <ul>
+              <li>The process runs.</li>
+              <li>It may still be loading the model.</li>
+            </ul>
+          </li>
+          <li>Ready
+            <ul>
+              <li>The readiness check passes and requests begin to arrive.</li>
+            </ul>
+          </li>
+          <li>Ready to serve at normal speed
+            <ul>
+              <li>The one-time work for the expected traffic is done.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Slow first requests come from the gap between the second point and the third.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 24 760 326" role="img" aria-labelledby="nwu2-t nwu2-d" class="figure-svg"><title id="nwu2-t">The same compile before and after the replica reports ready</title><desc id="nwu2-d">Two replicas load the model for 60 seconds. The first reports ready at 60 seconds and compiles for 20 seconds when the first burst arrives at 90 seconds. The second compiles first, reports ready at 80 seconds and serves the burst at once. The numbers are an example.</desc><defs><marker id="nwu2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nwu2-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><symbol id="nwu2-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 1h14v14H1Zm1 1v4h.5v4H2v4h4v-.5h4v.5h4v-4h-.5V6h.5V2h-4v.5H6V2Zm2 2h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2ZM4 7h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Zm-6 3h2v2H4Zm3 0h2v2H7Zm3 0h2v2h-2Z"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M40 322 v5" stroke="#6b4a94" stroke-width="1"/><text x="40" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><path d="M209.5 322 v5" stroke="#6b4a94" stroke-width="1"/><text x="209.5" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">30s</text><path d="M379 82 V322" stroke="#ece3f7" stroke-width="1"/><text x="379" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">60s</text><path d="M492 322 v5" stroke="#6b4a94" stroke-width="1"/><text x="492" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">80s</text><path d="M548.5 82 V322" stroke="#ece3f7" stroke-width="1"/><text x="548.5" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">90s</text><path d="M718 322 v5" stroke="#6b4a94" stroke-width="1"/><text x="718" y="340" font-size="12.5" fill="#7d5fa3" text-anchor="middle">120s</text><path d="M40 322 H718" stroke="#6b4a94" stroke-width="1.2"/><use href="#nwu2-i0" x="41" y="35" width="26" height="26"/><text x="74" y="53" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Compile on the first burst</text><use href="#nwu2-i0" x="41" y="187" width="26" height="26"/><text x="74" y="205" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Compile before ready</text><g data-s="1"><g data-wipe="1:100:900"><rect x="40" y="82" width="339" height="38" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="209.5" y="105.5" font-size="13" fill="#3a3340" text-anchor="middle">load the model</text></g><g data-wipe="1:100:900"><rect x="40" y="234" width="339" height="38" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="209.5" y="257.5" font-size="13" fill="#3a3340" text-anchor="middle">load the model</text></g><g data-badge="1"><circle cx="148.52" cy="101" r="10" fill="#5b2a86"/><text x="148.52" y="105.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><g data-fade="2:100:200"><path d="M379 58 V120" stroke="#7266bc" stroke-width="2"/><text x="386" y="70" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">Ready</text></g><g data-wipe="2:300:600"><rect x="380" y="82" width="168.5" height="38" fill="#fff" stroke="#deddf2" stroke-width="1.2" stroke-dasharray="5 4"/><text x="464.25" y="105.5" font-size="13" fill="#3a3340" text-anchor="middle">no requests yet</text></g><g data-badge="2"><circle cx="443" cy="65.5" r="10" fill="#5b2a86"/><text x="443" y="70" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><g data-wipe="3:100:600"><rect x="379" y="234" width="113" height="38" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="435.5" y="257.5" font-size="13" fill="#3a3340" text-anchor="middle">compile</text></g><g data-fade="3:750:200"><path d="M492 210 V272" stroke="#7266bc" stroke-width="2"/><text x="485" y="222" font-size="13" fill="#7266bc" text-anchor="end" font-weight="600">Ready</text></g><g data-wipe="3:900:300"><rect x="493" y="234" width="55.5" height="38" fill="#fff" stroke="#deddf2" stroke-width="1.2" stroke-dasharray="5 4"/></g><g data-badge="3"><circle cx="431" cy="217.5" r="10" fill="#5b2a86"/><text x="431" y="222" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g data-fade="4:0:250"><path d="M548.5 52 V79" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nwu2-a)"/><text x="557.5" y="68" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">first burst</text><path d="M548.5 204 V231" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nwu2-a)"/><text x="557.5" y="220" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">first burst</text></g><g data-wipe="4:350:900"><rect x="548.5" y="82" width="113" height="38" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="605" y="105.5" font-size="13" fill="#3a3340" text-anchor="middle">compile</text></g><g data-fade="4:1250:250"><path d="M548.5 130 V138 H661.5 V130" fill="none" stroke="#8d364b" stroke-width="1.2"/><text x="605" y="155" font-size="13" fill="#8d364b" text-anchor="middle" font-weight="600">requests wait 20s</text></g><g data-wipe="4:1300:450"><rect x="661.5" y="82" width="56.5" height="38" fill="#deddf2" stroke="#deddf2" stroke-width="1.2"/><text x="689.75" y="105.5" font-size="13" fill="#3a3340" text-anchor="middle">serve</text></g><g data-wipe="4:350:1400"><rect x="548.5" y="234" width="169.5" height="38" fill="#deddf2" stroke="#deddf2" stroke-width="1.2"/><text x="633.25" y="257.5" font-size="13" fill="#3a3340" text-anchor="middle">serve</text></g><g data-badge="4"><circle cx="636.98" cy="63.5" r="10" fill="#5b2a86"/><text x="636.98" y="68" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Both replicas load the model for 60s.<br>They will do the same 20s of compilation at different times.</span></li><li><span>The first replica reports ready at 60s.<br>Nothing has been compiled yet but no request has arrived to reveal it.</span></li><li><span>The second replica compiles first and reports ready at 80s.<br>That is 20s later than the first.</span></li><li><span>The first burst arrives at 90s.<br>On the first replica the requests wait 20s for the compile.<br>On the second they are served at once.</span></li></ol>
+<figcaption>The same compile before and after the replica reports ready</figcaption>
+</figure>
+
+        <p>The numbers in Figure 2 are an example.</p>
+
+        <h3 id="probe">What a readiness check proves<a class="anchor" href="#probe" aria-label="Link to this section">#</a></h3>
+
+        <p>In Kubernetes a readiness probe decides when a container can take traffic (<a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/" target="_blank" rel="noopener noreferrer">Kubernetes docs</a>).
+        A startup probe holds the other probes back until a slow start is over.
+        Neither of them knows about compilation.
+        They only see what the endpoint answers.</p>
+
+        <p>An endpoint that answers as soon as HTTP works says nothing about warm-up.
+        SGLang answers <code>/health</code> with 503 while it is still starting and that includes its own warmup request (<a href="https://github.com/sgl-project/sglang/blob/abbcf5762ee10c11da9638f923966f2fe22978ed/python/sglang/srt/entrypoints/http_server.py#L832-L842" target="_blank" rel="noopener noreferrer">http_server.py</a>).
+        Such a check is as good as the warmup behind it.
+        <a href="heartbeat-health-check.html">Heartbeats and Health Checks</a> covers the probes themselves.</p>
+
+        <h2 id="cost">Startup cost and first-request cost<a class="anchor" href="#cost" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="who-pays">Who waits<a class="anchor" href="#who-pays" aria-label="Link to this section">#</a></h3>
+
+        <p>Doing the work before ready does not remove it.
+        It changes who waits for it.</p>
+
+        <ul>
+          <li>Example
+            <ul>
+              <li>The compile takes 20s.</li>
+              <li>The first burst has 30 requests.</li>
+            </ul>
+          </li>
+          <li>Compile after ready
+            <ul>
+              <li>Each of the 30 requests can wait up to 20s.</li>
+              <li>Together that is up to 600s of waiting.</li>
+            </ul>
+          </li>
+          <li>Compile before ready
+            <ul>
+              <li>The replica joins 20s later.</li>
+              <li>None of the 30 requests waits for the compile.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>SGLang PR #51984 made this trade for the Mamba2 kernels.
+        Startup grew from 155.0s to 172.3s and first-burst TTFT p99 fell from 76.3s to 42.1s on one A10G.
+        The <a href="cuda-graphs-and-kernel-compilation.html#precompile">compilation note</a> shows the chart.</p>
+
+        <h3 id="longer-start">When a longer start hurts<a class="anchor" href="#longer-start" aria-label="Link to this section">#</a></h3>
+
+        <ul>
+          <li>Scale-up
+            <ul>
+              <li>An autoscaler adds a replica because requests are already waiting.</li>
+              <li>20s more of startup is 20s more in that queue.</li>
+              <li>The loop is explained in <a href="autoscaling-signals.html">Replica Autoscaling and Missing Metrics</a>.</li>
+            </ul>
+          </li>
+          <li>A single replica
+            <ul>
+              <li>After a crash nothing else can serve while it starts.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>A compile cache on disk can shorten both sides.
+        A later start with the same software and the same inputs can reuse the compiled kernels.</p>
+
         <h2 id="길이">Length of the discarded window<a class="anchor" href="#길이" aria-label="Link to this section">#</a></h2>
         <p>There is no universal duration. The principle is to wait until the metrics relevant to the comparison stabilize. For example a 30s warm-up can be tried if the run leaves enough time for measurement afterward.</p>
 
         <p>If warm-up lasts longer than the run there are zero samples left to measure steady-state performance. <span class="em-hot hl-key">If the summary omits the zero sample count</span> "no result" reads as "nothing wrong". Treat a measurement with zero samples as invalid.</p>
+
+        <h3 id="cold">Measuring the cold start<a class="anchor" href="#cold" aria-label="Link to this section">#</a></h3>
+
+        <p>Leaving warm-up out is right when the question is steady-state performance.
+        For a service that scales up often the first burst is part of what users see.
+        In that case measure it and report it as a separate number.</p>
+
+        <ul>
+          <li>Startup
+            <ul>
+              <li>Time from launch to ready.</li>
+            </ul>
+          </li>
+          <li>First burst
+            <ul>
+              <li>TTFT of the first group of requests after ready.</li>
+            </ul>
+          </li>
+          <li>Steady state
+            <ul>
+              <li>Latency and throughput after the metrics settle.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Do not mix the first burst into the steady-state percentile.
+        In a run of 1,000 requests a first burst of 20 slow ones is 2% of the samples.
+        That is enough to decide the p99.</p>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/sglang-mamba2-serving-compile-repro.html">SGLang Mamba2 kernels that compiled during serving on an A10G with a second autotune left for the first burst</a></li>
+          <li><a href="../open-source/sglang-mamba2-precompile-a10g.html">SGLang Mamba2 kernel precompilation on an A10G cut first-burst TTFT p99 from 76.3s to 42.1s and added 17.3s to startup</a></li>
+          <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">A LeRobot camera timeout during compile warmup reproduced without hardware and an unbounded retry found in the fix</a></li>
+          <li><a href="../writing/monitoring-three-races-in-one-cache.html">Delivering the dashboard's first data in 10ms by moving computation out of the request path</a></li>
+          <li><a href="../writing/slow-screens-8-load-test-harness.html">A JMeter harness that reported completion even when result files were missing</a></li>
+        </ul>
 
         </article>
     </main>
@@ -111,6 +353,7 @@
   <script src="../assets/i18n.js?v=eaeeb9717d"></script>
   <script src="../assets/content.js?v=e62614e94b"></script>
   <script src="../assets/lang.js?v=0b150bb018"></script>
+<script src="../assets/figplay.js?v=e38c1cb7fe"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
   <script>
     (function () {

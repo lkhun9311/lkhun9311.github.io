@@ -72,12 +72,33 @@
       <aside class="article-aside" data-aside="notes" data-slug="time-series-metrics"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#overview">概要</a></li>
-            <li><a href="#types">Counter、Gauge、Histogram</a></li>
-            <li><a href="#scrape">Prometheus の収集方法</a></li>
-            <li><a href="#query">Metricsの読み方</a></li>
-            <li><a href="#misconception">よくある誤解</a></li>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#types" title="Counter、Gauge、Histogram">Counter、Gauge、Histogram</a></li>
+            <li><a href="#scrape" title="Prometheus の収集方法">Prometheus の収集方法</a></li>
+            <li><a href="#query" title="Metricsの読み方">Metricsの読み方</a></li>
+            <li><a href="#histogram" title="Bucket と Percentile">Bucket と Percentile</a>
+              <ul>
+                <li><a href="#buckets" title="累積 Bucket">累積 Bucket</a></li>
+                <li><a href="#quantile" title="Bucket の中での推定">Bucket の中での推定</a></li>
+                <li><a href="#quantile-limits" title="推定の限界">推定の限界</a></li>
+              </ul>
+            </li>
+            <li><a href="#reset" title="Counter の初期化と rate">Counter の初期化と rate</a>
+              <ul>
+                <li><a href="#reset-detect" title="値の低下から読み取る再起動">値の低下から読み取る再起動</a></li>
+                <li><a href="#rate-window" title="増加量から rate へ">増加量から rate へ</a></li>
+                <li><a href="#rate-first" title="sum より先に求める rate">sum より先に求める rate</a></li>
+              </ul>
+            </li>
+            <li><a href="#missing" title="存在しない Series と 0 の値">存在しない Series と 0 の値</a>
+              <ul>
+                <li><a href="#missing-cases" title="似て見える三つの場合">似て見える三つの場合</a></li>
+                <li><a href="#missing-alert" title="Alert への影響">Alert への影響</a></li>
+              </ul>
+            </li>
+            <li><a href="#misconception" title="よくある誤解">よくある誤解</a></li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
@@ -139,6 +160,161 @@
         一つの間隔より短い急上昇は Gauge に最後まで現れないことがあります。
         rate の計算には指定した時間範囲内に同じ Series の Sample が少なくとも 2 つ必要です。</p>
 
+        <h2 id="histogram">Bucket と Percentile<a class="anchor" href="#histogram" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="buckets">累積 Bucket<a class="anchor" href="#buckets" aria-label="この節へのLink">#</a></h3>
+
+        <p>Classic Histogram は複数の Counter として保存されます。
+        それぞれに <code>le</code> という Label が付きこれは以下 (less than or equal) を意味します。
+        0.3s かかった Request は上限が 0.3s 以上のすべての Bucket に 1 を足します。
+        そのため件数は累積になります。</p>
+
+        <pre data-lang="text">http_request_duration_seconds_bucket{le="0.1"}  50
+http_request_duration_seconds_bucket{le="0.5"}  80
+http_request_duration_seconds_bucket{le="1"}    100
+http_request_duration_seconds_bucket{le="+Inf"} 100</pre>
+
+        <p>0.1s 以下の Request は 50 件です。
+        0.5s 以下は 80 件なので 0.1s と 0.5s の間は 80 − 50 = 30 件です。
+        <code>+Inf</code> の Bucket には上限がなくすべての Request を数えます。</p>
+
+        <h3 id="quantile">Bucket の中での推定<a class="anchor" href="#quantile" aria-label="この節へのLink">#</a></h3>
+
+        <p>Histogram には一件ごとの時間が残りません。
+        <code>histogram_quantile</code> は求める順位が入る Bucket を見つけその中の Request が均等に散らばっていると仮定します (<a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile" target="_blank" rel="noopener noreferrer">Prometheus の文書</a>)。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="20 8 720 332" role="img" aria-labelledby="nts2-t nts2-d" class="figure-svg"><title id="nts2-t">累積 Bucket から推定した p90</title><desc id="nts2-d">Bucket の境界 0.1s、0.5s、1s で累積件数が 50、80、100 のグラフ。90 番目は 80 と 100 の間にある。Bucket の中を直線で結ぶと 0.75s で 90 番目に届く。この Bucket の Request 20 件がすべて 0.6s なら実際の p90 は 0.6s。数値は例。</desc><defs><marker id="nts2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nts2-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker></defs><g font-family="Inter, sans-serif"><path d="M84 292 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="296.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M84 167 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="171.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">50</text><path d="M84 42 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="46.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">100</text><path d="M84 292 H694" stroke="#6b4a94" stroke-width="1.2"/><text x="84" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><text x="145" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0.1s</text><text x="389" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0.5s</text><text x="694" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1s</text><text x="34" y="24" font-size="12.5" fill="#7d5fa3" text-anchor="start">その時間以下の Request 数 (累積)</text><text x="694" y="330" font-size="12.5" fill="#7d5fa3" text-anchor="end">遅延</text><g data-s="1"><g data-fade="1:100:250"><path d="M145 292 V167" stroke="#ef99ad" stroke-width="7"/><circle cx="145" cy="167" r="6" fill="#ef99ad"/><text x="157" y="187" font-size="13" fill="#3a3340" text-anchor="start">≤ 0.1s</text><text x="157" y="204" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Request 50 件</text></g><g data-fade="1:450:250"><path d="M389 292 V92" stroke="#ef99ad" stroke-width="7"/><circle cx="389" cy="92" r="6" fill="#ef99ad"/><text x="401" y="112" font-size="13" fill="#3a3340" text-anchor="start">≤ 0.5s</text><text x="401" y="129" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Request 80 件</text></g><g data-fade="1:800:250"><path d="M694 292 V42" stroke="#ef99ad" stroke-width="7"/><circle cx="694" cy="42" r="6" fill="#ef99ad"/><text x="682" y="116" font-size="13" fill="#3a3340" text-anchor="end">≤ 1s</text><text x="682" y="133" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">Request 100 件</text></g><g data-badge="1"><circle cx="261.88" cy="191" r="10" fill="#5b2a86"/><text x="261.88" y="195.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="393" y="42" width="297" height="50" fill="#deddf2" opacity="0.7" data-fade="2:600:300"/><path d="M84 67 H535.5" fill="none" stroke="#7266bc" stroke-width="1.6" data-draw="2:100:600"/><text x="118" y="59" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">100 件中 90 番目</text><g data-badge="2"><circle cx="102" cy="54.5" r="10" fill="#5b2a86"/><text x="102" y="59" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M389 92 L694 42" fill="none" stroke="#7266bc" stroke-width="2.4" data-draw="3:0:500"/><circle cx="541.5" cy="67" r="5" fill="#7266bc" data-fade="3:450:200"/><path d="M541.5 73 V289" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nts2-a)" data-draw="3:600:600"/><text x="571.5" y="217" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">推定 p90</text><text x="541.5" y="311" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">0.75s</text><g data-badge="3"><circle cx="557.5" cy="212.5" r="10" fill="#5b2a86"/><text x="557.5" y="217" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g data-fade="4:100:300"><path d="M450 256 V289" fill="none" stroke="#8d364b" stroke-width="1.6" marker-end="url(#nts2-w)"/><text x="450" y="311" font-size="12.5" fill="#8d364b" text-anchor="middle" font-weight="600">0.6s</text><text x="465.25" y="231" font-size="13" fill="#8d364b" text-anchor="middle">20 件とも 0.6s なら</text><text x="465.25" y="249" font-size="13" fill="#8d364b" text-anchor="middle" font-weight="600">実際の p90</text><g data-badge="4"><circle cx="465.25" cy="206" r="10" fill="#5b2a86"/><text x="465.25" y="210.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>各 Bucket は上限以下の Request をすべて数えます。<br>0.1s 以下が 50 件、0.5s 以下が 80 件、1s 以下が 100 件です。</span></li><li><span>p90 は 90 番目の Request の値です。<br>90 は 80 より大きく 100 より小さいので 0.5s から 1s の Bucket に入ります。</span></li><li><span>Prometheus はその Bucket の Request 20 件が均等に散らばっていると仮定します。<br>90 番目はちょうど真ん中なので推定値は 0.75s です。</span></li><li><span>Request 20 件がすべて 0.6s なら実際の p90 は 0.6s です。<br>Bucket の件数は同じなので推定値は 0.75s のままです。</span></li></ol>
+<figcaption>累積 Bucket から推定した p90</figcaption>
+</figure>
+
+        <p>図2の数値は例です。
+        <code>+Inf</code> の Bucket は図から省きました。</p>
+
+        <p><code>0.5 + (1 − 0.5) × (90 − 80) / (100 − 80) = 0.75</code></p>
+
+        <p>実際の Query には rate を渡し最近の Request だけを数えます。</p>
+
+        <pre data-lang="text">histogram_quantile(0.9,
+  sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</pre>
+
+        <h3 id="quantile-limits">推定の限界<a class="anchor" href="#quantile-limits" aria-label="この節へのLink">#</a></h3>
+
+        <ul>
+          <li>Bucket の幅
+            <ul>
+              <li>推定値はほぼ Bucket の幅まで外れることがあります。</li>
+              <li>判断したい遅延の近くに Bucket の境界を置きます。</li>
+            </ul>
+          </li>
+          <li>最後の Bucket
+            <ul>
+              <li>順位が <code>+Inf</code> の Bucket に入るとこの関数は有限の上限のうち最大の値を返します。</li>
+              <li>p99 がちょうど 10s に張り付いていれば実際の p99 はもっと大きいかもしれません。</li>
+            </ul>
+          </li>
+          <li>複数の Replica
+            <ul>
+              <li>先に Bucket を足しその後で Percentile を求めます。</li>
+              <li>二つの p90 の平均は全 Request の p90 ではありません。</li>
+            </ul>
+          </li>
+          <li>Request がない区間
+            <ul>
+              <li>区間に観測値がなければ結果は <code>NaN</code> です。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>ほかの計算方法との比較は <a href="percentile-calc.html">Percentile の計算</a> にあります。</p>
+
+        <h2 id="reset">Counter の初期化と rate<a class="anchor" href="#reset" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="reset-detect">値の低下から読み取る再起動<a class="anchor" href="#reset-detect" aria-label="この節へのLink">#</a></h3>
+
+        <p>Counter は Process の Memory にあります。
+        Process が再起動すると Counter も 0 から数え直します。
+        このとき最後の Sample から最初の Sample を引くと負の数になることがあります。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="20 8 720 326" role="img" aria-labelledby="nts3-t nts3-d" class="figure-svg"><title id="nts3-t">Counter の初期化と rate が行う補正</title><desc id="nts3-d">15 秒ごとに Scrape した Counter が 100、130、160、10、40 を示す。10 への低下は再起動を意味する。その後の Sample に 160 を足すと 170 と 200 になる。60 秒間の増加量は 100。数値は例。</desc><defs><marker id="nts3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nts3-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><symbol id="nts3-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M8 3a5 5 0 1 0 1.294 9.831l-.258-.966Q8.54 11.998 8 12a4 4 0 1 1 4-4v1.293l-1.646-1.647-.708.708 2.854 2.853 2.854-2.853-.708-.708L13 9.293V8a5 5 0 0 0-5-5"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M84 262 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="266.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M84 152 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="156.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">100</text><path d="M84 42 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="46.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">200</text><path d="M84 262 H606" stroke="#6b4a94" stroke-width="1.2"/><text x="84" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><text x="214.5" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">15s</text><text x="345" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">30s</text><text x="475.5" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">45s</text><text x="606" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">60s</text><text x="34" y="24" font-size="12.5" fill="#7d5fa3" text-anchor="start">Counter の値</text><g data-s="1"><path d="M84 152 L214.5 119 L345 86" fill="none" stroke="#ef99ad" stroke-width="2.4" data-draw="1:200:900"/><g data-fade="1:100:200"><circle cx="84" cy="152" r="5" fill="#ef99ad"/><text x="94" y="172" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">100</text></g><g data-fade="1:600:200"><circle cx="214.5" cy="119" r="5" fill="#ef99ad"/><text x="214.5" y="141" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">130</text></g><g data-fade="1:1000:200"><circle cx="345" cy="86" r="5" fill="#ef99ad"/><text x="345" y="110" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">160</text></g><text x="238.5" y="176" font-size="13" fill="#b0526a" text-anchor="start" font-weight="600">Scrape した値</text><g data-badge="1"><circle cx="222.5" cy="171.5" r="10" fill="#5b2a86"/><text x="222.5" y="176" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M475.5 251 L606 218" fill="none" stroke="#ef99ad" stroke-width="2.4" data-draw="2:800:400"/><g data-fade="2:600:200"><circle cx="475.5" cy="251" r="5" fill="#ef99ad"/><text x="464.5" y="255" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">10</text></g><g data-fade="2:1200:200"><circle cx="606" cy="218" r="5" fill="#ef99ad"/><text x="606" y="206" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">40</text></g><use href="#nts3-i0" x="398.25" y="298" width="24" height="24" data-pulse="2:200:700"/><text x="428.25" y="315" font-size="13" fill="#3a3340" text-anchor="start">Process の再起動</text><g data-badge="2"><circle cx="386.25" cy="310" r="10" fill="#5b2a86"/><text x="386.25" y="314.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M410.25 294 V266" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nts3-a)"/></g><g data-s="3"><path d="M345 86 L475.5 75 L606 42" fill="none" stroke="#7266bc" stroke-width="2.4" data-draw="3:500:800"/><g data-fade="3:900:200"><circle cx="475.5" cy="75" r="5" fill="#7266bc"/><text x="475.5" y="63" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">170</text></g><g data-fade="3:1300:200"><circle cx="606" cy="42" r="5" fill="#7266bc"/><text x="606" y="30" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">200</text></g><path d="M475.5 226.8 V84" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#nts3-a)" data-draw="3:0:500"/><text x="455.5" y="59.6" font-size="13" fill="#7266bc" text-anchor="end" font-weight="600">初期化を補正した値</text><text x="505.5" y="157.5" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">+160</text><g data-badge="3"><circle cx="490.5" cy="153" r="10" fill="#5b2a86"/><text x="490.5" y="157.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g data-fade="4:100:300"><path d="M622 42 H630 V152 H622" fill="none" stroke="#3a3340" stroke-width="1.2"/><text x="638" y="93" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">+100</text><text x="638" y="110" font-size="13" fill="#3a3340" text-anchor="start">60s の間</text><g data-badge="4"><circle cx="648" cy="66" r="10" fill="#5b2a86"/><text x="648" y="70.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>Prometheus が 15s ごとに Counter を Scrape して 100、130、160 を読みます。</span></li><li><span>Process が再起動し Counter は 0 から数え直します。<br>次の Sample は 10 と 40 です。</span></li><li><span>Counter は自然には減らないので <code>rate</code> は値が下がると初期化とみなします。<br>下がる直前の値をその後のすべての Sample に足します。</span></li><li><span>補正した線は 100 から 200 に上がります。<br>補正した Sample で見ると 60s で 100 増えました。</span></li></ol>
+<figcaption>Counter の初期化と rate が行う補正</figcaption>
+</figure>
+
+        <p>図3の数値は例です。
+        元の Sample 同士を引くと 40 − 100 = −60 です。
+        補正すると 200 − 100 = 100 です。</p>
+
+        <h3 id="rate-window">増加量から rate へ<a class="anchor" href="#rate-window" aria-label="この節へのLink">#</a></h3>
+
+        <p><code>rate</code> は区間内の Sample にこの補正を行い時間で割ります。
+        Sample が区間の両端にちょうど重なることはまれなので <code>rate</code> は傾向を両端まで延ばして計算します (<a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#rate" target="_blank" rel="noopener noreferrer">Prometheus の文書</a>)。
+        そのため <code>increase</code> が Request 数を小数で返すことがあります。</p>
+
+        <p>最後の Scrape と再起動の間に数えた Request は失われます。
+        その後のどの Sample にも入っていません。</p>
+
+        <h3 id="rate-first">sum より先に求める rate<a class="anchor" href="#rate-first" aria-label="この節へのLink">#</a></h3>
+
+        <p>Series ごとに rate を先に求めその後で足します。</p>
+
+        <pre data-lang="text">sum(rate(http_requests_total[5m]))</pre>
+
+        <p>先に Counter を足すと Replica 一つの再起動で合計が少し下がります。
+        <code>rate</code> は合計の低下を初期化とみなし直前の合計を丸ごと足します。
+        結果は実際よりはるかに大きくなります。</p>
+
+        <h2 id="missing">存在しない Series と 0 の値<a class="anchor" href="#missing" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="missing-cases">似て見える三つの場合<a class="anchor" href="#missing-cases" aria-label="この節へのLink">#</a></h3>
+
+        <p>Dashboard では三つとも静かな Service に見えることがあります。</p>
+
+        <table>
+          <caption>Error の Counter を問い合わせた結果</caption>
+          <thead><tr><th>状況</th><th>Error の Counter</th><th><code>up</code></th></tr></thead>
+          <tbody>
+            <tr><td>Error がなく Counter を 0 で公開</td><td>0</td><td>1</td></tr>
+            <tr><td>まだ Error がなく Series が未作成</td><td>空の結果</td><td>1</td></tr>
+            <tr><td>対象が答えない</td><td>空の結果</td><td>0</td></tr>
+          </tbody>
+        </table>
+
+        <p>二つ目の場合は Label があるときに起きます。
+        Client Library はどの Label の値が現れるかを前もって知れないので最初の Error で Series を作ります。
+        三つ目の場合は Prometheus が元の Series を Stale と記録し最後の値を返さなくなります (<a href="https://prometheus.io/docs/prometheus/latest/querying/basics/#staleness" target="_blank" rel="noopener noreferrer">Prometheus の文書</a>)。</p>
+
+        <h3 id="missing-alert">Alert への影響<a class="anchor" href="#missing-alert" aria-label="この節へのLink">#</a></h3>
+
+        <p>空の結果を基準値と比べる Alert は鳴りません。
+        <code>rate(errors_total[5m]) &gt; 0</code> は Service が健全なときに静かです。
+        Service が止まったときも静かです。</p>
+
+        <ul>
+          <li>最初から 0 を公開
+            <ul>
+              <li>前もって分かっている Series は Process の起動時に作ります (<a href="https://prometheus.io/docs/practices/instrumentation/#avoid-missing-metrics" target="_blank" rel="noopener noreferrer">Prometheus の文書</a>)。</li>
+            </ul>
+          </li>
+          <li><code>up == 0</code> の Alert
+            <ul>
+              <li>答えない対象を捕まえます。</li>
+            </ul>
+          </li>
+          <li><code>absent(up{job="api"})</code> の Alert
+            <ul>
+              <li>Scrape の一覧から消えた対象を捕まえます。このときは <code>up</code> さえありません。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Metric が途切れると Autoscaler も同じ問題に直面します。
+        その場合は <a href="autoscaling-signals.html">Replica Autoscaling と途切れた Metric</a> で扱います。</p>
+
         <h2 id="misconception">よくある誤解<a class="anchor" href="#misconception" aria-label="この節へのLink">#</a></h2>
 
         <ul>
@@ -148,6 +324,20 @@
           <li><strong>Dataがなければ 0 である。</strong>
           対象が停止していたか一度も Scrape されていなかったことを意味する場合があります。
           空いた区間を読む前に <code>up</code> を確かめます。</li>
+          <li><strong>Histogram から求めた p99 は実際の Request にかかった時間である。</strong>
+          Bucket の中に引いた直線の上の一点です。
+          それだけかかった Request が一件もないことがあります。</li>
+        </ul>
+
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/bugs-that-return-exit-code-zero.html">実装を正解として扱ったことで10件の不具合を見逃したTest</a></li>
+          <li><a href="../writing/gpuaas-platform-architecture.html">GPUをTenantのResourceとして管理するGPUaaS Control Planeの構成</a></li>
+          <li><a href="../writing/paid-gpu-run-staged-checks.html">4段階の事前検証でGPU割り当て前に発見した2件の不具合</a></li>
+          <li><a href="../open-source/inference-sim-started-requests-only.html">拒否したRequestまで実行中として集計していたllm-d-inference-sim</a></li>
+          <li><a href="../open-source/model-serving-signals-sglang-priority-total.html">合計Gaugeだけを読み取ることで防いだSGLangのRequestの二重集計</a></li>
+          <li><a href="../open-source/inference-perf-sglang-tpot-metric-name.html">inference-perf で未解決とされていたが SGLang v0.5.22 で新しい名前で戻った TPOT Metric</a></li>
         </ul>
 
       </article>

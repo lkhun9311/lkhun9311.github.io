@@ -14,14 +14,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
   <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
   <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
-  <meta name="description" content="순서대로 요청을 나누는 대신 Pod의 부하와 Cache 상태를 보고 각 LLM 요청을 처리할 Model Server Pod를 고르는 방식입니다. Filter는 Pod를 걸러 내고 Scorer는 남은 Pod에 점수를 매깁니다." />
+  <meta name="description" content="Pod의 부하와 Cache 상태를 보고 LLM 요청마다 처리할 Model Server Pod를 고르는 방식입니다. Filter와 Scorer, Push와 Pull Mode의 KV Event, Pod가 재시작하거나 사라질 때 놓치는 것을 다룹니다." />
   <meta property="og:type" content="article" />
   <meta property="og:locale" content="ko_KR" />
   <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:locale:alternate" content="ja_JP" />
   <meta property="og:site_name" content="Kwanghun Lee" />
   <meta property="og:title" content="Inference Routing" />
-  <meta property="og:description" content="순서대로 요청을 나누는 대신 Pod의 부하와 Cache 상태를 보고 각 LLM 요청을 처리할 Model Server Pod를 고르는 방식입니다. Filter는 Pod를 걸러 내고 Scorer는 남은 Pod에 점수를 매깁니다." />
+  <meta property="og:description" content="Pod의 부하와 Cache 상태를 보고 LLM 요청마다 처리할 Model Server Pod를 고르는 방식입니다. Filter와 Scorer, Push와 Pull Mode의 KV Event, Pod가 재시작하거나 사라질 때 놓치는 것을 다룹니다." />
   <meta property="og:locale" content="ko_KR" />
   <link rel="stylesheet" href="../../assets/styles.css?v=406457830c" />
 </head>
@@ -72,14 +72,29 @@
       <aside class="article-aside" data-aside="notes" data-slug="inference-routing"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#무엇">개요</a></li>
-            <li><a href="#왜">순서대로 배분하는 방식의 한계</a></li>
-            <li><a href="#흐름">요청 Routing 흐름</a></li>
-            <li><a href="#신호">Endpoint Picker의 Pod별 Cache 내용 파악 방법</a></li>
-            <li><a href="#거절">사용 가능한 Pod가 없는 경우의 429 또는 503 응답</a></li>
-            <li><a href="#분리">2단계 요청 Routing</a></li>
-            <li><a href="#오해">점수 0으로 빈 Cache를 판정할 때의 한계</a></li>
+          <ul class="toc-tree">
+            <li><a href="#무엇" title="개요">개요</a></li>
+            <li><a href="#왜" title="순서대로 배분하는 방식의 한계">순서대로 배분하는 방식의 한계</a></li>
+            <li><a href="#흐름" title="요청 Routing 흐름">요청 Routing 흐름</a>
+              <ul>
+                <li><a href="#flow-roles" title="Gateway와 Endpoint Picker">Gateway와 Endpoint Picker</a></li>
+                <li><a href="#flow-stages" title="Filter와 Scorer와 Picker Plugin">Filter와 Scorer와 Picker Plugin</a></li>
+              </ul>
+            </li>
+            <li><a href="#신호" title="Endpoint Picker의 Pod별 Cache 내용 파악 방법">Endpoint Picker의 Pod별 Cache 내용 파악 방법</a>
+              <ul>
+                <li><a href="#signal-kinds" title="근사 방식과 정밀 방식">근사 방식과 정밀 방식</a></li>
+                <li><a href="#signal-push-pull" title="Push Mode와 Pull Mode의 KV Event 전달">Push Mode와 Pull Mode의 KV Event 전달</a></li>
+                <li><a href="#signal-loss" title="놓친 Event의 영향">놓친 Event의 영향</a></li>
+                <li><a href="#signal-leave" title="Pod 하나가 사라지는 경우">Pod 하나가 사라지는 경우</a></li>
+                <li><a href="#signal-restart" title="Pod나 Picker가 재시작하는 경우">Pod나 Picker가 재시작하는 경우</a></li>
+                <li><a href="#signal-detect" title="빈틈의 감지와 복구">빈틈의 감지와 복구</a></li>
+              </ul>
+            </li>
+            <li><a href="#거절" title="사용 가능한 Pod가 없는 경우의 429 또는 503 응답">사용 가능한 Pod가 없는 경우의 429 또는 503 응답</a></li>
+            <li><a href="#분리" title="2단계 요청 Routing">2단계 요청 Routing</a></li>
+            <li><a href="#오해" title="점수 0으로 빈 Cache를 판정할 때의 한계">점수 0으로 빈 Cache를 판정할 때의 한계</a></li>
+            <li><a href="#used" title="이 개념이 쓰인 글">이 개념이 쓰인 글</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
@@ -87,41 +102,77 @@
 
         <p class="term-oneline"><strong>여기서 설명하는 Inference Router는 각 Pod의 상태를 확인해 LLM 요청마다 처리할 Model Server Pod를 고릅니다. 따라서 고정된 순서를 따를 필요가 없습니다.</strong></p>
 
-        <p>Kubernetes에서는 같은 Model을 여러 동일한 Pod로 Serving하는 경우가 많습니다.
-        어느 Pod가 다음 요청을 처리할지 결정해야 합니다.
-        요청의 처리 부하가 비슷하면 Round Robin으로도 충분히 대응할 수 있는 경우가 있습니다.
-        LLM 요청은 처리 부하가 크게 다를 수 있습니다.
-        이 글에서는 Inference Router가 어떤 정보를 확인하고 어떻게 결정하는지 설명합니다.</p>
+        <p>Kubernetes에서는 같은 Model을 똑같은 Pod 여러 개로 Serving하는 경우가 많습니다.
+        그래서 다음 요청을 어느 Pod가 처리할지 누군가 정해야 합니다.
+        요청마다 드는 비용이 비슷하면 Round Robin으로도 충분합니다.
+        LLM 요청은 그렇지 않습니다.
+        이 글에서는 Inference Router가 무엇을 보고 어떻게 결정하는지 그리고 Pod마다 무엇이 Cache에 있는지를 어떻게 알아내는지 설명합니다.</p>
 
         <h2 id="왜">순서대로 배분하는 방식의 한계<a class="anchor" href="#왜" aria-label="Link to this section">#</a></h2>
 
+        <p>Round Robin은 세 가지 차이를 보지 않습니다.</p>
+
         <ul>
-          <li>요청마다 크기가 다릅니다. 어떤 Prompt는 Token 20개로 구성되고 다른 Prompt는 Token 20,000개로 구성됩니다. 어떤 답변은 1줄로 끝나지만 다른 답변은 생성에 몇 분이 걸립니다. 요청 수가 같은 Pod 2개도 처리해야 할 작업량은 크게 다를 수 있습니다.</li>
-          <li>Pod는 연산 능력뿐 아니라 Memory에도 제약을 받습니다. 처리 중인 요청은 일반적으로 GPU Memory에 <a href="kv-cache.html">KV Cache</a>를 유지합니다. KV Cache 공간이 부족한 Pod는 요청 수가 적어 보여도 새 요청의 처리를 미룰 수 있습니다.</li>
-          <li>Pod마다 보관하는 KV Cache의 내용이 다를 수 있습니다. Prompt 앞부분에 해당하는 KV Cache를 이미 보관한 Pod는 해당 부분의 연산을 생략할 수 있습니다. 이것이 <a href="prefix-cache.html">Prefix Cache</a>를 통한 재사용입니다. 해당 Prefix에 대응하는 KV Cache가 없는 Pod로 요청을 보내면 재사용할 기회를 잃습니다.</li>
+          <li><strong>요청마다 크기가 다릅니다.</strong>
+            <ul>
+              <li>어떤 Prompt는 Token 20개이고 다른 Prompt는 20,000개입니다.</li>
+              <li>어떤 답변은 한 줄로 끝나고 다른 답변은 몇 분 동안 이어집니다.</li>
+              <li>요청 수가 같은 두 Pod라도 맡은 작업량은 크게 다를 수 있습니다.</li>
+            </ul>
+          </li>
+          <li><strong>Pod는 연산뿐 아니라 Memory에도 한계가 있습니다.</strong>
+            <ul>
+              <li>처리 중인 요청은 보통 GPU Memory에 <a href="kv-cache.html">KV Cache</a>를 둡니다.</li>
+              <li>KV Cache 공간이 부족한 Pod는 요청 수가 적어 보여도 새 요청을 미룰 수 있습니다.</li>
+            </ul>
+          </li>
+          <li><strong>Pod마다 가지고 있는 KV가 다릅니다.</strong>
+            <ul>
+              <li>Prompt 앞부분의 KV를 이미 가진 Pod는 그 부분을 다시 계산하지 않아도 됩니다. 이것이 <a href="prefix-cache.html">Prefix Cache</a>입니다.</li>
+              <li>요청을 다른 Pod로 보내면 재사용할 기회를 잃습니다.</li>
+            </ul>
+          </li>
         </ul>
 
-        <p>Round Robin은 이러한 정보를 고려하지 않습니다.
-        이러한 신호를 사용하도록 구성된 Inference Router는 요청마다 대기 시간과 Cache 재사용을 함께 고려합니다.</p>
+        <p>Inference Router는 이런 신호를 읽고 요청마다 대기 시간과 Cache 재사용을 함께 따집니다.</p>
 
         <h2 id="흐름">요청 Routing 흐름<a class="anchor" href="#흐름" aria-label="Link to this section">#</a></h2>
 
-        <p>Kubernetes Gateway API Inference Extension은 역할을 2개로 나눕니다.
-        <strong>Gateway(예를 들어 Envoy 기반 Proxy)는 요청을 받고 전달합니다.</strong>
-        <strong>Endpoint Picker</strong>(EPP)는 Data를 어디로 보낼지 결정합니다.
-        Gateway는 요청마다 Endpoint Picker에 어느 Pod를 선택할지 질의한 다음 해당 Pod로 요청을 전달합니다.
-        llm-d의 Router는 Endpoint Picker의 구현체 중 하나입니다.</p>
+        <h3 id="flow-roles">Gateway와 Endpoint Picker<a class="anchor" href="#flow-roles" aria-label="Link to this section">#</a></h3>
 
-        <p>기본적인 구성에서는 Endpoint Picker 내부의 Scheduling Profile이 3단계로 Plugin을 실행합니다.</p>
+        <p>Kubernetes Gateway API Inference Extension은 역할을 둘로 나눕니다.</p>
 
         <ul>
-          <li>Filter는 해당 요청을 처리하기에 적합하지 않은 Pod를 후보에서 제외합니다. 예를 들어 Saturation Filter는 대기 중인 요청 수나 동시 처리 중인 요청 수 등이 설정된 포화 조건에 해당하는 Pod를 후보에서 제외할 수 있습니다.</li>
-          <li>Scorer는 남은 각 Pod에 점수를 부여합니다. Prefix Cache Scorer는 Prompt의 상당 부분에 해당하는 Cache를 보관하고 있다고 판단한 Pod에 높은 점수를 부여합니다. Load Scorer는 처리 용량에 여유가 있다고 판단한 Pod에 높은 점수를 부여합니다.</li>
-          <li>Picker는 점수 등의 선택 조건을 바탕으로 Pod 1개를 선택합니다.</li>
+          <li><strong>Gateway</strong>는 요청을 받아 전달합니다. Envoy 기반 Proxy가 한 예입니다.</li>
+          <li><strong>Endpoint Picker</strong>(EPP)는 요청을 어디로 보낼지 정합니다.</li>
         </ul>
 
-        <p>일반적인 구성에서는 Scheduler가 가중치를 적용한 점수를 합산하고 Picker Plugin이 합산 점수가 가장 높은 Pod를 선택합니다.
-        Endpoint Picker는 해당 Pod를 Gateway에 반환합니다.</p>
+        <p>Gateway는 요청마다 Picker에 Pod를 물어본 다음 그 Pod로 요청을 전달합니다.
+        llm-d의 Router는 Endpoint Picker의 구현체 중 하나입니다.
+        아래에서는 Endpoint Picker를 줄여 Picker라고 부릅니다.</p>
+
+        <h3 id="flow-stages">Filter와 Scorer와 Picker Plugin<a class="anchor" href="#flow-stages" aria-label="Link to this section">#</a></h3>
+
+        <p>기본 구성에서는 Picker 안의 Scheduling Profile이 Plugin을 3단계로 실행합니다.</p>
+
+        <ol>
+          <li><strong>Filter</strong>는 이 요청을 맡기면 안 되는 Pod를 뺍니다.
+            <ul>
+              <li>Saturation Filter는 대기 중인 요청 수나 동시 요청 수가 설정한 한도에 닿은 Pod를 뺄 수 있습니다.</li>
+            </ul>
+          </li>
+          <li><strong>Scorer</strong>는 남은 Pod마다 점수를 매깁니다.
+            <ul>
+              <li>Prefix Cache Scorer는 Prompt의 많은 부분을 가진 Pod에 높은 점수를 줍니다.</li>
+              <li>Load Scorer는 여유가 있는 Pod에 높은 점수를 줍니다.</li>
+            </ul>
+          </li>
+          <li><strong>Picker Plugin</strong>은 Pod 1개를 고릅니다.
+            <ul>
+              <li>일반적인 구성에서는 가중치를 적용한 점수의 합이 가장 높은 Pod를 고릅니다.</li>
+            </ul>
+          </li>
+        </ol>
 
         <figure class="diagram fig-play">
           <svg viewBox="-2 -2 788 388" role="img" aria-labelledby="ir1-t ir1-d" class="figure-svg"><title id="ir1-t">Gateway와 Endpoint Picker가 Pod를 고르는 과정</title><desc id="ir1-d">Kubernetes Cluster에 Client, Gateway, Endpoint Picker, 한 Model을 Serving하는 Pod 3개가 있습니다. 1단계에서 요청이 Gateway에 도착하고 Gateway가 Endpoint Picker에 질의합니다. 2단계에서 Filter가 포화된 Pod C를 제외합니다. 3단계에서 미리 전달된 KV Event로 Endpoint Picker는 Pod A에 Prompt 앞부분 대부분의 Cache가 있고 Pod B에는 일치하는 Prefix가 없다는 것을 압니다. 그래서 Pod A가 가장 높은 점수를 받습니다. 4단계에서 Endpoint Picker가 Pod A를 돌려주고 Gateway가 Pod A로 요청을 전달합니다.</desc><defs><marker id="ir1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ir1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="ir1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="ir1-i0" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.ir1-i0-cls-1{fill:#fff}.ir1-i0-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="ir1-i0-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="ir1-i0-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="ir1-i0-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="ir1-i0-cls-1"/></symbol><symbol id="ir1-i1" viewBox="0 0 18.035334 17.500378">
@@ -215,54 +266,370 @@
           <figcaption>Gateway와 Endpoint Picker가 Pod를 고르는 과정</figcaption>
         </figure>
 
-        <p>Gateway는 요청을 전달하고 Endpoint Picker는 요청을 어디로 보낼지 정합니다.
-        Filter는 요청을 처리할 후보를 좁히고 Scorer는 점수를 매기며 Picker는 Pod 1개를 고릅니다.</p>
-
         <h2 id="신호">Endpoint Picker의 Pod별 Cache 내용 파악 방법<a class="anchor" href="#신호" aria-label="Link to this section">#</a></h2>
 
-        <p>Pod가 어떤 Prompt에 해당하는 Cache를 보관하고 있는지 추정하는 대표적인 방법 2가지를 소개합니다.</p>
+        <h3 id="signal-kinds">근사 방식과 정밀 방식<a class="anchor" href="#signal-kinds" aria-label="Link to this section">#</a></h3>
+
+        <p>어느 Pod가 어떤 Prompt를 가지고 있는지 알아내는 방법은 두 가지입니다.</p>
 
         <ul>
-          <li>근사 방식. Endpoint Picker는 각 Prompt를 어느 Pod로 보냈는지 기억하고 해당 Pod가 여전히 그 Prompt에 해당하는 Cache를 보관한다고 추정합니다. Pod가 해당 Cache Block을 제거하면 추정 결과가 실제 상태와 달라질 수 있습니다.</li>
-          <li>정밀 방식. 해당 기능을 활성화한 Model Server는 KV Block의 저장과 제거를 KV Event로 알립니다. Endpoint Picker는 수신한 KV Event를 바탕으로 어느 Pod가 어느 Block을 보관하고 있는지 Index로 관리합니다. KV Event는 개별 요청의 응답과 별도로 Background에서 전달됩니다.</li>
+          <li><strong>근사 방식</strong>
+            <ul>
+              <li>Picker가 Prompt를 어느 Pod로 보냈는지 기억해 두고 그 Pod에 아직 있다고 추정합니다.</li>
+              <li>Pod가 그 Block을 지우면 추정이 틀립니다.</li>
+            </ul>
+          </li>
+          <li><strong>정밀 방식</strong>
+            <ul>
+              <li>Event 발행을 켠 Model Server는 KV Block을 저장하거나 지울 때 <strong>KV Event</strong>를 보냅니다.</li>
+              <li>Picker는 어느 Pod가 어느 Block을 가졌는지 Index로 관리합니다.</li>
+              <li>Event는 요청마다 오지 않고 Background에서 도착합니다.</li>
+            </ul>
+          </li>
         </ul>
 
-        <p>KV Event는 두 가지 방식 중 하나로 Picker에 도착합니다.
-        <strong>Push Mode</strong>에서는 모든 Pod가 Picker가 수신하는 공유 Endpoint 하나로 Event를 보냅니다.
-        <strong>Pull Mode</strong>에서는 Picker가 직접 Pod를 찾아 각 Pod에 구독을 엽니다.
-        어느 방식이든 구독이 빠져도 알아차리지 못할 수 있습니다.
-        Pod는 그대로 있고 요청도 계속 처리합니다.
-        Picker가 어떤 Pod에서 Event를 한 번도 받지 못하면 그 Pod의 정밀 Prefix 점수는 0으로 남습니다.</p>
+        <p>이 절의 나머지는 llm-d Router를 예로 들어 정밀 방식을 설명합니다.
+        세부 동작은 2026년 12월 31일 Commit <code>0bd5067</code>의 Code를 기준으로 하며 이후 바뀔 수 있습니다.</p>
+
+        <h3 id="signal-push-pull">Push Mode와 Pull Mode의 KV Event 전달<a class="anchor" href="#signal-push-pull" aria-label="Link to this section">#</a></h3>
+
+        <p>KV Event는 ZeroMQ Socket으로 오갑니다.
+        한쪽이 Socket을 Bind하고 기다립니다.
+        다른 쪽이 거기에 연결합니다.
+        두 Mode는 누가 Bind하고 누가 연결하는지가 다릅니다.</p>
+
+        <ul>
+          <li><strong>Push Mode</strong>
+            <ul>
+              <li>Picker가 Socket 하나를 Bind하고 모든 Pod가 거기에 연결합니다.</li>
+              <li>Socket만으로는 Pod를 구분할 수 없어 Picker가 각 Message의 Topic에서 Pod 이름을 읽습니다. Topic은 <code>kv@&lt;pod&gt;@&lt;model&gt;</code> 모양입니다.</li>
+              <li>Socket에 닿을 수 있는 상대라면 누구든 아무 Pod 이름이나 댈 수 있습니다.</li>
+            </ul>
+          </li>
+          <li><strong>Pull Mode</strong>
+            <ul>
+              <li>Pod마다 자기 Socket을 Bind합니다. Picker가 Pod를 찾아 하나씩 연결합니다.</li>
+              <li>Picker는 자기가 연결한 주소로 보낸 Pod를 압니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 318" role="img" aria-labelledby="ir3-t ir3-d" class="figure-svg"><title id="ir3-t">Push Mode와 Pull Mode의 연결 방향과 Pod 이름의 출처</title><desc id="ir3-d">Push Mode에서는 Endpoint Picker가 Socket 하나를 Bind하고 Pod A, B, C가 거기에 연결하며 각 Message가 Topic에 Pod 이름을 적습니다. Pull Mode에서는 Pod마다 자기 Socket을 Bind하고 Picker가 하나씩 연결합니다. Event는 그 연결로 돌아오므로 연결한 주소가 보낸 Pod를 알려 줍니다.</desc><defs><marker id="ir3-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e59aa6"/></marker><marker id="ir3-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ir3-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="ir3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="ir3-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><symbol id="ir3-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol><symbol id="ir3-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8.5 9.793V2h-1v7.793L4.354 6.646l-.708.708L8 11.707l4.354-4.353-.708-.708z"/><path fill="#ffffff" d="M2.813 10.871 3.384 13h9.232l.571-2.129.966.258L13.384 14H2.616l-.769-2.871z"/></symbol><symbol id="ir3-i2" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="ir3-i2-defs13820" />
+  <sodipodi:namedview
+     id="ir3-i2-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="ir3-i2-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="ir3-i2-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="ir3-i2-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="ir3-i2-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="ir3-i2-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="ir3-i2-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="ir3-i2-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="ir3-i2-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="ir3-i2-path914" />
+    </g>
+  </g>
+</symbol><symbol id="ir3-i3" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="0" y="0" width="384" height="276" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="0" y="0" width="26" height="26" fill="#326ce5"/><use href="#ir3-i0" x="5" y="5" width="16" height="16"/><text x="34" y="18" font-size="13" fill="#3a3340"><tspan font-weight="600">Push Mode</tspan></text><rect x="400" y="0" width="384" height="276" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="400" y="0" width="26" height="26" fill="#326ce5"/><use href="#ir3-i1" x="405" y="5" width="16" height="16"/><text x="434" y="18" font-size="13" fill="#3a3340"><tspan font-weight="600">Pull Mode</tspan></text><use href="#ir3-i2" x="33.0" y="44" width="34" height="34"/><text x="50" y="94" font-size="13" fill="#3a3340" text-anchor="middle">Pod A</text><use href="#ir3-i2" x="33.0" y="126" width="34" height="34"/><text x="50" y="176" font-size="13" fill="#3a3340" text-anchor="middle">Pod B</text><use href="#ir3-i2" x="33.0" y="208" width="34" height="34"/><text x="50" y="258" font-size="13" fill="#3a3340" text-anchor="middle">Pod C</text><use href="#ir3-i3" x="313" y="126" width="34" height="34"/><text x="330" y="181" font-size="13" fill="#3a3340" text-anchor="middle">Endpoint</text><text x="330" y="197" font-size="13" fill="#3a3340" text-anchor="middle">Picker</text><g data-s="1"><rect x="238" y="46" width="12" height="194" rx="6" fill="#4f5bd5"/><text x="244" y="38" font-size="13" fill="#3a3340" text-anchor="middle">Socket 1개</text></g><g data-s="2"><path d="M252 143 H 306" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="2:900:400"/></g><g data-s="1"><path d="M72 55 H 233" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="1:400:600"/></g><g data-s="2"><path d="M72 67 H 233" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="2:0:600"/><text x="152" y="86" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="2:500:250">kv@pod-A</text></g><g data-s="1"><path d="M72 137 H 233" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="1:550:600"/></g><g data-s="2"><path d="M72 149 H 233" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="2:200:600"/><text x="152" y="168" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="2:700:250">kv@pod-B</text></g><g data-s="1"><path d="M72 219 H 233" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="1:700:600"/></g><g data-s="2"><path d="M72 231 H 233" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="2:400:600"/><text x="152" y="250" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="2:900:250">kv@pod-C</text></g><g data-badge="1"><circle cx="152" cy="55" r="10" fill="#5b2a86"/><text x="152" y="59.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="104" cy="84" r="10" fill="#5b2a86"/><text x="104" y="88.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><use href="#ir3-i3" x="717" y="126" width="34" height="34"/><text x="734" y="181" font-size="13" fill="#3a3340" text-anchor="middle">Endpoint</text><text x="734" y="197" font-size="13" fill="#3a3340" text-anchor="middle">Picker</text><use href="#ir3-i2" x="433.0" y="44" width="34" height="34"/><text x="450" y="94" font-size="13" fill="#3a3340" text-anchor="middle">Pod A</text><g data-s="3"><rect x="474" y="46" width="10" height="30" rx="5" fill="#4f5bd5"/></g><g data-s="3"><path d="M704 119 C 656 119, 676 55, 624 55 H 490" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="3:300:700"/></g><g data-s="4"><path d="M488 67 H 612 C 664 67, 644 128, 702 128" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="4:0:700"/><text x="566" y="88" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="4:600:250">pod-A:5557</text></g><use href="#ir3-i2" x="433.0" y="126" width="34" height="34"/><text x="450" y="176" font-size="13" fill="#3a3340" text-anchor="middle">Pod B</text><g data-s="3"><rect x="474" y="128" width="10" height="30" rx="5" fill="#4f5bd5"/></g><g data-s="3"><path d="M704 137 H 490" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="3:450:700"/></g><g data-s="4"><path d="M488 149 H 702" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="4:200:700"/><text x="566" y="170" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="4:800:250">pod-B:5557</text></g><use href="#ir3-i2" x="433.0" y="208" width="34" height="34"/><text x="450" y="258" font-size="13" fill="#3a3340" text-anchor="middle">Pod C</text><g data-s="3"><rect x="474" y="210" width="10" height="30" rx="5" fill="#4f5bd5"/></g><g data-s="3"><path d="M704 158 C 644 158, 664 219, 612 219 H 490" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4" data-draw="3:600:700"/></g><g data-s="4"><path d="M488 231 H 624 C 676 231, 656 167, 702 167" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)" data-draw="4:400:700"/><text x="566" y="252" font-size="12.5" fill="#7266bc" text-anchor="middle" data-fade="4:1000:250">pod-C:5557</text></g><g data-s="3"><text x="471" y="38" font-size="13" fill="#3a3340" text-anchor="start">Pod마다 Socket 1개</text></g><g data-badge="3"><circle cx="540" cy="55" r="10" fill="#5b2a86"/><text x="540" y="59.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="514" cy="84" r="10" fill="#5b2a86"/><text x="514" y="88.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><path d="M4 300 H 34" fill="none" stroke="#4f5bd5" stroke-width="1.6" marker-end="url(#ir3-i)" stroke-dasharray="5 4"/><text x="44" y="304.5" font-size="13" fill="#3a3340" text-anchor="start">연결을 여는 쪽에서 나가는 화살표</text><path d="M404 300 H 434" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir3-v)"/><text x="444" y="304.5" font-size="13" fill="#3a3340" text-anchor="start">그 연결로 들어오는 KV Event</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Push Mode에서는 Endpoint Picker가 Socket 하나를 Bind합니다.<br>모든 Pod가 그 Socket에 연결합니다.</span></li><li><span>모든 Pod의 Event가 그 Socket 하나로 들어옵니다.<br>Picker는 Message의 Topic에서 Pod 이름을 읽습니다.</span></li><li><span>Pull Mode에서는 Pod마다 자기 Socket을 Bind합니다.<br>Picker가 Pod를 찾아 하나씩 연결합니다.</span></li><li><span>Event는 Picker가 연 연결로 들어옵니다.<br>어느 Pod가 보냈는지는 Picker가 연결한 주소로 압니다.</span></li></ol>
+<figcaption>Push Mode와 Pull Mode의 연결 방향과 Pod 이름의 출처</figcaption>
+</figure>
+
+        <p>Router 문서는 Push Mode 설정인 <code>zmqEndpoint</code>를 Deprecated로 표시하고 Pod마다 구독을 따로 여는 방식을 권합니다(<a href="https://github.com/llm-d/llm-d-router/blob/0bd5067b4521e441908b4f9ad436b91ecad5eadd/pkg/epp/framework/plugins/requesthandling/dataproducer/preciseprefixcache/README.md" target="_blank" rel="noopener noreferrer">Precise Prefix Cache Producer README</a>).</p>
+
+        <h3 id="signal-loss">놓친 Event의 영향<a class="anchor" href="#signal-loss" aria-label="Link to this section">#</a></h3>
+
+        <p>Index는 그것을 만든 Event만큼만 정확합니다.
+        Event는 일이 일어날 때 한 번만 옵니다.
+        무엇이 잘못되는지는 어떤 Event를 놓쳤는지에 따라 다릅니다.</p>
+
+        <div class="table-scroll">
+<p class="table-scroll-hint">가로로 Scroll하면 나머지가 보입니다</p>
+<div class="table-scroll-viewport" tabindex="0" role="region" aria-label="Scroll 가능한 표: 가로로 Scroll하면 나머지가 보입니다">
+        <table>
+          <caption>Event 하나를 놓친 뒤의 Index 상태</caption>
+          <thead><tr><th scope="col">놓친 Event</th><th scope="col">Pod</th><th scope="col">Index</th><th scope="col">Routing에 주는 영향</th></tr></thead>
+          <tbody>
+            <tr><td>Block 저장</td><td>Block이 있음</td><td>목록에 없음</td><td>점수가 너무 낮아 Cache가 있는 Pod를 지나침</td></tr>
+            <tr><td>Block 제거</td><td>Block이 없음</td><td>목록에 남아 있음</td><td>점수가 너무 높아 고른 Pod가 다시 계산함</td></tr>
+          </tbody>
+        </table>
+        </div></div>
+
+        <p>어느 쪽이든 요청이 실패하지는 않습니다.
+        Pod는 여전히 올바른 답을 계산하고 첫 Token까지의 시간만 길어집니다.
+        그래서 이런 빈틈은 알아차리기 어렵습니다.</p>
+
+        <h3 id="signal-leave">Pod 하나가 사라지는 경우<a class="anchor" href="#signal-leave" aria-label="Link to this section">#</a></h3>
+
+        <p>Push Mode에서는 모든 Pod가 Socket 하나를 함께 쓰므로 Pod 하나가 다른 Pod에 영향을 줄 수 있습니다.
+        아래 경로는 Router Code를 읽어 파악한 것이며 계측으로 확인하지는 않았습니다.
+        Pod가 사라지면 그 연결이 끝나고 공유 Socket은 이를 수신 오류로 알립니다.
+        Router는 수신 오류를 모두 치명적으로 보고 Socket을 닫습니다.
+        그리고 5초를 기다린 뒤 다시 Bind합니다(<a href="https://github.com/llm-d/llm-d-router/blob/0bd5067b4521e441908b4f9ad436b91ecad5eadd/pkg/kvevents/zmq_subscriber.go#L195-L226" target="_blank" rel="noopener noreferrer">zmq_subscriber.go</a>).
+        그동안에도 정상 Pod는 계속 Block을 저장하지만 그 Event를 받는 쪽이 없습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="-2 -2 788 490" role="img" aria-labelledby="ir4-t ir4-d" class="figure-svg"><title id="ir4-t">Pod A가 삭제된 뒤 Pod B가 저장한 Block. 시간 축의 길이는 실제 비율과 다릅니다.</title><desc id="ir4-d">시간 축 두 개입니다. Push Mode에서는 Pod A가 삭제되면 공유 Socket이 약 5초 동안 닫히고 그 사이 Pod B가 저장한 Block의 Event가 유실됩니다. Picker가 다시 Bind한 뒤의 Event는 Index에 반영됩니다. Pull Mode에서는 A와의 연결만 끝나고 Pod B의 Event 두 개가 모두 Index에 반영됩니다.</desc><defs><marker id="ir4-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e59aa6"/></marker><marker id="ir4-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ir4-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="ir4-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><marker id="ir4-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1a7f37"/></marker><symbol id="ir4-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M13 10.435V14H3v-3.565L3.652 8h8.696ZM4 13h8v-2H9.207L8 12.207 6.793 11H4Zm.151-3h3.056l.793.793.793-.793h3.056l-.269-1H4.42ZM8.5 4.793l1.146-1.147.708.708L8 6.707 5.646 4.354l.708-.708L7.5 4.793V2h1z"/></symbol><symbol id="ir4-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M8.5 9.793V2h-1v7.793L4.354 6.646l-.708.708L8 11.707l4.354-4.353-.708-.708z"/><path fill="#ffffff" d="M2.813 10.871 3.384 13h9.232l.571-2.129.966.258L13.384 14H2.616l-.769-2.871z"/></symbol><symbol id="ir4-i2" viewBox="0 0 18.035334 17.500378">
+  <defs
+     id="ir4-i2-defs13820" />
+  <sodipodi:namedview
+     id="ir4-i2-base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="8"
+     inkscape:cx="-2.090004"
+     inkscape:cy="33.752239"
+     inkscape:document-units="mm"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1440"
+     inkscape:window-height="775"
+     inkscape:window-x="0"
+     inkscape:window-y="1"
+     inkscape:window-maximized="1"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <metadata
+     id="ir4-i2-metadata13823">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Calque 1"
+     inkscape:groupmode="layer"
+     id="ir4-i2-layer1"
+     transform="translate(-0.99262638,-1.174181)">
+    <g
+       id="ir4-i2-g70"
+       transform="matrix(1.0148887,0,0,1.0148887,16.902146,-2.698726)">
+      <path
+         inkscape:export-ydpi="250.55"
+         inkscape:export-xdpi="250.55"
+         inkscape:export-filename="new.png"
+         inkscape:connector-curvature="0"
+         id="ir4-i2-path3055"
+         d="m -6.8492015,4.2724668 a 1.1191255,1.1099671 0 0 0 -0.4288818,0.1085303 l -5.8524037,2.7963394 a 1.1191255,1.1099671 0 0 0 -0.605524,0.7529759 l -1.443828,6.2812846 a 1.1191255,1.1099671 0 0 0 0.151943,0.851028 1.1191255,1.1099671 0 0 0 0.06362,0.08832 l 4.0508,5.036555 a 1.1191255,1.1099671 0 0 0 0.874979,0.417654 l 6.4961011,-0.0015 a 1.1191255,1.1099671 0 0 0 0.8749788,-0.416906 L 1.3818872,15.149453 A 1.1191255,1.1099671 0 0 0 1.5981986,14.210104 L 0.15212657,7.9288154 A 1.1191255,1.1099671 0 0 0 -0.45339794,7.1758396 L -6.3065496,4.3809971 A 1.1191255,1.1099671 0 0 0 -6.8492015,4.2724668 Z"
+         style="fill:#326ce5;fill-opacity:1;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
+      <path
+         id="ir4-i2-path3054-2-9"
+         d="M -6.8523435,3.8176372 A 1.1814304,1.171762 0 0 0 -7.3044284,3.932904 l -6.1787426,2.9512758 a 1.1814304,1.171762 0 0 0 -0.639206,0.794891 l -1.523915,6.6308282 a 1.1814304,1.171762 0 0 0 0.160175,0.89893 1.1814304,1.171762 0 0 0 0.06736,0.09281 l 4.276094,5.317236 a 1.1814304,1.171762 0 0 0 0.92363,0.440858 l 6.8576188,-0.0015 a 1.1814304,1.171762 0 0 0 0.9236308,-0.44011 l 4.2745966,-5.317985 a 1.1814304,1.171762 0 0 0 0.228288,-0.990993 L 0.53894439,7.6775738 A 1.1814304,1.171762 0 0 0 -0.10026101,6.8834313 L -6.2790037,3.9321555 A 1.1814304,1.171762 0 0 0 -6.8523435,3.8176372 Z m 0.00299,0.4550789 a 1.1191255,1.1099671 0 0 1 0.5426517,0.1085303 l 5.85315169,2.7948425 A 1.1191255,1.1099671 0 0 1 0.15197811,7.9290648 L 1.598051,14.21035 a 1.1191255,1.1099671 0 0 1 -0.2163123,0.939348 l -4.0493032,5.037304 a 1.1191255,1.1099671 0 0 1 -0.8749789,0.416906 l -6.4961006,0.0015 a 1.1191255,1.1099671 0 0 1 -0.874979,-0.417652 l -4.0508,-5.036554 a 1.1191255,1.1099671 0 0 1 -0.06362,-0.08832 1.1191255,1.1099671 0 0 1 -0.151942,-0.851028 l 1.443827,-6.2812853 a 1.1191255,1.1099671 0 0 1 0.605524,-0.7529758 l 5.8524036,-2.7963395 a 1.1191255,1.1099671 0 0 1 0.4288819,-0.1085303 z"
+         style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:Sans;-inkscape-font-specification:Sans;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;letter-spacing:normal;word-spacing:normal;text-transform:none;writing-mode:lr-tb;direction:ltr;baseline-shift:baseline;text-anchor:start;display:inline;overflow:visible;visibility:visible;fill:#ffffff;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;marker:none;enable-background:accumulate"
+         inkscape:connector-curvature="0" />
+    </g>
+    <g
+       id="ir4-i2-g3341"
+       transform="translate(0.12766661,0.35147801)">
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="M 6.2617914,7.036086 9.8826317,5.986087 13.503462,7.036086 9.8826317,8.086087 Z"
+         id="ir4-i2-path910" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 6.2617914,7.43817 0,3.852778 3.3736103,1.868749 0.0167,-4.713193 z"
+         id="ir4-i2-path912" />
+      <path
+         inkscape:export-ydpi="376.57999"
+         inkscape:export-xdpi="376.57999"
+         style="fill:#ffffff;fill-rule:evenodd;stroke:none;stroke-width:0.26458332;stroke-linecap:square;stroke-miterlimit:10"
+         inkscape:connector-curvature="0"
+         d="m 13.503462,7.43817 0,3.852778 -3.37361,1.868749 -0.0167,-4.713193 z"
+         id="ir4-i2-path914" />
+    </g>
+  </g>
+</symbol><symbol id="ir4-i3" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="ir4-i4" viewBox="0 0 16 16"><path fill="#4f5bd5" d="m8.001 1.072 6 3.464v6.928l-6 3.464-6-3.464V4.536Zm4.5 3.753-4.5-2.599-4.5 2.599 4.5 2.598Zm-4 8.66 4.5-2.598V5.691l-4.5 2.598Zm-1 0V8.289l-4.5-2.598v5.196Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="0" y="0" width="784" height="200" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="0" y="0" width="26" height="26" fill="#326ce5"/><use href="#ir4-i0" x="5" y="5" width="16" height="16"/><text x="34" y="18" font-size="13" fill="#3a3340"><tspan font-weight="600">Push Mode</tspan></text><rect x="0" y="214" width="784" height="236" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="0" y="214" width="26" height="26" fill="#326ce5"/><use href="#ir4-i1" x="5" y="219" width="16" height="16"/><text x="34" y="232" font-size="13" fill="#3a3340"><tspan font-weight="600">Pull Mode</tspan></text><use href="#ir4-i2" x="16" y="37" width="20" height="20"/><text x="42" y="51.5" font-size="13" fill="#3a3340" text-anchor="start">Pod A</text><text x="16" y="97.5" font-size="13" fill="#3a3340" text-anchor="start">공유 Socket</text><use href="#ir4-i2" x="16" y="139" width="20" height="20"/><text x="42" y="153.5" font-size="13" fill="#3a3340" text-anchor="start">Pod B</text><g data-s="1"><rect x="150" y="36" width="150" height="22" fill="#deddf2" data-wipe="1:0:700"/></g><g data-s="2"><use href="#ir4-i3" x="299" y="36" width="22" height="22" data-zoom="2:0:300"/><text x="328" y="51.5" font-size="13" fill="#cc0022" text-anchor="start" data-fade="2:100:250">삭제됨</text></g><g data-s="1"><rect x="150" y="82" width="164" height="22" fill="#7266bc" data-wipe="1:0:700"/></g><g data-s="1"><text x="232.0" y="97.5" font-size="12.5" fill="#fff" text-anchor="middle" data-fade="1:300:250">열림</text></g><g data-only="2" opacity="0"><rect x="314" y="82" width="246" height="22" fill="#fff0f1" stroke="#cc0022" stroke-width="1.3" stroke-dasharray="5 4" data-fade="2:400:300"/><text x="326" y="97.5" font-size="12.5" fill="#cc0022" text-anchor="start" data-fade="2:500:250">약 5초 동안 닫힘</text></g><g data-only="3" opacity="0"><rect x="314" y="82" width="246" height="22" fill="#fff0f1" stroke="#cc0022" stroke-width="1.3" stroke-dasharray="5 4" data-fade="2:400:300"/><text x="326" y="97.5" font-size="12.5" fill="#cc0022" text-anchor="start" data-fade="2:500:250">약 5초 동안 닫힘</text></g><g data-only="4"><rect x="314" y="82" width="246" height="22" fill="#fff0f1" stroke="#cc0022" stroke-width="1.3" stroke-dasharray="5 4" data-fade="2:400:300"/><text x="326" y="97.5" font-size="12.5" fill="#cc0022" text-anchor="start" data-fade="2:500:250">약 5초 동안 닫힘</text></g><g data-s="1"><rect x="150" y="138" width="150.8" height="22" fill="#deddf2" data-wipe="1:0:700"/></g><g data-s="2"><rect x="300" y="138" width="100.8" height="22" fill="#deddf2" data-wipe="2:0:700"/></g><g data-s="3"><rect x="400" y="138" width="160.8" height="22" fill="#deddf2" data-wipe="3:0:700"/></g><g data-s="4"><rect x="560" y="138" width="204" height="22" fill="#deddf2" data-wipe="4:0:700"/></g><g data-s="3"><use href="#ir4-i4" x="421" y="140" width="18" height="18" data-zoom="3:200:300"/><text x="430" y="176" font-size="12.5" fill="#3a3340" text-anchor="middle" data-fade="3:200:250">Block X 저장</text></g><g data-s="4"><use href="#ir4-i4" x="655" y="140" width="18" height="18" data-zoom="4:200:300"/><text x="664" y="176" font-size="12.5" fill="#3a3340" text-anchor="middle" data-fade="4:200:250">Block Y 저장</text></g><g data-s="3"><path d="M430 138 V 110" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#ir4-r)" data-draw="3:600:400"/><text x="442" y="127" font-size="13" fill="#cc0022" text-anchor="start" font-weight="600" data-fade="3:1000:250">X 반영 안 됨</text></g><g data-s="4"><rect x="560" y="82" width="204" height="22" fill="#7266bc" data-wipe="4:0:700"/></g><g data-s="4"><text x="662.0" y="97.5" font-size="12.5" fill="#fff" text-anchor="middle" data-fade="4:400:250">다시 열림</text></g><g data-s="4"><path d="M664 138 V 110" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ir4-k)" data-draw="4:800:400"/><text x="676" y="127" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="600" data-fade="4:1200:250">Y 반영</text></g><use href="#ir4-i2" x="16" y="251" width="20" height="20"/><text x="42" y="265.5" font-size="13" fill="#3a3340" text-anchor="start">Pod A</text><text x="16" y="305.5" font-size="13" fill="#3a3340" text-anchor="start">A와의 연결</text><text x="16" y="345.5" font-size="13" fill="#3a3340" text-anchor="start">B와의 연결</text><use href="#ir4-i2" x="16" y="387" width="20" height="20"/><text x="42" y="401.5" font-size="13" fill="#3a3340" text-anchor="start">Pod B</text><g data-s="1"><rect x="150" y="250" width="150" height="22" fill="#deddf2" data-wipe="1:0:700"/></g><g data-s="2"><use href="#ir4-i3" x="299" y="250" width="22" height="22" data-zoom="2:0:300"/><text x="328" y="265.5" font-size="13" fill="#cc0022" text-anchor="start" data-fade="2:100:250">삭제됨</text></g><g data-s="1"><rect x="150" y="290" width="164" height="22" fill="#7266bc" data-wipe="1:0:700"/></g><g data-s="1"><text x="232.0" y="305.5" font-size="12.5" fill="#fff" text-anchor="middle" data-fade="1:300:250">열림</text></g><g data-s="2"><text x="326" y="305.5" font-size="12.5" fill="#cc0022" text-anchor="start" data-fade="2:500:250">닫힘</text></g><g data-s="1"><rect x="150" y="330" width="150.8" height="22" fill="#7266bc" data-wipe="1:0:700"/></g><g data-s="2"><rect x="300" y="330" width="100.8" height="22" fill="#7266bc" data-wipe="2:0:700"/></g><g data-s="3"><rect x="400" y="330" width="160.8" height="22" fill="#7266bc" data-wipe="3:0:700"/></g><g data-s="4"><rect x="560" y="330" width="204" height="22" fill="#7266bc" data-wipe="4:0:700"/></g><g data-s="1"><text x="232.0" y="345.5" font-size="12.5" fill="#fff" text-anchor="middle" data-fade="1:300:250">열림</text></g><g data-s="1"><rect x="150" y="386" width="150.8" height="22" fill="#deddf2" data-wipe="1:0:700"/></g><g data-s="2"><rect x="300" y="386" width="100.8" height="22" fill="#deddf2" data-wipe="2:0:700"/></g><g data-s="3"><rect x="400" y="386" width="160.8" height="22" fill="#deddf2" data-wipe="3:0:700"/></g><g data-s="4"><rect x="560" y="386" width="204" height="22" fill="#deddf2" data-wipe="4:0:700"/></g><g data-s="3"><use href="#ir4-i4" x="421" y="388" width="18" height="18" data-zoom="3:200:300"/><text x="430" y="424" font-size="12.5" fill="#3a3340" text-anchor="middle" data-fade="3:200:250">Block X 저장</text></g><g data-s="4"><use href="#ir4-i4" x="655" y="388" width="18" height="18" data-zoom="4:200:300"/><text x="664" y="424" font-size="12.5" fill="#3a3340" text-anchor="middle" data-fade="4:200:250">Block Y 저장</text></g><g data-s="3"><path d="M430 386 V 358" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ir4-k)" data-draw="3:600:400"/><text x="442" y="375" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="600" data-fade="3:1000:250">X 반영</text></g><g data-s="4"><path d="M664 386 V 358" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ir4-k)" data-draw="4:600:400"/><text x="676" y="375" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="600" data-fade="4:1000:250">Y 반영</text></g><g data-s="2"><path d="M313.5 62 V 80" stroke="#cc0022" stroke-width="1.3" data-reveal="2:200:250"/></g><g data-s="2"><path d="M313.5 274 V 288" stroke="#cc0022" stroke-width="1.3" data-reveal="2:200:250"/></g><g data-badge="1"><circle cx="134" cy="93" r="10" fill="#5b2a86"/><text x="134" y="97.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="282" cy="47" r="10" fill="#5b2a86"/><text x="282" y="51.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-badge="3"><circle cx="410" cy="121" r="10" fill="#5b2a86"/><text x="410" y="125.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="644" cy="121" r="10" fill="#5b2a86"/><text x="644" y="125.5" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><path d="M150 470 H 764" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#ir4-v)"/><text x="16" y="474.5" font-size="13" fill="#3a3340" text-anchor="start">시간</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Pod A와 Pod B가 모두 KV Event를 보냅니다.<br>Push Mode에서는 Socket 하나를 함께 씁니다.</span></li><li><span>Pod A가 삭제됩니다.<br>Push Mode에서 이 Router는 끊긴 연결을 수신 오류로 보고 공유 Socket을 닫습니다.<br>Pull Mode에서는 Pod A와의 연결만 끝납니다.</span></li><li><span>Pod B가 Block X를 저장합니다.<br>Push Mode에서는 Picker가 이 Event를 놓칩니다.<br>Pull Mode에서는 Picker가 Index에 반영합니다.</span></li><li><span>Push Mode의 Picker가 Socket을 다시 Bind하고 Block Y를 Index에 반영합니다.<br>Block X의 Event는 다시 오지 않습니다.</span></li></ol>
+<figcaption>Pod A가 삭제된 뒤 Pod B가 저장한 Block. 시간 축의 길이는 실제 비율과 다릅니다.</figcaption>
+</figure>
+
+        <p>저는 Simulator Pod 3개를 띄운 kind Cluster에서 이 상황을 측정했습니다.
+        Pod를 지울 때마다 정상 Pod 하나에 새 Prefix를 바로 Warm-up하고 Picker가 그 Pod에 0보다 큰 Prefix 점수를 주는지 확인했습니다.</p>
+
+        <ul>
+          <li>Push Mode는 Warm Prefix 5개 중 0개를 찾았습니다.</li>
+          <li>Pull Mode는 5개 중 5개를 찾았습니다.</li>
+          <li>Pod를 지우지 않으면 두 Mode 모두 5개 중 5개를 찾았습니다.</li>
+        </ul>
+
+        <p>측정 환경은 <a href="../open-source/llm-d-router-push-mode-kv-event-gaps.html">Push Mode의 빈틈을 다룬 글</a>에 있습니다.</p>
+
+        <h3 id="signal-restart">Pod나 Picker가 재시작하는 경우<a class="anchor" href="#signal-restart" aria-label="Link to this section">#</a></h3>
+
+        <p>재시작하면 한쪽만 비고 다른 쪽은 그대로 남습니다.</p>
+
+        <ul>
+          <li><strong>Pod 안에서 Model Server만 재시작</strong>
+            <ul>
+              <li>KV Cache는 비었지만 Index에는 예전 Block이 남아 있습니다.</li>
+              <li>Event 번호는 0부터 다시 시작합니다.</li>
+              <li>Pull Mode에서는 Picker가 번호가 뒤로 간 것을 보고 그 Pod의 기록을 지웁니다. 첫 Event가 오기 전까지는 점수가 너무 높을 수 있습니다.</li>
+              <li>Push Mode의 공유 Socket에는 여러 Pod의 번호가 섞여 들어오므로 Router가 이 방법을 쓸 수 없습니다.</li>
+            </ul>
+          </li>
+          <li><strong>Pod가 지워지고 새 Pod로 교체</strong>
+            <ul>
+              <li>Pull Mode에서는 Picker가 이전 Pod의 구독과 Index 기록을 지웁니다. 새 Pod에는 구독을 새로 엽니다.</li>
+            </ul>
+          </li>
+          <li><strong>Picker가 재시작</strong>
+            <ul>
+              <li>기본 Index는 Picker의 Memory에 있으므로 새 Picker는 빈 Index로 시작합니다.</li>
+              <li>전에 저장된 Block은 Pod가 다시 저장하거나 Snapshot을 불러올 때까지 알 수 없습니다.</li>
+              <li>제가 한 Rolling Restart 시험에서 이전 Picker가 아직 종료 중일 때 Push Mode의 새 Picker는 Warm Prefix 3개 중 0개를 찾았습니다. Pull Mode에서는 Picker가 Pod마다 직접 연결하므로 3개 중 3개를 찾았습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="signal-detect">빈틈의 감지와 복구<a class="anchor" href="#signal-detect" aria-label="Link to this section">#</a></h3>
+
+        <p>Message마다 1씩 커지는 순번이 붙습니다.
+        그래서 Pod 하나를 구독하는 쪽은 몇 개를 놓쳤는지 셀 수 있습니다.
+        42번 다음에 45번이 오면 45 − 42 − 1 = 2개를 놓친 것입니다.</p>
+
+        <ul>
+          <li>복구
+            <ul>
+              <li>Router는 Pod가 지금 가진 Block의 <strong>Snapshot</strong>을 불러온 뒤 그 시점부터 실시간 Event를 이어서 받을 수 있습니다.</li>
+              <li><code>snapshotSocketPort</code> 설정과 Snapshot을 제공하는 Model Server Build가 필요합니다. Router 문서는 이 기능을 실험적이라고 설명합니다.</li>
+              <li>이 설정이 없으면 Picker는 실시간 Event만 계속 받고 놓친 Event는 채워지지 않습니다.</li>
+            </ul>
+          </li>
+          <li>지켜볼 지표(<a href="https://github.com/llm-d/llm-d-router/blob/0bd5067b4521e441908b4f9ad436b91ecad5eadd/docs/metrics.md" target="_blank" rel="noopener noreferrer">Router Metric 문서</a>)
+            <ul>
+              <li><code>llm_d_epp_kv_cache_events_active_subscribers</code>는 예상하는 Event Socket 수와 같아야 합니다. Pod마다 Rank가 1개인 Pull Mode라면 Pod 수와 같습니다.</li>
+              <li><code>llm_d_epp_kv_cache_events_messages_received_total</code>은 새 Block을 저장하는 Pod마다 늘어야 합니다.</li>
+              <li><code>llm_d_epp_kv_cache_events_zmq_errors_total</code>은 Socket에 오류가 나면 늘어납니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>구독 수를 봐야 하는 이유는 Picker가 구독이 하나도 없는 채로 시작할 수 있기 때문입니다.
+        저는 오류 없이 이렇게 되는 Pull Mode 설정 두 가지를 찾았습니다.
+        원인과 병합된 수정은 <a href="../open-source/llm-d-router-pull-mode-kv-events.html">Pull Mode를 다룬 글</a>에 있습니다.</p>
 
         <h2 id="거절">사용 가능한 Pod가 없는 경우의 429 또는 503 응답<a class="anchor" href="#거절" aria-label="Link to this section">#</a></h2>
 
-        <p>Filter가 모든 Pod를 후보에서 제외할 수도 있습니다.
-        Client는 Status Code에 따라 다르게 대응하므로 이때 어떤 응답을 받는지가 중요합니다.
+        <p>Filter가 모든 Pod를 후보에서 뺄 수도 있습니다.
+        Client는 Status Code를 보고 다음 행동을 정하므로 이때 무엇을 받는지가 중요합니다.
         HTTP 자체는 일시적인 과부하에도 503을 쓸 수 있게 합니다.
         아래의 구분은 llm-d Router의 정책입니다.</p>
 
         <ul>
-          <li><strong>503 Service Unavailable</strong>은 여기서 이 요청을 처리할 Endpoint가 없다는 뜻입니다. 운영자는 이를 비었거나 고장 난 Pool로 읽습니다.</li>
-          <li><strong>429 Too Many Requests</strong>는 여기서 Endpoint는 있지만 지금은 가득 찼다는 뜻입니다. Client는 잠시 기다린 뒤 재시도할 수 있습니다.</li>
+          <li><strong>503 Service Unavailable</strong>
+            <ul>
+              <li>이 요청을 처리할 Endpoint가 없다는 뜻입니다.</li>
+              <li>후보가 없거나 Screener가 모든 후보를 뺐을 때 답합니다. Screener는 요청을 보내기 전에 걸러 내는 Plugin입니다.</li>
+              <li>운영자는 이를 비었거나 고장 난 Pool로 읽습니다.</li>
+            </ul>
+          </li>
+          <li><strong>429 Too Many Requests</strong>
+            <ul>
+              <li>Endpoint는 있지만 지금은 가득 찼다는 뜻입니다.</li>
+              <li>비어 있지 않은 Pool에서 Saturation Filter가 모든 Endpoint를 뺐을 때 답합니다.</li>
+              <li>Client는 잠시 기다린 뒤 다시 시도할 수 있습니다.</li>
+            </ul>
+          </li>
         </ul>
 
-        <p>Endpoint가 있는 Pool에서 Saturation Filter가 모든 Endpoint를 제외했다면 모두 처리 한도에 도달한 상태입니다. 이 사실만으로 장애를 판단할 수는 없습니다.
-        그래서 llm-d Router는 이 경우 429로 답합니다.
-        후보가 없거나 Screener가 모든 후보를 제외하면 503으로 답합니다.
-        Screener는 요청을 보내기 전에 걸러 내는 Plugin입니다.</p>
+        <p>가득 찬 Pod 앞에 두는 Queue는 <a href="backpressure-flow-control.html">Backpressure와 Flow Control</a>에서 설명합니다.</p>
 
         <h2 id="분리">2단계 요청 Routing<a class="anchor" href="#분리" aria-label="Link to this section">#</a></h2>
 
-        <p>일부 구성에서는 요청의 <a href="prefill-decode.html">prefill과 decode</a>를 서로 다른 Pod에서 처리하도록 분리합니다.
-        이때 Router는 Pod 2개를 선택합니다.
+        <p>일부 구성에서는 요청의 <a href="prefill-decode.html">prefill과 decode</a>를 서로 다른 Pod에서 처리합니다.
+        이때 Router는 Pod 2개를 고릅니다.
         prefill Pod는 Prompt를 읽고 KV를 저장합니다.
-        KV는 decode Pod로 이동하고 해당 Pod가 답변을 생성합니다.
-        llm-d의 P2P 구성에서는 decode Pod의 Sidecar가 2단계의 실행을 제어합니다.
-        이때 응답에 포함된 <code>cached_tokens</code> 같은 수치는 어느 Pod가 보고했는지에 따라 달라질 수 있습니다.</p>
-
-
-
-
+        KV는 decode Pod로 이동하고 그 Pod가 답변을 생성합니다.
+        llm-d의 P2P 구성에서는 decode Pod의 Sidecar가 두 단계를 진행합니다.</p>
 
 <figure class="diagram fig-play fp-trail">
 <svg viewBox="-2 -2 788 318" role="img" aria-labelledby="ir2-t ir2-d" class="figure-svg"><title id="ir2-t">2단계 요청 Routing</title><desc id="ir2-d">Endpoint Picker와 Gateway와 Prefill Pod와 Sidecar가 있는 Decode Pod로 이루어진 Kubernetes Cluster입니다. 1단계에서 Endpoint Picker가 Prefill용 Pod와 Decode용 Pod를 하나씩 고릅니다. 2단계에서 요청이 Decode Pod의 Sidecar로 가고 Sidecar가 Prompt를 Prefill Pod로 보내 그 Pod가 Prompt의 KV를 저장합니다. 3단계에서 KV가 Decode Pod로 이동해 그 Pod가 답변을 생성하고 응답의 cached_tokens는 어느 Pod가 보고했는지에 따라 달라집니다.</desc><defs><marker id="ir2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="ir2-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="ir2-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><symbol id="ir2-i0" viewBox="-0.17 0.08 230.10 223.35"><defs><style>.ir2-i0-cls-1{fill:#fff}.ir2-i0-cls-2{fill:#326ce5}</style></defs><path d="M134.358 126.466a3.59 3.59 0 0 0-.855-.065 3.685 3.685 0 0 0-1.425.37 3.725 3.725 0 0 0-1.803 4.825l-.026.037 8.528 20.603a43.53 43.53 0 0 0 17.595-22.102l-21.976-3.714zm-34.194 2.92a3.72 3.72 0 0 0-3.568-2.894 3.656 3.656 0 0 0-.733.065l-.037-.045-21.785 3.698a43.695 43.695 0 0 0 17.54 21.946l8.442-20.4-.066-.08a3.683 3.683 0 0 0 .207-2.29zm18.245 8a3.718 3.718 0 0 0-6.557.008h-.018l-10.713 19.372a43.637 43.637 0 0 0 23.815 1.225q2.197-.5 4.292-1.2l-10.738-19.406zm33.914-45l-16.483 14.753.009.047a3.725 3.725 0 0 0 1.46 6.395l.02.089 21.35 6.15a44.278 44.278 0 0 0-6.356-27.432zM121.7 94.039a3.725 3.725 0 0 0 5.913 2.84l.065.027 18.036-12.788a43.85 43.85 0 0 0-25.287-12.19l1.253 22.105zm-19.1 2.921a3.72 3.72 0 0 0 5.904-2.85l.092-.043 1.253-22.14a44.682 44.682 0 0 0-4.501.776 43.467 43.467 0 0 0-20.937 11.409l18.154 12.869zm-9.678 16.729a3.72 3.72 0 0 0 1.462-6.396l.018-.088-16.574-14.824a43.454 43.454 0 0 0-6.168 27.51l21.245-6.13zm16.098 6.512l6.114 2.94 6.096-2.934 1.514-6.581-4.219-5.276h-6.79l-4.231 5.268z" class="ir2-i0-cls-2"/><path d="M216.208 133.167l-17.422-75.675a13.602 13.602 0 0 0-7.293-9.073l-70.521-33.67a13.589 13.589 0 0 0-11.705 0L38.76 48.437a13.598 13.598 0 0 0-7.295 9.072l-17.394 75.673a13.315 13.315 0 0 0-.004 5.81 13.506 13.506 0 0 0 .491 1.718 13.1 13.1 0 0 0 1.343 2.726c.239.365.491.72.765 1.064l48.804 60.678c.213.264.448.505.681.75a13.423 13.423 0 0 0 2.574 2.133 13.924 13.924 0 0 0 3.857 1.677 13.298 13.298 0 0 0 3.43.473h.759l77.504-.018a12.993 12.993 0 0 0 1.41-.083 13.47 13.47 0 0 0 1.989-.378 13.872 13.872 0 0 0 1.381-.442c.353-.135.705-.27 1.045-.433a13.941 13.941 0 0 0 1.479-.822 13.303 13.303 0 0 0 3.237-2.865l1.488-1.85 47.299-58.84a13.185 13.185 0 0 0 2.108-3.785 13.67 13.67 0 0 0 .5-1.724 13.282 13.282 0 0 0-.004-5.81zm-73.147 29.432a14.516 14.516 0 0 0 .703 1.703 3.314 3.314 0 0 0-.327 2.49 39.372 39.372 0 0 0 3.742 6.7 35.06 35.06 0 0 1 2.263 3.364c.17.315.392.803.553 1.136a4.24 4.24 0 1 1-7.63 3.607c-.161-.33-.385-.77-.522-1.082a35.275 35.275 0 0 1-1.225-3.868 39.305 39.305 0 0 0-2.896-7.097 3.335 3.335 0 0 0-2.154-1.307c-.135-.233-.635-1.15-.903-1.623a54.617 54.617 0 0 1-38.948-.1l-.955 1.73a3.429 3.429 0 0 0-1.819.887 29.517 29.517 0 0 0-3.268 7.582 34.9 34.9 0 0 1-1.218 3.868c-.135.31-.361.744-.522 1.073v.009l-.007.008a4.238 4.238 0 1 1-7.619-3.616c.159-.335.372-.82.54-1.135a35.177 35.177 0 0 1 2.262-3.373 41.228 41.228 0 0 0 3.82-6.866 4.188 4.188 0 0 0-.376-2.387l.768-1.84a54.922 54.922 0 0 1-24.338-30.387l-1.839.313a4.68 4.68 0 0 0-2.428-.855 39.524 39.524 0 0 0-7.356 2.165 35.589 35.589 0 0 1-3.787 1.45c-.305.084-.745.168-1.093.244-.028.01-.052.022-.08.029a.605.605 0 0 1-.065.006 4.236 4.236 0 1 1-1.874-8.224l.061-.015.037-.01c.353-.083.805-.2 1.127-.262a35.27 35.27 0 0 1 4.05-.326 39.388 39.388 0 0 0 7.564-1.242 5.835 5.835 0 0 0 1.814-1.83l1.767-.516a54.613 54.613 0 0 1 8.613-38.073l-1.353-1.206a4.688 4.688 0 0 0-.848-2.436 39.366 39.366 0 0 0-6.277-4.41 35.25 35.25 0 0 1-3.499-2.046c-.256-.191-.596-.478-.874-.704l-.063-.044a4.473 4.473 0 0 1-1.038-6.222 4.066 4.066 0 0 1 3.363-1.488 5.03 5.03 0 0 1 2.942 1.11c.287.225.68.526.935.745a35.253 35.253 0 0 1 2.78 2.95 39.383 39.383 0 0 0 5.69 5.142 3.333 3.333 0 0 0 2.507.243q.754.55 1.522 1.082A54.289 54.289 0 0 1 102.86 61.89a55.052 55.052 0 0 1 7.63-1.173l.1-1.784a4.6 4.6 0 0 0 1.37-2.184 39.476 39.476 0 0 0-.47-7.654 35.466 35.466 0 0 1-.576-4.014c-.011-.307.006-.731.01-1.081 0-.04-.01-.08-.01-.118a4.242 4.242 0 1 1 8.441-.004c0 .37.022.86.009 1.2a35.109 35.109 0 0 1-.579 4.013 39.533 39.533 0 0 0-.478 7.656 3.344 3.344 0 0 0 1.379 2.11c.015.305.065 1.323.102 1.884a55.309 55.309 0 0 1 35.032 16.927l1.606-1.147a4.69 4.69 0 0 0 2.56-.278 39.532 39.532 0 0 0 5.69-5.148 35.004 35.004 0 0 1 2.787-2.95c.259-.222.65-.52.936-.746a4.242 4.242 0 1 1 5.258 6.598c-.283.229-.657.548-.929.75a35.095 35.095 0 0 1-3.507 2.046 39.495 39.495 0 0 0-6.277 4.41 3.337 3.337 0 0 0-.792 2.39c-.235.216-1.06.947-1.497 1.343a54.837 54.837 0 0 1 8.792 37.983l1.704.496a4.745 4.745 0 0 0 1.82 1.83 39.464 39.464 0 0 0 7.568 1.246 35.64 35.64 0 0 1 4.046.324c.355.065.868.207 1.23.29a4.236 4.236 0 1 1-1.878 8.223l-.061-.008c-.028-.007-.054-.022-.083-.03-.348-.075-.785-.151-1.09-.231a35.14 35.14 0 0 1-3.785-1.462 39.477 39.477 0 0 0-7.363-2.165 3.337 3.337 0 0 0-2.362.877q-.9-.171-1.804-.316a54.92 54.92 0 0 1-24.328 30.605z" class="ir2-i0-cls-2"/><path d="M225.407 135.107L206.4 52.547a14.838 14.838 0 0 0-7.958-9.9l-76.935-36.73a14.825 14.825 0 0 0-12.771 0L31.808 42.669a14.838 14.838 0 0 0-7.961 9.895L4.873 135.129a14.668 14.668 0 0 0 1.995 11.185c.261.4.538.788.838 1.162l53.246 66.205a14.98 14.98 0 0 0 11.499 5.487l85.387-.02a14.986 14.986 0 0 0 11.5-5.48l53.227-66.211a14.72 14.72 0 0 0 2.842-12.347zm-9.197 3.866a13.677 13.677 0 0 1-.498 1.723 13.184 13.184 0 0 1-2.11 3.786l-47.299 58.838-1.486 1.852a13.305 13.305 0 0 1-3.24 2.865 13.945 13.945 0 0 1-1.474.822q-.513.237-1.045.43a13.873 13.873 0 0 1-1.383.445 13.473 13.473 0 0 1-1.989.379 12.988 12.988 0 0 1-1.41.082l-77.504.018h-.76a13.298 13.298 0 0 1-3.429-.472 13.925 13.925 0 0 1-3.855-1.679 13.424 13.424 0 0 1-2.576-2.132c-.233-.246-.468-.487-.68-.75l-48.805-60.679q-.408-.514-.765-1.066a13.102 13.102 0 0 1-1.343-2.726 13.505 13.505 0 0 1-.491-1.719 13.315 13.315 0 0 1 .004-5.809l17.394-75.675a13.598 13.598 0 0 1 7.295-9.07l70.508-33.685a13.589 13.589 0 0 1 11.705 0l70.519 33.67a13.602 13.602 0 0 1 7.293 9.073l17.422 75.674a13.282 13.282 0 0 1 .002 5.807z" class="ir2-i0-cls-1"/><path d="M185.814 127.106c-.36-.083-.874-.225-1.227-.29a35.642 35.642 0 0 0-4.046-.326 39.464 39.464 0 0 1-7.57-1.242 4.745 4.745 0 0 1-1.82-1.832l-1.704-.496a54.837 54.837 0 0 0-8.79-37.983c.436-.396 1.262-1.127 1.495-1.342a3.338 3.338 0 0 1 .792-2.39 39.495 39.495 0 0 1 6.277-4.41 35.095 35.095 0 0 0 3.507-2.046c.272-.202.644-.522.929-.75a4.242 4.242 0 1 0-5.256-6.6c-.288.227-.68.525-.936.747a35.004 35.004 0 0 0-2.789 2.95 39.533 39.533 0 0 1-5.69 5.148 4.69 4.69 0 0 1-2.56.278l-1.606 1.147a55.309 55.309 0 0 0-35.032-16.927c-.039-.561-.087-1.577-.102-1.884a3.344 3.344 0 0 1-1.377-2.11 39.533 39.533 0 0 1 .478-7.656 35.112 35.112 0 0 0 .575-4.012c.013-.34-.007-.834-.007-1.201a4.242 4.242 0 1 0-8.441.004c0 .04.009.078.01.118-.004.35-.021.774-.01 1.08a35.476 35.476 0 0 0 .576 4.015 39.475 39.475 0 0 1 .47 7.654 4.601 4.601 0 0 1-1.37 2.182l-.1 1.786a55.052 55.052 0 0 0-7.63 1.173 54.289 54.289 0 0 0-27.574 15.754q-.77-.531-1.526-1.082a3.333 3.333 0 0 1-2.506-.243 39.383 39.383 0 0 1-5.69-5.141 35.255 35.255 0 0 0-2.777-2.95c-.257-.22-.65-.52-.938-.75a5.03 5.03 0 0 0-2.942-1.11 4.066 4.066 0 0 0-3.363 1.49 4.473 4.473 0 0 0 1.038 6.222l.065.046c.276.226.616.515.872.702a35.256 35.256 0 0 0 3.499 2.048 39.367 39.367 0 0 1 6.276 4.412 4.69 4.69 0 0 1 .849 2.434l1.351 1.208a54.613 54.613 0 0 0-8.611 38.073l-1.767.514a5.835 5.835 0 0 1-1.814 1.827 39.39 39.39 0 0 1-7.565 1.247 35.266 35.266 0 0 0-4.049.326c-.324.06-.774.174-1.127.262l-.037.008-.06.018a4.236 4.236 0 1 0 1.875 8.224l.063-.01c.028-.006.052-.02.08-.025.348-.08.786-.163 1.092-.246a35.59 35.59 0 0 0 3.786-1.451 39.527 39.527 0 0 1 7.358-2.165 4.68 4.68 0 0 1 2.426.857l1.84-.315a54.922 54.922 0 0 0 24.34 30.387l-.769 1.84a4.188 4.188 0 0 1 .377 2.387 41.228 41.228 0 0 1-3.82 6.864 35.183 35.183 0 0 0-2.263 3.372c-.168.318-.381.805-.542 1.138a4.238 4.238 0 1 0 7.621 3.616l.007-.008v-.01c.16-.33.387-.763.522-1.072a34.903 34.903 0 0 0 1.218-3.868 29.517 29.517 0 0 1 3.268-7.582 3.43 3.43 0 0 1 1.819-.888l.957-1.73a54.617 54.617 0 0 0 38.946.099c.268.478.768 1.392.9 1.623a3.335 3.335 0 0 1 2.155 1.31 39.306 39.306 0 0 1 2.898 7.096 35.275 35.275 0 0 0 1.225 3.868c.137.312.36.75.522 1.082a4.24 4.24 0 1 0 7.63-3.607c-.161-.333-.383-.82-.55-1.136a35.06 35.06 0 0 0-2.263-3.364 39.372 39.372 0 0 1-3.742-6.7 3.314 3.314 0 0 1 .324-2.49 14.519 14.519 0 0 1-.703-1.703 54.92 54.92 0 0 0 24.328-30.605c.546.087 1.497.253 1.806.316a3.337 3.337 0 0 1 2.36-.877 39.476 39.476 0 0 1 7.36 2.165 35.135 35.135 0 0 0 3.788 1.462c.305.08.74.156 1.09.233.029.008.055.02.083.028l.06.009a4.236 4.236 0 1 0 1.878-8.224zm-40.1-42.987l-18.037 12.787-.063-.03a3.723 3.723 0 0 1-5.913-2.838l-.02-.01-1.253-22.103a43.85 43.85 0 0 1 25.285 12.194zm-33.978 24.228h6.788l4.22 5.276-1.513 6.58-6.096 2.934-6.114-2.94-1.516-6.583zm-6.386-35.648a44.672 44.672 0 0 1 4.503-.774l-1.255 22.137-.092.044a3.72 3.72 0 0 1-5.904 2.852l-.035.02-18.154-12.872a43.467 43.467 0 0 1 20.937-11.407zm-27.52 19.68l16.574 14.824-.018.09a3.72 3.72 0 0 1-1.462 6.395l-.017.072-21.245 6.13a43.454 43.454 0 0 1 6.168-27.51zm22.191 39.38l-8.441 20.397a43.696 43.696 0 0 1-17.536-21.948l21.783-3.7.037.049a3.655 3.655 0 0 1 .73-.065 3.72 3.72 0 0 1 3.364 5.185zm24.916 26.23a43.637 43.637 0 0 1-23.815-1.223l10.713-19.372h.018a3.725 3.725 0 0 1 6.557-.006h.08l10.74 19.404q-2.091.698-4.293 1.199zm13.841-5.751l-8.528-20.605.026-.037a3.725 3.725 0 0 1 1.803-4.823 3.685 3.685 0 0 1 1.425-.37 3.59 3.59 0 0 1 .855.063l.037-.046 21.977 3.714a43.53 43.53 0 0 1-17.595 22.105zm19.903-32.42l-21.352-6.15-.02-.09a3.725 3.725 0 0 1-1.46-6.395l-.008-.043 16.482-14.751a44.279 44.279 0 0 1 6.357 27.43z" class="ir2-i0-cls-1"/></symbol><symbol id="ir2-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="m8 .923 3.75 2.165V6.84L15 8.717v4.33l-3.75 2.165L8 13.335l-3.25 1.877L1 13.047v-4.33L4.25 6.84V3.088ZM5.75 3.376 8 4.675l2.25-1.299L8 2.077ZM7.5 9.871 5.25 11.17v2.598l2.25-1.299Zm0-1.732V5.541L5.25 4.242V6.84Zm3.25-1.299V4.242L8.5 5.541v2.598Zm-6 .866L2.5 9.005l2.25 1.299L7 9.005Zm-.5 6.062V11.17L2 9.871v2.598Zm4.25-1.299 2.25 1.299V11.17L8.5 9.871ZM14 9.871l-2.25 1.299v2.598L14 12.469Zm-5-.866 2.25 1.299 2.25-1.299-2.25-1.299Z"/></symbol><symbol id="ir2-i2" viewBox="0 0 16 16"><path fill="#4f5bd5" d="M7.354 2.354 3.5 6.207 1.646 4.354l.708-.708L3.5 4.793l3.146-3.147Zm0 7L3.5 13.207l-1.854-1.853.708-.708L3.5 11.793l3.146-3.147ZM14 12H9v-1h5Zm0-7H9V4h5Z"/></symbol><symbol id="ir2-i3" viewBox="-4.21 49.54 439.92 332.67"><style>svg {enable-background:new 0 0 432 432}</style><path fill="#b31aab" d="M109.8 210.6l.6 25.4 26.8 16.6-.6-25.4zm65.4 105.8l-.6-24.9-23.5-14.6c-.3-.2-.7-.5-1-.7l.6 25 24.5 15.2zM91.5 350l-61.3-38-1.5-63.7 30.1-13-.6-25.5-48 20.7c-3.7 1.6-5.9 5-5.8 8.9l1.8 76.5c.1 3.9 2.5 7.8 6.3 10.2L86 371.7c3.4 2.1 7.6 2.7 11 1.6.4-.1.7-.2 1-.4l45.1-19.4-24.5-15.2L91.5 350z"/><path fill="#d163ce" d="M289.6 209.1c-.1-4.6-2.9-9.1-7.3-11.9L193 141.9l-2.8 1.2.6 26.8 70.7 43.8 1.7 71.6 27 16.7 1.5-.6-2.1-92.3zM182.7 334.8l-82.9-51.4-2-86.3 37.8-16.3-.7-29.7-58.7 25.3c-4.3 1.9-6.9 5.8-6.8 10.4L71.7 288c.1 4.6 2.9 9.1 7.3 11.8l97.2 60.3c4 2.5 8.8 3.1 12.9 1.9.4-.1.8-.3 1.2-.5l57.4-24.7-28.6-17.7-36.4 15.7z"/><path fill="#e13eaf" d="M415.9 138.3L291.3 61c-4.6-2.8-10.1-3.6-14.8-2.1-.5.1-.9.3-1.4.5l-121.6 52.4c-4.9 2.1-7.9 6.6-7.8 11.9l3.1 129.6c.1 5.3 3.3 10.4 8.4 13.5L281.8 344c4.6 2.8 10.1 3.6 14.7 2.1.5-.1.9-.3 1.4-.5l121.6-52.4c4.9-2.1 7.9-6.7 7.8-11.9l-3-129.6c-.1-5.1-3.3-10.3-8.4-13.4zM289.3 315.2L181 248.1l-2.7-112.7 105.6-45.5L392.2 157l2.7 112.7-105.6 45.5z"/></symbol><symbol id="ir2-i4" viewBox="0 0 16 16"><path fill="#326ce5" d="M4 2h8v12H4Zm1 1v10h6V3Zm5 4H6V6h4Zm0 2H6V8h4Zm0-4H9V4h1Z"/></symbol><symbol id="ir2-i5" viewBox="0 0 18.035334 17.500378">
@@ -358,12 +725,29 @@
 
         <h2 id="오해">점수 0으로 빈 Cache를 판정할 때의 한계<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
 
-        <p>Prefix 점수 0을 "이 Pod에는 Cache에 저장된 내용이 없다"는 뜻으로 해석하기 쉽습니다.
-        대개는 그 Pod에 이 요청과 일치하는 Prefix가 없다는 뜻일 뿐입니다.
-        Picker가 그 Pod에서 Event를 한 번도 받지 못했다는 뜻일 수도 있습니다.
-        어느 경우든 Router는 계속 동작하고 다른 점수로 요청을 분산합니다.
-        KV Event가 도착하지 않으면 Pod가 Cache에 Block을 추가해도 Prefix Score가 계속 0일 수 있습니다.
-        신호의 내용을 믿기 전에 신호가 도착하는지 확인해야 합니다.</p>
+        <p>Prefix 점수 0을 "이 Pod에는 Cache에 저장된 내용이 없다"는 뜻으로 읽기 쉽습니다.
+        점수만으로는 아래 경우를 구분할 수 없습니다.</p>
+
+        <ul>
+          <li>Pod에 Block은 있지만 이 Prompt의 앞부분과 맞는 것이 없습니다. 대개는 이 경우입니다.</li>
+          <li>Pod의 Cache가 비어 있습니다.</li>
+          <li>Picker가 그 Pod를 구독하지 않았거나 이 Block의 Event를 놓쳤습니다.</li>
+        </ul>
+
+        <p>어느 경우든 Router는 계속 동작하고 다른 점수로 요청을 나눕니다.
+        점수 0을 해석하기 전에 KV Event가 Picker에 도착하는지 먼저 확인해야 합니다.</p>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li><a href="../open-source/llm-d-router-pull-mode-kv-events.html">Pull Mode에서 KV Event 구독 없이 시작한 llm-d Prefix Cache</a></li>
+          <li><a href="../open-source/llm-d-router-push-mode-kv-event-gaps.html">kind에서 Publisher 하나가 떠나거나 EPP가 재시작된 뒤 llm-d Push 방식이 놓친 정상 Pod의 KV Event</a></li>
+          <li><a href="../open-source/llm-d-router-saturation-429.html">포화로 비운 후보를 503 대신 429로 알리는 llm-d Router</a></li>
+          <li><a href="../open-source/llm-d-router-passthrough-streaming.html">llm-d Router의 gRPC Streaming 첫 응답 지연 개선</a></li>
+          <li><a href="../open-source/llm-d-router-shared-session-table.html">llm-d EPP Replica가 함께 쓰는 Session별 Revision 배정 Table</a></li>
+          <li><a href="../open-source/llm-d-router-nonblocking-stdout-logs.html">Non-blocking stdout으로 llm-d EPP의 Timeout 제거</a></li>
+          <li><a href="../writing/gpuaas-platform-architecture.html">GPU를 Tenant 자원으로 관리하는 GPUaaS Control Plane 구조</a></li>
+        </ul>
 
       </article>
     </main>

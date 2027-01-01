@@ -72,12 +72,33 @@
       <aside class="article-aside" data-aside="notes" data-slug="time-series-metrics"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#overview">개요</a></li>
-            <li><a href="#types">Counter, Gauge, Histogram</a></li>
-            <li><a href="#scrape">Prometheus가 수집하는 방식</a></li>
-            <li><a href="#query">Metric 읽기</a></li>
-            <li><a href="#misconception">흔한 오해</a></li>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#types" title="Counter, Gauge, Histogram">Counter, Gauge, Histogram</a></li>
+            <li><a href="#scrape" title="Prometheus가 수집하는 방식">Prometheus가 수집하는 방식</a></li>
+            <li><a href="#query" title="Metric 읽기">Metric 읽기</a></li>
+            <li><a href="#histogram" title="Bucket과 백분위">Bucket과 백분위</a>
+              <ul>
+                <li><a href="#buckets" title="누적 Bucket">누적 Bucket</a></li>
+                <li><a href="#quantile" title="Bucket 안의 추정">Bucket 안의 추정</a></li>
+                <li><a href="#quantile-limits" title="추정의 한계">추정의 한계</a></li>
+              </ul>
+            </li>
+            <li><a href="#reset" title="Counter 초기화와 rate">Counter 초기화와 rate</a>
+              <ul>
+                <li><a href="#reset-detect" title="값의 감소로 알아채는 재시작">값의 감소로 알아채는 재시작</a></li>
+                <li><a href="#rate-window" title="증가량에서 rate로">증가량에서 rate로</a></li>
+                <li><a href="#rate-first" title="sum보다 먼저 구하는 rate">sum보다 먼저 구하는 rate</a></li>
+              </ul>
+            </li>
+            <li><a href="#missing" title="없는 Series와 0인 값">없는 Series와 0인 값</a>
+              <ul>
+                <li><a href="#missing-cases" title="비슷해 보이는 세 경우">비슷해 보이는 세 경우</a></li>
+                <li><a href="#missing-alert" title="Alert에 미치는 영향">Alert에 미치는 영향</a></li>
+              </ul>
+            </li>
+            <li><a href="#misconception" title="흔한 오해">흔한 오해</a></li>
+            <li><a href="#used" title="이 개념이 쓰인 글">이 개념이 쓰인 글</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
@@ -139,6 +160,161 @@
         간격 하나보다 짧은 급등은 Gauge에 끝내 나타나지 않을 수 있습니다.
         Series의 rate를 계산하려면 선택한 시간 구간에 해당 Series의 Sample이 최소 2개 있어야 합니다.</p>
 
+        <h2 id="histogram">Bucket과 백분위<a class="anchor" href="#histogram" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="buckets">누적 Bucket<a class="anchor" href="#buckets" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Classic Histogram은 Counter 여러 개로 저장됩니다.
+        Counter마다 <code>le</code> Label이 붙고 이는 작거나 같다(less than or equal)는 뜻입니다.
+        0.3s 걸린 요청은 상한이 0.3s 이상인 모든 Bucket에 1씩 더합니다.
+        그래서 건수는 누적값입니다.</p>
+
+        <pre data-lang="text">http_request_duration_seconds_bucket{le="0.1"}  50
+http_request_duration_seconds_bucket{le="0.5"}  80
+http_request_duration_seconds_bucket{le="1"}    100
+http_request_duration_seconds_bucket{le="+Inf"} 100</pre>
+
+        <p>0.1s 이하인 요청은 50개입니다.
+        0.5s 이하는 80개이므로 0.1s와 0.5s 사이는 80 − 50 = 30개입니다.
+        <code>+Inf</code> Bucket은 상한이 없어 모든 요청을 셉니다.</p>
+
+        <h3 id="quantile">Bucket 안의 추정<a class="anchor" href="#quantile" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Histogram에는 요청 하나하나의 시간이 남지 않습니다.
+        <code>histogram_quantile</code>은 찾는 순위가 든 Bucket을 고른 뒤 그 안의 요청이 고르게 퍼져 있다고 가정합니다(<a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#histogram_quantile" target="_blank" rel="noopener noreferrer">Prometheus 문서</a>).</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="20 8 720 332" role="img" aria-labelledby="nts2-t nts2-d" class="figure-svg"><title id="nts2-t">누적 Bucket에서 추정한 p90</title><desc id="nts2-d">Bucket 경계 0.1s, 0.5s, 1s에서 누적 건수가 50, 80, 100인 그래프. 90번째는 80과 100 사이에 있다. Bucket 안을 직선으로 이으면 0.75s에서 90번째에 닿는다. 이 Bucket의 요청 20개가 모두 0.6s였다면 실제 p90은 0.6s다. 수치는 예시다.</desc><defs><marker id="nts2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nts2-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker></defs><g font-family="Inter, sans-serif"><path d="M84 292 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="296.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M84 167 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="171.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">50</text><path d="M84 42 H694" stroke="#ece3f7" stroke-width="1"/><text x="74" y="46.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">100</text><path d="M84 292 H694" stroke="#6b4a94" stroke-width="1.2"/><text x="84" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><text x="145" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0.1s</text><text x="389" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0.5s</text><text x="694" y="311" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1s</text><text x="34" y="24" font-size="12.5" fill="#7d5fa3" text-anchor="start">그 시간 이하인 요청 수 (누적)</text><text x="694" y="330" font-size="12.5" fill="#7d5fa3" text-anchor="end">지연 시간</text><g data-s="1"><g data-fade="1:100:250"><path d="M145 292 V167" stroke="#ef99ad" stroke-width="7"/><circle cx="145" cy="167" r="6" fill="#ef99ad"/><text x="157" y="187" font-size="13" fill="#3a3340" text-anchor="start">≤ 0.1s</text><text x="157" y="204" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">요청 50개</text></g><g data-fade="1:450:250"><path d="M389 292 V92" stroke="#ef99ad" stroke-width="7"/><circle cx="389" cy="92" r="6" fill="#ef99ad"/><text x="401" y="112" font-size="13" fill="#3a3340" text-anchor="start">≤ 0.5s</text><text x="401" y="129" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">요청 80개</text></g><g data-fade="1:800:250"><path d="M694 292 V42" stroke="#ef99ad" stroke-width="7"/><circle cx="694" cy="42" r="6" fill="#ef99ad"/><text x="682" y="116" font-size="13" fill="#3a3340" text-anchor="end">≤ 1s</text><text x="682" y="133" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">요청 100개</text></g><g data-badge="1"><circle cx="228.34" cy="191" r="10" fill="#5b2a86"/><text x="228.34" y="195.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><rect x="393" y="42" width="297" height="50" fill="#deddf2" opacity="0.7" data-fade="2:600:300"/><path d="M84 67 H535.5" fill="none" stroke="#7266bc" stroke-width="1.6" data-draw="2:100:600"/><text x="118" y="59" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">100개 중 90번째</text><g data-badge="2"><circle cx="102" cy="54.5" r="10" fill="#5b2a86"/><text x="102" y="59" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g></g><g data-s="3"><path d="M389 92 L694 42" fill="none" stroke="#7266bc" stroke-width="2.4" data-draw="3:0:500"/><circle cx="541.5" cy="67" r="5" fill="#7266bc" data-fade="3:450:200"/><path d="M541.5 73 V289" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nts2-a)" data-draw="3:600:600"/><text x="571.5" y="217" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">추정 p90</text><text x="541.5" y="311" font-size="12.5" fill="#7266bc" text-anchor="middle" font-weight="600">0.75s</text><g data-badge="3"><circle cx="557.5" cy="212.5" r="10" fill="#5b2a86"/><text x="557.5" y="217" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g data-fade="4:100:300"><path d="M450 256 V289" fill="none" stroke="#8d364b" stroke-width="1.6" marker-end="url(#nts2-w)"/><text x="450" y="311" font-size="12.5" fill="#8d364b" text-anchor="middle" font-weight="600">0.6s</text><text x="465.25" y="231" font-size="13" fill="#8d364b" text-anchor="middle">20개가 모두 0.6s라면</text><text x="465.25" y="249" font-size="13" fill="#8d364b" text-anchor="middle" font-weight="600">실제 p90</text><g data-badge="4"><circle cx="465.25" cy="206" r="10" fill="#5b2a86"/><text x="465.25" y="210.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>각 Bucket은 상한 이하인 요청을 모두 셉니다.<br>0.1s 이하가 50개, 0.5s 이하가 80개, 1s 이하가 100개입니다.</span></li><li><span>p90은 90번째 요청의 값입니다.<br>90은 80보다 크고 100보다 작으므로 0.5s와 1s 사이 Bucket에 들어갑니다.</span></li><li><span>Prometheus는 그 Bucket의 요청 20개가 고르게 퍼져 있다고 가정합니다.<br>90번째는 그 한가운데라서 추정값은 0.75s입니다.</span></li><li><span>요청 20개가 모두 0.6s였다면 실제 p90은 0.6s입니다.<br>Bucket 건수는 똑같으므로 추정값은 그대로 0.75s입니다.</span></li></ol>
+<figcaption>누적 Bucket에서 추정한 p90</figcaption>
+</figure>
+
+        <p>그림 2의 수치는 예시입니다.
+        <code>+Inf</code> Bucket은 그림에서 뺐습니다.</p>
+
+        <p><code>0.5 + (1 − 0.5) × (90 − 80) / (100 − 80) = 0.75</code></p>
+
+        <p>실제 Query에는 rate를 넣어 최근 요청만 세게 합니다.</p>
+
+        <pre data-lang="text">histogram_quantile(0.9,
+  sum by (le) (rate(http_request_duration_seconds_bucket[5m])))</pre>
+
+        <h3 id="quantile-limits">추정의 한계<a class="anchor" href="#quantile-limits" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <ul>
+          <li>Bucket 폭
+            <ul>
+              <li>추정값은 거의 Bucket 폭만큼 틀릴 수 있습니다.</li>
+              <li>판단하려는 지연 시간 가까이에 Bucket 경계를 둡니다.</li>
+            </ul>
+          </li>
+          <li>마지막 Bucket
+            <ul>
+              <li>순위가 <code>+Inf</code> Bucket에 들어가면 이 함수는 유한한 상한 중 가장 큰 값을 돌려줍니다.</li>
+              <li>p99가 정확히 10s에 머물러 있다면 실제 p99는 더 클 수 있습니다.</li>
+            </ul>
+          </li>
+          <li>여러 Replica
+            <ul>
+              <li>Bucket을 먼저 더하고 그다음 백분위를 구합니다.</li>
+              <li>p90 두 개의 평균은 전체 요청의 p90이 아닙니다.</li>
+            </ul>
+          </li>
+          <li>요청이 없는 구간
+            <ul>
+              <li>구간 안에 관측값이 없으면 결과는 <code>NaN</code>입니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>다른 계산 방법과의 비교는 <a href="percentile-calc.html">백분위 계산</a>에 있습니다.</p>
+
+        <h2 id="reset">Counter 초기화와 rate<a class="anchor" href="#reset" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="reset-detect">값의 감소로 알아채는 재시작<a class="anchor" href="#reset-detect" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Counter는 Process의 Memory에 있습니다.
+        Process가 재시작하면 Counter도 0부터 다시 셉니다.
+        이때 마지막 Sample에서 첫 Sample을 빼면 음수가 나올 수 있습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="20 8 720 326" role="img" aria-labelledby="nts3-t nts3-d" class="figure-svg"><title id="nts3-t">Counter 초기화와 rate가 하는 보정</title><desc id="nts3-d">15초마다 Scrape한 Counter가 100, 130, 160, 10, 40을 보인다. 10으로 떨어진 것은 재시작을 뜻한다. 그 뒤 Sample에 160을 더하면 170과 200이 된다. 60초 동안의 증가량은 100이다. 수치는 예시다.</desc><defs><marker id="nts3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nts3-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><symbol id="nts3-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M8 3a5 5 0 1 0 1.294 9.831l-.258-.966Q8.54 11.998 8 12a4 4 0 1 1 4-4v1.293l-1.646-1.647-.708.708 2.854 2.853 2.854-2.853-.708-.708L13 9.293V8a5 5 0 0 0-5-5"/></symbol></defs><g font-family="Inter, sans-serif"><path d="M84 262 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="266.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">0</text><path d="M84 152 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="156.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">100</text><path d="M84 42 H606" stroke="#ece3f7" stroke-width="1"/><text x="70" y="46.5" font-size="12.5" fill="#7d5fa3" text-anchor="end">200</text><path d="M84 262 H606" stroke="#6b4a94" stroke-width="1.2"/><text x="84" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><text x="214.5" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">15s</text><text x="345" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">30s</text><text x="475.5" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">45s</text><text x="606" y="283" font-size="12.5" fill="#7d5fa3" text-anchor="middle">60s</text><text x="34" y="24" font-size="12.5" fill="#7d5fa3" text-anchor="start">Counter 값</text><g data-s="1"><path d="M84 152 L214.5 119 L345 86" fill="none" stroke="#ef99ad" stroke-width="2.4" data-draw="1:200:900"/><g data-fade="1:100:200"><circle cx="84" cy="152" r="5" fill="#ef99ad"/><text x="94" y="172" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">100</text></g><g data-fade="1:600:200"><circle cx="214.5" cy="119" r="5" fill="#ef99ad"/><text x="214.5" y="141" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">130</text></g><g data-fade="1:1000:200"><circle cx="345" cy="86" r="5" fill="#ef99ad"/><text x="345" y="110" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">160</text></g><text x="238.5" y="176" font-size="13" fill="#b0526a" text-anchor="start" font-weight="600">Scrape한 값</text><g data-badge="1"><circle cx="222.5" cy="171.5" r="10" fill="#5b2a86"/><text x="222.5" y="176" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g></g><g data-s="2"><path d="M475.5 251 L606 218" fill="none" stroke="#ef99ad" stroke-width="2.4" data-draw="2:800:400"/><g data-fade="2:600:200"><circle cx="475.5" cy="251" r="5" fill="#ef99ad"/><text x="464.5" y="255" font-size="13" fill="#3a3340" text-anchor="end" font-weight="600">10</text></g><g data-fade="2:1200:200"><circle cx="606" cy="218" r="5" fill="#ef99ad"/><text x="606" y="206" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">40</text></g><use href="#nts3-i0" x="398.25" y="298" width="24" height="24" data-pulse="2:200:700"/><text x="428.25" y="315" font-size="13" fill="#3a3340" text-anchor="start">Process 재시작</text><g data-badge="2"><circle cx="386.25" cy="310" r="10" fill="#5b2a86"/><text x="386.25" y="314.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><path d="M410.25 294 V266" stroke="#7266bc" stroke-width="1.6" marker-end="url(#nts3-a)"/></g><g data-s="3"><path d="M345 86 L475.5 75 L606 42" fill="none" stroke="#7266bc" stroke-width="2.4" data-draw="3:500:800"/><g data-fade="3:900:200"><circle cx="475.5" cy="75" r="5" fill="#7266bc"/><text x="475.5" y="63" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">170</text></g><g data-fade="3:1300:200"><circle cx="606" cy="42" r="5" fill="#7266bc"/><text x="606" y="30" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">200</text></g><path d="M475.5 226.8 V84" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#nts3-a)" data-draw="3:0:500"/><text x="455.5" y="59.6" font-size="13" fill="#7266bc" text-anchor="end" font-weight="600">초기화를 보정한 값</text><text x="505.5" y="157.5" font-size="13" fill="#7266bc" text-anchor="start" font-weight="600">+160</text><g data-badge="3"><circle cx="490.5" cy="153" r="10" fill="#5b2a86"/><text x="490.5" y="157.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g></g><g data-s="4"><g data-fade="4:100:300"><path d="M622 42 H630 V152 H622" fill="none" stroke="#3a3340" stroke-width="1.2"/><text x="638" y="93" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">+100</text><text x="638" y="110" font-size="13" fill="#3a3340" text-anchor="start">60s 동안</text><g data-badge="4"><circle cx="648" cy="66" r="10" fill="#5b2a86"/><text x="648" y="70.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Prometheus가 15s마다 Counter를 Scrape해 100, 130, 160을 읽습니다.</span></li><li><span>Process가 재시작하고 Counter는 0부터 다시 셉니다.<br>다음 Sample은 10과 40입니다.</span></li><li><span>Counter는 스스로 줄지 않으므로 <code>rate</code>는 값이 떨어지면 초기화로 봅니다.<br>떨어지기 직전 값을 그 뒤 모든 Sample에 더합니다.</span></li><li><span>보정한 선은 100에서 200으로 오릅니다.<br>보정한 Sample로 보면 60s 동안 100 늘었습니다.</span></li></ol>
+<figcaption>Counter 초기화와 rate가 하는 보정</figcaption>
+</figure>
+
+        <p>그림 3의 수치는 예시입니다.
+        원래 Sample끼리 빼면 40 − 100 = −60입니다.
+        보정하면 200 − 100 = 100입니다.</p>
+
+        <h3 id="rate-window">증가량에서 rate로<a class="anchor" href="#rate-window" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p><code>rate</code>는 구간 안의 Sample에 이 보정을 적용하고 시간으로 나눕니다.
+        Sample이 구간의 양 끝에 딱 맞게 놓이는 일은 드물어서 <code>rate</code>는 추세를 양 끝까지 늘려 계산합니다(<a href="https://prometheus.io/docs/prometheus/latest/querying/functions/#rate" target="_blank" rel="noopener noreferrer">Prometheus 문서</a>).
+        그래서 <code>increase</code>가 요청 수를 소수로 돌려줄 수 있습니다.</p>
+
+        <p>마지막 Scrape와 재시작 사이에 센 요청은 사라집니다.
+        그 뒤 어느 Sample에도 들어 있지 않습니다.</p>
+
+        <h3 id="rate-first">sum보다 먼저 구하는 rate<a class="anchor" href="#rate-first" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Series마다 rate를 먼저 구하고 그다음 더합니다.</p>
+
+        <pre data-lang="text">sum(rate(http_requests_total[5m]))</pre>
+
+        <p>Counter를 먼저 더하면 Replica 하나가 재시작할 때 합계가 조금 줄어듭니다.
+        <code>rate</code>는 합계가 줄어든 것을 초기화로 보고 직전 합계를 통째로 더합니다.
+        결과는 실제보다 훨씬 커집니다.</p>
+
+        <h2 id="missing">없는 Series와 0인 값<a class="anchor" href="#missing" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="missing-cases">비슷해 보이는 세 경우<a class="anchor" href="#missing-cases" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Dashboard에서는 셋 다 조용한 Service처럼 보일 수 있습니다.</p>
+
+        <table>
+          <caption>오류 Counter를 조회했을 때의 결과</caption>
+          <thead><tr><th>상황</th><th>오류 Counter</th><th><code>up</code></th></tr></thead>
+          <tbody>
+            <tr><td>오류가 없고 Counter를 0으로 내놓음</td><td>0</td><td>1</td></tr>
+            <tr><td>아직 오류가 없어 Series가 만들어지지 않음</td><td>빈 결과</td><td>1</td></tr>
+            <tr><td>대상이 답하지 않음</td><td>빈 결과</td><td>0</td></tr>
+          </tbody>
+        </table>
+
+        <p>둘째 경우는 Label이 있을 때 생깁니다.
+        Client Library는 어떤 Label 값이 나올지 미리 알 수 없어 첫 오류가 날 때 Series를 만듭니다.
+        셋째 경우에는 Prometheus가 기존 Series를 Stale로 표시하고 마지막 값을 더 돌려주지 않습니다(<a href="https://prometheus.io/docs/prometheus/latest/querying/basics/#staleness" target="_blank" rel="noopener noreferrer">Prometheus 문서</a>).</p>
+
+        <h3 id="missing-alert">Alert에 미치는 영향<a class="anchor" href="#missing-alert" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>빈 결과를 기준값과 비교하는 Alert는 울리지 않습니다.
+        <code>rate(errors_total[5m]) &gt; 0</code>은 Service가 건강할 때 조용합니다.
+        Service가 죽었을 때도 조용합니다.</p>
+
+        <ul>
+          <li>처음부터 0을 내놓기
+            <ul>
+              <li>미리 아는 Series는 Process가 시작할 때 만들어 둡니다(<a href="https://prometheus.io/docs/practices/instrumentation/#avoid-missing-metrics" target="_blank" rel="noopener noreferrer">Prometheus 문서</a>).</li>
+            </ul>
+          </li>
+          <li><code>up == 0</code> Alert
+            <ul>
+              <li>답하지 않는 대상을 잡습니다.</li>
+            </ul>
+          </li>
+          <li><code>absent(up{job="api"})</code> Alert
+            <ul>
+              <li>Scrape 목록에서 사라진 대상을 잡습니다. 이때는 <code>up</code>조차 없습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Metric이 끊기면 Autoscaler도 같은 문제를 만납니다.
+        그 경우는 <a href="autoscaling-signals.html">Replica Autoscaling과 끊긴 Metric</a>에서 다룹니다.</p>
+
         <h2 id="misconception">흔한 오해<a class="anchor" href="#misconception" aria-label="이 절로 가는 Link">#</a></h2>
 
         <ul>
@@ -148,6 +324,20 @@
           <li><strong>Data가 없으면 0이다.</strong>
           대상이 중단되었거나 한 번도 Scrape되지 않았다는 뜻일 수 있습니다.
           빈 구간을 읽기 전에 <code>up</code>을 확인합니다.</li>
+          <li><strong>Histogram에서 구한 p99는 실제 요청이 걸린 시간이다.</strong>
+          Bucket 안에 그은 직선 위의 한 점입니다.
+          그만큼 걸린 요청이 하나도 없을 수 있습니다.</li>
+        </ul>
+
+        <h2 id="used">이 개념이 쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li><a href="../writing/bugs-that-return-exit-code-zero.html">구현을 정답으로 삼아 결함 10개를 놓친 Test</a></li>
+          <li><a href="../writing/gpuaas-platform-architecture.html">GPU를 Tenant 자원으로 관리하는 GPUaaS Control Plane 구조</a></li>
+          <li><a href="../writing/paid-gpu-run-staged-checks.html">4단계 점검으로 GPU 할당 전에 찾은 결함 2건</a></li>
+          <li><a href="../open-source/inference-sim-started-requests-only.html">거부된 요청까지 실행 중으로 집계한 llm-d-inference-sim</a></li>
+          <li><a href="../open-source/model-serving-signals-sglang-priority-total.html">합계 Gauge만 읽어 막은 SGLang 요청의 중복 집계</a></li>
+          <li><a href="../open-source/inference-perf-sglang-tpot-metric-name.html">inference-perf에서 미해결로 분류됐지만 SGLang v0.5.22에서 새 이름으로 돌아온 TPOT Metric</a></li>
         </ul>
 
       </article>
