@@ -3,14 +3,17 @@
    The ordered list .fp-steps under it names every step, so the text is readable and translatable without the motion.
    A figure.fig-play.fp-focus instead keeps every part on screen: parts with data-f="k" (or "k m") stay sharp at those steps and the rest dim.
    At rest, and with no JavaScript or in print, the figure shows its last frame with every part visible; play starts from step 1.
-   Motion is opt-in per part, and every value is "k:d" (run at step k, d ms after the step starts).
+   Motion is opt-in per part, and every value is "k:d" or "k:d:m" (run at step k, d ms after the step starts, for m ms).
    The markup holds the final state, so the figure reads the same without JavaScript or with reduced motion.
      data-draw    a line draws from its start to its end in blue and gets its arrowhead when done
      data-reveal  a line is drawn from top to bottom
+     data-wipe    a bar is uncovered from left to right at an even speed, so its length reads as time
+     data-fade    a label fades in where it stands
+     data-zoom    a small mark grows from 94 percent while it fades in
      data-pulse   an icon wobbles a little in place
      data-turn    an icon turns half a circle
      data-swap-on / data-swap-off  one icon fades in while another fades out (the -off part carries opacity="0")
-   data-badge="k" shows a number badge only while step k plays, and every badge shows at rest.
+   data-badge="k" shows a number badge only while step k plays, grows into place when the step starts, and every badge shows at rest.
    A figure with the class fp-trail dims the parts of earlier steps while a later step plays. */
 (function () {
   "use strict";
@@ -18,13 +21,15 @@
   var STEP_MS = 2600;
   var LAST_MS = 4200;
   var DRAW_MS = 700;
-  var FX = ["data-draw", "data-reveal", "data-pulse", "data-turn", "data-swap-on", "data-swap-off"];
+  var FX = ["data-draw", "data-reveal", "data-wipe", "data-fade", "data-zoom", "data-pulse", "data-turn", "data-swap-on", "data-swap-off"];
+  // A bar that stands for time moves at an even speed, and labels settle quickly (ChatGPT motion review, 2027-01-01).
+  var EASE = { "data-wipe": "linear", "data-fade": "cubic-bezier(0, 0, 0.2, 1)", "data-zoom": "cubic-bezier(0.22, 1, 0.36, 1)" };
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Reads "k:d" into a step and a delay.
   function when(v) {
-    var m = /^(\d+):(\d+)$/.exec(v || "");
-    return m ? { k: +m[1], d: +m[2] } : null;
+    var m = /^(\d+):(\d+)(?::(\d+))?$/.exec(v || "");
+    return m ? { k: +m[1], d: +m[2], ms: m[3] ? +m[3] : DRAW_MS } : null;
   }
 
   function setup(fig) {
@@ -44,14 +49,14 @@
       var els = svg.querySelectorAll("[" + FX[a] + "]");
       for (var b = 0; b < els.length; b++) {
         var w = when(els[b].getAttribute(FX[a]));
-        if (w) fx.push({ el: els[b], kind: FX[a], k: w.k, d: w.d });
+        if (w) fx.push({ el: els[b], kind: FX[a], k: w.k, d: w.d, ms: w.ms });
       }
     }
     var running = [];
     // Each step lasts long enough for its own motion to finish.
     function stepMs(step) {
       var end = 0;
-      for (var i = 0; i < fx.length; i++) if (fx[i].k === step) end = Math.max(end, fx[i].d + DRAW_MS);
+      for (var i = 0; i < fx.length; i++) if (fx[i].k === step) end = Math.max(end, fx[i].d + fx[i].ms);
       return Math.max(step >= n ? LAST_MS : STEP_MS, end + (step >= n ? 2400 : 1400));
     }
     function stop() {
@@ -65,7 +70,7 @@
       for (var i = 0; i < fx.length; i++) {
         var f = fx[i];
         if (f.k !== step) continue;
-        var el = f.el, o = { duration: DRAW_MS, delay: f.d, easing: "ease-in-out", fill: "backwards" };
+        var el = f.el, o = { duration: f.ms, delay: f.d, easing: EASE[f.kind] || "ease-in-out", fill: "backwards" };
         if (f.kind === "data-draw") {
           var L = el.getTotalLength ? el.getTotalLength() : 0;
           if (!L) continue;
@@ -90,6 +95,9 @@
         }
         var kf = {
           "data-reveal": [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
+          "data-wipe": [{ clipPath: "inset(-2px 100% -2px -2px)" }, { clipPath: "inset(-2px -2px -2px -2px)" }],
+          "data-fade": [{ opacity: 0 }, { opacity: 1 }],
+          "data-zoom": [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "scale(1)" }],
           "data-pulse": [{ transform: "rotate(0deg)" }, { transform: "rotate(-9deg)", offset: 0.25 }, { transform: "rotate(7deg)", offset: 0.55 }, { transform: "rotate(-3deg)", offset: 0.8 }, { transform: "rotate(0deg)" }],
           "data-turn": [{ transform: "rotate(0deg)" }, { transform: "rotate(180deg)" }],
           "data-swap-on": [{ opacity: 0 }, { opacity: 1 }],
@@ -108,7 +116,7 @@
           }
           continue;
         }
-        if (f.kind === "data-pulse" || f.kind === "data-turn") {
+        if (f.kind === "data-pulse" || f.kind === "data-turn" || f.kind === "data-zoom") {
           // Turn about the icon's own centre in user units, because fill-box is not honoured on <use> and the icon would swing away.
           var bb = el.getBBox();
           el.style.transformBox = "view-box";
@@ -138,7 +146,16 @@
         focus[f].classList.toggle("fp-hot", list.indexOf(" " + k + " ") >= 0);
       }
       for (var j = 0; j < n; j++) items[j].classList.toggle("fp-cur", j === k - 1);
-      for (var b = 0; b < badges.length; b++) badges[b].classList.toggle("fp-badge-on", +badges[b].getAttribute("data-badge") === k);
+      for (var b = 0; b < badges.length; b++) {
+        var bon = +badges[b].getAttribute("data-badge") === k;
+        badges[b].classList.toggle("fp-badge-on", bon);
+        if (bon && !reduce && badges[b].animate) {
+          var gb = badges[b].getBBox();
+          badges[b].style.transformBox = "view-box";
+          badges[b].style.transformOrigin = (gb.x + gb.width / 2) + "px " + (gb.y + gb.height / 2) + "px";
+          badges[b].animate([{ transform: "scale(0.94)" }, { transform: "scale(1)" }], { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+        }
+      }
       if (fig.classList.contains("fp-trail")) {
         for (var t = 0; t < parts.length; t++) {
           var ps = parts[t].getAttribute("data-s");
