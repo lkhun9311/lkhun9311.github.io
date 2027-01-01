@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>선점(Preemption) | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/preemption.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/preemption.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/preemption.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/preemption.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/preemption.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="선점은 실행 중인 작업에서 자원을 되찾아 다른 작업에 주는 일입니다. Kubernetes와 Kueue는 Job을 선점하고 vLLM은 요청을 선점합니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="선점(Preemption)" />
+  <meta property="og:description" content="선점은 실행 중인 작업에서 자원을 되찾아 다른 작업에 주는 일입니다. Kubernetes와 Kueue는 Job을 선점하고 vLLM은 요청을 선점합니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/preemption.html", "ko": "preemption.html", "ja": "../../ja/notes/preemption.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>선점(Preemption)</h1>
+        <p class="article-date notranslate">2027년 1월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="preemption"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#problem" title="선점이 푸는 문제">선점이 푸는 문제</a>
+              <ul>
+                <li><a href="#idle" title="잃지 않고 빌려주기">잃지 않고 빌려주기</a></li>
+                <li><a href="#urgent" title="긴 작업 뒤의 급한 작업">긴 작업 뒤의 급한 작업</a></li>
+              </ul>
+            </li>
+            <li><a href="#kubernetes" title="Job과 Pod">Job과 Pod</a>
+              <ul>
+                <li><a href="#kube" title="Kubernetes">Kubernetes</a></li>
+                <li><a href="#kueue" title="Kueue">Kueue</a></li>
+                <li><a href="#grace" title="멈출 시간">멈출 시간</a></li>
+              </ul>
+            </li>
+            <li><a href="#progress" title="사라지는 진행분">사라지는 진행분</a>
+              <ul>
+                <li><a href="#example" title="계산 예">계산 예</a></li>
+              </ul>
+            </li>
+            <li><a href="#vllm" title="vLLM의 요청">vLLM의 요청</a>
+              <ul>
+                <li><a href="#blocks" title="모자라는 Memory Block">모자라는 Memory Block</a></li>
+                <li><a href="#recompute" title="두 번 하는 계산">두 번 하는 계산</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="헷갈리기 쉬운 점">헷갈리기 쉬운 점</a></li>
+            <li><a href="#used" title="쓰인 글">쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>선점(Preemption)은 이미 실행 중인 작업에서 자원을 되찾아 다른 작업에 주는 일입니다. 밀려난 작업은 끝난 것이 아닙니다. 멈추고 기다렸다가 나중에 다시 실행됩니다.</strong></p>
+
+        <p>GPU와 GPU Memory는 한정돼 있습니다.
+        가득 찬 상태에서 새 작업은 기다리거나 누군가를 밀어내야 합니다.
+        이를 정하는 Program이 Scheduler입니다.
+        밀려나는 작업은 선점 대상(Victim)이라고 부릅니다.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 312" role="img" aria-labelledby="d1pe1-t d1pe1-d" class="figure-svg"><title id="d1pe1-t">Kueue와 vLLM에서 같은 원리</title><desc id="d1pe1-d">왼쪽: Workload B가 GPU Quota 4개를 모두 씁니다. 주인이 2개를 요청합니다. B가 선점되어 Queue에서 기다리고 A가 2개를 받습니다. 오른쪽: 요청 A, B, C가 KV Cache Block 8개를 모두 씁니다. B에 하나가 더 필요합니다. C가 선점되어 기다리고 B는 4개로 늘어납니다.</desc><defs><marker id="d1pe1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1pe1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1pe1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="d1pe1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M3.5 5V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2H14v6h-1.5v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2H2V5ZM3 6v4h10V6Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="8" y="8" width="364" height="296" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="8" y="8" width="26" height="26" fill="#326ce5"/><use href="#d1pe1-i0" x="13" y="13" width="16" height="16"/><text x="42" y="26" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Kueue: GPU Quota</text><text x="30" y="62" font-size="13" fill="#7d5fa3" text-anchor="start">전</text><rect x="30" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="59.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="92" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="121.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="154" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="183.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="216" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="245.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><text x="30" y="166" font-size="13" fill="#7d5fa3" text-anchor="start">후: 주인 A가 GPU 2개를 받음</text><rect x="30" y="176" width="59" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="59.5" y="197.5" font-size="12.5" fill="#7d5fa3" text-anchor="middle">빈자리</text><rect x="92" y="176" width="59" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="121.5" y="197.5" font-size="12.5" fill="#7d5fa3" text-anchor="middle">빈자리</text><rect x="154" y="176" width="59" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="183.5" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="216" y="176" width="59" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="245.5" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><path d="M278 89 C 308 89, 314 110, 314 150 V 230" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1pe1-a)"/><text x="348" y="62" font-size="13" fill="#8d364b" text-anchor="end" font-weight="600">B 선점</text><path d="M31 111 v6 H150 v-6" fill="none" stroke="#7d5fa3" stroke-width="1.3"/><text x="91" y="133" font-size="12.5" fill="#7d5fa3" text-anchor="middle">B의 Quota</text><path d="M155 111 v6 H274 v-6" fill="none" stroke="#7d5fa3" stroke-width="1.3"/><text x="215" y="133" font-size="12.5" fill="#7d5fa3" text-anchor="middle">A에게 빌림</text><text x="30" y="254" font-size="13" fill="#7d5fa3" text-anchor="start">대기 Queue</text><rect x="268" y="236" width="92" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="314.0" y="257.5" font-size="13" fill="#ffffff" text-anchor="middle">Workload B</text><path d="M30 266 H256" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><text x="190" y="292" font-size="12.5" fill="#3a3340" text-anchor="middle">Workload B는 GPU 4개가 모두 필요해서 대기</text><rect x="388" y="8" width="364" height="296" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="388" y="8" width="26" height="26" fill="#326ce5"/><use href="#d1pe1-i1" x="393" y="13" width="16" height="16"/><text x="422" y="26" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">vLLM: KV Cache Block</text><text x="410" y="62" font-size="13" fill="#7d5fa3" text-anchor="start">전</text><rect x="410" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="424.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="441" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="455.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="472" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="486.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="503" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="517.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="534" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="548.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="565" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="579.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="596" y="72" width="28" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="610.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">C</text><rect x="627" y="72" width="28" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="641.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">C</text><text x="410" y="166" font-size="13" fill="#7d5fa3" text-anchor="start">후: 요청 B가 네 번째 Block을 받음</text><rect x="410" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="424.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="441" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="455.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="472" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="486.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="503" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="517.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="534" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="548.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="565" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="579.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="596" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="610.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="627" y="176" width="28" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="641" y="225" font-size="12.5" fill="#7d5fa3" text-anchor="middle">빈자리</text><path d="M658 89 C 688 89, 694 110, 694 150 V 230" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1pe1-a)"/><text x="728" y="62" font-size="13" fill="#8d364b" text-anchor="end" font-weight="600">C 선점</text><text x="410" y="254" font-size="13" fill="#7d5fa3" text-anchor="start">대기 Queue</text><rect x="648" y="236" width="92" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="694.0" y="257.5" font-size="13" fill="#3a3340" text-anchor="middle">요청 C</text><path d="M410 266 H636" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><text x="570" y="292" font-size="12.5" fill="#3a3340" text-anchor="middle">C가 Block 2개를 반환하고 B가 1개를 사용</text></g></svg>
+<figcaption>GPU Quota와 KV Cache Block에서 같은 원리 (예시 수치)</figcaption>
+</figure>
+
+        <p>우리 글은 이 낱말을 두 곳에서 씁니다.</p>
+
+        <ul>
+          <li>Kubernetes와 Kueue
+            <ul>
+              <li>Kubernetes는 여러 장비에서 Program을 실행합니다. Kueue는 어떤 Job이 시작해도 되는지 정하는 추가 도구입니다.</li>
+              <li>자원은 장비의 자리나 Team의 GPU Quota입니다. 밀려나는 것은 Pod나 Job 전체입니다.</li>
+            </ul>
+          </li>
+          <li>vLLM
+            <ul>
+              <li>vLLM은 언어 Model을 위한 Server입니다.</li>
+              <li>자원은 <a href="kv-cache.html">KV Cache</a>가 쓰는 GPU Memory입니다. KV Cache에는 Model이 이미 읽은 내용이 들어 있습니다. 밀려나는 것은 요청 하나입니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="problem">선점이 푸는 문제<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="idle">잃지 않고 빌려주기<a class="anchor" href="#idle" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>두 Team이 GPU를 2개씩 갖고 있습니다.
+        오늘 Team A는 쉬고 Team B에는 GPU 4개가 필요한 Job이 있습니다.
+        A의 GPU를 놀리면 아까우니 B가 빌려 쓸 수 있습니다.
+        A가 안심하려면 필요할 때 돌려받을 수 있어야 합니다.
+        선점이 그 보장입니다.
+        빌리는 규칙은 <a href="cohort-borrowing.html">Cohort Borrowing과 Reclaim</a>에서 설명합니다.</p>
+
+        <h3 id="urgent">긴 작업 뒤의 급한 작업<a class="anchor" href="#urgent" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>학습 Job은 며칠씩 돌기도 합니다.
+        선점이 없으면 급한 Job은 그것이 끝날 때까지 기다립니다.
+        우선순위(Priority)는 어느 작업이 더 중요한지 나타내는 숫자입니다.
+        우선순위가 있으면 Scheduler가 덜 중요한 Job을 먼저 멈출 수 있습니다.</p>
+
+        <h2 id="kubernetes">Job과 Pod<a class="anchor" href="#kubernetes" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="kube">Kubernetes<a class="anchor" href="#kube" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Pod는 Kubernetes가 실행하는 가장 작은 단위입니다.
+        새 Pod가 들어갈 장비가 없으면 Scheduler는 우선순위가 낮은 Pod를 치우면 자리가 나는 장비를 찾습니다.
+        그리고 그 Pod들을 내보냅니다(<a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/#preemption" target="_blank" rel="noopener noreferrer">문서</a>).
+        평소의 배치 과정은 <a href="kubernetes-scheduling.html">Kubernetes Scheduling</a>에 있습니다.</p>
+
+        <h3 id="kueue">Kueue<a class="anchor" href="#kueue" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Kueue는 Job 하나를 Workload라는 단위로 다룹니다.
+        Queue 설정이 허용하면 Kueue는 두 가지 이유로 선점합니다(<a href="https://kueue.sigs.k8s.io/docs/concepts/preemption/#reasons-for-preemption" target="_blank" rel="noopener noreferrer">문서</a>).</p>
+
+        <ul>
+          <li>우선순위
+            <ul>
+              <li>같은 Queue에 우선순위가 더 낮은 Workload가 있습니다.</li>
+            </ul>
+          </li>
+          <li>빌려 쓴 Quota
+            <ul>
+              <li>같은 무리의 다른 Queue에 있는 Workload가 자기 몫보다 많이 쓰고 있습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>그다음 Kueue는 Job을 멈추고 Workload를 Queue로 돌려보냅니다.
+        상태가 바뀌는 과정은 <a href="kueue-workload-lifecycle.html">Kueue Workload의 Admission, Eviction, Requeue</a>에 있습니다.</p>
+
+        <h3 id="grace">멈출 시간<a class="anchor" href="#grace" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>선점 대상은 곧바로 사라지지 않습니다.
+        Pod는 멈추라는 신호를 받고 <a href="grace-period.html">Grace Period</a> 동안 정리할 시간을 얻습니다.
+        장비는 Pod가 끝난 뒤에야 비워집니다.
+        신호를 무시하는 Program은 이 시간이 다 될 때까지 GPU를 쥐고 있습니다.</p>
+
+        <h2 id="progress">사라지는 진행분<a class="anchor" href="#progress" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="example">계산 예<a class="anchor" href="#example" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Job B는 10분이 필요합니다.
+        6분에 선점되고 멈추는 데 1분이 걸립니다.
+        그다음 주인의 Job A가 5분 동안 돕니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 316" role="img" aria-labelledby="d1pe2-t d1pe2-d" class="figure-svg"><title id="d1pe2-t">Checkpoint가 없을 때와 있을 때 선점된 Job의 진행</title><desc id="d1pe2-d">Job B는 6분 동안 돌다가 선점됩니다. 멈추는 데 1분이 걸립니다. Job A가 5분 동안 돕니다. Checkpoint가 없으면 B는 12분에 처음부터 시작해 22분에 끝납니다. 4분에 저장한 Checkpoint가 있으면 18분에 끝납니다.</desc><defs><marker id="d1pe2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1pe2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><pattern id="d1pe2-h1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fdf3f5"/><path d="M0 0 V7" stroke="#8d364b" stroke-width="2.4"/></pattern></defs><g font-family="Inter, sans-serif"><text x="44" y="32" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">Checkpoint 없음</text><text x="44" y="154" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">4분에 Checkpoint 저장</text><g data-s="1"><rect x="44" y="62" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="1:100:900"/><text x="134.0" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="1:700:250">Job B</text><rect x="44" y="184" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="1:100:900"/><text x="134.0" y="206" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="1:700:250">Job B</text><path d="M164 178 V222" stroke="#8d364b" stroke-width="2.2"/><text x="164" y="173" font-size="12.5" fill="#8d364b" text-anchor="middle" font-weight="600">저장</text></g><g data-s="2"><rect x="224" y="62" width="30" height="34" fill="url(#d1pe2-h1)" stroke="#ffffff" stroke-width="1"/><rect x="224" y="184" width="30" height="34" fill="url(#d1pe2-h1)" stroke="#ffffff" stroke-width="1"/><text x="254.0" y="53.5" font-size="12.5" fill="#8d364b" text-anchor="start" font-weight="600">선점</text></g><g data-s="3"><rect x="254" y="62" width="150" height="34" fill="#ef99ad" stroke="#ffffff" stroke-width="1" data-wipe="3:100:800"/><text x="329.0" y="84" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:650:250">Job A</text><rect x="254" y="184" width="150" height="34" fill="#ef99ad" stroke="#ffffff" stroke-width="1" data-wipe="3:100:800"/><text x="329.0" y="206" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:650:250">Job A</text></g><g data-s="4"><rect x="404" y="62" width="300" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="4:100:1000"/><text x="554.0" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="4:750:250">Job B 처음부터</text><path d="M45 100 v7 H223 v-7" fill="none" stroke="#cc0022" stroke-width="1.5"/><text x="134.0" y="123" font-size="13" fill="#cc0022" text-anchor="middle" font-weight="600">6분 치 작업 손실</text></g><g data-s="5"><rect x="404" y="184" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="5:100:800"/><text x="494.0" y="206" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="5:650:250">Job B 재개</text><path d="M165 222 v7 H223 v-7" fill="none" stroke="#cc0022" stroke-width="1.5"/><text x="194.0" y="245" font-size="13" fill="#cc0022" text-anchor="middle" font-weight="600">2분 손실</text></g><g data-badge="1"><circle cx="60" cy="79" r="9" fill="#5b2a86"/><text x="60" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="239.0" cy="49" r="9" fill="#5b2a86"/><text x="239.0" y="53" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-badge="3"><circle cx="270" cy="79" r="9" fill="#5b2a86"/><text x="270" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="420" cy="79" r="9" fill="#5b2a86"/><text x="420" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-badge="5"><circle cx="420" cy="201" r="9" fill="#5b2a86"/><text x="420" y="205" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><path d="M44 264 H724" stroke="#6b4a94" stroke-width="1.2"/><path d="M44 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="44" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0</text><path d="M164 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="164" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4</text><path d="M224 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="224" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">6</text><path d="M254 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="254" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7</text><path d="M404 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="404" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12</text><path d="M584 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="584" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">18</text><path d="M704 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="704" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">22</text><text x="44" y="306" font-size="12.5" fill="#7d5fa3" text-anchor="start">분</text><rect x="618.2" y="295" width="18" height="14" fill="url(#d1pe2-h1)" stroke="#8d364b" stroke-width="0.8"/><text x="644.2" y="306" font-size="12.5" fill="#3a3340" text-anchor="start">Job B 종료 중</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Job B는 빌린 GPU에서 돌고 모두 10분이 필요합니다.<br>아래 줄에서는 4분에 Checkpoint를 저장합니다.</span></li><li><span>주인이 6분에 GPU를 요청합니다.<br>Job B는 선점되고 멈추는 데 1분이 걸립니다.</span></li><li><span>주인의 Job A가 5분 동안 돕니다.<br>Job B는 Queue에서 기다립니다.</span></li><li><span>Checkpoint가 없으면 Job B는 처음부터 시작해 22분에 끝납니다.<br>앞서 한 6분은 사라집니다.</span></li><li><span>Checkpoint가 있으면 Job B는 4분 지점부터 이어서 18분에 끝납니다.<br>2분만 사라집니다.</span></li></ol>
+<figcaption>Checkpoint가 없을 때와 있을 때 선점된 Job이 잃는 작업 (예시 수치)</figcaption>
+</figure>
+
+        <ul>
+          <li>저장한 상태가 없을 때
+            <ul>
+              <li>B는 12분에 처음부터 다시 시작해 22분에 끝납니다.</li>
+              <li>GPU가 6분 동안 한 일이 버려집니다.</li>
+            </ul>
+          </li>
+          <li>4분에 저장한 <a href="training-checkpoint.html">Checkpoint</a>가 있을 때
+            <ul>
+              <li>Checkpoint는 진행 상태를 Disk에 남긴 사본입니다.</li>
+              <li>B는 4분 지점부터 이어서 18분에 끝납니다. 버려지는 것은 2분뿐입니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>자주 저장하는 작업에는 선점이 싸고 저장하지 않는 작업에는 비쌉니다.</p>
+
+        <h2 id="vllm">vLLM의 요청<a class="anchor" href="#vllm" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="blocks">모자라는 Memory Block<a class="anchor" href="#blocks" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>언어 Model은 답을 한 번에 Token 하나씩 씁니다.
+        Token은 짧은 글자 조각입니다.
+        답이 길어질수록 실행 중인 요청마다 KV Cache Block이 더 필요합니다.
+        vLLM은 답이 얼마나 길어질지 미리 알 수 없습니다.
+        그래서 모든 요청이 도는 중에 Block이 바닥날 수 있습니다.</p>
+
+        <p>그러면 vLLM은 요청 하나를 선점합니다.
+        기본값인 선착순에서는 실행 목록의 마지막 요청을 고릅니다.
+        우선순위를 쓰면 가장 덜 중요한 요청을 고릅니다(<a href="https://github.com/vllm-project/vllm/blob/ee344acaa436a32837ca8703c023827330302f10/vllm/v1/core/sched/scheduler.py#L1000-L1092" target="_blank" rel="noopener noreferrer">Scheduler Code</a>).
+        <a href="llm-serving-basics.html#선점">LLM Serving 기초</a>에서 이 과정을 단계별로 볼 수 있습니다.</p>
+
+        <h3 id="recompute">두 번 하는 계산<a class="anchor" href="#recompute" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>선점된 요청의 Block은 바로 반환됩니다.
+        Grace Period는 없습니다.
+        요청은 대기 Queue로 돌아가고 진행 수는 0이 됩니다(<a href="https://github.com/vllm-project/vllm/blob/ee344acaa436a32837ca8703c023827330302f10/vllm/v1/core/sched/scheduler.py#L2102-L2147" target="_blank" rel="noopener noreferrer">Code</a>).
+        이미 쓴 Token은 남습니다.
+        Model은 다음 Token을 쓰기 전에 Prompt와 그 Token들을 다시 읽어야 합니다.
+        <a href="prefix-cache.html">Prefix Cache</a>에 아직 남은 부분만 건너뛸 수 있습니다.
+        사용자에게는 답이 잠시 멈춘 것으로 보입니다.</p>
+
+        <p>vLLM 안내서는 이런 일이 잦으면 동시에 처리하는 요청을 줄이거나 KV Cache Memory를 늘리라고 권합니다(<a href="https://docs.vllm.ai/en/latest/configuration/optimization.html#preemption" target="_blank" rel="noopener noreferrer">문서</a>).</p>
+
+        <h2 id="confusions">헷갈리기 쉬운 점<a class="anchor" href="#confusions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>선점과 실패
+            <ul>
+              <li>실패한 Job은 자기 안에서 오류가 났습니다.</li>
+              <li>선점된 Job은 멀쩡했고 다시 실행할 수 있습니다.</li>
+            </ul>
+          </li>
+          <li>선점과 Eviction
+            <ul>
+              <li>Eviction은 이유를 가리지 않고 실행 중인 작업을 내보내는 일입니다.</li>
+              <li>선점은 그중 다른 작업의 자리를 내려는 경우입니다.</li>
+            </ul>
+          </li>
+          <li>Quota 반환과 GPU 반환
+            <ul>
+              <li>Kueue는 옛 Pod가 끝나기 전에 Quota를 비었다고 계산합니다.</li>
+              <li>그래서 새 Job이 승인된 뒤에도 GPU를 기다릴 수 있습니다.</li>
+            </ul>
+          </li>
+          <li>선점과 <a href="spot-instance.html">Spot</a> 회수
+            <ul>
+              <li>Spot에서는 Cloud 사업자가 장비를 통째로 가져갑니다. 대상을 고르는 것은 내 Scheduler가 아닙니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>빌려 쓴 GPU Quota
+            <ul>
+              <li><a href="../writing/gpu-quota-control-plane.html">선점된 줄 알았던 Kueue Borrower Workload의 실제 동작</a>: 주인은 선점을 쓸 때 약 120ms 만에 승인됐습니다. 쓰지 않을 때는 10.1초가 걸렸습니다.</li>
+              <li><a href="../writing/twenty-three-runs-one-condition.html">빌려 쓴 Job이 SIGTERM에 끝나자 23초에서 3초로 줄어든 빌려준 쪽의 대기</a>: 빌린 쪽이 종료 신호를 따르면 주인이 평균 2.79초를 기다렸고 무시하면 19.42초를 기다렸습니다.</li>
+              <li><a href="../writing/every-guarantee-ends-at-a-writable-field.html">kubectl로 직접 찾은 GPU Quota Guard 우회 경로 4개</a>: 선점 대상이 자기 Grace Period를 정하므로 GPU 반환을 늦출 수 있습니다.</li>
+              <li><a href="../open-source/kueue-inactive-clusterqueue-reclaim.html">Kueue에서 비활성 ClusterQueue의 Quota 회수 실패</a>: 빌린 쪽의 Queue가 검색에서 빠져 Kueue가 선점 대상을 찾지 못했습니다.</li>
+            </ul>
+          </li>
+          <li>선점 뒤 돌아온 Job
+            <ul>
+              <li><a href="../open-source/kueue-rayjob-partial-readmission-tests.html">Kueue RayJob 재승인 뒤 Suspend 해제 Test</a>: Job이 전보다 적은 Worker로 돌아옵니다.</li>
+            </ul>
+          </li>
+          <li>vLLM의 요청
+            <ul>
+              <li><a href="../open-source/vllm-hf3fs-preempted-save-fence.html">선점 뒤 다른 요청의 KV를 저장하던 vLLM HF3FS Connector</a>: 뒤에서 도는 복사가 아직 읽는 중인데 반환된 Block이 다시 쓰였습니다.</li>
+              <li><a href="../open-source/vllm-mamba-admission-three-live-states.html">Async Scheduling에서 3개가 살아 있는 Mamba 상태를 2개로 센 vLLM Admission 상한</a>: 모자란 Block으로 승인된 요청이 자기 자신을 선점했습니다.</li>
+              <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">같은 Step 안의 vLLM Priority Eviction을 고친 PR에서 측정한 Decode 정체와 수정 후 같은 Case 24개에서의 해소</a>: 같은 Step에서 이미 뽑힌 요청이 선점 대상이 될 수 있었습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+<script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

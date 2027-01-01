@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko" data-lang-url="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mutex와 Deadlock | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ko/notes/mutex-deadlock.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/mutex-deadlock.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/mutex-deadlock.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/mutex-deadlock.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/mutex-deadlock.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Mutex는 Code의 한 부분을 한 번에 Thread 하나만 실행하게 하는 Lock입니다. Deadlock은 Thread들이 서로의 Lock을 기다리느라 아무도 나아가지 못하는 상태입니다." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Mutex와 Deadlock" />
+  <meta property="og:description" content="Mutex는 Code의 한 부분을 한 번에 Thread 하나만 실행하게 하는 Lock입니다. Deadlock은 Thread들이 서로의 Lock을 기다리느라 아무도 나아가지 못하는 상태입니다." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/mutex-deadlock.html", "ko": "mutex-deadlock.html", "ja": "../../ja/notes/mutex-deadlock.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko" selected>한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">용어</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Mutex와 Deadlock</h1>
+        <p class="article-date notranslate">2027년 1월</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="mutex-deadlock"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="개요">개요</a></li>
+            <li><a href="#problem" title="Mutex가 푸는 문제">Mutex가 푸는 문제</a>
+              <ul>
+                <li><a href="#shared" title="두 Thread가 함께 쓰는 Data">두 Thread가 함께 쓰는 Data</a></li>
+                <li><a href="#protect" title="Lock이 지키는 것">Lock이 지키는 것</a></li>
+              </ul>
+            </li>
+            <li><a href="#waiting" title="기다림의 비용">기다림의 비용</a>
+              <ul>
+                <li><a href="#example" title="계산 예">계산 예</a></li>
+                <li><a href="#short" title="짧은 임계 구역">짧은 임계 구역</a></li>
+                <li><a href="#shared-lock" title="Shared Lock과 Exclusive Lock">Shared Lock과 Exclusive Lock</a></li>
+              </ul>
+            </li>
+            <li><a href="#deadlock" title="Deadlock">Deadlock</a>
+              <ul>
+                <li><a href="#two-locks" title="Thread 둘과 Lock 둘">Thread 둘과 Lock 둘</a></li>
+                <li><a href="#one-lock" title="Thread 하나와 Lock 하나">Thread 하나와 Lock 하나</a></li>
+                <li><a href="#prevent" title="벗어나는 방법">벗어나는 방법</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="헷갈리기 쉬운 점">헷갈리기 쉬운 점</a></li>
+            <li><a href="#used" title="쓰인 글">쓰인 글</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">개요<a class="anchor" href="#overview" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <p class="term-oneline"><strong>Mutex는 mutual exclusion을 줄인 말로 상호 배제라는 뜻입니다. Code의 한 부분을 한 번에 Thread 하나만 실행하게 하는 Lock입니다. Deadlock은 Thread들이 서로의 Lock을 기다리느라 아무도 영영 나아가지 못하는 상태입니다.</strong></p>
+
+        <p>Thread는 Program 안에서 일을 처리하는 한 줄기 흐름입니다.
+        Program은 Thread 여러 개를 동시에 돌릴 수 있고 이들은 같은 Memory를 나눠 씁니다.
+        Go에서는 가벼운 Thread를 Goroutine이라고 부릅니다.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 206" role="img" aria-labelledby="d1md1-t d1md1-d" class="figure-svg"><title id="d1md1-t">Thread를 한 번에 하나만 들이는 Mutex</title><desc id="d1md1-d">Thread A가 Mutex를 쥐고 공유 Counter를 읽고 씁니다. Thread B와 C는 A가 풀 때까지 밖에서 기다립니다.</desc><defs><marker id="d1md1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1md1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1md1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M5 5a3 3 0 1 1 6 0v2h1v7H4V7h1Zm0 3v5h6V8Zm5-1V5a2 2 0 1 0-4 0v2Z"/></symbol><symbol id="d1md1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="d1md1-i2" viewBox="0 0 16 16"><path fill="#b8b2dd" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="d1md1-i3" viewBox="0 0 16 16"><path fill="#8d364b" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 2v1h8V2Zm8 11H4v1h8ZM9.5 7h-3V6h3Zm0 3h-3V9h3Zm-1-1.5h-1v-1h1Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="420" y="16" width="320" height="176" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="420" y="16" width="26" height="26" fill="#326ce5"/><use href="#d1md1-i0" x="425" y="21" width="16" height="16"/><text x="454" y="34" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Mutex가 지키는 Code</text><use href="#d1md1-i1" x="481.0" y="73.0" width="38" height="38"/><text x="500" y="134" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">Thread A</text><text x="500" y="152" font-size="12.5" fill="#7d5fa3" text-anchor="middle">Mutex를 쥠</text><rect x="638" y="72" width="52" height="40" fill="#deddf2" stroke="#7266bc" stroke-width="1.2"/><text x="664.0" y="96.5" font-size="17" fill="#3a3340" text-anchor="middle">7</text><text x="664" y="134" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">공유 Counter</text><path d="M530 92 H632" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1md1-a)"/><text x="581" y="82" font-size="12.5" fill="#7d5fa3" text-anchor="middle">읽기, 쓰기</text><use href="#d1md1-i2" x="161.0" y="33.0" width="38" height="38"/><text x="150" y="53" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="600">Thread B</text><use href="#d1md1-i3" x="83.5" y="59.0" width="14" height="14"/><text x="150" y="71" font-size="12.5" fill="#7d5fa3" text-anchor="end">대기 중</text><path d="M214 46 C 300 46, 340 96, 408 98" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#d1md1-a)"/><use href="#d1md1-i2" x="161.0" y="131.0" width="38" height="38"/><text x="150" y="151" font-size="13.5" fill="#3a3340" text-anchor="end" font-weight="600">Thread C</text><use href="#d1md1-i3" x="83.5" y="157.0" width="14" height="14"/><text x="150" y="169" font-size="12.5" fill="#7d5fa3" text-anchor="end">대기 중</text><path d="M214 158 C 300 158, 340 112, 408 110" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#d1md1-a)"/><text x="262" y="104" font-size="12.5" fill="#7d5fa3" text-anchor="middle">Mutex를 기다림</text></g></svg>
+<figcaption>Thread 하나만 들이고 나머지는 기다리게 하는 Mutex</figcaption>
+</figure>
+
+        <p>그림 1에서 Thread A는 Mutex를 쥐고 Counter를 다룹니다.
+        Thread B와 C도 같은 Mutex를 원합니다.
+        둘은 A가 돌려줄 때까지 그 줄에서 멈춰 있습니다.</p>
+
+        <h2 id="problem">Mutex가 푸는 문제<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="shared">두 Thread가 함께 쓰는 Data<a class="anchor" href="#shared" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Counter에 1을 더하는 일은 동작 하나처럼 보입니다.
+        실제로는 값을 읽고 1을 더하고 결과를 쓰는 세 동작입니다.
+        두 Thread가 모두 7을 읽고 모두 8을 쓸 수 있습니다.
+        그러면 덧셈 두 번 중 한 번이 사라집니다.
+        이 결함과 이를 없애는 다른 방법은 <a href="race-condition.html">Race Condition</a>에서 설명합니다.</p>
+
+        <h3 id="protect">Lock이 지키는 것<a class="anchor" href="#protect" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Mutex는 세 동작을 중간에 끊기지 않는 하나로 묶습니다.</p>
+
+        <ul>
+          <li>잠그기
+            <ul>
+              <li>Thread가 Mutex를 가져갑니다. 다른 Thread가 쥐고 있으면 기다립니다.</li>
+            </ul>
+          </li>
+          <li>일하기
+            <ul>
+              <li>공유 Data를 읽고 바꿉니다. 이 부분을 임계 구역(Critical Section)이라고 합니다.</li>
+            </ul>
+          </li>
+          <li>풀기
+            <ul>
+              <li>Mutex를 돌려주면 기다리던 Thread가 가져갈 수 있습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Mutex는 자기가 어떤 Data를 지키는지 모릅니다.
+        그것은 Program을 짜는 사람들 사이의 약속입니다.
+        Lock 없이 Counter를 바꾸는 Code가 한 곳만 있어도 보호는 모두에게 깨집니다.</p>
+
+        <h2 id="waiting">기다림의 비용<a class="anchor" href="#waiting" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="example">계산 예<a class="anchor" href="#example" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>임계 구역이 10ms 걸리고 Thread 3개가 함께 도착했다고 가정합니다.</p>
+
+        <ul>
+          <li>첫째 Thread는 10ms 뒤에 끝납니다.</li>
+          <li>둘째는 10ms를 기다리고 20ms 뒤에 끝납니다.</li>
+          <li>셋째는 20ms를 기다리고 30ms 뒤에 끝납니다.</li>
+        </ul>
+
+        <p>Thread가 10개라면 Processor Core가 10개인 장비에서도 100ms가 걸립니다.
+        여러 Thread가 같은 Lock을 자주 기다리는 상태를 경합이라고 합니다.</p>
+
+        <h3 id="short">짧은 임계 구역<a class="anchor" href="#short" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Lock을 쥔 동안 하는 일은 짧게 두는 것이 좋습니다.
+        Lock을 쥔 채로 Disk나 다른 Server를 기다리면 나머지 Thread도 모두 함께 기다립니다.
+        <a href="bin-lock.html">Bin Lock</a>은 Java Map 안에서 생기는 이런 경우를 보여 줍니다.</p>
+
+        <h3 id="shared-lock">Shared Lock과 Exclusive Lock<a class="anchor" href="#shared-lock" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>읽기만 하면 바뀌는 것이 없으므로 여럿이 함께 읽어도 됩니다.
+        읽기 쓰기 Lock에는 그래서 두 가지 방식이 있습니다.
+        Go의 <code>RWMutex</code>는 읽는 쪽이라면 몇이든 허용하고 쓰는 쪽은 하나만 허용합니다(<a href="https://pkg.go.dev/sync#RWMutex" target="_blank" rel="noopener noreferrer">Go 문서</a>).</p>
+
+        <ul>
+          <li>Shared Lock
+            <ul>
+              <li>Read Lock이라고도 합니다. 여러 Thread가 함께 쥘 수 있습니다.</li>
+            </ul>
+          </li>
+          <li>Exclusive Lock
+            <ul>
+              <li>Write Lock이라고도 합니다. Thread 하나만 쥐고 그동안 읽는 쪽도 들어오지 못합니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="deadlock">Deadlock<a class="anchor" href="#deadlock" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="two-locks">Thread 둘과 Lock 둘<a class="anchor" href="#two-locks" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>이제 은행 계좌마다 Lock을 하나씩 둡니다.
+        이체에는 계좌 두 개가 필요하므로 Lock도 두 개를 잡습니다.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 318" role="img" aria-labelledby="d1md2-t d1md2-d" class="figure-svg"><title id="d1md2-t">서로를 막는 두 Thread</title><desc id="d1md2-d">Lock 1은 Thread A가 쥡니다. Lock 2는 Thread B가 쥡니다. Thread A는 Lock 2를 기다리고 Thread B는 Lock 1을 기다립니다. 화살표 네 개가 닫힌 원을 이룹니다.</desc><defs><marker id="d1md2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1md2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1md2-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M5.5 3V2h1v1h1V2h1v1h1V2h1v1H13v2.5h1v1h-1v1h1v1h-1v1h1v1h-1V13h-2.5v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1H3v-2.5H2v-1h1v-1H2v-1h1v-1H2v-1h1V3ZM4 4v8h8V4Zm2 2h4v4H6Zm1 1v2h2V7Z"/></symbol><symbol id="d1md2-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="M5 5a3 3 0 1 1 6 0v2h1v7H4V7h1Zm0 3v5h6V8Zm5-1V5a2 2 0 1 0-4 0v2Z"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#d1md2-i0" x="98.0" y="136.0" width="44" height="44"/><text x="120" y="200" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">Thread A</text><text x="120" y="218" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1 → 2 이체</text><use href="#d1md2-i0" x="618.0" y="136.0" width="44" height="44"/><text x="640" y="200" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">Thread B</text><text x="640" y="218" font-size="12.5" fill="#7d5fa3" text-anchor="middle">2 → 1 이체</text><use href="#d1md2-i1" x="361.0" y="29.0" width="38" height="38"/><text x="380" y="84" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">계좌 1의 Lock</text><use href="#d1md2-i1" x="361.0" y="249.0" width="38" height="38"/><text x="380" y="304" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">계좌 2의 Lock</text><g data-s="1"><path d="M350 48 C 240 48, 150 68, 120 128" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1md2-a)" data-draw="1:150:700"/><text x="150" y="62" font-size="13" fill="#7d5fa3" text-anchor="middle">쥔 쪽</text></g><g data-badge="1"><circle cx="222" cy="61" r="9" fill="#5b2a86"/><text x="222" y="65" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-s="2"><path d="M410 268 C 520 268, 610 272, 640 228" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1md2-a)" data-draw="2:150:700"/><text x="622" y="284" font-size="13" fill="#7d5fa3" text-anchor="middle">쥔 쪽</text></g><g data-badge="2"><circle cx="538" cy="264" r="9" fill="#5b2a86"/><text x="538" y="268" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-s="3"><path d="M120 228 C 150 272, 240 268, 350 268" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#d1md2-a)" data-draw="3:150:700"/><text x="138" y="284" font-size="13" fill="#7d5fa3" text-anchor="middle">기다림</text></g><g data-badge="3"><circle cx="222" cy="264" r="9" fill="#5b2a86"/><text x="222" y="268" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-s="4"><path d="M640 128 C 610 68, 520 48, 410 48" fill="none" stroke="#7266bc" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#d1md2-a)" data-draw="4:150:700"/><text x="612" y="62" font-size="13" fill="#7d5fa3" text-anchor="middle">기다림</text></g><g data-badge="4"><circle cx="538" cy="61" r="9" fill="#5b2a86"/><text x="538" y="65" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-s="4" data-fade="4:900:250"><text x="380" y="158" font-size="15" fill="#cc0022" text-anchor="middle" font-weight="600">Deadlock</text><text x="380" y="178" font-size="13" fill="#3a3340" text-anchor="middle">서로가 서로를 기다림</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="멈춤" data-play="재생" aria-pressed="true">멈춤</button><button type="button" class="fp-reset" hidden>처음부터</button></div>
+<ol class="fp-steps"><li><span>Thread A는 계좌 1에서 계좌 2로 돈을 옮깁니다.<br>먼저 계좌 1의 Lock을 잡습니다.</span></li><li><span>같은 때 Thread B는 계좌 2에서 계좌 1로 돈을 옮깁니다.<br>먼저 계좌 2의 Lock을 잡습니다.</span></li><li><span>Thread A에는 이제 계좌 2의 Lock이 필요합니다.<br>Thread B가 쥐고 있어서 A는 기다립니다.</span></li><li><span>Thread B에는 이제 계좌 1의 Lock이 필요합니다.<br>Thread A가 쥐고 있어서 B는 기다립니다.<br>둘 다 자기 Lock을 푸는 줄까지 가지 못합니다.</span></li></ol>
+<figcaption>Lock을 하나씩 쥐고 서로를 기다리는 두 Thread</figcaption>
+</figure>
+
+        <p>그림 2의 화살표를 따라가면 원이 됩니다.
+        Thread A는 B를 기다리고 B는 A를 기다립니다.
+        느린 Thread도 없고 죽은 Thread도 없습니다.
+        더 기다려도 풀리지 않습니다.</p>
+
+        <h3 id="one-lock">Thread 하나와 Lock 하나<a class="anchor" href="#one-lock" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <p>Thread 하나가 스스로를 막을 수도 있습니다.
+        Lock을 쥔 Thread가 같은 Lock을 다시 요청할 때입니다.
+        Python의 기본 <code>Lock</code>에서 두 번째 요청은 다른 Thread가 Lock을 풀 때까지 기다립니다.
+        풀어 줄 Thread가 없으면 영영 기다립니다.
+        <code>RLock</code> 같은 재진입 Lock은 주인이 다시 잡는 것을 허용합니다(<a href="https://docs.python.org/3/library/threading.html#rlock-objects" target="_blank" rel="noopener noreferrer">Python 문서</a>).</p>
+
+        <h3 id="prevent">벗어나는 방법<a class="anchor" href="#prevent" aria-label="이 절로 가는 Link">#</a></h3>
+
+        <ul>
+          <li>어디서나 같은 순서
+            <ul>
+              <li>모든 이체가 번호가 작은 계좌의 Lock을 먼저 잡습니다.</li>
+              <li>그러면 그림 2의 두 Thread가 모두 계좌 1부터 시작합니다. 한쪽은 거기서 기다리고 상대에게 필요한 것을 쥐고 있지 않습니다.</li>
+            </ul>
+          </li>
+          <li>시간 한도
+            <ul>
+              <li>Thread가 일정 시간 뒤에 포기하고 쥔 것을 놓은 다음 나중에 다시 시도합니다. 기다리는 방법은 <a href="retry-backoff.html">Retry와 Backoff</a>에서 다룹니다.</li>
+            </ul>
+          </li>
+          <li>감지기
+            <ul>
+              <li>PostgreSQL은 이 원을 찾아내 Transaction 하나를 취소합니다. 그래도 설명서는 일정한 Lock 순서를 가장 좋은 방어로 꼽습니다(<a href="https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-DEADLOCKS" target="_blank" rel="noopener noreferrer">PostgreSQL 문서</a>).</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="confusions">헷갈리기 쉬운 점<a class="anchor" href="#confusions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>Deadlock과 느린 Lock
+            <ul>
+              <li>경합이 있어도 Thread는 하나씩 차례로 나아갑니다.</li>
+              <li>Deadlock에서는 누군가 하나를 멈추기 전까지 아무도 움직이지 않습니다.</li>
+            </ul>
+          </li>
+          <li>Deadlock과 <a href="race-condition.html">Race Condition</a>
+            <ul>
+              <li>Race는 아무도 기다리지 않아서 틀린 결과가 나옵니다.</li>
+              <li>Deadlock은 모두 기다려서 결과가 나오지 않습니다.</li>
+            </ul>
+          </li>
+          <li>Mutex와 장비 사이의 Lock
+            <ul>
+              <li>Mutex는 Thread들이 Memory를 나눠 쓰는 Program 하나 안에서만 통합니다.</li>
+              <li>Server 두 대 사이에서는 둘 밖에 있는 무언가가 정해 주어야 합니다. <a href="fencing.html">Fencing</a>이 그 경우를 다룹니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">쓰인 글<a class="anchor" href="#used" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <ul>
+          <li>Exclusive Lock을 기다리는 시간
+            <ul>
+              <li><a href="../open-source/llm-d-router-sieve-eviction.html">SIEVE로 llm-d KV Index의 Read Lock 제거</a>: 읽기가 끝날 때마다 Exclusive Lock이 필요해서 읽는 쪽끼리 서로 기다렸습니다. 이 단계를 없애자 쓰는 쪽 없이 Reader 8개로 잰 순회가 한 번에 75,952ns에서 4,464ns로 감소했습니다.</li>
+              <li><a href="../open-source/llm-d-router-nonblocking-stdout-logs.html">Non-blocking stdout으로 llm-d EPP의 Timeout 제거</a>: Goroutine 하나가 Lock을 쥔 채 Log를 쓰다 멈췄습니다. 그 뒤로 19개가 기다렸습니다.</li>
+            </ul>
+          </li>
+          <li>Mutex 하나가 맡는 범위
+            <ul>
+              <li><a href="../open-source/ros2-control-int64-handles.html">64-bit ID를 둘로 쪼개지 않고 담는 ros2_control Handle</a>: 숫자 하나를 반씩 나눠 저장하고 Mutex도 따로 두어서 새 절반과 옛 절반을 함께 읽을 수 있었습니다.</li>
+              <li><a href="../open-source/kwok-cumulative-usage-per-resource.html">Node 이름만 Key로 써서 CPU 속도로 늘어난 KWOK GPU Counter</a>: Map 두 개에 Mutex를 하나씩 둡니다.</li>
+              <li><a href="../open-source/llm-d-router-shared-session-table.html">llm-d EPP Replica가 함께 쓰는 Session별 Revision 배정 Table</a>: Table의 Shard마다 Lock이 있고 원격 호출 동안에는 Lock을 놓습니다.</li>
+            </ul>
+          </li>
+          <li>Deadlock
+            <ul>
+              <li><a href="../open-source/ros2-control-flaky-spawner-test-ci-count.html">불안정한 ros2_control Spawner Test의 CI 실패 집계: 약 85회 중 8회, Local 644회 중 0회</a>: Interrupt가 나면 Lock이 잠긴 채 남아 Program이 영영 기다릴 수 있었습니다.</li>
+              <li><a href="../writing/self-heal-is-not-a-fixed-number.html">Quota와 보관 개수가 같으면 멈추는 Snapshot Rotation</a>: 이 글은 낱말을 더 넓은 뜻으로 씁니다. 가득 찬 Snapshot Quota가 자리를 비워 줄 바로 그 실행을 막습니다.</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+<script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

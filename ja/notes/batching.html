@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BatchとContinuous Batching | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/batching.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/batching.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/batching.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/batching.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/batching.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="BatchはGPUが一度にまとめて処理するRequestの集まりです。Continuous BatchingはStepごとにRequestがこの集まりに出入りできるようにします。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="BatchとContinuous Batching" />
+  <meta property="og:description" content="BatchはGPUが一度にまとめて処理するRequestの集まりです。Continuous BatchingはStepごとにRequestがこの集まりに出入りできるようにします。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/batching.html", "ko": "../../ko/notes/batching.html", "ja": "batching.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>BatchとContinuous Batching</h1>
+        <p class="article-date notranslate">2027年 1月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="batching"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#problem" title="Batchが解く問題">Batchが解く問題</a>
+              <ul>
+                <li><a href="#weights" title="多くのRequestで分け合う1回の読み取り">多くのRequestで分け合う1回の読み取り</a></li>
+                <li><a href="#numbers" title="計算例">計算例</a></li>
+              </ul>
+            </li>
+            <li><a href="#static" title="Static Batch">Static Batch</a>
+              <ul>
+                <li><a href="#group" title="閉じた集まり">閉じた集まり</a></li>
+                <li><a href="#lengths" title="長さの違う答え">長さの違う答え</a></li>
+              </ul>
+            </li>
+            <li><a href="#continuous" title="Continuous Batch">Continuous Batch</a>
+              <ul>
+                <li><a href="#every-step" title="Stepごとに組み直す集まり">Stepごとに組み直す集まり</a></li>
+                <li><a href="#slots" title="三つの場所と五つのRequest">三つの場所と五つのRequest</a></li>
+              </ul>
+            </li>
+            <li><a href="#limits" title="Batchの限界">Batchの限界</a>
+              <ul>
+                <li><a href="#what-limits" title="三つの上限">三つの上限</a></li>
+                <li><a href="#speed" title="Serverの速さと利用者の速さ">Serverの速さと利用者の速さ</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="混同しやすい点">混同しやすい点</a></li>
+            <li><a href="#used" title="使われた記事">使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>BatchはGPUが一度にまとめて処理するRequestの集まりです。Continuous BatchingはStepごとにRequestがこの集まりに出入りできるようにする方式です。集まり全体が終わるのを待つ必要がありません。</strong></p>
+
+        <p>言語Modelは答えを少しずつ書きます。
+        その一片をTokenと呼びます。単語の一部か一つの単語です。
+        GPUはTokenを一つ作るたびにModel全体を1回実行します。
+        この1回の実行をStepと呼びます。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 260" role="img" aria-labelledby="d1ba1-t d1ba1-d" class="figure-svg"><title id="d1ba1-t">一つずつ処理した四つのRequestと一つのBatchで処理した四つのRequest</title><desc id="d1ba1-d">重みの読み取りにStepごとに8msかかりRequestごとに1ms増えます。Request一つずつの4 Stepは36msです。四つのRequestの1 Stepは12msです。</desc><defs><marker id="d1ba1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1ba1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><pattern id="d1ba1-h1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#deddf2"/><path d="M0 0 V7" stroke="#7266bc" stroke-width="2.4"/></pattern></defs><g font-family="Inter, sans-serif"><text x="40" y="26" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">1 StepにRequest一つ</text><text x="709.6" y="26" font-size="13.5" fill="#8d364b" text-anchor="end" font-weight="600">36msで4 Token</text><rect x="40.0" y="38" width="148.8" height="40" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="1"/><rect x="188.8" y="38" width="16.6" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="197.10000000000002" y="62.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="207.4" y="38" width="148.8" height="40" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="1"/><rect x="356.20000000000005" y="38" width="16.6" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="364.50000000000006" y="62.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="374.8" y="38" width="148.8" height="40" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="1"/><rect x="523.6" y="38" width="16.6" height="40" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="531.9" y="62.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text><rect x="542.2" y="38" width="148.8" height="40" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="1"/><rect x="691.0" y="38" width="16.6" height="40" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="699.3" y="62.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><text x="40" y="118" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">1 StepにRequest四つ</text><rect x="40.0" y="130" width="148.8" height="40" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="1"/><rect x="188.8" y="130" width="16.6" height="40" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="197.10000000000002" y="154.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="207.4" y="130" width="16.6" height="40" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="215.70000000000002" y="154.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="226.0" y="130" width="16.6" height="40" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="234.3" y="154.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text><rect x="244.60000000000002" y="130" width="16.6" height="40" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="252.90000000000003" y="154.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><text x="277.20000000000005" y="155" font-size="13.5" fill="#7266bc" text-anchor="start" font-weight="600">12msで4 Token</text><path d="M40 188 H713.6" stroke="#6b4a94" stroke-width="1.2"/><path d="M40.0 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="40.0" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0</text><path d="M207.4 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="207.4" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">9</text><path d="M263.20000000000005 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="263.20000000000005" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12</text><path d="M374.8 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="374.8" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">18</text><path d="M542.2 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="542.2" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">27</text><path d="M709.6 188 v5" stroke="#6b4a94" stroke-width="1"/><text x="709.6" y="208" font-size="12.5" fill="#7d5fa3" text-anchor="middle">36</text><text x="709.6" y="228" font-size="12.5" fill="#7d5fa3" text-anchor="end">ミリ秒</text><rect x="40" y="217" width="18" height="14" fill="url(#d1ba1-h1)" stroke="#7266bc" stroke-width="0.8"/><text x="66" y="228" font-size="12.5" fill="#3a3340" text-anchor="start">Modelの重みの読み取り</text><rect x="40" y="239" width="10" height="14" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><rect x="51" y="239" width="10" height="14" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><rect x="62" y="239" width="10" height="14" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><rect x="73" y="239" width="10" height="14" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="92" y="250" font-size="12.5" fill="#3a3340" text-anchor="start">Requestごとの計算</text></g></svg>
+<figcaption>一つずつ処理した四つのRequestと一つのBatchで処理した四つのRequest (例の数値)</figcaption>
+</figure>
+
+        <p>図1ではStepごとにその中の各Requestが新しいTokenを一つ得ます。</p>
+
+        <h2 id="problem">Batchが解く問題<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="weights">多くのRequestで分け合う1回の読み取り<a class="anchor" href="#weights" aria-label="この節へのLink">#</a></h3>
+
+        <p>重み(Weights)はModelを作っている数です。
+        多いものでは数十億個を超えます。
+        GPUはStepごとにこれをMemoryから読む必要があります。
+        Requestが一つでも多くても読み取りはStepごとに1回です。</p>
+
+        <p>Tokenを一つ書く計算はこの読み取りに比べると少量です。
+        そのためRequestが一つだけだとGPUの計算部分はほとんど遊んでいます。
+        Batchは1回の読み取りを多くのRequestで分け合い遊んでいた計算部分を使います。
+        vLLMの手引きはこの段階をMemoryで決まる段階と説明しています。
+        Promptを読む段階は計算で決まる段階です(<a href="https://docs.vllm.ai/en/latest/configuration/optimization.html#chunked-prefill" target="_blank" rel="noopener noreferrer">文書</a>)。</p>
+
+        <h3 id="numbers">計算例<a class="anchor" href="#numbers" aria-label="この節へのLink">#</a></h3>
+
+        <p>読み取りに8msかかりRequestごとに計算が1ms増えるとします。</p>
+
+        <ul>
+          <li>Requestを一つずつ4 Step
+            <ul>
+              <li>1 Stepは9msです。</li>
+              <li>4 Tokenに36msかかります。</li>
+            </ul>
+          </li>
+          <li>四つのRequestで1 Step
+            <ul>
+              <li>Stepは8 + 4 = 12msです。</li>
+              <li>4 Tokenに12msかかります。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Serverは3倍速くなります。
+        その代わり一つのRequestが次のTokenを待つ時間は9msから12msに増加します。
+        Batchにはいつもこの取引があります。
+        1秒あたりの仕事は増え1 Stepは少し遅くなります。
+        実際のGPUでは読み取りと計算が重なるので時間はこのように単純な足し算にはなりません。</p>
+
+        <h2 id="static">Static Batch<a class="anchor" href="#static" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="group">閉じた集まり<a class="anchor" href="#group" aria-label="この節へのLink">#</a></h3>
+
+        <p>簡単な方法はRequestを集めて一緒に動かし全部が終わるまで待つことです。
+        これがStatic Batchです。
+        すべての仕事が同じ時間で終わるときに向いています。
+        同じ大きさの写真がよい例です。</p>
+
+        <h3 id="lengths">長さの違う答え<a class="anchor" href="#lengths" aria-label="この節へのLink">#</a></h3>
+
+        <p>言語Modelの答えは長さがばらばらです。
+        ある人は一語を尋ね別の人は1 Pageの文章を頼みます。
+        Static Batchでは短い答えが早く終わってもその場所は空いたままです。
+        場所があるのに新しいRequestは外で待ちます。</p>
+
+        <h2 id="continuous">Continuous Batch<a class="anchor" href="#continuous" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="every-step">Stepごとに組み直す集まり<a class="anchor" href="#every-step" aria-label="この節へのLink">#</a></h3>
+
+        <p>Continuous BatchはStepの前に毎回集まりを決め直します。
+        終わったRequestはすぐに出ます。
+        待っていたRequestが次のStepでその場所に入ります。
+        Orca論文が2022年にIteration-level Schedulingという名前でこの考えを紹介しました(<a href="https://www.usenix.org/conference/osdi22/presentation/yu" target="_blank" rel="noopener noreferrer">OSDI 2022</a>)。</p>
+
+        <h3 id="slots">三つの場所と五つのRequest<a class="anchor" href="#slots" aria-label="この節へのLink">#</a></h3>
+
+        <p>EngineにRequest三つ分の場所があるとします。
+        必要なStepはAが2、Bが6、Cが3、Dが3、Eが4です。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 314" role="img" aria-labelledby="d1ba2-t d1ba2-d" class="figure-svg"><title id="d1ba2-t">Static BatchとContinuous Batch</title><desc id="d1ba2-d">三つの場所と五つのRequestです。Static BatchではDとEがBの終わりまで待ちすべてStep 10に終わります。Continuous BatchではDとEがStep 3と4に空いた場所へ入りすべてStep 7に終わります。</desc><defs><marker id="d1ba2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1ba2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="20" y="25" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">Static Batch</text><text x="118" y="56" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 1</text><text x="118" y="83" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 2</text><text x="118" y="110" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 3</text><g data-s="1" data-fade="1:100:250"><rect x="132" y="38" width="55" height="24" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="166.5" y="54.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="190" y="38" width="55" height="24" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="217.5" y="54.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="132" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="159.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="190" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="217.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="132" y="92" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="159.5" y="108.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text><rect x="190" y="92" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="217.5" y="108.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text></g><g data-s="2" data-fade="2:100:250"><rect x="248" y="38" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="248" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="275.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="248" y="92" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="275.5" y="108.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text></g><g data-s="3" data-fade="3:100:250"><rect x="306" y="38" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="364" y="38" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="422" y="38" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="306" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="333.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="364" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="391.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="422" y="65" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="449.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="306" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="364" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="422" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/></g><g data-s="4" data-fade="4:100:250"><rect x="480" y="38" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="514.5" y="54.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="538" y="38" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="565.5" y="54.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="596" y="38" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="623.5" y="54.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="654" y="38" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="480" y="65" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="507.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="538" y="65" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="565.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="596" y="65" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="623.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="654" y="65" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="681.5" y="81.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="480" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="538" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="596" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="654" y="92" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/></g><path d="M132 122 H712" stroke="#6b4a94" stroke-width="1.2"/><text x="160.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1</text><text x="218.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">2</text><text x="276.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">3</text><text x="334.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4</text><text x="392.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">5</text><text x="450.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">6</text><text x="508.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7</text><text x="566.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8</text><text x="624.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">9</text><text x="682.0" y="138" font-size="12.5" fill="#7d5fa3" text-anchor="middle">10</text><text x="20" y="163" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">Continuous Batch</text><text x="118" y="194" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 1</text><text x="118" y="221" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 2</text><text x="118" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="end">場所 3</text><g data-s="1" data-fade="1:100:250"><rect x="132" y="176" width="55" height="24" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="166.5" y="192.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="190" y="176" width="55" height="24" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="217.5" y="192.5" font-size="13" fill="#3a3340" text-anchor="middle">A</text><rect x="132" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="159.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="190" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="217.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="132" y="230" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="159.5" y="246.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text><rect x="190" y="230" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="217.5" y="246.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text></g><g data-s="2" data-fade="2:100:250"><rect x="248" y="176" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="282.5" y="192.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="248" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="275.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="248" y="230" width="55" height="24" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="275.5" y="246.5" font-size="13" fill="#3a3340" text-anchor="middle">C</text></g><g data-s="3" data-fade="3:100:250"><rect x="306" y="176" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="333.5" y="192.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="364" y="176" width="55" height="24" fill="#8d364b" stroke="#8d364b" stroke-width="1.2"/><text x="391.5" y="192.5" font-size="13" fill="#ffffff" text-anchor="middle">D</text><rect x="422" y="176" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="306" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="333.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="364" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="391.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="422" y="203" width="55" height="24" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="449.5" y="219.5" font-size="13" fill="#ffffff" text-anchor="middle">B</text><rect x="306" y="230" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="340.5" y="246.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="364" y="230" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="391.5" y="246.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text><rect x="422" y="230" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="449.5" y="246.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text></g><g data-s="4" data-fade="4:100:250"><rect x="480" y="176" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="480" y="203" width="55" height="24" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="480" y="230" width="55" height="24" fill="#d42d76" stroke="#d42d76" stroke-width="1.2"/><text x="507.5" y="246.5" font-size="13" fill="#ffffff" text-anchor="middle">E</text></g><path d="M132 260 H712" stroke="#6b4a94" stroke-width="1.2"/><text x="160.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1</text><text x="218.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">2</text><text x="276.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">3</text><text x="334.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4</text><text x="392.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">5</text><text x="450.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">6</text><text x="508.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7</text><text x="566.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8</text><text x="624.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">9</text><text x="682.0" y="276" font-size="12.5" fill="#7d5fa3" text-anchor="middle">10</text><g data-s="4" data-fade="4:400:250"><text x="546" y="222" font-size="13.5" fill="#7266bc" text-anchor="start" font-weight="600">Step 7で全部完了</text></g><g data-badge="1"><circle cx="146" cy="50" r="9" fill="#5b2a86"/><text x="146" y="54" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="1"><circle cx="146" cy="188" r="9" fill="#5b2a86"/><text x="146" y="192" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="262" cy="188" r="9" fill="#5b2a86"/><text x="262" y="192" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-badge="3"><circle cx="320" cy="242" r="9" fill="#5b2a86"/><text x="320" y="246" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="494" cy="50" r="9" fill="#5b2a86"/><text x="494" y="54" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><text x="709" y="306" font-size="12.5" fill="#7d5fa3" text-anchor="end">Engine Step</text><rect x="132" y="295" width="18" height="14" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="158" y="306" font-size="12.5" fill="#3a3340" text-anchor="start">空き</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>どちらのEngineもRequest A、B、Cを一緒に始めます。</span></li><li><span>AがEngine Step 2で終わります。<br>Static Batchはその場所を空けたままにします。<br>Continuous BatchはEngine Step 3でDをその場所に入れます。</span></li><li><span>CがEngine Step 3で終わります。<br>Continuous BatchはEngine Step 4でEをその場所に入れます。<br>Static BatchのDとEはまだBを待っています。</span></li><li><span>BがEngine Step 6で終わって初めてStatic BatchのDとEが始まります。<br>Static BatchはEngine Step 10で終わりContinuous Batchは7で終わります。</span></li></ol>
+<figcaption>三つの場所と五つのRequest: Static BatchとContinuous Batch (例の長さ)</figcaption>
+</figure>
+
+        <ul>
+          <li>Static Batch
+            <ul>
+              <li>DとEはStep 6の後に始まります。</li>
+              <li>全部が終わるのはStep 10です。</li>
+              <li>30個の場所のうち12個が空きます。</li>
+            </ul>
+          </li>
+          <li>Continuous Batch
+            <ul>
+              <li>DはStep 3から始まりEはStep 4から始まります。</li>
+              <li>全部が終わるのはStep 7です。</li>
+              <li>21個の場所のうち3個が空きます。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>二つのEngineが書くTokenはどちらも18個です。</p>
+
+        <h2 id="limits">Batchの限界<a class="anchor" href="#limits" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="what-limits">三つの上限<a class="anchor" href="#what-limits" aria-label="この節へのLink">#</a></h3>
+
+        <p>Requestを増やすことがいつも可能で有益とは限りません。</p>
+
+        <ul>
+          <li>Requestの数
+            <ul>
+              <li>vLLMでは<code>max_num_seqs</code>で決めます(<a href="https://github.com/vllm-project/vllm/blob/ee344acaa436a32837ca8703c023827330302f10/vllm/config/scheduler.py#L62-L67" target="_blank" rel="noopener noreferrer">設定</a>)。</li>
+            </ul>
+          </li>
+          <li>1 StepのToken数
+            <ul>
+              <li>新しいRequestはPrompt全体を持ってきます。それを読むには時間がかかります。<code>max_num_batched_tokens</code>が1 StepのToken数を制限します。Stepの埋め方は<a href="scheduler-token-budget.html">Step Token BudgetとChunked Prefill</a>にあります。</li>
+            </ul>
+          </li>
+          <li>Memory
+            <ul>
+              <li>実行中のRequestはそれぞれ<a href="kv-cache.html">KV Cache</a>を持ちます。このMemoryが満杯になるとEngineはRequestをまた止めることがあります。これが<a href="preemption.html">Preemption</a>です。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="speed">Serverの速さと利用者の速さ<a class="anchor" href="#speed" aria-label="この節へのLink">#</a></h3>
+
+        <p>Batchが大きいほどServer全体の1秒あたりのToken数は増えます。
+        その中の利用者がTokenを受け取る速さは少し落ちることがあります。
+        両方の測り方は<a href="ttft-throughput.html">TTFTとToken Throughput</a>で説明しています。
+        長いPrompt一つが同じBatchのほかのRequestを待たせる理由は<a href="prefill-decode.html">PrefillとDecode</a>にあります。</p>
+
+        <h2 id="confusions">混同しやすい点<a class="anchor" href="#confusions" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>ServerのBatchとBatch Job
+            <ul>
+              <li>Batch Jobは待っている利用者なしで動かす仕事の一覧です。<a href="../open-source/llm-d-batch-gateway-request-numbers.html">llm-d-batch-gateway</a>がそのようなJobを実行します。</li>
+              <li>Model ServerはそのJobの各行をContinuous Batchで処理できます。</li>
+            </ul>
+          </li>
+          <li>Batchの大きさと待っているRequestの数
+            <ul>
+              <li>Batchには今動いているRequestが入っています。</li>
+              <li>残りはQueueにいてGPUの時間を使いません。</li>
+            </ul>
+          </li>
+          <li>Continuous Batchingと即時の応答
+            <ul>
+              <li>待っていたRequestは早く入れます。ただし空いた場所、Stepに残ったToken、Memoryがすべて必要です。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>BatchのToken予算
+            <ul>
+              <li><a href="../writing/shared-gpu-holdcap-admission.html">Gatewayのholdとprefillの上限で下げたpremiumのTTFT p99</a>: 1 Stepは512 Tokenまで処理し長いRequestはそのうち384まで使います。残りはBatchのほかのRequestのためのものです。</li>
+            </ul>
+          </li>
+          <li>次のBatchの選択
+            <ul>
+              <li><a href="../open-source/sglang-lpm-gate-vectorize.html">NumPyによるSGLangのLPM Gateの高速化</a>: 次のBatchを決める前の検査が1回に166msから202msかかっていました。この変更で速くなりました。</li>
+            </ul>
+          </li>
+          <li>一つのBatchに混ざる異なる段階
+            <ul>
+              <li><a href="../open-source/vllm-one-token-prompt-spec-decode-repro.html">GDN Model で実行中の Speculative Decode に 1 Token の Prompt が加わると vLLM の出力が変わる現象を A10G で再現</a>: とても短いPromptが実行中のRequestのBatchに入ると出力が変わります。</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+<script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

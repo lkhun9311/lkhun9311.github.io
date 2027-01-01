@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retry and Backoff | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/retry-backoff.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="A retry is a second call after the first one failed. Backoff is the growing wait before it. Jitter and a retry limit keep many clients from making an outage worse." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Retry and Backoff" />
+  <meta property="og:description" content="A retry is a second call after the first one failed. Backoff is the growing wait before it. Jitter and a retry limit keep many clients from making an outage worse." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "retry-backoff.html", "ko": "../ko/notes/retry-backoff.html", "ja": "../ja/notes/retry-backoff.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Retry and Backoff</h1>
+        <p class="article-date notranslate">Jan 2027</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="retry-backoff"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="Overview">Overview</a></li>
+            <li><a href="#problem" title="Retries that make an outage worse">Retries that make an outage worse</a>
+              <ul>
+                <li><a href="#selfish" title="More calls at the worst moment">More calls at the worst moment</a></li>
+                <li><a href="#layers" title="Retries in several layers">Retries in several layers</a></li>
+              </ul>
+            </li>
+            <li><a href="#backoff" title="Exponential backoff">Exponential backoff</a>
+              <ul>
+                <li><a href="#doubling" title="A wait that doubles">A wait that doubles</a></li>
+                <li><a href="#cap" title="A cap on the wait">A cap on the wait</a></li>
+              </ul>
+            </li>
+            <li><a href="#jitter" title="Jitter">Jitter</a>
+              <ul>
+                <li><a href="#together" title="Clients that come back together">Clients that come back together</a></li>
+                <li><a href="#example" title="Worked example">Worked example</a></li>
+              </ul>
+            </li>
+            <li><a href="#limit" title="Limits on retries">Limits on retries</a>
+              <ul>
+                <li><a href="#stop" title="The moment to stop">The moment to stop</a></li>
+                <li><a href="#safe" title="Calls that are safe to repeat">Calls that are safe to repeat</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="Common confusions">Common confusions</a></li>
+            <li><a href="#used" title="Where it is used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>A retry is a second call after the first one failed. Backoff is the time a program waits before it calls again. That wait usually grows after every failure.</strong></p>
+
+        <p>Programs call other programs over a network all the time.
+        Some calls fail for a moment only.
+        A server restarts, a connection breaks or a queue is full.
+        The same call may succeed one second later and that is why programs retry.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 262" role="img" aria-labelledby="d1rb1-t d1rb1-d" class="figure-svg"><title id="d1rb1-t">The path of one call with retries</title><desc id="d1rb1-d">A client calls a server. Success ends the call. After a failure the client checks whether a try is left. If so it waits for the backoff time and calls again. If not it reports the error.</desc><defs><marker id="d1rb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1rb1-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 3h12v10H2Zm11 3H3v6h10ZM3 4v1h10V4Zm2.293 5L4.146 7.854l.708-.708L6.707 9l-1.853 1.854-.708-.708ZM10 11H7v-1h3Z"/></symbol><symbol id="d1rb1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 5h10v1h2v1h-2v1h2v1h-2v3H6.902l.268 1H9v1H3v-1h1.831l.268-1H1Zm9 1H2v5h8ZM7 2h8v12h-5v-1h4V3H8v1H7Zm5 2h1v1h-1Zm-6 8.5-.134.5h.268Z"/></symbol><symbol id="d1rb1-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#7266bc" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="d1rb1-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 2v1h8V2Zm8 11H4v1h8ZM9.5 7h-3V6h3Zm0 3h-3V9h3Zm-1-1.5h-1v-1h1Z"/></symbol><symbol id="d1rb1-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m0 3a1 1 0 0 0-1 1H6a2 2 0 1 1 4 0c0 .466-.119.839-.31 1.146a2.8 2.8 0 0 1-.62.676l-.137.112c-.14.115-.238.196-.319.29-.082.096-.114.172-.114.276V10h-1V8.5c0-.396.156-.695.355-.927.144-.169.332-.321.482-.443l.093-.077c.178-.148.314-.278.411-.434C8.931 6.473 9 6.284 9 6a1 1 0 0 0-1-1m-.5 7v-1h1v1Z"/></symbol><symbol id="d1rb1-i5" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#d1rb1-i0" x="91.0" y="23.0" width="38" height="38"/><text x="110" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">client</text><use href="#d1rb1-i1" x="361.0" y="23.0" width="38" height="38"/><text x="380" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">server</text><use href="#d1rb1-i2" x="631.0" y="23.0" width="38" height="38"/><text x="650" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">done</text><use href="#d1rb1-i3" x="91.0" y="173.0" width="38" height="38"/><text x="110" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">wait</text><text x="110" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">backoff with jitter</text><use href="#d1rb1-i4" x="361.0" y="173.0" width="38" height="38"/><text x="380" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">retries left?</text><text x="380" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">retry limit</text><use href="#d1rb1-i5" x="631.0" y="173.0" width="38" height="38"/><text x="650" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">stop</text><text x="650" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">report the error</text><path d="M138 42 H350" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="245" y="33" font-size="13" fill="#7d5fa3" text-anchor="middle">call</text><path d="M408 42 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="515" y="33" font-size="13" fill="#7d5fa3" text-anchor="middle">success</text><path d="M380 92 V166" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#d1rb1-r)"/><text x="392" y="134" font-size="13" fill="#cc0022" text-anchor="start">failure</text><path d="M352 192 H140" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="245" y="183" font-size="13" fill="#7d5fa3" text-anchor="middle">yes</text><path d="M408 192 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="515" y="183" font-size="13" fill="#7d5fa3" text-anchor="middle">no</text><path d="M110 166 V92" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="122" y="134" font-size="13" fill="#7d5fa3" text-anchor="start">try again</text></g></svg>
+<figcaption>The path of one call: retry after a wait or stop at the limit</figcaption>
+</figure>
+
+        <p>Figure 1 has three parts that every good retry needs.</p>
+
+        <ul>
+          <li>Backoff
+            <ul>
+              <li>The wait before the next call.</li>
+            </ul>
+          </li>
+          <li>Jitter
+            <ul>
+              <li>A random change to that wait.</li>
+            </ul>
+          </li>
+          <li>Retry limit
+            <ul>
+              <li>The point where the client gives up and reports the error.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="problem">Retries that make an outage worse<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="selfish">More calls at the worst moment<a class="anchor" href="#selfish" aria-label="Link to this section">#</a></h3>
+
+        <p>A retry helps the caller and costs the server.
+        The Amazon Builders' Library calls retries selfish for this reason (<a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" target="_blank" rel="noopener noreferrer">AWS</a>).
+        One failed call in a thousand adds almost nothing.
+        The picture changes when the server fails because it has too much work.
+        Every failed call now comes back as a new call.
+        The server gets more work at the moment it can do the least.</p>
+
+        <h3 id="layers">Retries in several layers<a class="anchor" href="#layers" aria-label="Link to this section">#</a></h3>
+
+        <p>Retries also multiply.
+        Suppose a web page calls an API, the API calls a service and the service calls a database.
+        Each of the three callers tries 3 times.
+        One click can then reach the database 3 × 3 × 3 = 27 times.
+        It is usually safer to retry in one layer only.</p>
+
+        <h2 id="backoff">Exponential backoff<a class="anchor" href="#backoff" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="doubling">A wait that doubles<a class="anchor" href="#doubling" aria-label="Link to this section">#</a></h3>
+
+        <p>The simplest fix is to wait.
+        Exponential backoff multiplies the wait by the same number after each failure.
+        That number is often 2.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 224" role="img" aria-labelledby="d1rb2-t d1rb2-d" class="figure-svg"><title id="d1rb2-t">Calls of one client with a fixed wait and with exponential backoff</title><desc id="d1rb2-d">Over 15 seconds a client that waits one second each time makes 16 calls. A client that waits 1, 2, 4 and 8 seconds makes 5 calls at 0, 1, 3, 7 and 15 seconds.</desc><defs><marker id="d1rb2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="36" y="24" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">wait 1s every time</text><circle cx="50" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M60 52 H80" stroke="#ef99ad" stroke-width="3"/><circle cx="90" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M100 52 H120" stroke="#ef99ad" stroke-width="3"/><circle cx="130" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M140 52 H160" stroke="#ef99ad" stroke-width="3"/><circle cx="170" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M180 52 H200" stroke="#ef99ad" stroke-width="3"/><circle cx="210" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M220 52 H240" stroke="#ef99ad" stroke-width="3"/><circle cx="250" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M260 52 H280" stroke="#ef99ad" stroke-width="3"/><circle cx="290" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M300 52 H320" stroke="#ef99ad" stroke-width="3"/><circle cx="330" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M340 52 H360" stroke="#ef99ad" stroke-width="3"/><circle cx="370" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M380 52 H400" stroke="#ef99ad" stroke-width="3"/><circle cx="410" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M420 52 H440" stroke="#ef99ad" stroke-width="3"/><circle cx="450" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M460 52 H480" stroke="#ef99ad" stroke-width="3"/><circle cx="490" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M500 52 H520" stroke="#ef99ad" stroke-width="3"/><circle cx="530" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M540 52 H560" stroke="#ef99ad" stroke-width="3"/><circle cx="570" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M580 52 H600" stroke="#ef99ad" stroke-width="3"/><circle cx="610" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M620 52 H640" stroke="#ef99ad" stroke-width="3"/><circle cx="650" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><text x="724" y="24" font-size="13.5" fill="#8d364b" text-anchor="end" font-weight="600">16 calls</text><text x="36" y="108" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">double the wait every time</text><path d="M36 196 H700" stroke="#6b4a94" stroke-width="1.2"/><path d="M50 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="50" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><path d="M90 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="90" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1s</text><path d="M170 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="170" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">3s</text><path d="M330 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="330" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7s</text><path d="M650 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="650" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">15s</text><g data-s="1"><circle cx="50" cy="150" r="9" fill="#7266bc"/><rect x="61" y="139" width="18" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="1:250:460"/><text x="70.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="1:480:250">1s</text></g><g data-badge="1"><circle cx="50" cy="126" r="9" fill="#5b2a86"/><text x="50" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-s="2"><circle cx="90" cy="150" r="9" fill="#7266bc"/><rect x="101" y="139" width="58" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="2:250:570"/><text x="130.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="2:535:250">2s</text></g><g data-badge="2"><circle cx="90" cy="126" r="9" fill="#5b2a86"/><text x="90" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-s="3"><circle cx="170" cy="150" r="9" fill="#7266bc"/><rect x="181" y="139" width="138" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="3:250:790"/><text x="250.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:645:250">4s</text></g><g data-badge="3"><circle cx="170" cy="126" r="9" fill="#5b2a86"/><text x="170" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-s="4"><circle cx="330" cy="150" r="9" fill="#7266bc"/><rect x="341" y="139" width="298" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="4:250:1230"/><text x="490.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="4:865:250">8s</text></g><g data-badge="4"><circle cx="330" cy="126" r="9" fill="#5b2a86"/><text x="330" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-s="5"><circle cx="650" cy="150" r="9" fill="#7266bc"/></g><g data-badge="5"><circle cx="650" cy="126" r="9" fill="#5b2a86"/><text x="650" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><g data-s="5" data-fade="5:200:250"><text x="724" y="108" font-size="13.5" fill="#7266bc" text-anchor="end" font-weight="600">5 calls</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The first call fails at 0s.<br>The client waits 1s before the second call.</span></li><li><span>The second call fails too.<br>The wait doubles to 2s.</span></li><li><span>The third call fails at 3s and the wait doubles to 4s.</span></li><li><span>The fourth call fails at 7s and the wait doubles to 8s.</span></li><li><span>The fifth call at 15s is the last one this client allows.<br>The client with the fixed wait has called 16 times by now.</span></li></ol>
+<figcaption>A fixed wait against a doubled wait over the same 15 seconds (example numbers)</figcaption>
+</figure>
+
+        <p>In Figure 2 the client with the fixed wait makes 16 calls in 15 seconds.
+        The client that doubles its wait makes 5.
+        A short problem is still repaired quickly because the first waits are short.
+        A long problem gets fewer and fewer calls.</p>
+
+        <h3 id="cap">A cap on the wait<a class="anchor" href="#cap" aria-label="Link to this section">#</a></h3>
+
+        <p>Doubling grows fast.
+        After ten failures a wait that began at 1s would be 1,024s.
+        Programs therefore set a maximum wait called the cap.</p>
+
+        <p>Kubernetes shows real values.</p>
+
+        <ul>
+          <li>A container that keeps crashing
+            <ul>
+              <li>The kubelet is the Kubernetes program on each machine. It restarts the container after 10s, 20s, 40s and so on up to 300s (<a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#restart-policy" target="_blank" rel="noopener noreferrer">docs</a>).</li>
+              <li>The status <code>CrashLoopBackOff</code> means that this wait is running.</li>
+            </ul>
+          </li>
+          <li>A <a href="controller-reconcile.html">controller</a> that fails on an object
+            <ul>
+              <li>The default limiter of the Go client waits 5ms and doubles up to 1,000s for each object (<a href="https://github.com/kubernetes/client-go/blob/1bb406b789ffb5f131e72ac1f1678f03f1031f1f/util/workqueue/default_rate_limiters.go#L50-L56" target="_blank" rel="noopener noreferrer">code</a>).</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="jitter">Jitter<a class="anchor" href="#jitter" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="together">Clients that come back together<a class="anchor" href="#together" aria-label="Link to this section">#</a></h3>
+
+        <p>Backoff alone leaves one problem.
+        Clients that failed at the same moment also wait the same time.
+        They come back at the same moment and fail together again.
+        Jitter adds a random part to each wait so that the calls spread out.
+        AWS compared both in a simulation and called backoff without jitter the clear loser (<a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/" target="_blank" rel="noopener noreferrer">AWS</a>).</p>
+
+        <h3 id="example">Worked example<a class="anchor" href="#example" aria-label="Link to this section">#</a></h3>
+
+        <p>Take a server that can serve 20 calls per second.
+        100 clients call it in the same second.
+        It serves 20 and refuses 80.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 304" role="img" aria-labelledby="d1rb3-t d1rb3-d" class="figure-svg"><title id="d1rb3-t">Calls per second with and without jitter</title><desc id="d1rb3-d">100 clients call at the same moment and the server can serve 20 calls per second. When all wait exactly 4 seconds the calls arrive as 100, 80, 60, 40 and 20. With a random wait from 1 to 4 seconds they arrive as 100 and then 20 per second.</desc><defs><marker id="d1rb3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><pattern id="d1rb3-h1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><path d="M0 0 V7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><g font-family="Inter, sans-serif"><text x="52" y="22" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">everyone waits exactly 4s</text><rect x="57.0" y="72.0" width="14" height="120.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="57.0" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="64.0" y="65.0" font-size="12.5" fill="#3a3340" text-anchor="middle">100</text><rect x="126.6" y="102.0" width="14" height="90.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="126.6" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="133.6" y="95.0" font-size="12.5" fill="#3a3340" text-anchor="middle">80</text><rect x="196.2" y="132.0" width="14" height="60.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="196.2" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="203.2" y="125.0" font-size="12.5" fill="#3a3340" text-anchor="middle">60</text><rect x="265.79999999999995" y="162.0" width="14" height="30.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="265.79999999999995" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="272.79999999999995" y="155.0" font-size="12.5" fill="#3a3340" text-anchor="middle">40</text><rect x="335.4" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="342.4" y="185.0" font-size="12.5" fill="#3a3340" text-anchor="middle">20</text><path d="M52 192.0 H358" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><path d="M52 222 H358" stroke="#6b4a94" stroke-width="1.2"/><path d="M64.0 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="64.0" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><path d="M133.6 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="133.6" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4s</text><path d="M203.2 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="203.2" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8s</text><path d="M272.79999999999995 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="272.79999999999995" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12s</text><path d="M342.4 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="342.4" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">16s</text><text x="358" y="44" font-size="13.5" fill="#8d364b" text-anchor="end" font-weight="600">300 calls, last at 16s</text><text x="428" y="22" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">each waits a random 1s to 4s</text><rect x="433.0" y="72.0" width="14" height="120.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="433.0" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="440.0" y="65.0" font-size="12.5" fill="#3a3340" text-anchor="middle">100</text><rect x="450.4" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="467.8" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="485.2" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="502.6" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="509.6" y="185.0" font-size="12.5" fill="#3a3340" text-anchor="middle">20</text><path d="M428 192.0 H734" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><path d="M428 222 H734" stroke="#6b4a94" stroke-width="1.2"/><path d="M440.0 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="440.0" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0s</text><path d="M509.6 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="509.6" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4s</text><path d="M579.2 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="579.2" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8s</text><path d="M648.8 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="648.8" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12s</text><path d="M718.4 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="718.4" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">16s</text><text x="734" y="44" font-size="13.5" fill="#7266bc" text-anchor="end" font-weight="600">180 calls, last at 4s</text><rect x="52" y="260" width="18" height="14" fill="#7266bc"/><text x="78" y="272" font-size="12.5" fill="#3a3340" text-anchor="start">served</text><rect x="52" y="282" width="18" height="14" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><text x="78" y="294" font-size="12.5" fill="#3a3340" text-anchor="start">refused and tried again</text><path d="M428 267 H446" stroke="#a58fe0" stroke-width="1.6" stroke-dasharray="5 4"/><text x="454" y="272" font-size="12.5" fill="#3a3340" text-anchor="start">capacity: 20 calls per second</text></g></svg>
+<figcaption>100 clients that call at once: same wait and random wait (example, even spread)</figcaption>
+</figure>
+
+        <ul>
+          <li>Everyone waits exactly 4s
+            <ul>
+              <li>80 calls arrive together and 60 are refused.</li>
+              <li>The next groups have 60, 40 and 20 calls.</li>
+              <li>The server receives 300 calls and the last client is served at 16s.</li>
+            </ul>
+          </li>
+          <li>Each client waits a random 1s, 2s, 3s or 4s
+            <ul>
+              <li>About 20 calls arrive in each second and the server can serve them.</li>
+              <li>It receives 180 calls and the last client is served at 4s.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>The bars assume a perfectly even spread.
+        Real random waits are less even but the idea stays the same.</p>
+
+        <h2 id="limit">Limits on retries<a class="anchor" href="#limit" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="stop">The moment to stop<a class="anchor" href="#stop" aria-label="Link to this section">#</a></h3>
+
+        <p>A retry without a limit can hide a problem that will never fix itself.
+        A limit can be a number of tries or a total time.
+        When it is reached the client should report the error to someone who can act.
+        A Kubernetes Job has such a limit in <code>backoffLimit</code>.
+        The default is 6 and the Job fails once that count is reached (<a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/#pod-backoff-failure-policy" target="_blank" rel="noopener noreferrer">docs</a>).</p>
+
+        <h3 id="safe">Calls that are safe to repeat<a class="anchor" href="#safe" aria-label="Link to this section">#</a></h3>
+
+        <p>A call can fail after the server already did the work.
+        The answer may simply have been lost.
+        Repeating "charge 10 dollars" could then charge twice.
+        Retry only calls that give the same result when they run twice.
+        <a href="idempotency.html">Idempotency</a> explains how to build such calls.</p>
+
+        <p>Some errors should not be retried at all.
+        A wrong password is still wrong one second later.
+        A busy server can answer with status 429 and may add a <code>Retry-After</code> header that says how long to wait (<a href="https://datatracker.ietf.org/doc/html/rfc6585#section-4" target="_blank" rel="noopener noreferrer">RFC 6585</a>).</p>
+
+        <h2 id="confusions">Common confusions<a class="anchor" href="#confusions" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Retry and <a href="timeout.html">timeout</a>
+            <ul>
+              <li>A timeout decides when to stop waiting for one call.</li>
+              <li>A retry decides whether to make another call after that.</li>
+            </ul>
+          </li>
+          <li>Jitter as a remedy and jitter as a fault
+            <ul>
+              <li>Here jitter is added on purpose.</li>
+              <li>In networks and robot control the word means unwanted variation in timing. The post on <a href="../writing/permit-bound-drive-commands.html">permit-bound drive commands</a> uses it that way.</li>
+            </ul>
+          </li>
+          <li>Backoff as a wait and backoff as a step back
+            <ul>
+              <li>In one vLLM post <a href="../open-source/vllm-swa-backoff-reverse-pull-cap.html">backoff</a> means using one prompt token less. No waiting is involved.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Retry that was missing
+            <ul>
+              <li><a href="../open-source/node-readiness-bootstrap-annotation-retry.html">Retrying a failed bootstrap annotation write that let node-readiness-controller taint a bootstrapped node</a>: a failed write was recorded as a success and so nothing tried again. The fix returns the error and the controller retries with backoff.</li>
+            </ul>
+          </li>
+          <li>Retry without a limit
+            <ul>
+              <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">A LeRobot camera timeout during compile warmup reproduced without hardware and an unbounded retry found in the fix</a>: a stopped camera caused 240 read attempts in 8s. I asked for a deadline.</li>
+            </ul>
+          </li>
+          <li>Wait before the next try
+            <ul>
+              <li><a href="../open-source/kueue-non-tas-node-failure-readmission.html">A shorter Kueue recovery timeout that did not restore a non-TAS Job after node loss because its quota stayed the same</a>: Kueue waited for a 60-second backoff before it admitted the evicted Job again.</li>
+              <li><a href="../writing/volume-list-stalled-every-minute.html">Eliminating once-a-minute delays in volume listing with background refresh</a>: a small wrapper waits before it loads a cache value again after a failure.</li>
+            </ul>
+          </li>
+          <li>The cap on the wait
+            <ul>
+              <li><a href="../open-source/node-readiness-controller-silent-taint-failure-events.html">A node-readiness-controller taint failure that left a node schedulable for 11 minutes with no Warning event</a>: the gap between warning events depends on the 1,000s cap.</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+<script src="../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

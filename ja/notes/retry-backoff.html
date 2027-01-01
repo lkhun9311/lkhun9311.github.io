@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja" data-lang-url="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RetryとBackoff | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/ja/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/retry-backoff.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/retry-backoff.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Retryは失敗した呼び出しをもう一度試すことでBackoffはその前に少しずつ長く待つ時間です。Jitterと再試行の上限は多くのClientが障害を大きくするのを防ぎます。" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="RetryとBackoff" />
+  <meta property="og:description" content="Retryは失敗した呼び出しをもう一度試すことでBackoffはその前に少しずつ長く待つ時間です。Jitterと再試行の上限は多くのClientが障害を大きくするのを防ぎます。" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へSkip</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "../../notes/retry-backoff.html", "ko": "../../ko/notes/retry-backoff.html", "ja": "retry-backoff.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja" selected>日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">用語</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>RetryとBackoff</h1>
+        <p class="article-date notranslate">2027年 1月</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="retry-backoff"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="概要">概要</a></li>
+            <li><a href="#problem" title="障害を大きくする再試行">障害を大きくする再試行</a>
+              <ul>
+                <li><a href="#selfish" title="最も忙しいときに増える呼び出し">最も忙しいときに増える呼び出し</a></li>
+                <li><a href="#layers" title="複数の階層で重なる再試行">複数の階層で重なる再試行</a></li>
+              </ul>
+            </li>
+            <li><a href="#backoff" title="Exponential Backoff">Exponential Backoff</a>
+              <ul>
+                <li><a href="#doubling" title="2倍ずつ延びる待ち時間">2倍ずつ延びる待ち時間</a></li>
+                <li><a href="#cap" title="待ち時間の上限">待ち時間の上限</a></li>
+              </ul>
+            </li>
+            <li><a href="#jitter" title="Jitter">Jitter</a>
+              <ul>
+                <li><a href="#together" title="一斉に戻ってくるClient">一斉に戻ってくるClient</a></li>
+                <li><a href="#example" title="計算例">計算例</a></li>
+              </ul>
+            </li>
+            <li><a href="#limit" title="再試行の制限">再試行の制限</a>
+              <ul>
+                <li><a href="#stop" title="やめる時点">やめる時点</a></li>
+                <li><a href="#safe" title="繰り返しても安全な呼び出し">繰り返しても安全な呼び出し</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="混同しやすい点">混同しやすい点</a></li>
+            <li><a href="#used" title="使われた記事">使われた記事</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">概要<a class="anchor" href="#overview" aria-label="この節へのLink">#</a></h2>
+
+        <p class="term-oneline"><strong>Retryは失敗した呼び出しをもう一度試すことです。Backoffは次の呼び出しまで待つ時間です。この時間はふつう失敗するたびに長くなります。</strong></p>
+
+        <p>ProgramはNetworkを通してほかのProgramを絶えず呼び出します。
+        その一部は短い間だけ失敗します。
+        Serverが再起動中だったり接続が切れたりQueueが満杯だったりする場合です。
+        同じ呼び出しが1秒後には成功するかもしれないのでProgramは再試行します。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 262" role="img" aria-labelledby="d1rb1-t d1rb1-d" class="figure-svg"><title id="d1rb1-t">再試行のある一つの呼び出しの経路</title><desc id="d1rb1-d">ClientがServerを呼び出します。成功すれば終わります。失敗するとClientは残りの回数を確かめます。残っていればBackoffの時間だけ待って呼び直します。なければ失敗を報告します。</desc><defs><marker id="d1rb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1rb1-i0" viewBox="0 0 16 16"><path fill="#7266bc" d="M2 3h12v10H2Zm11 3H3v6h10ZM3 4v1h10V4Zm2.293 5L4.146 7.854l.708-.708L6.707 9l-1.853 1.854-.708-.708ZM10 11H7v-1h3Z"/></symbol><symbol id="d1rb1-i1" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 5h10v1h2v1h-2v1h2v1h-2v3H6.902l.268 1H9v1H3v-1h1.831l.268-1H1Zm9 1H2v5h8ZM7 2h8v12h-5v-1h4V3H8v1H7Zm5 2h1v1h-1Zm-6 8.5-.134.5h.268Z"/></symbol><symbol id="d1rb1-i2" viewBox="0 0 16 16"><path fill="#7266bc" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#7266bc" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="d1rb1-i3" viewBox="0 0 16 16"><path fill="#7266bc" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 2v1h8V2Zm8 11H4v1h8ZM9.5 7h-3V6h3Zm0 3h-3V9h3Zm-1-1.5h-1v-1h1Z"/></symbol><symbol id="d1rb1-i4" viewBox="0 0 16 16"><path fill="#7266bc" d="M1 8a7 7 0 1 1 14 0A7 7 0 0 1 1 8m7-6a6 6 0 1 0 0 12A6 6 0 0 0 8 2m0 3a1 1 0 0 0-1 1H6a2 2 0 1 1 4 0c0 .466-.119.839-.31 1.146a2.8 2.8 0 0 1-.62.676l-.137.112c-.14.115-.238.196-.319.29-.082.096-.114.172-.114.276V10h-1V8.5c0-.396.156-.695.355-.927.144-.169.332-.321.482-.443l.093-.077c.178-.148.314-.278.411-.434C8.931 6.473 9 6.284 9 6a1 1 0 0 0-1-1m-.5 7v-1h1v1Z"/></symbol><symbol id="d1rb1-i5" viewBox="0 0 16 16"><path fill="#cc0022" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#cc0022" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol></defs><g font-family="Inter, sans-serif"><use href="#d1rb1-i0" x="91.0" y="23.0" width="38" height="38"/><text x="110" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">Client</text><use href="#d1rb1-i1" x="361.0" y="23.0" width="38" height="38"/><text x="380" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">Server</text><use href="#d1rb1-i2" x="631.0" y="23.0" width="38" height="38"/><text x="650" y="80" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">完了</text><use href="#d1rb1-i3" x="91.0" y="173.0" width="38" height="38"/><text x="110" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">待機</text><text x="110" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">BackoffとJitter</text><use href="#d1rb1-i4" x="361.0" y="173.0" width="38" height="38"/><text x="380" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">再試行は残っているか</text><text x="380" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">再試行の上限</text><use href="#d1rb1-i5" x="631.0" y="173.0" width="38" height="38"/><text x="650" y="230" font-size="13.5" fill="#3a3340" text-anchor="middle" font-weight="600">中止</text><text x="650" y="248" font-size="12.5" fill="#7d5fa3" text-anchor="middle">失敗の報告</text><path d="M138 42 H350" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="245" y="33" font-size="13" fill="#7d5fa3" text-anchor="middle">呼び出し</text><path d="M408 42 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="515" y="33" font-size="13" fill="#7d5fa3" text-anchor="middle">成功</text><path d="M380 92 V166" fill="none" stroke="#cc0022" stroke-width="1.6" marker-end="url(#d1rb1-r)"/><text x="392" y="134" font-size="13" fill="#cc0022" text-anchor="start">失敗</text><path d="M352 192 H140" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="245" y="183" font-size="13" fill="#7d5fa3" text-anchor="middle">はい</text><path d="M408 192 H620" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="515" y="183" font-size="13" fill="#7d5fa3" text-anchor="middle">いいえ</text><path d="M110 166 V92" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1rb1-a)"/><text x="122" y="134" font-size="13" fill="#7d5fa3" text-anchor="start">呼び直し</text></g></svg>
+<figcaption>一つの呼び出しの経路: 待って再試行するか上限で中止</figcaption>
+</figure>
+
+        <p>図1には再試行に欠かせない三つの要素があります。</p>
+
+        <ul>
+          <li>Backoff
+            <ul>
+              <li>次の呼び出しの前に待つ時間</li>
+            </ul>
+          </li>
+          <li>Jitter
+            <ul>
+              <li>その時間に混ぜるRandomな変化</li>
+            </ul>
+          </li>
+          <li>再試行の上限
+            <ul>
+              <li>Clientがあきらめて失敗を報告する地点</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="problem">障害を大きくする再試行<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="selfish">最も忙しいときに増える呼び出し<a class="anchor" href="#selfish" aria-label="この節へのLink">#</a></h3>
+
+        <p>再試行は呼び出す側の得になりServerの負担になります。
+        Amazon Builders' Libraryが再試行を利己的と呼ぶのはこのためです(<a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" target="_blank" rel="noopener noreferrer">AWS</a>)。
+        1,000回に1回の失敗なら増える仕事はほとんどありません。
+        仕事が多すぎてServerが失敗しているときは事情が変わります。
+        失敗した呼び出しがすべて新しい呼び出しとして戻ってきます。
+        Serverが最も苦しいときに仕事がさらに増えます。</p>
+
+        <h3 id="layers">複数の階層で重なる再試行<a class="anchor" href="#layers" aria-label="この節へのLink">#</a></h3>
+
+        <p>再試行は掛け算でも増えます。
+        Web PageがAPIを呼びAPIがServiceを呼びServiceがDatabaseを呼ぶとします。
+        呼び出す三か所がそれぞれ3回まで試します。
+        するとClick 1回でDatabaseへの呼び出しが3 × 3 × 3 = 27回になりえます。
+        再試行は一つの階層だけで行うほうがたいてい安全です。</p>
+
+        <h2 id="backoff">Exponential Backoff<a class="anchor" href="#backoff" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="doubling">2倍ずつ延びる待ち時間<a class="anchor" href="#doubling" aria-label="この節へのLink">#</a></h3>
+
+        <p>最も簡単な対策は待つことです。
+        Exponential Backoffは失敗するたびに待ち時間へ同じ数を掛けます。
+        その数は多くの場合2です。</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 224" role="img" aria-labelledby="d1rb2-t d1rb2-d" class="figure-svg"><title id="d1rb2-t">固定の待ち時間とExponential Backoffの呼び出し回数</title><desc id="d1rb2-d">15秒の間に毎回1秒待つClientは16回呼び出します。1秒、2秒、4秒、8秒と待つClientは0秒、1秒、3秒、7秒、15秒に5回呼び出します。</desc><defs><marker id="d1rb2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker></defs><g font-family="Inter, sans-serif"><text x="36" y="24" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">毎回1秒待つ</text><circle cx="50" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M60 52 H80" stroke="#ef99ad" stroke-width="3"/><circle cx="90" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M100 52 H120" stroke="#ef99ad" stroke-width="3"/><circle cx="130" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M140 52 H160" stroke="#ef99ad" stroke-width="3"/><circle cx="170" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M180 52 H200" stroke="#ef99ad" stroke-width="3"/><circle cx="210" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M220 52 H240" stroke="#ef99ad" stroke-width="3"/><circle cx="250" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M260 52 H280" stroke="#ef99ad" stroke-width="3"/><circle cx="290" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M300 52 H320" stroke="#ef99ad" stroke-width="3"/><circle cx="330" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M340 52 H360" stroke="#ef99ad" stroke-width="3"/><circle cx="370" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M380 52 H400" stroke="#ef99ad" stroke-width="3"/><circle cx="410" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M420 52 H440" stroke="#ef99ad" stroke-width="3"/><circle cx="450" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M460 52 H480" stroke="#ef99ad" stroke-width="3"/><circle cx="490" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M500 52 H520" stroke="#ef99ad" stroke-width="3"/><circle cx="530" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M540 52 H560" stroke="#ef99ad" stroke-width="3"/><circle cx="570" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M580 52 H600" stroke="#ef99ad" stroke-width="3"/><circle cx="610" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><path d="M620 52 H640" stroke="#ef99ad" stroke-width="3"/><circle cx="650" cy="52" r="9" fill="#ef99ad" stroke="#8d364b" stroke-width="1"/><text x="724" y="24" font-size="13.5" fill="#8d364b" text-anchor="end" font-weight="600">呼び出し16回</text><text x="36" y="108" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">毎回2倍待つ</text><path d="M36 196 H700" stroke="#6b4a94" stroke-width="1.2"/><path d="M50 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="50" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0秒</text><path d="M90 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="90" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">1秒</text><path d="M170 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="170" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">3秒</text><path d="M330 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="330" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7秒</text><path d="M650 196 v5" stroke="#6b4a94" stroke-width="1"/><text x="650" y="216" font-size="12.5" fill="#7d5fa3" text-anchor="middle">15秒</text><g data-s="1"><circle cx="50" cy="150" r="9" fill="#7266bc"/><rect x="61" y="139" width="18" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="1:250:460"/><text x="70.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="1:480:250">1秒</text></g><g data-badge="1"><circle cx="50" cy="126" r="9" fill="#5b2a86"/><text x="50" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-s="2"><circle cx="90" cy="150" r="9" fill="#7266bc"/><rect x="101" y="139" width="58" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="2:250:570"/><text x="130.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="2:535:250">2秒</text></g><g data-badge="2"><circle cx="90" cy="126" r="9" fill="#5b2a86"/><text x="90" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-s="3"><circle cx="170" cy="150" r="9" fill="#7266bc"/><rect x="181" y="139" width="138" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="3:250:790"/><text x="250.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:645:250">4秒</text></g><g data-badge="3"><circle cx="170" cy="126" r="9" fill="#5b2a86"/><text x="170" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-s="4"><circle cx="330" cy="150" r="9" fill="#7266bc"/><rect x="341" y="139" width="298" height="22" fill="#deddf2" stroke="#7266bc" stroke-width="1" data-wipe="4:250:1230"/><text x="490.0" y="178" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="4:865:250">8秒</text></g><g data-badge="4"><circle cx="330" cy="126" r="9" fill="#5b2a86"/><text x="330" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-s="5"><circle cx="650" cy="150" r="9" fill="#7266bc"/></g><g data-badge="5"><circle cx="650" cy="126" r="9" fill="#5b2a86"/><text x="650" y="130" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><g data-s="5" data-fade="5:200:250"><text x="724" y="108" font-size="13.5" fill="#7266bc" text-anchor="end" font-weight="600">呼び出し5回</text></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="一時停止" data-play="再生" aria-pressed="true">一時停止</button><button type="button" class="fp-reset" hidden>最初から</button></div>
+<ol class="fp-steps"><li><span>最初の呼び出しが0秒で失敗します。<br>Clientは1秒待ってから2回目を呼び出します。</span></li><li><span>2回目も失敗します。<br>待ち時間は2倍の2秒になります。</span></li><li><span>3回目が3秒で失敗し待ち時間は4秒になります。</span></li><li><span>4回目が7秒で失敗し待ち時間は8秒になります。</span></li><li><span>15秒の5回目がこのClientの許す最後の呼び出しです。<br>毎回1秒待つClientはここまでに16回呼び出しています。</span></li></ol>
+<figcaption>同じ15秒の間の固定の待ち時間と2倍の待ち時間 (例の数値)</figcaption>
+</figure>
+
+        <p>図2で毎回1秒待つClientは15秒の間に16回呼び出します。
+        待ち時間を2倍にしていくClientは5回です。
+        最初の待ち時間は短いのですぐ直る問題は今までどおり早く片付きます。
+        長引く問題への呼び出しは少しずつ減っていきます。</p>
+
+        <h3 id="cap">待ち時間の上限<a class="anchor" href="#cap" aria-label="この節へのLink">#</a></h3>
+
+        <p>2倍ずつ延ばすとすぐに大きくなります。
+        1秒で始めた待ち時間は10回失敗した後に1,024秒になります。
+        そこでProgramは最も長い待ち時間を決めておきます。
+        この値を上限(Cap)と呼びます。</p>
+
+        <p>Kubernetesの実際の値は次のとおりです。</p>
+
+        <ul>
+          <li>落ち続けるContainer
+            <ul>
+              <li>kubeletは各Machineで動くKubernetesのProgramです。Containerを10秒、20秒、40秒の後に再起動し待ち時間は300秒まで延びます(<a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#restart-policy" target="_blank" rel="noopener noreferrer">文書</a>)。</li>
+              <li><code>CrashLoopBackOff</code>という状態は今この待ち時間の中にいるという意味です。</li>
+            </ul>
+          </li>
+          <li>あるObjectの処理に失敗した<a href="controller-reconcile.html">Controller</a>
+            <ul>
+              <li>Go Clientの既定の制限器はObjectごとに5msから始めて1,000秒まで2倍ずつ延ばします(<a href="https://github.com/kubernetes/client-go/blob/1bb406b789ffb5f131e72ac1f1678f03f1031f1f/util/workqueue/default_rate_limiters.go#L50-L56" target="_blank" rel="noopener noreferrer">Code</a>)。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="jitter">Jitter<a class="anchor" href="#jitter" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="together">一斉に戻ってくるClient<a class="anchor" href="#together" aria-label="この節へのLink">#</a></h3>
+
+        <p>Backoffだけでは問題が一つ残ります。
+        同じ瞬間に失敗したClientは同じ時間だけ待ちます。
+        そのため同じ瞬間に戻ってきてまた一緒に失敗します。
+        Jitterは待ち時間にRandomな値を混ぜて呼び出しを散らします。
+        AWSは両方をSimulationで比べJitterのないBackoffがはっきり劣ると書いています(<a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/" target="_blank" rel="noopener noreferrer">AWS</a>)。</p>
+
+        <h3 id="example">計算例<a class="anchor" href="#example" aria-label="この節へのLink">#</a></h3>
+
+        <p>1秒に20件を処理できるServerがあります。
+        100個のClientが同じ1秒の間に呼び出します。
+        Serverは20件を処理し80件を断ります。</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 304" role="img" aria-labelledby="d1rb3-t d1rb3-d" class="figure-svg"><title id="d1rb3-t">Jitterがない場合とある場合の1秒あたりの呼び出し</title><desc id="d1rb3-d">100個のClientが同じ瞬間に呼び出しServerは1秒に20件を処理します。全員が4秒待つと100、80、60、40、20件ずつ届きます。1秒から4秒の間でRandomに待つと100件の後は毎秒20件ずつ届きます。</desc><defs><marker id="d1rb3-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1rb3-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><pattern id="d1rb3-h1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fde9ec"/><path d="M0 0 V7" stroke="#ef99ad" stroke-width="2.4"/></pattern></defs><g font-family="Inter, sans-serif"><text x="52" y="22" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">全員がちょうど4秒待つ</text><rect x="57.0" y="72.0" width="14" height="120.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="57.0" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="64.0" y="65.0" font-size="12.5" fill="#3a3340" text-anchor="middle">100</text><rect x="126.6" y="102.0" width="14" height="90.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="126.6" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="133.6" y="95.0" font-size="12.5" fill="#3a3340" text-anchor="middle">80</text><rect x="196.2" y="132.0" width="14" height="60.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="196.2" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="203.2" y="125.0" font-size="12.5" fill="#3a3340" text-anchor="middle">60</text><rect x="265.79999999999995" y="162.0" width="14" height="30.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="265.79999999999995" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="272.79999999999995" y="155.0" font-size="12.5" fill="#3a3340" text-anchor="middle">40</text><rect x="335.4" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="342.4" y="185.0" font-size="12.5" fill="#3a3340" text-anchor="middle">20</text><path d="M52 192.0 H358" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><path d="M52 222 H358" stroke="#6b4a94" stroke-width="1.2"/><path d="M64.0 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="64.0" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0秒</text><path d="M133.6 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="133.6" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4秒</text><path d="M203.2 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="203.2" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8秒</text><path d="M272.79999999999995 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="272.79999999999995" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12秒</text><path d="M342.4 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="342.4" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">16秒</text><text x="358" y="44" font-size="13.5" fill="#8d364b" text-anchor="end" font-weight="600">300回、最後は16秒</text><text x="428" y="22" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">それぞれ1~4秒をRandomに待つ</text><rect x="433.0" y="72.0" width="14" height="120.0" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><rect x="433.0" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="440.0" y="65.0" font-size="12.5" fill="#3a3340" text-anchor="middle">100</text><rect x="450.4" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="467.8" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="485.2" y="192.0" width="14" height="30.0" fill="#7266bc"/><rect x="502.6" y="192.0" width="14" height="30.0" fill="#7266bc"/><text x="509.6" y="185.0" font-size="12.5" fill="#3a3340" text-anchor="middle">20</text><path d="M428 192.0 H734" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><path d="M428 222 H734" stroke="#6b4a94" stroke-width="1.2"/><path d="M440.0 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="440.0" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0秒</text><path d="M509.6 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="509.6" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4秒</text><path d="M579.2 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="579.2" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">8秒</text><path d="M648.8 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="648.8" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12秒</text><path d="M718.4 222 v5" stroke="#6b4a94" stroke-width="1"/><text x="718.4" y="242" font-size="12.5" fill="#7d5fa3" text-anchor="middle">16秒</text><text x="734" y="44" font-size="13.5" fill="#7266bc" text-anchor="end" font-weight="600">180回、最後は4秒</text><rect x="52" y="260" width="18" height="14" fill="#7266bc"/><text x="78" y="272" font-size="12.5" fill="#3a3340" text-anchor="start">処理された呼び出し</text><rect x="52" y="282" width="18" height="14" fill="url(#d1rb3-h1)" stroke="#8d364b" stroke-width="0.8"/><text x="78" y="294" font-size="12.5" fill="#3a3340" text-anchor="start">断られて試し直した呼び出し</text><path d="M428 267 H446" stroke="#a58fe0" stroke-width="1.6" stroke-dasharray="5 4"/><text x="454" y="272" font-size="12.5" fill="#3a3340" text-anchor="start">処理の限界: 毎秒20件</text></g></svg>
+<figcaption>同時に呼び出す100個のClient: 同じ待ち時間とRandomな待ち時間 (均等に散る例)</figcaption>
+</figure>
+
+        <ul>
+          <li>全員がちょうど4秒待つ場合
+            <ul>
+              <li>80件が一緒に戻り60件が断られます。</li>
+              <li>その次の集団は60件、40件、20件です。</li>
+              <li>Serverは合わせて300回呼ばれ最後のClientは16秒に処理されます。</li>
+            </ul>
+          </li>
+          <li>Clientごとに1秒、2秒、3秒、4秒のどれかをRandomに待つ場合
+            <ul>
+              <li>毎秒20件ほどが届くのでServerはすべて処理できます。</li>
+              <li>Serverは合わせて180回呼ばれ最後のClientは4秒に処理されます。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>棒は呼び出しが完全に均等に散ると仮定した値です。
+        実際のRandomな待ち時間はこれほど均等ではありませんが考え方は同じです。</p>
+
+        <h2 id="limit">再試行の制限<a class="anchor" href="#limit" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="stop">やめる時点<a class="anchor" href="#stop" aria-label="この節へのLink">#</a></h3>
+
+        <p>上限のない再試行はひとりでには直らない問題を隠すことがあります。
+        上限は回数でも合計時間でも決められます。
+        上限に達したらClientは対応できる人に失敗を知らせるべきです。
+        Kubernetes Jobには<code>backoffLimit</code>という上限があります。
+        既定値は6でこの回数に達するとJobは失敗として終わります(<a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/#pod-backoff-failure-policy" target="_blank" rel="noopener noreferrer">文書</a>)。</p>
+
+        <h3 id="safe">繰り返しても安全な呼び出し<a class="anchor" href="#safe" aria-label="この節へのLink">#</a></h3>
+
+        <p>Serverが仕事を終えた後でも呼び出しは失敗することがあります。
+        応答だけが失われた場合です。
+        「10ドルの決済」を繰り返すと2回決済されるかもしれません。
+        2回実行しても結果が同じ呼び出しだけを再試行してください。
+        そのような呼び出しの作り方は<a href="idempotency.html">冪等性</a>で説明しています。</p>
+
+        <p>再試行してはいけない失敗もあります。
+        間違ったPasswordは1秒後も間違いです。
+        忙しいServerは状態Code 429で答えどれだけ待つかを書いた<code>Retry-After</code> Headerを付けることができます(<a href="https://datatracker.ietf.org/doc/html/rfc6585#section-4" target="_blank" rel="noopener noreferrer">RFC 6585</a>)。</p>
+
+        <h2 id="confusions">混同しやすい点<a class="anchor" href="#confusions" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>Retryと<a href="timeout.html">Timeout</a>
+            <ul>
+              <li>Timeoutは一つの呼び出しをいつまで待つかを決めます。</li>
+              <li>Retryはその後にもう一度呼び出すかを決めます。</li>
+            </ul>
+          </li>
+          <li>対策としてのJitterと症状としてのJitter
+            <ul>
+              <li>ここでのJitterはわざと加えるものです。</li>
+              <li>NetworkやRobot制御では望まない時間の揺れを指します。<a href="../writing/permit-bound-drive-commands.html">Drive Commandの記事</a>はその意味で使っています。</li>
+            </ul>
+          </li>
+          <li>待つBackoffと引き下がるBackoff
+            <ul>
+              <li>あるvLLMの記事の<a href="../open-source/vllm-swa-backoff-reverse-pull-cap.html">Backoff</a>はPrompt Tokenを一つ少なく使うという意味です。待つことはありません。</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+
+        <ul>
+          <li>抜けていた再試行
+            <ul>
+              <li><a href="../open-source/node-readiness-bootstrap-annotation-retry.html">Bootstrap Annotationの書き込み失敗後にTaintされていたnode-readiness-controllerのNodeを再試行で防ぐ</a>: 失敗した書き込みを成功と記録していたので誰も試し直しませんでした。修正後は失敗を返しControllerがBackoffを置いて再試行します。</li>
+            </ul>
+          </li>
+          <li>上限のない再試行
+            <ul>
+              <li><a href="../open-source/lerobot-compile-warmup-unbounded-retry.html">Hardwareなしで再現したLeRobotのCompile Warmup中のCamera Timeoutと修正で見つけた無制限の再試行</a>: 止まったCameraのせいで8秒の間に240回読み取りを試しました。私は時間の上限を求めました。</li>
+            </ul>
+          </li>
+          <li>次に試す前の待ち時間
+            <ul>
+              <li><a href="../open-source/kueue-non-tas-node-failure-readmission.html">Quota が変わらず Node 障害後に短い Kueue の Recovery Timeout でも復旧しなかった非 TAS の Job</a>: Kueueは追い出したJobを60秒のBackoffの後に再び承認しました。</li>
+              <li><a href="../writing/volume-list-stalled-every-minute.html">Background更新によって解消したVolume一覧の1分周期の遅延</a>: 小さなWrapperがCacheの値の読み込みに失敗すると待ってから読み込み直します。</li>
+            </ul>
+          </li>
+          <li>待ち時間の上限
+            <ul>
+              <li><a href="../open-source/node-readiness-controller-silent-taint-failure-events.html">Warning EventなしでNodeを11分間Schedule可能なままにしたnode-readiness-controllerのTaint失敗</a>: 警告Eventの間隔が1,000秒の上限によって変わります。</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../../";</script>
+  <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../../assets/lang.js?v=0b150bb018"></script>
+<script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>

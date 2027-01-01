@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preemption | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/preemption.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/preemption.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/preemption.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/preemption.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/preemption.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Preemption takes a resource back from running work so that other work can use it. Kubernetes and Kueue do it to jobs and vLLM does it to requests." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Preemption" />
+  <meta property="og:description" content="Preemption takes a resource back from running work so that other work can use it. Kubernetes and Kueue do it to jobs and vLLM does it to requests." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "preemption.html", "ko": "../ko/notes/preemption.html", "ja": "../ja/notes/preemption.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1>Preemption</h1>
+        <p class="article-date notranslate">Jan 2027</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="preemption"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="Overview">Overview</a></li>
+            <li><a href="#problem" title="The problem it solves">The problem it solves</a>
+              <ul>
+                <li><a href="#idle" title="Lending without losing">Lending without losing</a></li>
+                <li><a href="#urgent" title="Urgent work behind long work">Urgent work behind long work</a></li>
+              </ul>
+            </li>
+            <li><a href="#kubernetes" title="Jobs and Pods">Jobs and Pods</a>
+              <ul>
+                <li><a href="#kube" title="Kubernetes">Kubernetes</a></li>
+                <li><a href="#kueue" title="Kueue">Kueue</a></li>
+                <li><a href="#grace" title="Time to stop">Time to stop</a></li>
+              </ul>
+            </li>
+            <li><a href="#progress" title="Lost progress">Lost progress</a>
+              <ul>
+                <li><a href="#example" title="Worked example">Worked example</a></li>
+              </ul>
+            </li>
+            <li><a href="#vllm" title="Requests in vLLM">Requests in vLLM</a>
+              <ul>
+                <li><a href="#blocks" title="Memory blocks that run out">Memory blocks that run out</a></li>
+                <li><a href="#recompute" title="Work done twice">Work done twice</a></li>
+              </ul>
+            </li>
+            <li><a href="#confusions" title="Common confusions">Common confusions</a></li>
+            <li><a href="#used" title="Where it is used">Where it is used</a></li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+        <p class="term-oneline"><strong>Preemption means taking a resource back from work that is already running so that other work can use it. The interrupted work is not finished. It stops, waits and runs again later.</strong></p>
+
+        <p>A GPU and its memory are limited.
+        When they are full new work can only wait or push something out.
+        A scheduler is the program that makes this choice.
+        The work that is pushed out is called the victim.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 760 312" role="img" aria-labelledby="d1pe1-t d1pe1-d" class="figure-svg"><title id="d1pe1-t">The same idea in Kueue and in vLLM</title><desc id="d1pe1-d">Left: Workload B uses all 4 GPUs of quota. The owner asks for 2. B is preempted and waits in the queue and A gets 2. Right: requests A, B and C use all 8 KV cache blocks. B needs one more. C is preempted and waits and B grows to 4 blocks.</desc><defs><marker id="d1pe1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1pe1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><symbol id="d1pe1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 5H1V4h2v1h11v6H9v1H4v-1H3v1H2Zm1 1v4h2v1h3v-1h5V6Zm6.5 2a1.5 1.5 0 1 1 3.001.001A1.5 1.5 0 0 1 9.5 8m1.5-.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1"/></symbol><symbol id="d1pe1-i1" viewBox="0 0 16 16"><path fill="#ffffff" d="M3.5 5V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2h1V3h1v2H14v6h-1.5v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2h-1v2h-1v-2H2V5ZM3 6v4h10V6Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="8" y="8" width="364" height="296" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="8" y="8" width="26" height="26" fill="#326ce5"/><use href="#d1pe1-i0" x="13" y="13" width="16" height="16"/><text x="42" y="26" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">Kueue: GPU quota</text><text x="30" y="62" font-size="13" fill="#7d5fa3" text-anchor="start">before</text><rect x="30" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="59.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="92" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="121.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="154" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="183.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="216" y="72" width="59" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="245.5" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><text x="30" y="166" font-size="13" fill="#7d5fa3" text-anchor="start">after: owner A has its 2 GPUs</text><rect x="30" y="176" width="59" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="59.5" y="197.5" font-size="12.5" fill="#7d5fa3" text-anchor="middle">free</text><rect x="92" y="176" width="59" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="121.5" y="197.5" font-size="12.5" fill="#7d5fa3" text-anchor="middle">free</text><rect x="154" y="176" width="59" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="183.5" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="216" y="176" width="59" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="245.5" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><path d="M278 89 C 308 89, 314 110, 314 150 V 230" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1pe1-a)"/><text x="348" y="62" font-size="13" fill="#8d364b" text-anchor="end" font-weight="600">B is preempted</text><path d="M31 111 v6 H150 v-6" fill="none" stroke="#7d5fa3" stroke-width="1.3"/><text x="91" y="133" font-size="12.5" fill="#7d5fa3" text-anchor="middle">quota of B</text><path d="M155 111 v6 H274 v-6" fill="none" stroke="#7d5fa3" stroke-width="1.3"/><text x="215" y="133" font-size="12.5" fill="#7d5fa3" text-anchor="middle">borrowed from A</text><text x="30" y="254" font-size="13" fill="#7d5fa3" text-anchor="start">waiting queue</text><rect x="268" y="236" width="92" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="314.0" y="257.5" font-size="13" fill="#ffffff" text-anchor="middle">Workload B</text><path d="M30 266 H256" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><text x="190" y="292" font-size="12.5" fill="#3a3340" text-anchor="middle">Workload B needs all 4 GPUs and waits</text><rect x="388" y="8" width="364" height="296" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><rect x="388" y="8" width="26" height="26" fill="#326ce5"/><use href="#d1pe1-i1" x="393" y="13" width="16" height="16"/><text x="422" y="26" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">vLLM: KV cache blocks</text><text x="410" y="62" font-size="13" fill="#7d5fa3" text-anchor="start">before</text><rect x="410" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="424.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="441" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="455.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="472" y="72" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="486.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="503" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="517.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="534" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="548.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="565" y="72" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="579.0" y="93.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="596" y="72" width="28" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="610.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">C</text><rect x="627" y="72" width="28" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="641.0" y="93.5" font-size="14" fill="#3a3340" text-anchor="middle">C</text><text x="410" y="166" font-size="13" fill="#7d5fa3" text-anchor="start">after: request B has its 4th block</text><rect x="410" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="424.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="441" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="455.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="472" y="176" width="28" height="34" fill="#ef99ad" stroke="#ef99ad" stroke-width="1.2"/><text x="486.0" y="197.5" font-size="14" fill="#3a3340" text-anchor="middle">A</text><rect x="503" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="517.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="534" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="548.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="565" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="579.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="596" y="176" width="28" height="34" fill="#7266bc" stroke="#7266bc" stroke-width="1.2"/><text x="610.0" y="197.5" font-size="14" fill="#ffffff" text-anchor="middle">B</text><rect x="627" y="176" width="28" height="34" fill="#ffffff" stroke="#a58fe0" stroke-width="1.2" stroke-dasharray="4 3"/><text x="641" y="225" font-size="12.5" fill="#7d5fa3" text-anchor="middle">free</text><path d="M658 89 C 688 89, 694 110, 694 150 V 230" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#d1pe1-a)"/><text x="728" y="62" font-size="13" fill="#8d364b" text-anchor="end" font-weight="600">C is preempted</text><text x="410" y="254" font-size="13" fill="#7d5fa3" text-anchor="start">waiting queue</text><rect x="648" y="236" width="92" height="34" fill="#efdcae" stroke="#efdcae" stroke-width="1.2"/><text x="694.0" y="257.5" font-size="13" fill="#3a3340" text-anchor="middle">request C</text><path d="M410 266 H636" stroke="#a58fe0" stroke-width="1.3" stroke-dasharray="5 4"/><text x="570" y="292" font-size="12.5" fill="#3a3340" text-anchor="middle">C gives back 2 blocks and B takes 1</text></g></svg>
+<figcaption>The same idea for a GPU quota and for KV cache blocks (example numbers)</figcaption>
+</figure>
+
+        <p>Our posts use the word in two places.</p>
+
+        <ul>
+          <li>Kubernetes and Kueue
+            <ul>
+              <li>Kubernetes runs programs on a group of machines. Kueue is an add-on that decides which jobs may start.</li>
+              <li>The resource is a machine's space or a team's GPU quota. The victim is a Pod or a whole job.</li>
+            </ul>
+          </li>
+          <li>vLLM
+            <ul>
+              <li>vLLM is a server for language models.</li>
+              <li>The resource is GPU memory for the <a href="kv-cache.html">KV cache</a> which holds what the model has already read. The victim is one request.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="problem">The problem it solves<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="idle">Lending without losing<a class="anchor" href="#idle" aria-label="Link to this section">#</a></h3>
+
+        <p>Two teams own 2 GPUs each.
+        Team A is idle today and team B has a job that needs 4.
+        It would be wasteful to leave A's GPUs unused so B may borrow them.
+        This is safe for A only if it can get them back.
+        Preemption is that guarantee.
+        <a href="cohort-borrowing.html">Cohort Borrowing and Reclaim</a> describes the lending rules.</p>
+
+        <h3 id="urgent">Urgent work behind long work<a class="anchor" href="#urgent" aria-label="Link to this section">#</a></h3>
+
+        <p>A training job can run for days.
+        Without preemption an urgent job would wait until it ends.
+        A priority is a number that says which work matters more.
+        With priorities a scheduler can stop the less important job first.</p>
+
+        <h2 id="kubernetes">Jobs and Pods<a class="anchor" href="#kubernetes" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="kube">Kubernetes<a class="anchor" href="#kube" aria-label="Link to this section">#</a></h3>
+
+        <p>A Pod is the smallest unit that Kubernetes runs.
+        When a new Pod fits on no machine the scheduler looks for a machine where removing Pods of lower priority would make room.
+        It then evicts them (<a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/#preemption" target="_blank" rel="noopener noreferrer">docs</a>).
+        <a href="kubernetes-scheduling.html">Kubernetes Scheduling</a> covers the normal path.</p>
+
+        <h3 id="kueue">Kueue<a class="anchor" href="#kueue" aria-label="Link to this section">#</a></h3>
+
+        <p>Kueue treats a job as one unit called a Workload.
+        If the queue settings allow it Kueue preempts for two reasons (<a href="https://kueue.sigs.k8s.io/docs/concepts/preemption/#reasons-for-preemption" target="_blank" rel="noopener noreferrer">docs</a>).</p>
+
+        <ul>
+          <li>Priority
+            <ul>
+              <li>A Workload in the same queue has a lower priority.</li>
+            </ul>
+          </li>
+          <li>Borrowed quota
+            <ul>
+              <li>A Workload in another queue of the group uses more than its own share.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Kueue then suspends the job and puts its Workload back in the queue.
+        <a href="kueue-workload-lifecycle.html">Life of a Kueue Workload</a> follows each state.</p>
+
+        <h3 id="grace">Time to stop<a class="anchor" href="#grace" aria-label="Link to this section">#</a></h3>
+
+        <p>A victim does not vanish at once.
+        Its Pods receive a signal to stop and get a <a href="grace-period.html">grace period</a> to finish.
+        The machine is free only after they exit.
+        A program that ignores the signal keeps the GPU until the period ends.</p>
+
+        <h2 id="progress">Lost progress<a class="anchor" href="#progress" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="example">Worked example<a class="anchor" href="#example" aria-label="Link to this section">#</a></h3>
+
+        <p>Job B needs 10 minutes.
+        It is preempted at minute 6 and takes one minute to stop.
+        The owner's job A then runs for 5 minutes.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg viewBox="0 0 760 316" role="img" aria-labelledby="d1pe2-t d1pe2-d" class="figure-svg"><title id="d1pe2-t">Progress of a preempted job with and without a checkpoint</title><desc id="d1pe2-d">Job B runs for 6 minutes and is preempted. It stops during one minute. Job A runs for 5 minutes. Without a checkpoint B starts from zero at minute 12 and ends at 22. With a checkpoint from minute 4 it ends at 18.</desc><defs><marker id="d1pe2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="d1pe2-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#cc0022"/></marker><pattern id="d1pe2-h1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fdf3f5"/><path d="M0 0 V7" stroke="#8d364b" stroke-width="2.4"/></pattern></defs><g font-family="Inter, sans-serif"><text x="44" y="32" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">no checkpoint</text><text x="44" y="154" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="600">checkpoint at minute 4</text><g data-s="1"><rect x="44" y="62" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="1:100:900"/><text x="134.0" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="1:700:250">job B</text><rect x="44" y="184" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="1:100:900"/><text x="134.0" y="206" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="1:700:250">job B</text><path d="M164 178 V222" stroke="#8d364b" stroke-width="2.2"/><text x="164" y="173" font-size="12.5" fill="#8d364b" text-anchor="middle" font-weight="600">saved</text></g><g data-s="2"><rect x="224" y="62" width="30" height="34" fill="url(#d1pe2-h1)" stroke="#ffffff" stroke-width="1"/><rect x="224" y="184" width="30" height="34" fill="url(#d1pe2-h1)" stroke="#ffffff" stroke-width="1"/><text x="254.0" y="53.5" font-size="12.5" fill="#8d364b" text-anchor="start" font-weight="600">preempted</text></g><g data-s="3"><rect x="254" y="62" width="150" height="34" fill="#ef99ad" stroke="#ffffff" stroke-width="1" data-wipe="3:100:800"/><text x="329.0" y="84" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:650:250">job A</text><rect x="254" y="184" width="150" height="34" fill="#ef99ad" stroke="#ffffff" stroke-width="1" data-wipe="3:100:800"/><text x="329.0" y="206" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600" data-fade="3:650:250">job A</text></g><g data-s="4"><rect x="404" y="62" width="300" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="4:100:1000"/><text x="554.0" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="4:750:250">job B from the start</text><path d="M45 100 v7 H223 v-7" fill="none" stroke="#cc0022" stroke-width="1.5"/><text x="134.0" y="123" font-size="13" fill="#cc0022" text-anchor="middle" font-weight="600">6 min of work lost</text></g><g data-s="5"><rect x="404" y="184" width="180" height="34" fill="#7266bc" stroke="#ffffff" stroke-width="1" data-wipe="5:100:800"/><text x="494.0" y="206" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600" data-fade="5:650:250">job B resumes</text><path d="M165 222 v7 H223 v-7" fill="none" stroke="#cc0022" stroke-width="1.5"/><text x="194.0" y="245" font-size="13" fill="#cc0022" text-anchor="middle" font-weight="600">2 min lost</text></g><g data-badge="1"><circle cx="60" cy="79" r="9" fill="#5b2a86"/><text x="60" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><g data-badge="2"><circle cx="239.0" cy="49" r="9" fill="#5b2a86"/><text x="239.0" y="53" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><g data-badge="3"><circle cx="270" cy="79" r="9" fill="#5b2a86"/><text x="270" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="420" cy="79" r="9" fill="#5b2a86"/><text x="420" y="83" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-badge="5"><circle cx="420" cy="201" r="9" fill="#5b2a86"/><text x="420" y="205" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><path d="M44 264 H724" stroke="#6b4a94" stroke-width="1.2"/><path d="M44 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="44" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">0</text><path d="M164 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="164" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">4</text><path d="M224 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="224" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">6</text><path d="M254 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="254" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">7</text><path d="M404 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="404" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">12</text><path d="M584 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="584" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">18</text><path d="M704 264 v5" stroke="#6b4a94" stroke-width="1"/><text x="704" y="284" font-size="12.5" fill="#7d5fa3" text-anchor="middle">22</text><text x="44" y="306" font-size="12.5" fill="#7d5fa3" text-anchor="start">minutes</text><rect x="591.8" y="295" width="18" height="14" fill="url(#d1pe2-h1)" stroke="#8d364b" stroke-width="0.8"/><text x="617.8" y="306" font-size="12.5" fill="#3a3340" text-anchor="start">job B is stopping</text></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>Job B runs on borrowed GPUs and needs 10 minutes in total.<br>In the second row it saves a checkpoint at minute 4.</span></li><li><span>The owner asks for its GPUs at minute 6.<br>Job B is preempted and takes one minute to stop.</span></li><li><span>Job A of the owner runs for 5 minutes.<br>Job B waits in the queue.</span></li><li><span>Without a checkpoint job B starts from zero and ends at minute 22.<br>Its first 6 minutes are lost.</span></li><li><span>With the checkpoint job B continues from minute 4 and ends at 18.<br>Only 2 minutes are lost.</span></li></ol>
+<figcaption>Work that a preempted job loses with and without a checkpoint (example)</figcaption>
+</figure>
+
+        <ul>
+          <li>No saved state
+            <ul>
+              <li>B starts from zero at minute 12 and ends at minute 22.</li>
+              <li>The GPU did 6 minutes of work for nothing.</li>
+            </ul>
+          </li>
+          <li>A <a href="training-checkpoint.html">checkpoint</a> at minute 4
+            <ul>
+              <li>A checkpoint is a copy of the progress on disk.</li>
+              <li>B continues from minute 4 and ends at minute 18. Only 2 minutes are lost.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>Preemption is cheap for work that saves often and expensive for work that never saves.</p>
+
+        <h2 id="vllm">Requests in vLLM<a class="anchor" href="#vllm" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="blocks">Memory blocks that run out<a class="anchor" href="#blocks" aria-label="Link to this section">#</a></h3>
+
+        <p>A language model writes an answer one token at a time.
+        A token is a short piece of text.
+        Each running request needs more KV cache blocks as its answer grows.
+        vLLM cannot know in advance how long an answer will be.
+        So the blocks can run out while all requests are still running.</p>
+
+        <p>vLLM then preempts a request.
+        Under the default first-come-first-served order it takes the last one in its running list.
+        With priorities it takes the least important one (<a href="https://github.com/vllm-project/vllm/blob/ee344acaa436a32837ca8703c023827330302f10/vllm/v1/core/sched/scheduler.py#L1000-L1092" target="_blank" rel="noopener noreferrer">scheduler code</a>).
+        <a href="llm-serving-basics.html#선점">LLM Serving Basics</a> plays this step by step.</p>
+
+        <h3 id="recompute">Work done twice<a class="anchor" href="#recompute" aria-label="Link to this section">#</a></h3>
+
+        <p>The blocks of the victim are freed at once.
+        There is no grace period.
+        The request goes back to the waiting queue and its progress counter returns to 0 (<a href="https://github.com/vllm-project/vllm/blob/ee344acaa436a32837ca8703c023827330302f10/vllm/v1/core/sched/scheduler.py#L2102-L2147" target="_blank" rel="noopener noreferrer">code</a>).
+        The tokens already written are kept.
+        The model has to read the prompt and those tokens again before it writes the next one.
+        Only the part that is still in the <a href="prefix-cache.html">prefix cache</a> can be skipped.
+        The user sees a pause in the answer.</p>
+
+        <p>The vLLM guide suggests fewer requests at the same time or more KV cache memory when this happens often (<a href="https://docs.vllm.ai/en/latest/configuration/optimization.html#preemption" target="_blank" rel="noopener noreferrer">docs</a>).</p>
+
+        <h2 id="confusions">Common confusions<a class="anchor" href="#confusions" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Preempted and failed
+            <ul>
+              <li>A failed job had an error of its own.</li>
+              <li>A preempted job was healthy and is allowed to run again.</li>
+            </ul>
+          </li>
+          <li>Preemption and eviction
+            <ul>
+              <li>Eviction is the act of removing running work for any reason.</li>
+              <li>Preemption is the eviction that makes room for other work.</li>
+            </ul>
+          </li>
+          <li>Quota returned and GPU returned
+            <ul>
+              <li>Kueue counts the quota as free before the old Pods have exited.</li>
+              <li>The new job can be admitted and still wait for the GPU.</li>
+            </ul>
+          </li>
+          <li>Preemption and a <a href="spot-instance.html">Spot</a> interruption
+            <ul>
+              <li>The cloud provider takes the whole machine back in that case. Your scheduler does not choose the victim.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Borrowed GPU quota
+            <ul>
+              <li><a href="../writing/gpu-quota-control-plane.html">What actually happened to the Kueue borrower workload thought to have been preempted</a>: the owner was admitted after about 120ms with preemption and after 10.1s without it.</li>
+              <li><a href="../writing/twenty-three-runs-one-condition.html">The quota owner's wait fell from 23s to 3s when the borrower exited on SIGTERM</a>: the owner waited 2.79s on average when the borrower obeyed the stop signal and 19.42s when it ignored it.</li>
+              <li><a href="../writing/every-guarantee-ends-at-a-writable-field.html">4 ways to bypass the GPU quota guard found using kubectl</a>: the victim sets its own grace period and can delay the return of a GPU.</li>
+              <li><a href="../open-source/kueue-inactive-clusterqueue-reclaim.html">Kueue's failure to reclaim quota from inactive ClusterQueues</a>: Kueue missed a borrower because its queue was left out of the search.</li>
+            </ul>
+          </li>
+          <li>A preempted job that comes back
+            <ul>
+              <li><a href="../open-source/kueue-rayjob-partial-readmission-tests.html">Testing that a preempted Kueue RayJob is unsuspended on its readmitted slice</a>: the job returns with fewer workers than before.</li>
+            </ul>
+          </li>
+          <li>Requests in vLLM
+            <ul>
+              <li><a href="../open-source/vllm-hf3fs-preempted-save-fence.html">The vLLM HF3FS connector that stored another request's KV after preemption</a>: freed blocks were reused while a background copy still read them.</li>
+              <li><a href="../open-source/vllm-mamba-admission-three-live-states.html">A vLLM Mamba admission bound that counted two live states where async scheduling keeps three</a>: a request was let in with too few blocks and preempted itself.</li>
+              <li><a href="../open-source/vllm-priority-eviction-decode-stalls.html">Decode stalls measured under a vLLM same-step priority eviction fix and absent from the same 24 cases after its revision</a>: the victim could be a request already chosen for the same step.</li>
+            </ul>
+          </li>
+        </ul>
+
+      </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=3a530bcbc3"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+<script src="../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
