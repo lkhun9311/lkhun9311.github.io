@@ -1630,7 +1630,7 @@
         },
         {
           title: "Eliminating timeouts when listing volumes by comparing six configurations",
-          title_ko: "구성 6가지를 비교해 없앤 Volume 목록의 Timeout",
+          title_ko: "Volume 목록의 Timeout 제거",
           title_ja: "6つの構成を比較して解消したVolume一覧取得時のTimeout",
           url: "writing/slow-screens-1-volume-list.html",
           homeRank: 5,
