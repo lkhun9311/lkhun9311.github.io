@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speculative Decoding | Kwanghun Lee</title>
+  <link rel="canonical" href="https://lkhun9311.github.io/notes/speculative-decoding.html" />
+  <link rel="alternate" hreflang="en" href="https://lkhun9311.github.io/notes/speculative-decoding.html" />
+  <link rel="alternate" hreflang="ko" href="https://lkhun9311.github.io/ko/notes/speculative-decoding.html" />
+  <link rel="alternate" hreflang="ja" href="https://lkhun9311.github.io/ja/notes/speculative-decoding.html" />
+  <link rel="alternate" hreflang="x-default" href="https://lkhun9311.github.io/notes/speculative-decoding.html" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600;6..72,700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link href="https://fonts.cdnfonts.com/css/waltograph" rel="stylesheet">
+  <link rel="icon" type="image/x-icon" href="../assets/title_favicon.ico?v=4" />
+  <meta name="description" content="Speculative decoding lets a language model answer faster. A cheap helper guesses the next few tokens and the large model checks all of them at once." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta property="og:locale:alternate" content="ja_JP" />
+  <meta property="og:site_name" content="Kwanghun Lee" />
+  <meta property="og:title" content="Speculative Decoding | Kwanghun Lee" />
+  <meta property="og:description" content="Speculative decoding lets a language model answer faster. A cheap helper guesses the next few tokens and the large model checks all of them at once." />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="stylesheet" href="../assets/styles.css?v=aecd5f81c3" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="topbar">
+    <div class="topbar-inner notranslate">
+      <a class="site-name" href="../index.html#top">Kwanghun</a>
+      <nav aria-label="Primary navigation" data-i18n-attr="aria-label:a11y.nav">
+        <select id="langPicker" class="lang-picker notranslate" translate="no"
+                  data-authored='{"en": "speculative-decoding.html", "ko": "../ko/notes/speculative-decoding.html", "ja": "../ja/notes/speculative-decoding.html"}' aria-label="Select language" data-i18n-attr="aria-label:a11y.lang">
+          <option value="ko">한국어</option>
+          <option value="en" selected>English</option>
+          <option value="ja">日本語</option>
+          <!-- 손으로 쓴 ko, en, ja 만 고른다. 나머지 기계번역 언어는 꺼 둔다.
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="pt">Português</option>
+          <option value="ru">Русский</option>
+          <option value="vi">Tiếng Việt</option>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="hi">हिन्दी</option>
+          <option value="ar">العربية</option>
+          -->
+        </select>
+        <div id="google_translate_element" aria-hidden="true"></div>
+        <a href="../open-source/index.html">Open Source</a>
+        <a href="../projects/index.html">Work</a>
+        <a href="../writing/index.html">Writing</a>
+        <a href="../news/index.html">News</a>
+        <a href="../notes/index.html" class="active">Notes</a>
+      </nav>
+    </div>
+  </div>
+  <div class="container reading">
+    <main id="main">
+      <div class="hero-top">
+        <a class="back-link notranslate" href="index.html"><svg class="arrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 6L19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
+        <div class="article-meta"><span class="source-tag glossary notranslate">Term</span></div>
+      </div>
+      <section class="page-hero">
+        <h1><span class="notranslate">Speculative Decoding</span></h1>
+        <p class="article-date notranslate">Jan 2027</p>
+      </section>
+      <aside class="article-aside" data-aside="notes" data-slug="speculative-decoding"></aside>
+        <nav class="article-toc" aria-label="Contents">
+          <p class="toc-label">Contents</p>
+          <ul class="toc-tree">
+            <li><a href="#overview" title="Overview">Overview</a>
+              <ul>
+                <li><a href="#problem" title="The problem of one token at a time">The problem of one token at a time</a></li>
+                <li><a href="#idea" title="The idea behind the guess">The idea behind the guess</a></li>
+              </ul>
+            </li>
+            <li><a href="#steps" title="Guess first and check once">Guess first and check once</a>
+              <ul>
+                <li><a href="#example" title="The cat on the mat">The cat on the mat</a></li>
+                <li><a href="#time" title="A time example">A time example</a></li>
+              </ul>
+            </li>
+            <li><a href="#reject" title="The guesses after a mistake">The guesses after a mistake</a>
+              <ul>
+                <li><a href="#discard" title="A matching word that is dropped">A matching word that is dropped</a></li>
+                <li><a href="#progress" title="Progress in every round">Progress in every round</a></li>
+              </ul>
+            </li>
+            <li><a href="#drafts" title="Where the guesses come from">Where the guesses come from</a></li>
+            <li><a href="#confusions" title="Common confusions">Common confusions</a></li>
+            <li><a href="#used" title="Where it is used">Where it is used</a>
+              <ul>
+                <li><a href="#our-case" title="A rejected guess that left a trace">A rejected guess that left a trace</a></li>
+                <li><a href="#posts" title="Posts and notes">Posts and notes</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      <article class="article-body" data-article-type="notes">
+
+        <h2 id="overview">Overview<a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+
+<p class="term-oneline">Speculative decoding is a way to make a language model answer faster. A cheap helper guesses the next few tokens. The large model checks all the guesses in one go and keeps only those that match its own choice. To speculate means to guess ahead.</p>
+
+        <h3 id="problem">The problem of one token at a time<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h3>
+
+        <p>A language model writes text in small pieces called tokens. In this note one word is one token. <a href="tokenizer.html">Token and Tokenizer</a> explains the real pieces.</p>
+
+        <p>To choose a token the model runs a large calculation over the text so far. One such run is called a pass. The new token joins the text and the next pass begins. A text of 100 tokens needs 100 passes one after another (<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener noreferrer">Leviathan et al.</a>).</p>
+
+        <h3 id="idea">The idea behind the guess<a class="anchor" href="#idea" aria-label="Link to this section">#</a></h3>
+
+        <ul>
+          <li>Some words are easy to guess
+            <ul>
+              <li>After "once upon a" almost anyone would say "time".</li>
+              <li>A small model can often do that as well as a large one.</li>
+            </ul>
+          </li>
+          <li>Checking can be done together
+            <ul>
+              <li>If the next four words are already on the table then the model can look at all four places in one pass.</li>
+              <li>The slow part of a pass is often fetching data from memory. So four places can take little more time than one (<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener noreferrer">Leviathan et al.</a>).</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="steps">Guess first and check once<a class="anchor" href="#steps" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="example">The cat on the mat<a class="anchor" href="#example" aria-label="Link to this section">#</a></h3>
+
+        <p>The figure compares both ways for the text that follows "The cat". The words and the numbers are an example.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg id="esp1-svg" viewBox="0 0 760 376" role="img" aria-labelledby="esp1-t esp1-d" class="figure-svg"><title id="esp1-t">Four tokens made one by one and four tokens checked at once (example)</title><desc id="esp1-d">The prompt is The cat. Alone the large model makes sat, on, the, mat in four passes. With speculative decoding a small model first drafts sat, on, the, rug in four small passes. The large model then gives its own choice for all four places in one pass: sat, on, the, mat. Three drafts match and are accepted. Rug is rejected and replaced by mat. The output is the same.</desc><style>.fig-play.fp-ready.fp-trail #esp1-svg .keep.fp-on.fp-past{opacity:1}</style><defs><marker id="esp1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="esp1-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><symbol id="esp1-i0" viewBox="0 0 16 16"><path fill="#326ce5" d="M1 3h14v9H1Zm1 1v7h12V4Zm9 6H5V9h6ZM4 6H3V5h1Zm1.5 0h-1V5h1ZM7 6H6V5h1Zm1.5 0h-1V5h1ZM10 6H9V5h1Zm1.5 0h-1V5h1ZM13 6h-1V5h1ZM4 8H3V7h1Zm1.5 0h-1V7h1ZM7 8H6V7h1Zm1.5 0h-1V7h1ZM10 8H9V7h1Zm1.5 0h-1V7h1ZM13 8h-1V7h1Zm-9 2H3V9h1Zm9 0h-1V9h1Z"/></symbol><symbol id="esp1-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="m4.286 8-.683-1.092Q3.316 6.999 3 7a2 2 0 1 1 1.612-3.183l1.404-.562a2 2 0 1 1 3.968 0l1.404.561a2 2 0 1 1 1.01 3.092L11.715 8l.683 1.092Q12.684 9.001 13 9a2 2 0 1 1-1.612 3.184l-1.404.561Q10 12.87 10 13a2 2 0 1 1-3.984-.255l-1.404-.562a2 2 0 1 1-1.009-3.091ZM14 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0m-5 2a1 1 0 1 0-2 0 1 1 0 0 0 2 0m5-8a1 1 0 1 0-2 0 1 1 0 0 0 2 0M3 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0-5a1 1 0 1 0 0-2 1 1 0 0 0 0 2M3 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5.603-1.092a2 2 0 0 1-1.205 0L6.421 6.47l.176.105A2 2 0 0 1 8 6a2 2 0 0 1 1.403.575l.176-.105ZM8 11q.317.001.603.092l.976-1.561-.176-.106A2 2 0 0 1 8 10a2 2 0 0 1-1.403-.575l-.176.105.977 1.562Q7.684 11.001 8 11M6.388 4.184l-1.404.561Q5 4.871 5 5q-.001.297-.082.568l.646.387.986-1.578a2 2 0 0 1-.162-.193m-.824 5.861-.646.387a2 2 0 0 1 .066.823l1.404.561q.075-.102.162-.193Zm5.452-5.3-1.404-.562a2 2 0 0 1-.162.194l.987 1.578.645-.387a2 2 0 0 1-.066-.823M9.45 11.623q.088.092.162.194l1.404-.562a2 2 0 0 1 .066-.823l-.645-.387Zm.659-2.941L10.536 8l-.427-.682-.191.114a2 2 0 0 1 0 1.136ZM5.891 7.318 5.465 8l.426.682.191-.114a2 2 0 0 1 0-1.136Zm5.234 1.625-.158.254.507.304Zm-.158-2.14.158.254.349-.558Zm-6.44 2.698.507-.304-.159-.254Zm.507-2.698-.507-.304.348.558Z"/></symbol><symbol id="esp1-i2" viewBox="0 0 16 16"><path fill="#326ce5" d="M11.5 1.793 14.207 4.5l-9.5 9.5H2v-2.707ZM3 11.707V13h1.293l6.5-6.5L9.5 5.207ZM10.207 4.5 11.5 5.793 12.793 4.5 11.5 3.207Z"/></symbol><symbol id="esp1-i3" viewBox="0 0 16 16"><path fill="#326ce5" d="M7.5 4V3h1v1H15v1h-2v2h2.152l-.804 3h-3.696l-.804-3H12V5H8.5v7H10v1H6v-1h1.5V5H4v2h2.152l-.804 3H1.652L.848 7H3V5H1V4ZM2.152 8l.268 1h2.16l.268-1Zm9 0 .268 1h2.16l.268-1Z"/></symbol><symbol id="esp1-i4" viewBox="0 0 16 16"><path fill="#5b2a86" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#5b2a86" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="esp1-i5" viewBox="0 0 16 16"><path fill="#8d364b" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#8d364b" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="esp1-i6" viewBox="0 0 16 16"><path fill="#326ce5" d="M3 2h6.707L13 5.293V8h-1V6H9V3H4v10h3v1H3Zm7 1.707V5h1.293Z"/><path fill="#326ce5" d="m10.5 14.207 4.854-4.853-.708-.708-4.146 4.147-1.646-1.647-.708.708z"/></symbol></defs><g font-family="Inter, sans-serif"><text x="44" y="35" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">prompt</text><use href="#esp1-i0" x="15" y="18" width="24" height="24"/><rect x="200" y="14" width="396" height="32" rx="4" fill="#efdcae" stroke="#7d5fa3" stroke-width="1.3"/><text x="398" y="35.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">The cat</text><g data-s="1" class="keep"><g data-badge="1"><circle cx="24" cy="84" r="10" fill="#5b2a86"/><text x="24" y="88.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><use href="#esp1-i1" x="42" y="72" width="24" height="24"/><text x="72" y="89" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">large model</text><g data-fade="1:0:250"><rect x="200" y="68" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="242" y="89.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text><text x="242" y="118" font-size="13" fill="#3a3340" text-anchor="middle">pass 1</text></g><g data-fade="1:500:250"><path d="M284 84 H301" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="304" y="68" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="346" y="89.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text><text x="346" y="118" font-size="13" fill="#3a3340" text-anchor="middle">pass 2</text></g><g data-fade="1:1000:250"><path d="M388 84 H405" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="408" y="68" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="450" y="89.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text><text x="450" y="118" font-size="13" fill="#3a3340" text-anchor="middle">pass 3</text></g><g data-fade="1:1500:250"><path d="M492 84 H509" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="512" y="68" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="554" y="89.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">mat</text><text x="554" y="118" font-size="13" fill="#3a3340" text-anchor="middle">pass 4</text></g><g data-fade="1:2000:250"><text x="622" y="89" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">4 large passes</text></g></g><path d="M14 132 H730" fill="none" stroke="#ece3f7" stroke-width="1.3"/><g data-s="2" class="keep"><g data-badge="2"><circle cx="24" cy="164" r="10" fill="#5b2a86"/><text x="24" y="168.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><use href="#esp1-i2" x="42" y="152" width="24" height="24"/><text x="72" y="169" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">small model</text><g data-fade="2:0:250"><rect x="200" y="148" width="84" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="242" y="169.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text></g><g data-fade="2:500:250"><path d="M284 164 H301" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="304" y="148" width="84" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="346" y="169.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text></g><g data-fade="2:1000:250"><path d="M388 164 H405" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="408" y="148" width="84" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="450" y="169.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text></g><g data-fade="2:1500:250"><path d="M492 164 H509" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)"/><rect x="512" y="148" width="84" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="554" y="169.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">rug</text></g><g data-fade="2:2000:250"><text x="622" y="169" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">4 small passes</text></g></g><g data-s="3" class="keep"><g data-badge="3"><circle cx="24" cy="246" r="10" fill="#5b2a86"/><text x="24" y="250.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><use href="#esp1-i1" x="42" y="234" width="24" height="24"/><text x="72" y="251" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">large model</text><g data-fade="3:0:250"><path d="M200 184 V191 H596 V184" fill="none" stroke="#7266bc" stroke-width="1.6"/><text x="412" y="209" font-size="13" fill="#3a3340" text-anchor="start" font-weight="600">all four checked together</text></g><path d="M398.0 191 V220" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp1-a)" data-draw="3:100:250"/><g data-fade="3:350:250"><rect x="190" y="222" width="416" height="48" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.8"/></g><g data-fade="3:700:250"><rect x="200" y="230" width="84" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="242" y="251.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text><rect x="304" y="230" width="84" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="346" y="251.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text><rect x="408" y="230" width="84" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="450" y="251.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text><rect x="512" y="230" width="84" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="554" y="251.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">mat</text><text x="622" y="251" font-size="13.5" fill="#7266bc" text-anchor="start" font-weight="700">1 large pass</text></g></g><g data-s="4" class="keep"><g data-badge="4"><circle cx="24" cy="302" r="10" fill="#5b2a86"/><text x="24" y="306.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><use href="#esp1-i3" x="42" y="290" width="24" height="24"/><text x="72" y="307" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">compare</text><g data-fade="4:0:250"><use href="#esp1-i4" x="207.16" y="292" width="20" height="20"/><text x="232.16" y="307" font-size="13" fill="#5b2a86" text-anchor="start" font-weight="700">Accept</text></g><g data-fade="4:0:250"><use href="#esp1-i4" x="311.16" y="292" width="20" height="20"/><text x="336.16" y="307" font-size="13" fill="#5b2a86" text-anchor="start" font-weight="700">Accept</text></g><g data-fade="4:0:250"><use href="#esp1-i4" x="415.16" y="292" width="20" height="20"/><text x="440.16" y="307" font-size="13" fill="#5b2a86" text-anchor="start" font-weight="700">Accept</text></g><g data-fade="4:600:250"><use href="#esp1-i5" x="519.16" y="292" width="20" height="20"/><text x="544.16" y="307" font-size="13" fill="#8d364b" text-anchor="start" font-weight="700">Reject</text></g></g><g data-s="5" class="keep"><g data-badge="5"><circle cx="24" cy="346" r="10" fill="#5b2a86"/><text x="24" y="350.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><use href="#esp1-i6" x="42" y="334" width="24" height="24"/><text x="72" y="351" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">output</text><g data-fade="5:0:250"><rect x="200" y="330" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="242" y="351.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text></g><g data-fade="5:0:250"><rect x="304" y="330" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="346" y="351.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text></g><g data-fade="5:0:250"><rect x="408" y="330" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="450" y="351.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text></g><g data-fade="5:500:250"><rect x="512" y="330" width="84" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="554" y="351.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">mat</text></g><g data-fade="5:1000:250"><path d="M734 84 H745 V346 H734" fill="none" stroke="#5b2a86" stroke-width="1.5"/><use href="#esp1-i4" x="613" y="336" width="20" height="20"/><text x="638" y="351" font-size="13.5" fill="#5b2a86" text-anchor="start" font-weight="700">same output</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The large model works alone.<br>It needs one pass for each token so four tokens take four passes.</span></li><li><span>Now a small model goes first and guesses four tokens.<br>It also works one by one but each of its passes is cheap.</span></li><li><span>The large model reads the prompt and all four guesses in one pass.<br>It gives its own choice for every place at the same time.</span></li><li><span>Each guess is compared with the choice of the large model.<br>Three are equal and "rug" is not.</span></li><li><span>The last token comes from the large model itself.<br>The text is the same as in row 1 after one large pass.</span></li></ol>
+<figcaption>Four tokens made one by one and four tokens checked at once (example)</figcaption>
+</figure>
+
+        <p>The large model has the last word at every place. A guess only enters the text if the large model would have written the same word. If every guess is right then the same pass even gives one more token for the place after the last guess.</p>
+
+        <h3 id="time">A time example<a class="anchor" href="#time" aria-label="Link to this section">#</a></h3>
+
+        <p>Suppose a pass of the large model takes 40 ms and a pass of the small model takes 4 ms. Suppose also that checking four places takes as long as one normal pass.</p>
+
+        <ul>
+          <li>The large model alone
+            <ul>
+              <li>4 passes of 40 ms make 160 ms for 4 tokens.</li>
+            </ul>
+          </li>
+          <li>Three good guesses and one bad
+            <ul>
+              <li>4 drafts of 4 ms and one check of 40 ms make 56 ms for 4 tokens.</li>
+            </ul>
+          </li>
+          <li>A bad first guess
+            <ul>
+              <li>The same 56 ms give only 1 token.</li>
+              <li>The large model alone would need 40 ms for it.</li>
+            </ul>
+          </li>
+        </ul>
+
+        <p>So the gain depends on how often the guesses are right. Good guesses save time and bad ones cost time.</p>
+
+        <h2 id="reject">The guesses after a mistake<a class="anchor" href="#reject" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="discard">A matching word that is dropped<a class="anchor" href="#discard" aria-label="Link to this section">#</a></h3>
+
+        <p>The large model checks each place as if all guesses before it were right. That is why one pass is enough. It also means that one wrong guess spoils every place after it.</p>
+
+<figure class="diagram fig-play fp-trail">
+<svg id="esp2-svg" viewBox="0 0 760 322" role="img" aria-labelledby="esp2-t esp2-d" class="figure-svg"><title id="esp2-t">A matching word that is still dropped (example)</title><desc id="esp2-d">The draft is sat, on, a, chair. The large model reads the text before each place and chooses sat, on, the, chair. Places 1 and 2 match and are accepted. At place 3 the draft a is rejected and the output gets the. At place 4 both say chair, but the large model computed it after the rejected word a. It is discarded and place 4 is worked out in the next round.</desc><style>.fig-play.fp-ready.fp-trail #esp2-svg .keep.fp-on.fp-past{opacity:1}</style><defs><marker id="esp2-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="esp2-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8d364b"/></marker><symbol id="esp2-i0" viewBox="0 0 16 16"><path fill="#326ce5" d="M11.5 1.793 14.207 4.5l-9.5 9.5H2v-2.707ZM3 11.707V13h1.293l6.5-6.5L9.5 5.207ZM10.207 4.5 11.5 5.793 12.793 4.5 11.5 3.207Z"/></symbol><symbol id="esp2-i1" viewBox="0 0 16 16"><path fill="#326ce5" d="M9.707 2 13 5.293V14H3V2ZM4 13h8V6H9V3H4Zm7.293-8L10 3.707V5Z"/></symbol><symbol id="esp2-i2" viewBox="0 0 16 16"><path fill="#326ce5" d="m4.286 8-.683-1.092Q3.316 6.999 3 7a2 2 0 1 1 1.612-3.183l1.404-.562a2 2 0 1 1 3.968 0l1.404.561a2 2 0 1 1 1.01 3.092L11.715 8l.683 1.092Q12.684 9.001 13 9a2 2 0 1 1-1.612 3.184l-1.404.561Q10 12.87 10 13a2 2 0 1 1-3.984-.255l-1.404-.562a2 2 0 1 1-1.009-3.091ZM14 11a1 1 0 1 0-2 0 1 1 0 0 0 2 0m-5 2a1 1 0 1 0-2 0 1 1 0 0 0 2 0m5-8a1 1 0 1 0-2 0 1 1 0 0 0 2 0M3 12a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2m0-5a1 1 0 1 0 0-2 1 1 0 0 0 0 2M3 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2m5.603-1.092a2 2 0 0 1-1.205 0L6.421 6.47l.176.105A2 2 0 0 1 8 6a2 2 0 0 1 1.403.575l.176-.105ZM8 11q.317.001.603.092l.976-1.561-.176-.106A2 2 0 0 1 8 10a2 2 0 0 1-1.403-.575l-.176.105.977 1.562Q7.684 11.001 8 11M6.388 4.184l-1.404.561Q5 4.871 5 5q-.001.297-.082.568l.646.387.986-1.578a2 2 0 0 1-.162-.193m-.824 5.861-.646.387a2 2 0 0 1 .066.823l1.404.561q.075-.102.162-.193Zm5.452-5.3-1.404-.562a2 2 0 0 1-.162.194l.987 1.578.645-.387a2 2 0 0 1-.066-.823M9.45 11.623q.088.092.162.194l1.404-.562a2 2 0 0 1 .066-.823l-.645-.387Zm.659-2.941L10.536 8l-.427-.682-.191.114a2 2 0 0 1 0 1.136ZM5.891 7.318 5.465 8l.426.682.191-.114a2 2 0 0 1 0-1.136Zm5.234 1.625-.158.254.507.304Zm-.158-2.14.158.254.349-.558Zm-6.44 2.698.507-.304-.159-.254Zm.507-2.698-.507-.304.348.558Z"/></symbol><symbol id="esp2-i3" viewBox="0 0 16 16"><path fill="#326ce5" d="M7.5 4V3h1v1H15v1h-2v2h2.152l-.804 3h-3.696l-.804-3H12V5H8.5v7H10v1H6v-1h1.5V5H4v2h2.152l-.804 3H1.652L.848 7H3V5H1V4ZM2.152 8l.268 1h2.16l.268-1Zm9 0 .268 1h2.16l.268-1Z"/></symbol><symbol id="esp2-i4" viewBox="0 0 16 16"><path fill="#326ce5" d="M3 2h6.707L13 5.293V8h-1V6H9V3H4v10h3v1H3Zm7 1.707V5h1.293Z"/><path fill="#326ce5" d="m10.5 14.207 4.854-4.853-.708-.708-4.146 4.147-1.646-1.647-.708.708z"/></symbol><symbol id="esp2-i5" viewBox="0 0 16 16"><path fill="#5b2a86" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#5b2a86" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="esp2-i6" viewBox="0 0 16 16"><path fill="#8d364b" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#8d364b" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="esp2-i7" viewBox="0 0 16 16"><path fill="#8d364b" d="M5 13h6V5h1v9H4V5h1ZM6 1h4v2h3v1H3V3h3Zm1 2h2V2H7Z"/></symbol></defs><g font-family="Inter, sans-serif"><text x="253.5" y="24" font-size="13" fill="#7d5fa3" text-anchor="middle" font-weight="600">place 1</text><text x="393.5" y="24" font-size="13" fill="#7d5fa3" text-anchor="middle" font-weight="600">place 2</text><text x="533.5" y="24" font-size="13" fill="#7d5fa3" text-anchor="middle" font-weight="600">place 3</text><text x="673.5" y="24" font-size="13" fill="#7d5fa3" text-anchor="middle" font-weight="600">place 4</text><g data-s="1" class="keep"><g data-badge="1"><circle cx="24" cy="52" r="10" fill="#5b2a86"/><text x="24" y="56.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><use href="#esp2-i0" x="42" y="40" width="24" height="24"/><text x="72" y="57" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">draft</text><g data-fade="1:0:250"><rect x="190" y="36" width="127" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="253.5" y="57.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text></g><g data-fade="1:400:250"><rect x="330" y="36" width="127" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="393.5" y="57.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text></g><g data-fade="1:800:250"><rect x="470" y="36" width="127" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="533.5" y="57.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">a</text></g><g data-fade="1:1200:250"><rect x="610" y="36" width="127" height="32" rx="4" fill="#fff" stroke="#7d5fa3" stroke-width="1.3"/><text x="673.5" y="57.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">chair</text></g></g><g data-s="2" class="keep"><g data-badge="2"><circle cx="24" cy="128" r="10" fill="#5b2a86"/><text x="24" y="132.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><use href="#esp2-i1" x="42" y="116" width="24" height="24"/><text x="72" y="133" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">text before it</text><g data-fade="2:300:250"><rect x="190" y="112" width="127" height="32" rx="4" fill="#efdcae" stroke="none" stroke-width="1.3"/><text x="253.5" y="133.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">The cat</text></g><g data-fade="2:300:250"><rect x="330" y="112" width="127" height="32" rx="4" fill="#efdcae" stroke="none" stroke-width="1.3"/><text x="393.5" y="133.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">… cat sat</text></g><path d="M253.5 70 C253.5 94 393.5 86 393.5 108" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:0:400"/><g data-fade="2:300:250"><rect x="470" y="112" width="127" height="32" rx="4" fill="#efdcae" stroke="none" stroke-width="1.3"/><text x="533.5" y="133.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">… sat on</text></g><path d="M393.5 70 C393.5 94 533.5 86 533.5 108" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:0:400"/><g data-fade="2:300:250"><rect x="610" y="112" width="127" height="32" rx="4" fill="#efdcae" stroke="none" stroke-width="1.3"/><text x="673.5" y="133.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">… on a</text></g><path d="M533.5 70 C533.5 94 673.5 86 673.5 108" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:0:400"/></g><g data-s="2" class="keep"><use href="#esp2-i2" x="42" y="180" width="24" height="24"/><text x="72" y="197" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">large model</text><g data-fade="2:900:250"><rect x="182" y="168" width="563" height="48" rx="8" fill="#deddf2" stroke="#7266bc" stroke-width="1.8"/></g><path d="M253.5 146 V166" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:700:200"/><path d="M393.5 146 V166" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:700:200"/><path d="M533.5 146 V166" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:700:200"/><path d="M673.5 146 V166" fill="none" stroke="#7266bc" stroke-width="1.6" marker-end="url(#esp2-a)" data-draw="2:700:200"/><g data-fade="2:1200:250"><rect x="190" y="176" width="127" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="253.5" y="197.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text><rect x="330" y="176" width="127" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="393.5" y="197.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text><rect x="470" y="176" width="127" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="533.5" y="197.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text><rect x="610" y="176" width="127" height="32" rx="4" fill="#fff" stroke="#7266bc" stroke-width="1.3"/><text x="673.5" y="197.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">chair</text></g></g><g data-s="3" class="keep"><use href="#esp2-i3" x="42" y="238" width="24" height="24"/><text x="72" y="255" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">compare</text></g><g data-s="3" class="keep"><use href="#esp2-i4" x="42" y="280" width="24" height="24"/><text x="72" y="297" font-size="13.5" fill="#3a3340" text-anchor="start" font-weight="700">output</text></g><g data-s="3" class="keep"><g data-fade="3:0:250"><use href="#esp2-i5" x="216.98" y="240" width="20" height="20"/><text x="241.98" y="255" font-size="14" fill="#5b2a86" text-anchor="start" font-weight="700">Accept</text></g><g data-fade="3:500:250"><rect x="190" y="276" width="127" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="253.5" y="297.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">sat</text></g><g data-fade="3:700:250"><use href="#esp2-i5" x="356.98" y="240" width="20" height="20"/><text x="381.98" y="255" font-size="14" fill="#5b2a86" text-anchor="start" font-weight="700">Accept</text></g><g data-fade="3:1200:250"><rect x="330" y="276" width="127" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="393.5" y="297.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">on</text></g></g><g data-badge="3"><circle cx="449" cy="250" r="10" fill="#5b2a86"/><text x="449" y="254.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><g data-badge="4"><circle cx="589" cy="250" r="10" fill="#5b2a86"/><text x="589" y="254.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">4</text></g><g data-badge="5"><circle cx="729" cy="250" r="10" fill="#5b2a86"/><text x="729" y="254.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">5</text></g><g data-s="4" class="keep"><rect x="470" y="36" width="127" height="32" rx="4" fill="none" stroke="#8d364b" stroke-width="2"/><use href="#esp2-i6" x="550.5" y="43" width="18" height="18"/><g data-fade="4:300:250"><use href="#esp2-i6" x="496.98" y="240" width="20" height="20"/><text x="521.98" y="255" font-size="14" fill="#8d364b" text-anchor="start" font-weight="700">Reject</text></g><g data-fade="4:900:250"><rect x="470" y="276" width="127" height="32" rx="4" fill="#deddf2" stroke="#7266bc" stroke-width="1.3"/><text x="533.5" y="297.5" font-size="15" fill="#3a3340" text-anchor="middle" font-weight="600">the</text></g></g><g data-s="5" class="keep"><path d="M533.5 70 C533.5 94 673.5 86 673.5 108" fill="none" stroke="#8d364b" stroke-width="2" marker-end="url(#esp2-w)" data-draw="5:0:500"/><g data-fade="5:400:250"><rect x="610" y="112" width="127" height="32" rx="4" fill="none" stroke="#8d364b" stroke-width="2"/></g><g data-fade="5:900:250"><use href="#esp2-i7" x="631.02" y="240" width="20" height="20"/><text x="656.02" y="255" font-size="14" fill="#8d364b" text-anchor="start" font-weight="700">Discard</text></g><g data-fade="5:1400:250"><rect x="610" y="276" width="127" height="32" rx="4" fill="none" stroke="#7266bc" stroke-width="1.3" stroke-dasharray="5 4"/><text x="673.5" y="297" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">next round</text></g></g></g></svg>
+<div class="fp-bar"><button type="button" class="fp-toggle" hidden data-pause="Pause" data-play="Play" aria-pressed="true">Pause</button><button type="button" class="fp-reset" hidden>Restart</button></div>
+<ol class="fp-steps"><li><span>The draft has four words.<br>This time the third one is "a".</span></li><li><span>For each place the large model reads everything before it.<br>The text before place 4 contains the guess "a".</span></li><li><span>Places 1 and 2 are equal.<br>Both words go to the output.</span></li><li><span>At place 3 the large model wants "the".<br>The guess "a" is rejected and "the" takes its place.</span></li><li><span>Both say "chair" at place 4.<br>But the large model chose it after reading "a" and the real text has "the".<br>The word is discarded and worked out again in the next round.</span></li></ol>
+<figcaption>A matching word that is still dropped (example)</figcaption>
+</figure>
+
+        <p>Both sides say "chair" at place 4 and it is still thrown away. The large model chose it for "sat on a". The real text is now "sat on the" and there it might choose "mat". So the next round starts again at place 4.</p>
+
+        <h3 id="progress">Progress in every round<a class="anchor" href="#progress" aria-label="Link to this section">#</a></h3>
+
+        <p>Each round adds at least one token because the large model always supplies the word at the first wrong place. It never needs more passes than it would need alone (<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener noreferrer">Leviathan et al.</a>). The drafts still cost time.</p>
+
+        <h2 id="drafts">Where the guesses come from<a class="anchor" href="#drafts" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>A smaller model
+            <ul>
+              <li>It should be much smaller than the large one (<a href="https://huggingface.co/docs/transformers/assisted_decoding" target="_blank" rel="noopener noreferrer">Hugging Face docs</a>).</li>
+            </ul>
+          </li>
+          <li>Earlier text
+            <ul>
+              <li>An n-gram is a run of n tokens. The engine looks for the last few tokens in the earlier text and copies what came after them.</li>
+              <li>No second model is needed. It fits tasks that repeat their input such as a summary (<a href="https://huggingface.co/docs/transformers/assisted_decoding" target="_blank" rel="noopener noreferrer">Hugging Face docs</a>).</li>
+              <li>vLLM calls this method ngram (<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/n_gram/" target="_blank" rel="noopener noreferrer">vLLM docs</a>).</li>
+            </ul>
+          </li>
+          <li>Extra layers in the large model
+            <ul>
+              <li>Some models are trained with additional parts that predict several tokens ahead (<a href="https://huggingface.co/docs/transformers/assisted_decoding" target="_blank" rel="noopener noreferrer">Hugging Face docs</a>).</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="confusions">Common confusions<a class="anchor" href="#confusions" aria-label="Link to this section">#</a></h2>
+
+        <ul>
+          <li>Guessing and a worse answer
+            <ul>
+              <li>The guesses come from the helper but the decision stays with the large model.</li>
+              <li>In the figures it always takes its most likely word. This is called greedy decoding.</li>
+              <li>The text is then the same as without guesses as long as the scores are computed exactly alike. Tiny rounding differences can change a word (<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/" target="_blank" rel="noopener noreferrer">vLLM docs</a>).</li>
+            </ul>
+          </li>
+          <li>Greedy decoding and sampling
+            <ul>
+              <li>With sampling the model draws the next word by chance and likely words win more often.</li>
+              <li>Equal words are then not the test. A rule based on the two probabilities accepts or rejects each guess and keeps the large model's chances unchanged (<a href="https://arxiv.org/abs/2211.17192" target="_blank" rel="noopener noreferrer">Leviathan et al.</a>).</li>
+            </ul>
+          </li>
+          <li>Four guesses and four times the speed
+            <ul>
+              <li>Drafts take time and some are rejected.</li>
+              <li>The authors of the paper measured 2 to 3 times for one large model. vLLM says that the gain depends on the model, the traffic, the hardware and the settings (<a href="https://docs.vllm.ai/en/latest/features/speculative_decoding/" target="_blank" rel="noopener noreferrer">vLLM docs</a>).</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h2 id="used">Where it is used<a class="anchor" href="#used" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="our-case">A rejected guess that left a trace<a class="anchor" href="#our-case" aria-label="Link to this section">#</a></h3>
+
+        <p>Dropping a guess must also undo what it changed. Many models store separate notes for each token so the notes of a rejected guess are simply cut off. Some models keep one running summary instead. <a href="hybrid-model-state.html">Hybrid Models and Recurrent State</a> explains that summary.</p>
+
+        <p>In one of our posts a prompt of one token joined a batch in which vLLM used ngram drafts. Placeholder guesses ran through a model with such a summary before they were rejected. The summary had already moved on and the output changed.</p>
+
+        <h3 id="posts">Posts and notes<a class="anchor" href="#posts" aria-label="Link to this section">#</a></h3>
+
+        <ul>
+          <li>Output that changed after placeholder guesses
+            <ul>
+              <li><a href="../open-source/vllm-one-token-prompt-spec-decode-repro.html">Reproducing on an A10G a one-token prompt whose vLLM output changed when it joined a running speculative decode on a GDN model</a></li>
+              <li><a href="../notes/hybrid-model-state.html">Hybrid Models and Recurrent State</a></li>
+            </ul>
+          </li>
+          <li>Extra memory blocks for guessed tokens
+            <ul>
+              <li><a href="../open-source/vllm-mamba-admission-three-live-states.html">A vLLM Mamba admission bound that counted two live states where async scheduling keeps three</a></li>
+              <li><a href="../notes/async-inference-scheduling.html">Async Scheduling</a></li>
+            </ul>
+          </li>
+          <li>A limit on tokens per step that can be smaller with guesses
+            <ul>
+              <li><a href="../notes/scheduler-token-budget.html">Step Token Budget and Chunked Prefill</a></li>
+            </ul>
+          </li>
+        </ul>
+
+        </article>
+    </main>
+    <footer class="notranslate">
+      <div class="footer-links"><a class="icon-link" href="mailto:lkhun9311@naver.com" aria-label="Email" title="Email"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" transform="translate(3.6 3.6) scale(0.7)" d="M16.273 12.845 7.376 0H0v24h7.726V11.156L16.624 24H24V0h-7.727v12.845Z"/></svg></a><a class="icon-link" href="https://github.com/lkhun9311" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a class="icon-link" href="https://www.linkedin.com/in/edward-lee-4992b8110/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5A2.48 2.48 0 1 1 5 8.46a2.48 2.48 0 0 1-.02-4.96ZM3 9h4v12H3V9Zm7 0h3.84v1.71h.06c.53-1.01 1.84-2.08 3.79-2.08C21.13 8.63 22 10.38 22 13.1V21h-4v-6.98c0-1.66-.03-3.79-2.31-3.79-2.31 0-2.66 1.8-2.66 3.67V21h-4V9Z"/></svg></a></div>
+      <div>© 2026 Kwanghun Lee. Built with GitHub Pages.</div>
+    </footer>
+  </div>
+
+  <script>window.CONTENT_BASE = "../";</script>
+  <script src="../assets/i18n.js?v=eaeeb9717d"></script>
+  <script src="../assets/content.js?v=13918fa7ca"></script>
+  <script src="../assets/lang.js?v=0b150bb018"></script>
+<script src="../assets/figplay.js?v=e38c1cb7fe"></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+  <script>
+    (function () {
+      var el = document.querySelector(".article-aside");
+      if (el && window.renderArticleAside) {
+        renderArticleAside(el, el.dataset.aside, el.dataset.slug);
+      }
+    })();
+  </script>
+</body>
+</html>
