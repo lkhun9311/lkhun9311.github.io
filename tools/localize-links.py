@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Point every internal link on a Korean or Japanese page at the page of the same language.
+"""Point every internal link at the page of the same language.
 
     python3 tools/localize-links.py          # report links that leave the reader's language, exit 1 if any
     python3 tools/localize-links.py --fix    # rewrite them
 
 A reader on a Korean page who opens the menu, a tag or a related post stays in Korean (user request, 2026-12-23).
 lang.js used to redirect on arrival, which loaded the English page first and depended on the stored choice.
+English pages are covered too: 12 of them sent the menu and some links to the Korean pages until 2027-01-02.
 A link is rewritten only when the target exists in the page's language, so no link points at a missing file.
 """
 import collections
@@ -49,8 +50,6 @@ def main(fix):
     bad = 0
     for page in files:
         lang = lang_of(page)
-        if lang == "en":
-            continue
         here = posixpath.dirname(page)
         text = (ROOT / page).read_text(encoding="utf-8")
 
@@ -105,11 +104,11 @@ def main(fix):
         print("run: python3 tools/localize-links.py --fix")
         return 1
     if bad:
-        print("FAIL %d links in %d Korean or Japanese pages lead to another language although that page exists"
+        print("FAIL %d links in %d pages lead to another language although that page exists"
               % (bad, changed_files))
         print("run: python3 tools/localize-links.py --fix")
         return 1
-    print("OK every internal link on Korean and Japanese pages stays in the page's language when it can")
+    print("OK every internal link stays in the page's language when it can")
     return 0
 
 

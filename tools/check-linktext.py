@@ -24,6 +24,14 @@ TITLEISH = {
     "en": re.compile(r"^[A-Z]"),
 }
 MIN = {"ko": 12, "ja": 12, "en": 22}
+# Link texts read and found to be part of a sentence, or the name of one thing the target covers.
+# They do not try to quote the title.
+NOT_A_TITLE = {
+    "Deliberately broken copies", "The time-slicing article", "Dynamic Resource Allocation (DRA)",
+    "NVIDIA GPU Operator: Time-Slicing GPUs in Kubernetes",
+    "The case where 2/2 creations succeed but some tasks fail",
+    "Regression이 발생했습니다", "Regressionが発生しました", "짧은 요청이 긴 Prompt 뒤에서 대기할 수 있습니다",
+}
 
 
 def lang_of(b):
@@ -47,14 +55,18 @@ def main():
             continue
         for a in re.finditer(r'<a href="([^"#]+\.html)"[^>]*>(.*?)</a>', m.group(0), re.S):
             tgt = os.path.basename(a.group(1))
+            # A ko or ja page links to `x.html` in its own folder, which the checkers know as `x.ko.html`.
+            own = re.sub(r"\.html$", ".%s.html" % lang, tgt)
+            if lang != "en" and own in titles:
+                tgt = own
             if tgt not in titles:
                 continue
             txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", a.group(2))).strip()
-            if len(txt) < MIN[lang] or not TITLEISH[lang].search(txt):
+            if txt in NOT_A_TITLE or len(txt) < MIN[lang] or not TITLEISH[lang].search(txt):
                 continue          # 짧은 가리킴말 — 제목을 말하려는 것이 아니다
             n += 1
             t = titles[tgt]
-            if txt not in t and t not in txt:
+            if txt.lower() not in t.lower() and t.lower() not in txt.lower():
                 bad.append("%s: 「%s」\n      대상 제목: %s" % (b, txt, t))
 
     if bad:

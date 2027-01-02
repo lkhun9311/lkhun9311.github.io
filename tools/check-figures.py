@@ -31,7 +31,10 @@ def is_sentence(body):
         return False
     # 「~마다 · ~보다 · ~뿐」 처럼 `다` 로 끝나지만 문장이 아닌 꼬리는 뺀다.
     # 2026-09-08: 「갱신 cache · 60초마다」가 문장으로 잡혔다.
-    if t.endswith(("마다", "보다", "이다", "만큼", "부터", "까지")) and "·" in t:
+    if t.endswith(("마다", "보다", "이다", "만큼", "부터", "까지")) and ("·" in t or t.endswith(("마다", "보다"))):
+        return False
+    # 「필요」 로 끝나는 명사형 라벨은 `요` 로 끝나도 문장이 아니다.
+    if t.endswith("필요"):
         return False
     # 「あいだ · からだ · ただ · まだ」 처럼 だ 로 끝나지만 명사인 꼬리도 뺀다.
     # 2026-09-08: 일본어판 도해 라벨 「文字と文字のあいだ」가 문장으로 잡혔다.
@@ -41,6 +44,49 @@ def is_sentence(body):
         return True
     # 영문: 마침표로 끝나고 낱말이 넷 이상이면 문장으로 본다.
     return MARKUP.sub("", body).strip().endswith(".") and len(t.split()) >= 4
+
+NS_USED = re.compile(r'[\s<]([A-Za-z][\w-]*):[A-Za-z]')
+TRANSLATE = re.compile(r"^\s*translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)\s*$")
+
+
+def parse(svg):
+    """Parse an inline SVG.
+
+    HTML needs no xmlns for prefixes such as xlink, so declare the ones in use.
+    """
+    decl = "".join(' xmlns:%s="urn:x-%s"' % (p, p) for p in sorted(set(NS_USED.findall(re.sub(r">[^<]*<", "><", svg))))
+                   if p not in ("xml", "xmlns") and "xmlns:%s=" % p not in svg)
+    return ET.fromstring(svg.replace("<svg", "<svg" + decl, 1))
+
+
+def num(el, key):
+    try:
+        return float(el.get(key))
+    except (TypeError, ValueError):
+        return None
+
+
+def placed(el, dx=0.0, dy=0.0):
+    """Yield (tag, x, bottom) in the units of the outer viewBox, adding every translate on the way down.
+
+    Coordinates under a scale, a rotate, a nested svg or a definition are not comparable with the outer
+    viewBox, so those subtrees are left out.
+    """
+    for c in el:
+        tag = c.tag.split("}")[-1]
+        if tag in ("defs", "symbol", "marker", "pattern", "clipPath", "mask", "svg"):
+            continue
+        ndx, ndy = dx, dy
+        if c.get("transform"):
+            m = TRANSLATE.match(c.get("transform"))
+            if not m:
+                continue
+            ndx, ndy = dx + float(m.group(1)), dy + float(m.group(2) or 0)
+        if tag in ("text", "rect", "line"):
+            x, y = num(c, "x"), num(c, "y")
+            yield tag, None if x is None else x + ndx, None if y is None else y + (num(c, "height") or 0) + ndy
+        yield from placed(c, ndx, ndy)
+
 
 fails = []
 checked = 0
@@ -68,25 +114,16 @@ for path in sorted(glob.glob("writing/*.html") + glob.glob("notes/*.html")):
         name = "%s#%s" % (path, (re.search(r'aria-labelledby="([^" ]+)', svg) or ["", "?"])[1])
 
         try:
-            ET.fromstring(svg)
+            root = parse(svg)
         except ET.ParseError as e:
             fails.append("%s: XML 파싱 실패 — %s" % (name, e))
             continue
 
-        for tag in re.finditer(r"<(text|rect|line)\b[^>]*>", svg):
-            t = tag.group(0)
-            if 'viewBox' in t:
-                continue
-            y = re.search(r'\by="(-?[\d.]+)"', t)
-            x = re.search(r'\bx="(-?[\d.]+)"', t)
-            h = re.search(r'\bheight="(-?[\d.]+)"', t)
-            if y:
-                bottom = float(y.group(1)) + (float(h.group(1)) if h else 0)
-                if bottom > height + 0.5:
-                    fails.append("%s: %s 의 아래끝 %.0f 이 viewBox 높이 %.0f 을 넘는다 (안 보임)"
-                                 % (name, tag.group(1), bottom, height))
-            if x and float(x.group(1)) > width + 0.5:
-                fails.append("%s: %s 의 x=%s 가 viewBox 폭 %.0f 을 넘는다" % (name, tag.group(1), x.group(1), width))
+        for tag, x, bottom in placed(root):
+            if bottom is not None and bottom > height + 0.5:
+                fails.append("%s: %s 의 아래끝 %.0f 이 viewBox 높이 %.0f 을 넘는다 (안 보임)" % (name, tag, bottom, height))
+            if x is not None and x > width + 0.5:
+                fails.append("%s: %s 의 x=%.0f 가 viewBox 폭 %.0f 을 넘는다" % (name, tag, x, width))
 
         # <title>·<desc> 는 화면에 안 그려지는 대체 텍스트다. 거기서는 문장이 맞다.
         visible = re.sub(r"<(title|desc)\b.*?</\1>", "", svg, flags=re.S)
@@ -129,7 +166,7 @@ few = []
 for f in sorted(glob.glob("writing/*.html")):
     if f.endswith("index.html") or f.endswith("tags.html"):
         continue
-    n = open(f, encoding="utf-8").read().count('<figure class="diagram"')
+    n = len(re.findall(r'<figure class="diagram[\s"]', open(f, encoding="utf-8").read()))
     if n < 3 and f not in FEW_FIGURES_OK:
         few.append("%s: 그림 %d장 — 규약 4 는 3장 이상이다" % (f, n))
     if n >= 3 and f in FEW_FIGURES_OK:

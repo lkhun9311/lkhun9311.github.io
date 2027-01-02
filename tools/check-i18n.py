@@ -87,6 +87,8 @@ for f in pages:
     body = s[s.index("<body"):s.index("</body>")]
     body = STRIP.sub(" ", body)
     body = COMMENT.sub(" ", body)
+    # The skip link has its own text on the ko and ja pages, so it needs no key.
+    body = re.sub(r'<a class="skip-link"[^>]*>.*?</a>', " ", body, flags=re.S)
     # `notranslate` 는 「세 언어 모두 이대로 둔다」는 표시다. UI 라벨(메뉴·버튼·바닥글)이
     # 여기 해당한다 — 사용자 지시(2026-09-07): 그 자리는 번역하지 않고 영어로 둔다.
     for _ in range(8):                       # 중첩된 것까지 걷어낸다

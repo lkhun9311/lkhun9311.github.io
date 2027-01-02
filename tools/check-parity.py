@@ -31,7 +31,7 @@ def main():
         a = m.group(0)
         d[name][lang] = {
             "표": a.count('<div class="table-scroll">'),
-            "그림": len(re.findall(r'<figure class="diagram"', a)),
+            "그림": len(re.findall(r'<figure class="diagram[\s"]', a)),
             "절": len(re.findall(r"<h2", a)),
         }
 
