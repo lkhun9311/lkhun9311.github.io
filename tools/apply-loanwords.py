@@ -3,7 +3,8 @@
 Glossaries: tools/translation/loanwords-ko.tsv and loanwords-ja.tsv; words left out on purpose are in loanwords-exclude.md.
 
 Usage: apply.py [--write] FILE...
-Text nodes and alt/title/aria-label/content attributes change; code, pre, script and style blocks do not
+Text nodes and alt/title/aria-label/content attributes change; script and style blocks do not.
+Code samples change too, because Korean and Japanese appear there only in comments (owner request 2027-01-02)
 (except assets/*.js, where only the string text is Korean or Japanese anyway).
 A Hangul stem matches only when the character before it is not Hangul, so compounds are listed as their own rows.
 A katakana word matches only as a whole katakana run.
@@ -61,7 +62,7 @@ def sub_text(t):
     if ja_re: t = ja_re.sub(j, t)
     return t
 
-SKIP = re.compile(r'(<(code|pre|script|style)\b[^>]*>.*?</\2>)', re.S | re.I)
+SKIP = re.compile(r'(<(script|style)\b[^>]*>.*?</\2>|<!--.*?-->)', re.S | re.I)
 TAG = re.compile(r'<[^>]+>')
 ATTR = re.compile(r'(\s(?:alt|title|aria-label|content)=")([^"]*)(")')
 

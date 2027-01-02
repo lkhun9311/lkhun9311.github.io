@@ -78,7 +78,7 @@
       </section>
         <details class="summary-panel" aria-label="概要">
       <summary class="sp-head"><span class="sp-title">概要</span></summary>
-      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>OpenStack Private Cloudの管理Consoleにおける管理者向けVolume一覧画面<ul><li>JMeterによる人工的な負荷をかけた内部Test環境</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>Volume一覧の10min Timeout<ul><li>Cacheなしでは<span class="em-hot hl-bad">83.3%のRequestが未完了</span></li></ul></li><li>Volumeごとの外部APIの逐次呼び出し</li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>Cache条件を固定した並列化によるP99の42.6s → <span class="em-hot hl-bad">79.0sへの増加</span></li><li>当初疑ったcomputeIfAbsentのCode<ul><li>測定対象のAPI経路には存在しないCode</li></ul></li><li>残る2つの原因候補（推定）<ul><li>Global Lock内での外部APIの応答待ち</li><li>共有Executorの飽和</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>変更を1つずつ加えた6つの構成の測定</li><li>自作CacheからCaffeineの<code>LoadingCache</code>への置き換え<ul><li>Cacheミス時にKeyごとにLoaderを1回実行</li><li><code>refreshAfterWrite</code>によるBackgroundでの再読み込み中に以前の値を返却</li><li>空の結果も値としてCacheに保存</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>Error率83.3% → <span class="em-hot hl-good">0%への低下</span></li><li>P99 10min Timeout → <span class="em-hot hl-good">23msへの低下</span></li><li>並列実行時にTailが長くなった原因は未確認</li></ul></dd></div></dl>
+      <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>OpenStack Private Cloudの管理Consoleにおける管理者向けVolume一覧画面<ul><li>JMeterによる人工的な負荷をかけた内部Test環境</li></ul></li></ul></dd></div><div class="sp-row"><dt>現象</dt><dd><ul><li>Volume一覧の10min Timeout<ul><li>Cacheなしでは<span class="em-hot hl-bad">83.3%のRequestが未完了</span></li></ul></li><li>Volumeごとの外部APIの逐次呼び出し</li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>Cache条件を固定した並列化によるP99の42.6s → <span class="em-hot hl-bad">79.0sへの増加</span></li><li>当初疑ったcomputeIfAbsentのCode<ul><li>測定対象のAPI経路には存在しないCode</li></ul></li><li>残る2つの原因候補（推定）<ul><li>Global Lock内での外部APIの応答待ち</li><li>共有Executorの飽和</li></ul></li></ul></dd></div><div class="sp-row"><dt>解決策</dt><dd><ul><li>変更を1つずつ加えた6つの構成の測定</li><li>自作CacheからCaffeineの<code>LoadingCache</code>への置き換え<ul><li>Cache Miss時にKeyごとにLoaderを1回実行</li><li><code>refreshAfterWrite</code>によるBackgroundでの再読み込み中に以前の値を返却</li><li>空の結果も値としてCacheに保存</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>Error率83.3% → <span class="em-hot hl-good">0%への低下</span></li><li>P99 10min Timeout → <span class="em-hot hl-good">23msへの低下</span></li><li>並列実行時にTailが長くなった原因は未確認</li></ul></dd></div></dl>
     </details>
 
       <aside class="article-aside" data-aside="writing" data-slug="parallelism-made-the-tail-worse"></aside>
@@ -282,7 +282,7 @@
         <h3 id="loading-cache-in-final-code">最終CodeのLoadingCache</h3>
 
         <p>最終的なCodeでは自作CacheをCaffeineの<code>LoadingCache</code>に置き換えました。
-        Cacheミス時に<code>LoadingCache</code>はKeyごとにLoaderを1回実行し他の呼び出し元はその結果を待ちます。
+        Cache Miss時に<code>LoadingCache</code>はKeyごとにLoaderを1回実行し他の呼び出し元はその結果を待ちます。
         すでに値が存在するKeyに対して<code>refreshAfterWrite</code>は以前の値を先に返しBackgroundで再読み込みします。</p>
 
         <h3 id="p99-at-a-fixed-cache">構成別のP99比較</h3>
@@ -308,14 +308,14 @@
 <pre data-lang="java"><code>// 3つの経路で共有する1つのThreadPoolTaskExecutor。
 corePoolSize   = 5;
 maxPoolSize    = 100;
-queueCapacity  = 0;                 // キューにタスクを蓄積しないためSynchronousQueueになる。
-rejectedPolicy = CallerRunsPolicy;  // 引き渡し先がなければ投入元のThreadがタスクを実行する。
+queueCapacity  = 0;                 // QueueにTaskを蓄積しないためSynchronousQueueになる。
+rejectedPolicy = CallerRunsPolicy;  // 引き渡し先がなければ投入元のThreadがTaskを実行する。
 
-// (i) 一覧DTOのファンアウト。
+// (i) 一覧DTOのFan-out。
 volumes.forEach(v -&gt; CompletableFuture.supplyAsync(() -&gt; buildDto(v), executor));
-// (ii) Caffeineのリフレッシュローダー。
+// (ii) CaffeineのRefresh Loader。
 Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loader);
-// (iii) 作成完了のポーリングは同じExecutor上で最大3600sにわたってThread.sleepを繰り返す。</code></pre>
+// (iii) 作成完了のPollingは同じExecutor上で最大3600sにわたってThread.sleepを繰り返す。</code></pre>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">横にScrollすると残りが見えます</p>
@@ -455,7 +455,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         次のRequestは空のCacheを見て再び呼び出します。
         「何もない」という答えは一度もCacheに保存されませんでした。
         この経路では0件が一般的な答えでした。
-        つまり最も頻繁なケースでCacheは<span class="em-hot hl-key">まったく機能していませんでした</span>。</p>
+        つまり最も頻繁なCaseでCacheは<span class="em-hot hl-key">まったく機能していませんでした</span>。</p>
 
         <h3 id="empty-list-as-a-value">値として保存する空のList</h3>
 
@@ -601,7 +601,7 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
   <script>window.CONTENT_BASE = "../../";</script>
   <script src="../../assets/i18n.js?v=eaeeb9717d"></script>
-  <script src="../../assets/content.js?v=bd0710efe8"></script>
+  <script src="../../assets/content.js?v=f637df685c"></script>
   <script src="../../assets/figplay.js?v=e38c1cb7fe"></script>
   <script src="../../assets/lang.js?v=0b150bb018"></script>
   <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
