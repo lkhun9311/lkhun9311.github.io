@@ -74,26 +74,26 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#무엇" title="개요">개요</a></li>
-            <li><a href="#왜" title="순서대로 배분하는 방식의 한계">순서대로 배분하는 방식의 한계</a></li>
+            <li><a href="#왜" title="Round Robin의 한계">Round Robin의 한계</a></li>
             <li><a href="#흐름" title="요청 Routing 흐름">요청 Routing 흐름</a>
               <ul>
                 <li><a href="#flow-roles" title="Gateway와 Endpoint Picker">Gateway와 Endpoint Picker</a></li>
                 <li><a href="#flow-stages" title="Filter와 Scorer와 Picker Plugin">Filter와 Scorer와 Picker Plugin</a></li>
               </ul>
             </li>
-            <li><a href="#신호" title="Endpoint Picker의 Pod별 Cache 내용 파악 방법">Endpoint Picker의 Pod별 Cache 내용 파악 방법</a>
+            <li><a href="#신호" title="Pod별 Cache 추적 방식">Pod별 Cache 추적 방식</a>
               <ul>
-                <li><a href="#signal-kinds" title="근사 방식과 정밀 방식">근사 방식과 정밀 방식</a></li>
-                <li><a href="#signal-push-pull" title="Push Mode와 Pull Mode의 KV Event 전달">Push Mode와 Pull Mode의 KV Event 전달</a></li>
-                <li><a href="#signal-loss" title="놓친 Event의 영향">놓친 Event의 영향</a></li>
-                <li><a href="#signal-leave" title="Pod 하나가 사라지는 경우">Pod 하나가 사라지는 경우</a></li>
-                <li><a href="#signal-restart" title="Pod나 Picker가 재시작하는 경우">Pod나 Picker가 재시작하는 경우</a></li>
-                <li><a href="#signal-detect" title="빈틈의 감지와 복구">빈틈의 감지와 복구</a></li>
+                <li><a href="#signal-kinds" title="Cache의 근사 및 정밀 추적">Cache의 근사 및 정밀 추적</a></li>
+                <li><a href="#signal-push-pull" title="Push와 Pull의 KV Event 전달">Push와 Pull의 KV Event 전달</a></li>
+                <li><a href="#signal-loss" title="KV Event 누락의 영향">KV Event 누락의 영향</a></li>
+                <li><a href="#signal-leave" title="Push Mode에서 Pod 제거의 영향">Push Mode에서 Pod 제거의 영향</a></li>
+                <li><a href="#signal-restart" title="재시작 후 Cache와 Index 불일치">재시작 후 Cache와 Index 불일치</a></li>
+                <li><a href="#signal-detect" title="KV Event 누락 감지와 복구">KV Event 누락 감지와 복구</a></li>
               </ul>
             </li>
-            <li><a href="#거절" title="사용 가능한 Pod가 없는 경우의 429 또는 503 응답">사용 가능한 Pod가 없는 경우의 429 또는 503 응답</a></li>
-            <li><a href="#분리" title="2단계 요청 Routing">2단계 요청 Routing</a></li>
-            <li><a href="#오해" title="점수 0으로 빈 Cache를 판정할 때의 한계">점수 0으로 빈 Cache를 판정할 때의 한계</a></li>
+            <li><a href="#거절" title="후보 Pod 부재 시 429와 503">후보 Pod 부재 시 429와 503</a></li>
+            <li><a href="#분리" title="Prefill과 Decode의 분리 Routing">Prefill과 Decode의 분리 Routing</a></li>
+            <li><a href="#오해" title="Prefix 점수 0의 해석 한계">Prefix 점수 0의 해석 한계</a></li>
             <li><a href="#used" title="이 개념이 쓰인 글">이 개념이 쓰인 글</a></li>
           </ul>
         </nav>
@@ -108,7 +108,7 @@
         LLM 요청은 그렇지 않습니다.
         이 글에서는 Inference Router가 무엇을 보고 어떻게 결정하는지 그리고 Pod마다 무엇이 Cache에 있는지를 어떻게 알아내는지 설명합니다.</p>
 
-        <h2 id="왜">순서대로 배분하는 방식의 한계<a class="anchor" href="#왜" aria-label="Link to this section">#</a></h2>
+        <h2 id="왜">Round Robin의 한계<a class="anchor" href="#왜" aria-label="Link to this section">#</a></h2>
 
         <p>Round Robin은 세 가지 차이를 보지 않습니다.</p>
 
@@ -266,9 +266,9 @@
           <figcaption>Gateway와 Endpoint Picker가 Pod를 고르는 과정</figcaption>
         </figure>
 
-        <h2 id="신호">Endpoint Picker의 Pod별 Cache 내용 파악 방법<a class="anchor" href="#신호" aria-label="Link to this section">#</a></h2>
+        <h2 id="신호">Pod별 Cache 추적 방식<a class="anchor" href="#신호" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="signal-kinds">근사 방식과 정밀 방식<a class="anchor" href="#signal-kinds" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-kinds">Cache의 근사 및 정밀 추적<a class="anchor" href="#signal-kinds" aria-label="Link to this section">#</a></h3>
 
         <p>어느 Pod가 어떤 Prompt를 가지고 있는지 알아내는 방법은 두 가지입니다.</p>
 
@@ -291,7 +291,7 @@
         <p>이 절의 나머지는 llm-d Router를 예로 들어 정밀 방식을 설명합니다.
         세부 동작은 2026년 12월 31일 Commit <code>0bd5067</code>의 Code를 기준으로 하며 이후 바뀔 수 있습니다.</p>
 
-        <h3 id="signal-push-pull">Push Mode와 Pull Mode의 KV Event 전달<a class="anchor" href="#signal-push-pull" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-push-pull">Push와 Pull의 KV Event 전달<a class="anchor" href="#signal-push-pull" aria-label="Link to this section">#</a></h3>
 
         <p>KV Event는 ZeroMQ Socket으로 오갑니다.
         한쪽이 Socket을 Bind하고 기다립니다.
@@ -408,7 +408,7 @@
 
         <p>Router 문서는 Push Mode 설정인 <code>zmqEndpoint</code>를 Deprecated로 표시하고 Pod마다 구독을 따로 여는 방식을 권합니다(<a href="https://github.com/llm-d/llm-d-router/blob/0bd5067b4521e441908b4f9ad436b91ecad5eadd/pkg/epp/framework/plugins/requesthandling/dataproducer/preciseprefixcache/README.md" target="_blank" rel="noopener noreferrer">Precise Prefix Cache Producer README</a>).</p>
 
-        <h3 id="signal-loss">놓친 Event의 영향<a class="anchor" href="#signal-loss" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-loss">KV Event 누락의 영향<a class="anchor" href="#signal-loss" aria-label="Link to this section">#</a></h3>
 
         <p>Index는 그것을 만든 Event만큼만 정확합니다.
         Event는 일이 일어날 때 한 번만 옵니다.
@@ -431,7 +431,7 @@
         Pod는 여전히 올바른 답을 계산하고 첫 Token까지의 시간만 길어집니다.
         그래서 이런 빈틈은 알아차리기 어렵습니다.</p>
 
-        <h3 id="signal-leave">Pod 하나가 사라지는 경우<a class="anchor" href="#signal-leave" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-leave">Push Mode에서 Pod 제거의 영향<a class="anchor" href="#signal-leave" aria-label="Link to this section">#</a></h3>
 
         <p>Push Mode에서는 모든 Pod가 Socket 하나를 함께 쓰므로 Pod 하나가 다른 Pod에 영향을 줄 수 있습니다.
         아래 경로는 Router Code를 읽어 파악한 것이며 계측으로 확인하지는 않았습니다.
@@ -543,7 +543,7 @@
 
         <p>측정 환경은 <a href="../open-source/llm-d-router-push-mode-kv-event-gaps.html">Push Mode의 빈틈을 다룬 글</a>에 있습니다.</p>
 
-        <h3 id="signal-restart">Pod나 Picker가 재시작하는 경우<a class="anchor" href="#signal-restart" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-restart">재시작 후 Cache와 Index 불일치<a class="anchor" href="#signal-restart" aria-label="Link to this section">#</a></h3>
 
         <p>재시작하면 한쪽만 비고 다른 쪽은 그대로 남습니다.</p>
 
@@ -570,7 +570,7 @@
           </li>
         </ul>
 
-        <h3 id="signal-detect">빈틈의 감지와 복구<a class="anchor" href="#signal-detect" aria-label="Link to this section">#</a></h3>
+        <h3 id="signal-detect">KV Event 누락 감지와 복구<a class="anchor" href="#signal-detect" aria-label="Link to this section">#</a></h3>
 
         <p>Message마다 1씩 커지는 순번이 붙습니다.
         그래서 Pod 하나를 구독하는 쪽은 몇 개를 놓쳤는지 셀 수 있습니다.
@@ -597,7 +597,7 @@
         저는 오류 없이 이렇게 되는 Pull Mode 설정 두 가지를 찾았습니다.
         원인과 병합된 수정은 <a href="../open-source/llm-d-router-pull-mode-kv-events.html">Pull Mode를 다룬 글</a>에 있습니다.</p>
 
-        <h2 id="거절">사용 가능한 Pod가 없는 경우의 429 또는 503 응답<a class="anchor" href="#거절" aria-label="Link to this section">#</a></h2>
+        <h2 id="거절">후보 Pod 부재 시 429와 503<a class="anchor" href="#거절" aria-label="Link to this section">#</a></h2>
 
         <p>Filter가 모든 Pod를 후보에서 뺄 수도 있습니다.
         Client는 Status Code를 보고 다음 행동을 정하므로 이때 무엇을 받는지가 중요합니다.
@@ -623,7 +623,7 @@
 
         <p>가득 찬 Pod 앞에 두는 Queue는 <a href="backpressure-flow-control.html">Backpressure와 Flow Control</a>에서 설명합니다.</p>
 
-        <h2 id="분리">2단계 요청 Routing<a class="anchor" href="#분리" aria-label="Link to this section">#</a></h2>
+        <h2 id="분리">Prefill과 Decode의 분리 Routing<a class="anchor" href="#분리" aria-label="Link to this section">#</a></h2>
 
         <p>일부 구성에서는 요청의 <a href="prefill-decode.html">prefill과 decode</a>를 서로 다른 Pod에서 처리합니다.
         이때 Router는 Pod 2개를 고릅니다.
@@ -723,7 +723,7 @@
 <figcaption>2단계 요청 Routing</figcaption>
 </figure>
 
-        <h2 id="오해">점수 0으로 빈 Cache를 판정할 때의 한계<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
+        <h2 id="오해">Prefix 점수 0의 해석 한계<a class="anchor" href="#오해" aria-label="Link to this section">#</a></h2>
 
         <p>Prefix 점수 0을 "이 Pod에는 Cache에 저장된 내용이 없다"는 뜻으로 읽기 쉽습니다.
         점수만으로는 아래 경우를 구분할 수 없습니다.</p>

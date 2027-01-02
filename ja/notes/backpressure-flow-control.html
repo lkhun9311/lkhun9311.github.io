@@ -74,36 +74,36 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#overview" title="概要">概要</a></li>
-            <li><a href="#saturation" title="飽和">飽和</a>
+            <li><a href="#saturation" title="飽和の検出基準">飽和の検出基準</a>
               <ul>
                 <li><a href="#signal" title="飽和の信号">飽和の信号</a></li>
-                <li><a href="#units" title="Request 数と Token 数">Request 数と Token 数</a></li>
+                <li><a href="#units" title="Request 数と Token 数による負荷">Request 数と Token 数による負荷</a></li>
                 <li><a href="#filter" title="Pod ごとの上限">Pod ごとの上限</a></li>
               </ul></li>
-            <li><a href="#choices" title="満杯の Pool への三つの答え">満杯の Pool への三つの答え</a>
+            <li><a href="#choices" title="Pool 飽和時の Request 処理方式">Pool 飽和時の Request 処理方式</a>
               <ul>
-                <li><a href="#forward" title="それでも送る">それでも送る</a></li>
-                <li><a href="#hold" title="Queue で保留する">Queue で保留する</a></li>
-                <li><a href="#reject" title="拒否する">拒否する</a></li>
+                <li><a href="#forward" title="failOpen による Request 転送">failOpen による Request 転送</a></li>
+                <li><a href="#hold" title="Queue での Request 保留">Queue での Request 保留</a></li>
+                <li><a href="#reject" title="failOpen 無効時の Request 拒否">failOpen 無効時の Request 拒否</a></li>
               </ul></li>
             <li><a href="#flow-control" title="Flow Control">Flow Control</a>
               <ul>
-                <li><a href="#queue" title="Pool の前の Queue">Pool の前の Queue</a></li>
-                <li><a href="#order" title="送り出す順序">送り出す順序</a></li>
-                <li><a href="#race" title="送り出されたあとに拒否される Request">送り出されたあとに拒否される Request</a></li>
+                <li><a href="#queue" title="Router の Request 待機 Queue">Router の Request 待機 Queue</a></li>
+                <li><a href="#order" title="待機中の Request の処理順序">待機中の Request の処理順序</a></li>
+                <li><a href="#race" title="Queue から取り出した Request の拒否">Queue から取り出した Request の拒否</a></li>
               </ul></li>
             <li><a href="#backpressure" title="Backpressure">Backpressure</a>
               <ul>
-                <li><a href="#propagate" title="逆向きに伝わる信号">逆向きに伝わる信号</a></li>
-                <li><a href="#retry" title="すぐの再試行">すぐの再試行</a></li>
+                <li><a href="#propagate" title="前段への過負荷の伝達">前段への過負荷の伝達</a></li>
+                <li><a href="#retry" title="拒否直後の Retry">拒否直後の Retry</a></li>
               </ul></li>
             <li><a href="#misconceptions" title="よくある誤解">よくある誤解</a>
               <ul>
-                <li><a href="#queue-fix" title="過負荷の解決策としての Queue">過負荷の解決策としての Queue</a></li>
-                <li><a href="#fewer-429" title="429 の減少と容量の増加">429 の減少と容量の増加</a></li>
-                <li><a href="#latency" title="拒否が増えると下がる遅延">拒否が増えると下がる遅延</a></li>
+                <li><a href="#queue-fix" title="過負荷対策における Queue の限界">過負荷対策における Queue の限界</a></li>
+                <li><a href="#fewer-429" title="HTTP 429 の減少と実際の処理容量">HTTP 429 の減少と実際の処理容量</a></li>
+                <li><a href="#latency" title="Request 拒否率と成功時の遅延">Request 拒否率と成功時の遅延</a></li>
               </ul></li>
-            <li><a href="#used" title="使われている場所">使われている場所</a></li>
+            <li><a href="#used" title="この概念が使われた記事">この概念が使われた記事</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="notes">
@@ -306,7 +306,7 @@
 <figcaption>すべての Pod が満杯の Request の経路</figcaption>
 </figure>
 
-        <h2 id="saturation">飽和<a class="anchor" href="#saturation" aria-label="この節へのLink">#</a></h2>
+        <h2 id="saturation">飽和の検出基準<a class="anchor" href="#saturation" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="signal">飽和の信号</h3>
 
@@ -341,7 +341,7 @@
 
         <p>concurrency-detector は Pool の飽和度をすべての Pod の処理中の負荷をすべての Pod の容量で割った値として計算します(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/framework/plugins/flowcontrol/saturationdetector/concurrency/README.md">concurrency-detector README</a>)。</p>
 
-        <h3 id="units">Request 数と Token 数</h3>
+        <h3 id="units">Request 数と Token 数による負荷</h3>
 
         <p>負荷は Request 数で数えることも Token 数で数えることもできます。
         二つが食い違うことがあります。
@@ -464,9 +464,9 @@
         そのため上限より大きい Request も空いている Pod に行けます。
         それを動かすかどうかは Engine 自身の上限が決めます。</p>
 
-        <h2 id="choices">満杯の Pool への三つの答え<a class="anchor" href="#choices" aria-label="この節へのLink">#</a></h2>
+        <h2 id="choices">Pool 飽和時の Request 処理方式<a class="anchor" href="#choices" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="forward">それでも送る</h3>
+        <h3 id="forward">failOpen による Request 転送</h3>
 
         <p><code>failOpen</code> は既定で true です。
         すると Filter はすべての Pod を外すことになるときに Pod をすべてそのまま返します。
@@ -476,12 +476,12 @@
         この Site の tokens Mode の再現では Request 2,880 件のうち 1,927 件が Pod の負荷を 1,024 Token の上限より上にしたまま出ていきました。
         最大値は推定 Token 4,358 個でした。</p>
 
-        <h3 id="hold">Queue で保留する</h3>
+        <h3 id="hold">Queue での Request 保留</h3>
 
         <p>Flow Control は Pod に空きが出るまで Request を Router の中に置きます。
         次の節がこれを扱います。</p>
 
-        <h3 id="reject">拒否する</h3>
+        <h3 id="reject">failOpen 無効時の Request 拒否</h3>
 
         <p><code>failOpen: false</code> なら Filter は Pod を一つも返さず Request は失敗します。
         Scheduling Profile は設定された Filter と Scorer の組み合わせ一つです。
@@ -492,7 +492,7 @@
 
         <h2 id="flow-control">Flow Control<a class="anchor" href="#flow-control" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="queue">Pool の前の Queue</h3>
+        <h3 id="queue">Router の Request 待機 Queue</h3>
 
         <p>Flow Control は既定で無効で <code>flowControl</code> Feature Gate で有効にします(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#enabling-disabling-and-tuning">Flow Control README</a>)。
         有効なら Pool の飽和を見た Request は Router の中で待ちます。
@@ -512,7 +512,7 @@
           <li><strong>待ち時間。</strong><code>defaultRequestTTL</code> は Pool に Pod がある間に Request が待てる時間を決めます。Band ごとにこの値を変えられます。時間が尽きると Request は 429 で捨てられます。Pool に Pod がない間は別に <code>noEndpointRequestTTL</code> がかかることがあります。そのとき捨てられる Request は 503 を受けます。</li>
         </ul>
 
-        <h3 id="order">送り出す順序</h3>
+        <h3 id="order">待機中の Request の処理順序</h3>
 
         <p>空きが出ると Router は三段階で次の Request を選びます(<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#per-team-qos-classes">Flow Control README</a>)。</p>
 
@@ -524,7 +524,7 @@
 
         <p>順序ごとの代償は <a href="inference-scheduling-fairness.html">推論 Scheduling の公平性</a> が扱います。</p>
 
-        <h3 id="race">送り出されたあとに拒否される Request</h3>
+        <h3 id="race">Queue から取り出した Request の拒否</h3>
 
         <p>Flow Control と Filter はどちらも飽和を判断します。
         読む数は互いに違います。
@@ -724,7 +724,7 @@
 
         <h2 id="backpressure">Backpressure<a class="anchor" href="#backpressure" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="propagate">逆向きに伝わる信号</h3>
+        <h3 id="propagate">前段への過負荷の伝達</h3>
 
         <p>Backpressure は満杯の段が前の段を押し返すことを言います。
         前の段が反応して初めて効果があります。</p>
@@ -741,7 +741,7 @@
         応答に 10 秒かかるのに 5 秒ごとに Polling を始める画面は Request 二つを常に処理中にします。
         この Site のある画面は Prefetch を減らし Modal が開いている間 Polling を止めて直しました。</p>
 
-        <h3 id="retry">すぐの再試行</h3>
+        <h3 id="retry">拒否直後の Retry</h3>
 
         <p>拒否された Request をすぐ Queue に戻すと保留しているように見えます。
         出てくるまでに何も変わっていなければそうではありません。
@@ -753,20 +753,20 @@
 
         <h2 id="misconceptions">よくある誤解<a class="anchor" href="#misconceptions" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="queue-fix">過負荷の解決策としての Queue</h3>
+        <h3 id="queue-fix">過負荷対策における Queue の限界</h3>
 
         <p>Queue は待ちをある場所から別の場所へ移します。
         容量は増やしません。
         Request が終わる速さより速く来続ければ Queue は上限が Request を捨てるまで伸びます。
         負荷が満杯に近づくと待ちがなぜ急に伸びるかは <a href="utilisation-and-queueing.html">利用率と Queueing</a> にあります。</p>
 
-        <h3 id="fewer-429">429 の減少と容量の増加</h3>
+        <h3 id="fewer-429">HTTP 429 の減少と実際の処理容量</h3>
 
         <p>503 を 429 に変えると Message が変わるだけで件数は変わりません。
         同じ Request が今も拒否されます。
         変更の前後で結果を数えるとどちらなのかがわかります。</p>
 
-        <h3 id="latency">拒否が増えると下がる遅延</h3>
+        <h3 id="latency">Request 拒否率と成功時の遅延</h3>
 
         <p>Request をより多く拒否する構成では成功した Request の p99 が低く出ることがあります。
         GPU を奪い合う仕事が減って本当に速くなった部分もありえます。
@@ -774,7 +774,7 @@
         p99 の横に拒否率と成功した Throughput を並べるとどちらの部分かが区別できます。
         <a href="admission-control.html">Admission Control</a> がこうした数の読み方を説明しています。</p>
 
-        <h2 id="used">使われている場所<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
+        <h2 id="used">この概念が使われた記事<a class="anchor" href="#used" aria-label="この節へのLink">#</a></h2>
         <ul>
           <li><a href="../open-source/llm-d-router-saturation-429.html">飽和によって候補がなくなった際に503ではなく429を返すllm-d Router</a>:空の Pool と区別される満杯の Pool。</li>
           <li><a href="../open-source/llm-d-router-flow-control-release-reject-repro.html">kindでScheduler Filterに拒否されたllm-dのFlow Controlの送り出しがrequests Modeで止まりtokensとhybrid Modeで続いた結果</a>:違う数を読む二つの関門。</li>

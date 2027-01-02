@@ -74,34 +74,34 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#overview" title="Overview">Overview</a></li>
-            <li><a href="#saturation" title="Saturation">Saturation</a>
+            <li><a href="#saturation" title="Saturation detection criteria">Saturation detection criteria</a>
               <ul>
                 <li><a href="#signal" title="A saturation signal">A saturation signal</a></li>
-                <li><a href="#units" title="Requests, tokens or both">Requests, tokens or both</a></li>
+                <li><a href="#units" title="Load by request and token counts">Load by request and token counts</a></li>
                 <li><a href="#filter" title="A limit per Pod">A limit per Pod</a></li>
               </ul></li>
-            <li><a href="#choices" title="Three answers to a full pool">Three answers to a full pool</a>
+            <li><a href="#choices" title="Request handling under pool saturation">Request handling under pool saturation</a>
               <ul>
-                <li><a href="#forward" title="Send it anyway">Send it anyway</a></li>
-                <li><a href="#hold" title="Hold it in a queue">Hold it in a queue</a></li>
-                <li><a href="#reject" title="Turn it away">Turn it away</a></li>
+                <li><a href="#forward" title="Request forwarding with failOpen">Request forwarding with failOpen</a></li>
+                <li><a href="#hold" title="Request holding in the queue">Request holding in the queue</a></li>
+                <li><a href="#reject" title="Request rejection with failOpen disabled">Request rejection with failOpen disabled</a></li>
               </ul></li>
             <li><a href="#flow-control" title="Flow control">Flow control</a>
               <ul>
-                <li><a href="#queue" title="A queue in front of the pool">A queue in front of the pool</a></li>
-                <li><a href="#order" title="Release order">Release order</a></li>
-                <li><a href="#race" title="Released and then rejected">Released and then rejected</a></li>
+                <li><a href="#queue" title="Router request queue">Router request queue</a></li>
+                <li><a href="#order" title="Queued request processing order">Queued request processing order</a></li>
+                <li><a href="#race" title="Request rejection after dequeuing">Request rejection after dequeuing</a></li>
               </ul></li>
             <li><a href="#backpressure" title="Backpressure">Backpressure</a>
               <ul>
-                <li><a href="#propagate" title="A signal that travels back">A signal that travels back</a></li>
-                <li><a href="#retry" title="An instant retry">An instant retry</a></li>
+                <li><a href="#propagate" title="Overload propagation to upstream stages">Overload propagation to upstream stages</a></li>
+                <li><a href="#retry" title="Immediate retries after rejection">Immediate retries after rejection</a></li>
               </ul></li>
             <li><a href="#misconceptions" title="Common misconceptions">Common misconceptions</a>
               <ul>
-                <li><a href="#queue-fix" title="A queue as a fix for overload">A queue as a fix for overload</a></li>
-                <li><a href="#fewer-429" title="Fewer 429s as more capacity">Fewer 429s as more capacity</a></li>
-                <li><a href="#latency" title="Lower latency under shedding">Lower latency under shedding</a></li>
+                <li><a href="#queue-fix" title="Queue limitations under overload">Queue limitations under overload</a></li>
+                <li><a href="#fewer-429" title="Fewer HTTP 429s and actual capacity">Fewer HTTP 429s and actual capacity</a></li>
+                <li><a href="#latency" title="Rejection rate and successful request latency">Rejection rate and successful request latency</a></li>
               </ul></li>
             <li><a href="#used" title="Where it is used">Where it is used</a></li>
           </ul>
@@ -303,7 +303,7 @@
 <figcaption>A request path where every Pod is full</figcaption>
 </figure>
 
-        <h2 id="saturation">Saturation<a class="anchor" href="#saturation" aria-label="Link to this section">#</a></h2>
+        <h2 id="saturation">Saturation detection criteria<a class="anchor" href="#saturation" aria-label="Link to this section">#</a></h2>
 
         <h3 id="signal">A saturation signal</h3>
 
@@ -338,7 +338,7 @@
 
         <p>The concurrency detector computes pool saturation as the in-flight load of all Pods divided by the capacity of all Pods (<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/framework/plugins/flowcontrol/saturationdetector/concurrency/README.md">concurrency-detector README</a>).</p>
 
-        <h3 id="units">Requests, tokens or both</h3>
+        <h3 id="units">Load by request and token counts</h3>
 
         <p>Load can be counted in requests or in tokens.
         The two can disagree.
@@ -460,9 +460,9 @@
         So a request larger than the limit can still go to an idle Pod.
         The engine's own limits then decide whether it runs.</p>
 
-        <h2 id="choices">Three answers to a full pool<a class="anchor" href="#choices" aria-label="Link to this section">#</a></h2>
+        <h2 id="choices">Request handling under pool saturation<a class="anchor" href="#choices" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="forward">Send it anyway</h3>
+        <h3 id="forward">Request forwarding with failOpen</h3>
 
         <p><code>failOpen</code> is true by default.
         Then the filter gives back every Pod when it would remove them all.
@@ -472,12 +472,12 @@
         In a tokens-mode reproduction on this site 1,927 of 2,880 requests left their Pod above the 1,024-token limit.
         The peak was 4,358 estimated tokens.</p>
 
-        <h3 id="hold">Hold it in a queue</h3>
+        <h3 id="hold">Request holding in the queue</h3>
 
         <p>Flow control keeps the request in the router until a Pod has room.
         The next section covers it.</p>
 
-        <h3 id="reject">Turn it away</h3>
+        <h3 id="reject">Request rejection with failOpen disabled</h3>
 
         <p>With <code>failOpen: false</code> the filter returns no Pod and the request fails.
         A scheduling profile is one configured set of filters and scorers.
@@ -488,7 +488,7 @@
 
         <h2 id="flow-control">Flow control<a class="anchor" href="#flow-control" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="queue">A queue in front of the pool</h3>
+        <h3 id="queue">Router request queue</h3>
 
         <p>Flow control is off by default and turned on with the <code>flowControl</code> feature gate (<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#enabling-disabling-and-tuning">flow control README</a>).
         When it is on requests that find the pool saturated wait in the router.
@@ -508,7 +508,7 @@
           <li><strong>Wait time.</strong> <code>defaultRequestTTL</code> caps how long a request waits while the pool has Pods. A band can override it. When it runs out the request is dropped with 429. A separate <code>noEndpointRequestTTL</code> can apply while the pool has no Pods. That drop is a 503.</li>
         </ul>
 
-        <h3 id="order">Release order</h3>
+        <h3 id="order">Queued request processing order</h3>
 
         <p>When room appears the router picks the next request in three steps (<a href="https://github.com/llm-d/llm-d-router/blob/bd2e6641a5aa87cf9bdfa0436cfe6d98ce509aaf/pkg/epp/flowcontrol/README.md#per-team-qos-classes">flow control README</a>).</p>
 
@@ -520,7 +520,7 @@
 
         <p><a href="inference-scheduling-fairness.html">Inference scheduling fairness</a> covers what each order costs.</p>
 
-        <h3 id="race">Released and then rejected</h3>
+        <h3 id="race">Request rejection after dequeuing</h3>
 
         <p>Flow control and the filter both judge saturation.
         They read different numbers.
@@ -720,7 +720,7 @@
 
         <h2 id="backpressure">Backpressure<a class="anchor" href="#backpressure" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="propagate">A signal that travels back</h3>
+        <h3 id="propagate">Overload propagation to upstream stages</h3>
 
         <p>Backpressure means the full stage pushes back on the stage before it.
         The push only works if the earlier stage reacts.</p>
@@ -737,7 +737,7 @@
         A screen that starts a poll every five seconds for a response that takes ten keeps two requests in flight at once.
         One screen on this site was fixed by cutting its prefetch and pausing the poll while a dialog was open.</p>
 
-        <h3 id="retry">An instant retry</h3>
+        <h3 id="retry">Immediate retries after rejection</h3>
 
         <p>Putting a rejected request straight back in the queue looks like holding it.
         It is not when nothing has changed by the time it comes out again.
@@ -749,20 +749,20 @@
 
         <h2 id="misconceptions">Common misconceptions<a class="anchor" href="#misconceptions" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="queue-fix">A queue as a fix for overload</h3>
+        <h3 id="queue-fix">Queue limitations under overload</h3>
 
         <p>A queue moves waiting from one place to another.
         It does not add capacity.
         If requests keep arriving faster than they finish the queue grows until a limit drops them.
         <a href="utilisation-and-queueing.html">Utilisation and queueing</a> shows why waits grow quickly near full load.</p>
 
-        <h3 id="fewer-429">Fewer 429s as more capacity</h3>
+        <h3 id="fewer-429">Fewer HTTP 429s and actual capacity</h3>
 
         <p>Changing a 503 into a 429 changes the message and not the count.
         The same requests are still refused.
         Counting outcomes before and after a change tells which one happened.</p>
 
-        <h3 id="latency">Lower latency under shedding</h3>
+        <h3 id="latency">Rejection rate and successful request latency</h3>
 
         <p>A setup that rejects more requests can show a lower p99 over successful requests.
         Part of that can be real when less work competes for the GPU.

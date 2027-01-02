@@ -74,31 +74,31 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#overview" title="Overview">Overview</a></li>
-            <li><a href="#launch" title="Kernel launch cost">Kernel launch cost</a>
+            <li><a href="#launch" title="Kernel launch overhead">Kernel launch overhead</a>
               <ul>
-                <li><a href="#what-launch" title="A kernel launch">A kernel launch</a></li>
-                <li><a href="#decode" title="Why small-batch decode suffers most">Why small-batch decode suffers most</a></li>
+                <li><a href="#what-launch" title="GPU kernel dispatch from the CPU">GPU kernel dispatch from the CPU</a></li>
+                <li><a href="#decode" title="Launch overhead in small batch decoding">Launch overhead in small batch decoding</a></li>
               </ul>
             </li>
             <li><a href="#graphs" title="CUDA graphs">CUDA graphs</a>
               <ul>
-                <li><a href="#stages" title="Capture, instantiate and replay">Capture, instantiate and replay</a></li>
-                <li><a href="#fixed" title="Fixed addresses and shapes">Fixed addresses and shapes</a></li>
-                <li><a href="#breaks" title="What breaks capture">What breaks capture</a></li>
+                <li><a href="#stages" title="CUDA graph creation and execution stages">CUDA graph creation and execution stages</a></li>
+                <li><a href="#fixed" title="Fixed memory addresses and shapes">Fixed memory addresses and shapes</a></li>
+                <li><a href="#breaks" title="Unsupported calls during capture">Unsupported calls during capture</a></li>
                 <li><a href="#piecewise" title="Piecewise graphs">Piecewise graphs</a></li>
               </ul>
             </li>
-            <li><a href="#jit" title="Compilation on first use">Compilation on first use</a>
+            <li><a href="#jit" title="Kernel compilation on first execution">Kernel compilation on first execution</a>
               <ul>
                 <li><a href="#specialize" title="Specialization">Specialization</a></li>
                 <li><a href="#autotune" title="Autotuning">Autotuning</a></li>
-                <li><a href="#key-example" title="A key that changed after startup">A key that changed after startup</a></li>
+                <li><a href="#key-example" title="Compilation key changes after startup">Compilation key changes after startup</a></li>
               </ul>
             </li>
-            <li><a href="#startup" title="Startup against the first burst">Startup against the first burst</a>
+            <li><a href="#startup" title="Compilation impact on startup and initial load">Compilation impact on startup and initial load</a>
               <ul>
                 <li><a href="#precompile" title="Precompilation">Precompilation</a></li>
-                <li><a href="#ready" title="Ready to serve">Ready to serve</a></li>
+                <li><a href="#ready" title="Readiness and compilation completion">Readiness and compilation completion</a></li>
                 <li><a href="#warmup-side" title="Side effects of a long warmup">Side effects of a long warmup</a></li>
               </ul>
             </li>
@@ -127,9 +127,9 @@
 <figcaption>For short kernels that wait on the CPU a graph launch removes the gaps between them</figcaption>
 </figure>
 
-        <h2 id="launch">Kernel launch cost<a class="anchor" href="#launch" aria-label="Link to this section">#</a></h2>
+        <h2 id="launch">Kernel launch overhead<a class="anchor" href="#launch" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="what-launch">A kernel launch<a class="anchor" href="#what-launch" aria-label="Link to this section">#</a></h3>
+        <h3 id="what-launch">GPU kernel dispatch from the CPU<a class="anchor" href="#what-launch" aria-label="Link to this section">#</a></h3>
 
         <p>A launch is a call from the CPU that puts one kernel and its arguments on a GPU stream.
         A stream is a queue of GPU work that runs in order.
@@ -138,7 +138,7 @@
         Then the queue runs empty and the GPU sits idle until the next launch arrives unless another stream has work.
         Running each kernel as soon as Python reaches it like this is called eager execution.</p>
 
-        <h3 id="decode">Why small-batch decode suffers most<a class="anchor" href="#decode" aria-label="Link to this section">#</a></h3>
+        <h3 id="decode">Launch overhead in small batch decoding<a class="anchor" href="#decode" aria-label="Link to this section">#</a></h3>
 
         <p>In decode each request adds one token per step.
         With few requests in the batch the activations have few rows and many kernels finish quickly.
@@ -148,7 +148,7 @@
 
         <h2 id="graphs">CUDA graphs<a class="anchor" href="#graphs" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="stages">Capture, instantiate and replay<a class="anchor" href="#stages" aria-label="Link to this section">#</a></h3>
+        <h3 id="stages">CUDA graph creation and execution stages<a class="anchor" href="#stages" aria-label="Link to this section">#</a></h3>
 
         <p>The CUDA programming guide splits graph work into three stages: definition, instantiation and execution (<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cuda-graphs.html" target="_blank" rel="noopener noreferrer">CUDA Graphs</a>).
         Much of the setup is done once at instantiation so each later launch is cheap.</p>
@@ -184,7 +184,7 @@
 <figcaption>The life of one CUDA graph from startup to every serving step</figcaption>
 </figure>
 
-        <h3 id="fixed">Fixed addresses and shapes<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
+        <h3 id="fixed">Fixed memory addresses and shapes<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
 
         <p>With plain replay a captured kernel reads and writes the same memory addresses every time.
         Only the values at those addresses change.
@@ -211,7 +211,7 @@
         Every captured size costs startup time and memory.
         That is why vLLM caps the default list.</p>
 
-        <h3 id="breaks">What breaks capture<a class="anchor" href="#breaks" aria-label="Link to this section">#</a></h3>
+        <h3 id="breaks">Unsupported calls during capture<a class="anchor" href="#breaks" aria-label="Link to this section">#</a></h3>
 
         <p>The guide says it is invalid to synchronize or query a stream that is being captured.
         Synchronous calls such as <code>cudaMemcpy()</code> to the host are not allowed either.
@@ -230,7 +230,7 @@
         This is a piecewise graph.
         A full graph includes attention and needs only one replay.</p>
 
-        <h2 id="jit">Compilation on first use<a class="anchor" href="#jit" aria-label="Link to this section">#</a></h2>
+        <h2 id="jit">Kernel compilation on first execution<a class="anchor" href="#jit" aria-label="Link to this section">#</a></h2>
 
         <h3 id="specialize">Specialization<a class="anchor" href="#specialize" aria-label="Link to this section">#</a></h3>
 
@@ -271,7 +271,7 @@
 <figcaption>Triton benchmarks the configs once per key and reuses the winner</figcaption>
 </figure>
 
-        <h3 id="key-example">A key that changed after startup<a class="anchor" href="#key-example" aria-label="Link to this section">#</a></h3>
+        <h3 id="key-example">Compilation key changes after startup<a class="anchor" href="#key-example" aria-label="Link to this section">#</a></h3>
 
         <p>I reproduced this in SGLang issue #51628 on one A10G with Nemotron-H-4B.</p>
 
@@ -300,7 +300,7 @@
         Prefill CUDA graph capture had compiled the kernels at startup.
         NemotronH turns that capture off.</p>
 
-        <h2 id="startup">Startup against the first burst<a class="anchor" href="#startup" aria-label="Link to this section">#</a></h2>
+        <h2 id="startup">Compilation impact on startup and initial load<a class="anchor" href="#startup" aria-label="Link to this section">#</a></h2>
 
         <h3 id="precompile">Precompilation<a class="anchor" href="#precompile" aria-label="Link to this section">#</a></h3>
 
@@ -327,7 +327,7 @@
 <figcaption>SGLang PR #51984 on one A10G with chunked prefill 2048: startup grew by 17.3 s and first-burst TTFT p99 fell from 76.3 s to 42.1 s</figcaption>
 </figure>
 
-        <h3 id="ready">Ready to serve<a class="anchor" href="#ready" aria-label="Link to this section">#</a></h3>
+        <h3 id="ready">Readiness and compilation completion<a class="anchor" href="#ready" aria-label="Link to this section">#</a></h3>
 
         <p>A readiness check that passes before compilation ends sends real traffic into the slow path.
         The <a href="warmup.html#ready">warmup</a> note explains the difference between Ready and able to serve.
