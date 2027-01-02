@@ -85,17 +85,41 @@
       <aside class="article-aside" data-aside="writing" data-slug="every-rejection-opened-a-new-connection"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#service">The setup</a></li>
-            <li><a href="#assumed">I thought the connection pool was already verified</a></li>
-            <li><a href="#result">Connections before and after the fix</a></li>
-            <li><a href="#body">A body closed unread does not return its connection to the pool</a></li>
-            <li><a href="#main-path">Rejection is not the exception but this harness's busiest path</a></li>
-            <li><a href="#drain-only">Why <code>drain-only</code> exists</a></li>
-            <li><a href="#comment">I wrote the evidence's scope into the comment</a></li>
-            <li><a href="#same-shape">Four defects found that day had the same shape</a></li>
-            <li><a href="#limits">What this does not claim</a></li>
-            <li><a href="#closing">Closing</a></li>
+          <ul class="toc-tree">
+            <li><a href="#service" title="The setup">The setup</a></li>
+            <li><a href="#assumed" title="I thought the connection pool was already verified">I thought the connection pool was already verified</a>
+              <ul>
+                <li><a href="#evidence-for-the-pool" title="Evidence for the pool effect">Pool effect evidence</a></li>
+                <li><a href="#trace-without-rejections" title="Trace without rejections">Trace without rejections</a></li>
+              </ul></li>
+            <li><a href="#result" title="Connections before and after the fix">Connections before and after the fix</a>
+              <ul>
+                <li><a href="#connections-per-mode" title="Connections per mode">Connections per mode</a></li>
+                <li><a href="#rejection-trace-conditions" title="Measurement conditions">Measurement conditions</a></li>
+                <li><a href="#origin-of-the-mode-names" title="Modes before the fix">Modes before the fix</a></li>
+              </ul></li>
+            <li><a href="#body" title="A body closed unread does not return its connection to the pool">A body closed unread does not return its connection to the pool</a>
+              <ul>
+                <li><a href="#reuse-condition-in-go" title="Reuse condition in Go HTTP transport">Reuse condition in Go</a></li>
+                <li><a href="#drain-of-non-200-bodies" title="Drain of non-200 bodies">Drain of non-200 bodies</a></li>
+                <li><a href="#change-in-send" title="Code change in Send">Code change in Send</a></li>
+                <li><a href="#handshake-in-reported-latency" title="Handshake cost in reported latency">Handshake in latency</a></li>
+              </ul></li>
+            <li><a href="#main-path" title="Rejection is not the exception but this harness's busiest path">Rejection is not the exception but this harness's busiest path</a></li>
+            <li><a href="#drain-only" title="Why drain-only exists">Why <code>drain-only</code> exists</a></li>
+            <li><a href="#comment" title="I wrote the evidence's scope into the comment">I wrote the evidence's scope into the comment</a>
+              <ul>
+                <li><a href="#scope-sentence-in-the-comment" title="Scope sentence in drainForReuse">Scope sentence</a></li>
+                <li><a href="#document-without-the-scope" title="Evidence document without the scope">Document without scope</a></li>
+              </ul></li>
+            <li><a href="#same-shape" title="Four defects found that day had the same shape">Four defects found that day had the same shape</a>
+              <ul>
+                <li><a href="#paths-left-uncovered" title="Paths left uncovered by tests">Uncovered paths</a></li>
+                <li><a href="#output-of-failed-validation" title="Output of a failed validation">Failed validation output</a></li>
+                <li><a href="#watchstream-without-caller" title="watchstream without a caller">Uncalled watchstream</a></li>
+              </ul></li>
+            <li><a href="#limits" title="What this does not claim">What this does not claim</a></li>
+            <li><a href="#closing" title="Closing">Closing</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="troubleshooting">
@@ -133,10 +157,14 @@
         The connection counts in this post were taken with <code>ConnState</code> on the server the harness connects to and not at the guard.</p>
 
         <h2 id="assumed">I thought the connection pool was already verified</h2>
+        <h3 id="evidence-for-the-pool">Evidence for the pool effect</h3>
+
         <p>The comment in the same file as <code>Send</code> stated the pool's effect as a number: counting accepted connections with
         <code>ConnState</code> on the server side gave 431 before the pool and 6 after. It was measured on 8 August on kind with the harness connected directly to a <a href="../notes/stub.html">stub</a> server without the gateway and replaying an 884-request trace in <code>legacy</code> and
         <code>pooled</code> (<code>hack/m5b-gateway-path-evidence.log</code>). The tests were passing too. There was a number, a method
         and green tests. So I read it as verified.</p>
+        <h3 id="trace-without-rejections">Trace without rejections</h3>
+
         <p>I opened the record behind that number and <strong>every arm had zero 429s</strong>. <code>done == total</code>: every request
         sent was completed. <code>431 → 6</code> was measured on a trace with no rejections at all and it had never covered the path
         the review pointed at.</p>
@@ -150,6 +178,8 @@
         The two cells never overlap.</p>
 
         <h2 id="result">Connections before and after the fix</h2>
+        <h3 id="connections-per-mode">Connections per mode</h3>
+
         <p>I measured again with the same method (counting <code>ConnState</code> on the server side) on a trace where all 884 requests are rejected at concurrency 20. The request count matches the <code>431 → 6</code> trace but the commit message records them
         as different traces.</p>
         <table>
@@ -163,6 +193,8 @@
         </table>
         <p>The <code>pooled</code> mode real runs use was opening <strong>one connection per request</strong>. It could not be told apart from <code>legacy</code> with the pool on. It was even higher than the "before" value of 431 on the rejection-free trace.
         It became 22 after changing the code to read and drain the body of non-200 responses. That is a fortyfold difference from before the fix.</p>
+        <h3 id="rejection-trace-conditions">Measurement conditions</h3>
+
         <p>The measurement conditions go alongside.</p>
         <table>
           <caption class="sr-only">Conditions of the rejection-trace measurement</caption>
@@ -175,11 +207,15 @@
           </tbody>
         </table>
         <p>That all 884 were rejections comes from the fix commit <code>d450877</code>: its message and the code comment the same commit added describe this trace as "an 884-rejection trace".</p>
+        <h3 id="origin-of-the-mode-names">Modes before the fix</h3>
+
         <p>The mode names predate this fix. The three modes were created on 8 August in commit <code>651140c</code> and the log that
         measured <code>431 → 6</code> already ran under those three names. Before the fix the only place that drained a body was <code>readStream</code>. That reads 200 responses and non-200 responses were returned undrained. So on a rejection-only
         trace <code>drain-only</code> had no response to drain either and came out at the same 884 as <code>legacy</code>.</p>
 
         <h2 id="body">A body closed unread does not return its connection to the pool</h2>
+        <h3 id="reuse-condition-in-go">Reuse condition in Go HTTP transport</h3>
+
         <p>Go's HTTP transport cannot reuse that connection if <code>Close()</code> is called before a response body has been read to the end. The next request then starts again from the TCP handshake.</p>
 
         <figure class="diagram fig-play fp-trail">
@@ -188,6 +224,8 @@
           <ol class="fp-steps"><li><span>Both rows start with a request.<br>The top row gets a 200 response and the bottom row gets a 429 before the fix.</span></li><li><span>The 200 body is read to the end.<br>The 429 body is not read.</span></li><li><span>Both responses are closed.<br>The 200 connection goes back to the pool and the 429 connection is discarded.</span></li><li><span>The next request reuses the pooled connection.<br>After the 429 the next request starts again from the TCP handshake.</span></li></ol>
           <figcaption>A 200 response and an unread 429 response</figcaption>
         </figure>
+
+        <h3 id="drain-of-non-200-bodies">Drain of non-200 bodies</h3>
 
         <p>The fix makes non-200 responses also read and drain the body to the end before closing.</p>
 
@@ -297,6 +335,8 @@
         })();
         </script>
 
+        <h3 id="change-in-send">Code change in Send</h3>
+
         <p>These are the parts of <code>Send</code> that handle non-200 responses before and after the fix. Both are the code from that
         day's commits with the comments removed from the "after" side. <code>resp.Body.Close()</code> is already deferred earlier in the function in both.</p>
 <pre data-lang="go"><code>// before: d450877^
@@ -324,6 +364,8 @@ if resp.StatusCode != http.StatusOK {
 }
 </code></pre>
         <p><code>drainForReuse</code> reads and discards up to 8KB of the body. Only that one connection gives up on reuse if it does not reach the end within that.</p>
+        <h3 id="handshake-in-reported-latency">Handshake cost in reported latency</h3>
+
         <p>The problem is that this handshake cost arises <strong>on the instrument's side and not the side being measured</strong> and it
         lands inside the latency the harness reports. Even the latency of a request the guard rejected carries the time the instrument
         spent opening a new connection.</p>
@@ -346,15 +388,21 @@ if resp.StatusCode != http.StatusOK {
         record does not say what <code>pooled</code>'s cap was on this trace or how many times it was measured. So I do not attribute the gap between 357 and 22 to the cap item by item.</p>
 
         <h2 id="comment">I wrote the evidence's scope into the comment</h2>
+        <h3 id="scope-sentence-in-the-comment">Scope sentence in drainForReuse</h3>
+
         <p>Correcting the number alone lets the same thing happen again because someone may quote <code>431 → 6</code> next time. So I
         put this sentence into the comment on <code>drainForReuse</code> (commit <code>d450877</code>).</p>
         <blockquote><p><code>Read that trace's scope before quoting those numbers: every arm in it recorded ZERO rejections, so they describe the all-200 path only.</code></p></blockquote>
         <p><code>431 → 6</code> was evidence I had written. I did not re-measure that number itself this time. The problem was reading it
         <strong>as evidence for a different path</strong>.</p>
+        <h3 id="document-without-the-scope">Evidence document without the scope</h3>
+
         <p><code>431 → 6</code> also appears outside the code comment. The evidence document <code>hack/m5b-gateway-path.md</code> committed on 8 August says "431 connections down to 6, a factor of 72". The 15 August fix did not touch that document and it has not changed since. So the only places that state the scope are the code comment and the commit message. The published site
         (<code>lkhun9311.github.io</code>) does not carry this number.</p>
 
         <h2 id="same-shape">Four defects found that day had the same shape</h2>
+        <h3 id="paths-left-uncovered">Paths left uncovered by tests</h3>
+
         <p>Lay the four defects found that day side by side and they reduce to one sentence: <strong>the evidence did not cover the path
         it was meant to measure.</strong></p>
         <table>
@@ -369,10 +417,14 @@ if resp.StatusCode != http.StatusOK {
         </table>
         <p>All four defects had tests and the tests were passing. What was missing was not a test but <strong>the habit of checking
         that the scope a test covers matches the scope it claims</strong>.</p>
+        <h3 id="output-of-failed-validation">Output of a failed validation</h3>
+
         <p>A short note on the third row. Even when the read-back rejected the record <code>reportRun</code> printed the whole result and
         ledger to stdout and then wrote "do not quote the above" to stderr. It was asking the reader to unsee what a shell redirect
         had already captured. I changed it so that a failed validation sends everything to stderr instead of printing and then disowning. On a run that failed validation stdout became 929 bytes with 0 event lines and stderr 2,696 bytes with 13 event
         lines.</p>
+        <h3 id="watchstream-without-caller">watchstream without a caller</h3>
+
         <p>The first row came from earlier work the same day. <code>watchstream.go</code> had code and tests that take a baseline List
         and continue a watch from its resourceVersion but nothing in production code called that function
         (<code>startWatchStream</code>). What actually ran was <code>collector.watch</code>. It starts a watch from "now" with no

@@ -88,18 +88,51 @@
 
       <nav class="article-toc" aria-label="Contents">
         <p class="toc-label">Contents</p>
-        <ul>
-          <li><a href="#the-tail">Tail の状況</a></li>
-          <li><a href="#evidence">Timestamp から得られた 4 つの手がかり</a></li>
-          <li><a href="#cause">原因：期限切れ時に値を削除する Cache</a></li>
-          <li><a href="#fix">修正：Background で Refresh して古い値を保持</a></li>
-          <li><a href="#measurement">測定：修正前後を交互に実行</a></li>
-          <li><a href="#what-not-to-claim">この測定結果からは言えないこと</a></li>
-          <li><a href="#final-change">変更全体の再測定</a></li>
-          <li><a href="#side-findings">その他に判明したこと</a></li>
-          <li><a href="#limits">測定の限界</a></li>
-          <li><a href="#wrapping-up">まとめ</a></li>
-        </ul>
+        <ul class="toc-tree">
+            <li><a href="#the-tail" title="Tail の状況">Tail の状況</a></li>
+            <li><a href="#evidence" title="Timestamp から得られた 4 つの手がかり">Timestamp から得られた 4 つの手がかり</a>
+              <ul>
+                <li><a href="#drifting-60-second-period" title="少しずつ遅れる60秒周期">少しずつ遅れる60秒周期</a></li>
+                <li><a href="#scheduled-job-as-control" title="対照となる固定Schedule">対照となる固定Schedule</a></li>
+                <li><a href="#falling-durations" title="1つの境界で短くなるResponse時間">短くなるResponse時間</a></li>
+                <li><a href="#same-count-at-different-rates" title="Rateが違っても同じ件数">Rateが違っても同じ件数</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因：期限切れ時に値を削除する Cache">原因：期限切れ時に値を削除する Cache</a>
+              <ul>
+                <li><a href="#single-key-for-all-projects" title="全Projectを持つ単一のKey">全Projectを持つ単一のKey</a></li>
+                <li><a href="#wait-after-expiry" title="期限切れ後の待機">期限切れ後の待機</a></li>
+                <li><a href="#policy-of-other-caches" title="他のCacheのPolicy">他のCacheのPolicy</a></li>
+              </ul></li>
+            <li><a href="#fix" title="修正：Background で Refresh して古い値を保持">修正：Background で Refresh して古い値を保持</a>
+              <ul>
+                <li><a href="#old-value-during-reload" title="Refresh中に返す古い値">Refresh中に返す古い値</a></li>
+                <li><a href="#exception-on-failed-reload" title="Refresh失敗時の例外">Refresh失敗時の例外</a></li>
+                <li><a href="#two-regression-tests" title="2つの回帰Test">2つの回帰Test</a></li>
+              </ul></li>
+            <li><a href="#measurement" title="測定：修正前後を交互に実行">測定：修正前後を交互に実行</a>
+              <ul>
+                <li><a href="#order-of-the-runs" title="実行順序とWarm-up">実行順序とWarm-up</a></li>
+                <li><a href="#result-with-50-users" title="50 Userでの結果">50 Userでの結果</a></li>
+                <li><a href="#result-with-one-user" title="1 Userでの結果">1 Userでの結果</a></li>
+              </ul></li>
+            <li><a href="#what-not-to-claim" title="この測定結果からは言えないこと">この測定結果からは言えないこと</a></li>
+            <li><a href="#final-change" title="変更全体の再測定">変更全体の再測定</a>
+              <ul>
+                <li><a href="#scope-of-the-merged-change" title="Mergeされた変更の範囲">Mergeされた変更の範囲</a></li>
+                <li><a href="#project-list-results" title="Project別Volume一覧の結果">Project別Volume一覧の結果</a></li>
+                <li><a href="#limits-of-comparing-runs" title="実行間の比較の限界">実行間の比較の限界</a></li>
+                <li><a href="#staleness-cap" title="60sに定めた鮮度の上限">60sに定めた鮮度の上限</a></li>
+              </ul></li>
+            <li><a href="#side-findings" title="その他に判明したこと">その他に判明したこと</a>
+              <ul>
+                <li><a href="#share-of-caller-run-tasks" title="呼び出し元で実行された割合">呼び出し元で実行された割合</a></li>
+                <li><a href="#two-constructors-in-spring" title="Springの2つのConstructor">Springの2つのConstructor</a></li>
+                <li><a href="#backoff-for-three-caches" title="3つのCacheの再試行待機">3つのCacheの再試行待機</a></li>
+                <li><a href="#causes-of-failed-measurements" title="測定が失敗した原因">測定が失敗した原因</a></li>
+              </ul></li>
+            <li><a href="#limits" title="測定の限界">測定の限界</a></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ</a></li>
+          </ul>
       </nav>
 
       <article class="article-body" data-article-type="performance">
@@ -149,6 +182,8 @@
 
         <h2 id="evidence">Timestamp から得られた 4 つの手がかり<a class="anchor" href="#evidence" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="drifting-60-second-period">少しずつ遅れる60秒周期</h3>
+
         <p><strong>周期。</strong>
         300ms を超えるResponseは 60.69 秒ごとに集中して発生しました。
         各分の開始時点からその集中が発生するまでの時間は毎分平均 0.69 秒ずつ遅くなり 30.89 秒から 31.81 秒を経て 37.10 秒に達しました。
@@ -159,12 +194,16 @@
         これは発生時刻のずれに対する私の解釈です。
         Cache 内部を Trace して確認してはいません。</p>
 
+        <h3 id="scheduled-job-as-control">対照となる固定Schedule</h3>
+
         <p><strong>対照となる処理。</strong>
         同じ Server では Infrastructure Loader が 60 秒間隔の固定 Schedule で実行されています。
         各分の開始時点から 28.058 秒、28.022 秒、27.904 秒の時点で実行されました。
         発生時刻はずれていませんでした。
         Spike の発生時刻はずれていましたが定期 Job の実行時刻はずれていませんでした。
         したがって定期 Job がこの周期を決めていたわけではありません。</p>
+
+        <h3 id="falling-durations">1つの境界で短くなるResponse時間</h3>
 
         <p><strong>Response時間の傾向。</strong>
         ある境界で 8 件の遅いResponseが 0.26 秒以内に到着しました。
@@ -181,6 +220,8 @@
         </div>
         <figcaption>1 つの期限切れ境界における 8 件の遅いResponse</figcaption>
         </figure>
+
+        <h3 id="same-count-at-different-rates">Rateが違っても同じ件数</h3>
 
         <p><strong>件数。</strong>
         1 Userで Think Time なしの 120 秒間の実行では 60 秒間隔の境界を 2 回通過します。
@@ -200,6 +241,8 @@
 
         <h2 id="cause">原因：期限切れ時に値を削除する Cache<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="single-key-for-all-projects">全Projectを持つ単一のKey</h3>
+
         <p>各 Volume の行を生成する際に Project ID から Project 名を取得します。
         その取得には Project 一覧全体を 1 つの Map として単一の Key に保持する Cache を使用します。
         すべてのRequestにおけるすべての Volume の行が同じ Key を参照します。
@@ -210,6 +253,8 @@
 // 次のRequestはProject一覧全体の読み込みを待ちます。
 .expireAfterWrite(60, TimeUnit.SECONDS)</code></pre>
 
+        <h3 id="wait-after-expiry">期限切れ後の待機</h3>
+
         <p><code>expireAfterWrite</code> では 60 秒が経過すると Entry が消失します。
         次のRequestは値を取得できず Project 一覧全体を取得するために Identity Service を呼び出します。
         Caffeine は Key ごとにその Load を 1 回実行します。
@@ -217,11 +262,15 @@
         設定の上にあったCommentには同時Requestがあっても Loader は 1 回だけ実行されるという前半の内容しか書かれていませんでした。
         その間に他のすべてのRequestが待機することは書かれていませんでした。</p>
 
+        <h3 id="policy-of-other-caches">他のCacheのPolicy</h3>
+
         <p>同じ Codebase 内の他の Cache ではすでに異なる Policy を使用していました。
         Volume Cache と Image Cache は Background で Refresh していました。
         この Cache だけが例外でした。</p>
 
         <h2 id="fix">修正：Background で Refresh して古い値を保持<a class="anchor" href="#fix" aria-label="この節へのLink">#</a></h2>
+
+<h3 id="old-value-during-reload">Refresh中に返す古い値</h3>
 
 <pre data-lang="java"><code>// 60秒を過ぎるとRequestは古い値をすぐ受け取り更新は Background で実行されます。
 .refreshAfterWrite(Duration.ofSeconds(60))
@@ -255,6 +304,8 @@
         そのため通常は Refresh 境界での処理負荷は小さくなります。
         Pool が Task を拒否するとRequest Thread が Load 全体を負担します。</p>
 
+        <h3 id="exception-on-failed-reload">Refresh失敗時の例外</h3>
+
         <p><code>reload</code> が失敗したときの挙動は Policy と同じくらい重要です。
         <code>loadProjectNames</code> は Identity Service の呼び出しに失敗すると <code>null</code> を返します。
         <code>reload</code> がその <code>null</code> をそのまま返すと Caffeine は Entry を削除し次のRequestで再び Load 全体が必要になります。
@@ -264,6 +315,8 @@
         Merge された実装では例外を送出します。
         Caffeine は以前の値とその書き込み時刻を保持し許容経過時間の上限は最後に実際に成功した時点から計算されます。</p>
 
+        <h3 id="two-regression-tests">2つの回帰Test</h3>
+
         <p><a href="../notes/regression-test.html">回帰Test</a>を 2 つ追加しました。
         1 つは Refresh 間隔を過ぎたRequestが待機せずに古い値を取得することを確認します。
         もう 1 つは Refresh に失敗しても古い値が保持されることを確認します。
@@ -272,11 +325,15 @@
 
         <h2 id="measurement">測定：修正前後を交互に実行<a class="anchor" href="#measurement" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="order-of-the-runs">実行順序とWarm-up</h3>
+
         <p>修正前の実行をすべて測定してから修正後の実行をすべて測定すると 2 種類の変化が混在します。
         Build だけでなく Process の稼働時間と実行順序も変わります。
         そこで修正前、修正後、修正前、修正後の順に交互に実行しました。
         各実行では Backend を再起動して 30 秒待機した後に 1 Userで 30 秒間 <a href="../notes/warmup.html">Warm-up</a> しました。
         以下の Percentile は修正前後それぞれ 3 回の実行のSampleをまとめて算出したものです。</p>
+
+        <h3 id="result-with-50-users">50 Userでの結果</h3>
 
         <div class="table-scroll">
         <p class="table-scroll-hint">横にScrollすると残りが見えます</p>
@@ -309,6 +366,8 @@
 
         <p>図3は 50 Userでの実行ごとの P99 です。
         修正前は 22ms から 214ms まででしたが修正後は 10ms から 14ms まででした。</p>
+<h3 id="result-with-one-user">1 Userでの結果</h3>
+
 <p>1 Userで Think Time なしの条件では修正前の実行で 300ms を超えるResponseが毎回 2 件ありました。
         修正後の 3 回の実行すべてでそのようなResponseはなく最大Response時間は 19ms または 20ms でした。</p>
 
@@ -340,10 +399,14 @@
 
         <h2 id="final-change">変更全体の再測定<a class="anchor" href="#final-change" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="scope-of-the-merged-change">Mergeされた変更の範囲</h3>
+
         <p>Merge された変更は 1 つの Policy を切り替えただけではありません。
         他の一覧 Cache の有効期限 Policy も見直しました。
         Cache された Volume 一覧の許容経過時間に上限を設けて Server 間で Cache の無効化を Broadcast するようにしました。
         無効化の Broadcast は Local Profile で無効にしており測定対象には含まれていません。</p>
+
+        <h3 id="project-list-results">Project別Volume一覧の結果</h3>
 
         <p>2 回目の測定は 1 週間後に別の実行群として行いました。
         1 Userが一覧ごとに 180 秒間連続してRequestを送信しました。
@@ -371,6 +434,8 @@
         修正後の 2 回の実行ではいずれも 30 秒周期のPatternは現れませんでした。
         修正後の 2 回目の実行では最大Response時間は 85.3ms で 300ms を超えるResponseはありませんでした。</p>
 
+        <h3 id="limits-of-comparing-runs">実行間の比較の限界</h3>
+
         <p>同じ修正後 Build でも 1 回の実行では中央値が 14.7ms で次の実行では 7.8ms でした。
         したがってここでは異なる実行の中央値と P99 を直接比較できません。
         最小値と中央値が一致する実行だけを比較しました。
@@ -379,9 +444,13 @@
         1 回の再実行だけでは Regression がないことは証明できません。
         ただし最初の数値は変更だけに起因するものとは判断できないことが示されました。</p>
 
+        <h3 id="staleness-cap">60sに定めた鮮度の上限</h3>
+
         <details class="cf-panel cf-panel--decision" aria-label="決定"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">Volume 一覧の値の古さをどこまで許容するか</span></summary><dl><dt>採用した設定</dt><dd><ul><li>Volume 一覧 Cache の許容経過時間の上限 60s</li></ul></dd><dt>測定結果</dt><dd><ul><li>70s の Idle 後の最初のRequest<ul><li>中央値 1,122ms</li></ul></li><li>30s の Idle 後の最初のRequest<ul><li>32.6〜39.3ms</li></ul></li></ul></dd><dt>Trade-off</dt><dd><ul><li>上限を短くする場合<ul><li>1.1s の Reload がより頻繁に発生する</li></ul></li><li>上限を長くする場合<ul><li>削除済みの Volume が利用可能と表示される時間が長くなる</li></ul></li></ul></dd></dl></details>
 
         <h2 id="side-findings">その他に判明したこと<a class="anchor" href="#side-findings" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="share-of-caller-run-tasks">呼び出し元で実行された割合</h3>
 
         <p><strong>件数だけでは適切に判断できなかった Pool Metric。</strong>
         共有 Executor は <code>SynchronousQueue</code> を介して Task を引き渡し拒否された Task を Caller で実行します。
@@ -389,6 +458,8 @@
         Caller-run Task の件数だけでは Pool が飽和しているとは言えませんでした。
         現在の Metric では Caller で実行された Task の割合に基づいて飽和を判定します。
         閾値は 0.30 です。</p>
+
+        <h3 id="two-constructors-in-spring">Springの2つのConstructor</h3>
 
         <p><strong>単体Testで検出できなかった起動失敗。</strong>
         Resolver に 2 つ目の Constructor を追加しました。
@@ -398,6 +469,8 @@
         Testは Constructor を直接呼び出すため Spring による Constructor の選択処理を経由しません。
         意図した Constructor に <code>@Autowired</code> を付けることで修正しました。</p>
 
+        <h3 id="backoff-for-three-caches">3つのCacheの再試行待機</h3>
+
         <p><strong>採用しなかったReviewの提案。</strong>
         Reviewではさらに 3 つの Cache を共通の Refresh 対応 Cache Class へ移すよう提案されました。
         その Class は Load が失敗した場合に <code>null</code> を返します。
@@ -405,6 +478,8 @@
         Cache を移していれば同じ Merge Request 内でその問題を再発させることになっていました。
         3 つの Cache に必要だったのは失敗後の <a href="../notes/retry-backoff.html">Backoff</a> です。
         そこで Load 失敗後の再試行前に待機する小さな Loader Wrapper を追加し Cache の配置は変更しませんでした。</p>
+
+        <h3 id="causes-of-failed-measurements">測定が失敗した原因</h3>
 
         <p><strong>4 つの異なる理由で失敗した測定。</strong>
         Volume 画面を開いたままの Browser が <a href="../notes/polling-webhook-sse.html">Polling</a> を続けていたため Idle Testで Idle 状態になっていませんでした。

@@ -82,14 +82,33 @@
       <aside class="article-aside" data-aside="writing" data-slug="gpu-quota-control-plane"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#where-the-budget-is-enforced">Budget declaration and enforcement points</a></li>
-<li><a href="#the-knob-that-has-two-answers">The reclaimWithinCohort trade-off</a></li>
-<li><a href="#the-correction">Same-day correction</a></li>
-<li><a href="#the-same-question-on-hardware">Device-observed rerun on A10G</a></li>
-<li><a href="#what-this-does-not-claim">Limits of these results</a></li>
-<li><a href="#wrapping-up">Wrapping up</a></li>
-</ul>
+          <ul class="toc-tree">
+            <li><a href="#where-the-budget-is-enforced" title="Budget declaration and enforcement points">Budget declaration and enforcement points</a>
+              <ul>
+                <li><a href="#one-gpu-ledger-for-each-mode" title="One GPU ledger for each mode">GPU ledger for each mode</a></li>
+                <li><a href="#later-changes-to-the-ownership-rule" title="Later changes to quota ownership">Later ownership changes</a></li>
+                <li><a href="#request-rate-limit-at-the-gateway" title="Request rate limit at the gateway">Gateway rate limit</a></li>
+                <li><a href="#gpu-count-and-request-rate-paths" title="GPU count and request rate paths">Count and rate paths</a></li>
+              </ul></li>
+            <li><a href="#the-knob-that-has-two-answers" title="The reclaimWithinCohort trade-off">The reclaimWithinCohort trade-off</a>
+              <ul>
+                <li><a href="#test-queues-and-run-conditions" title="Test queues and run conditions">Test conditions</a></li>
+                <li><a href="#first-latency-and-waste-figures" title="First latency and waste figures">First figures</a></li>
+              </ul></li>
+            <li><a href="#the-correction" title="Same-day correction">Same-day correction</a>
+              <ul>
+                <li><a href="#sigterm-ignored-by-sleep" title="SIGTERM ignored by sleep">Ignored SIGTERM</a></li>
+                <li><a href="#events-in-the-reproduced-run" title="Events in the reproduced run">Reproduced run</a></li>
+                <li><a href="#published-correction-and-new-rules" title="Published correction and new acceptance rules">Correction and new rules</a></li>
+              </ul></li>
+            <li><a href="#the-same-question-on-hardware" title="Device-observed rerun on A10G">Device-observed rerun on A10G</a>
+              <ul>
+                <li><a href="#owner-wait-on-four-a10gs" title="Owner wait on four A10Gs">Owner wait</a></li>
+                <li><a href="#reserved-and-observed-gpu-time" title="Reserved and observed GPU time">Reserved and used time</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="Limits of these results">Limits of these results</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
+          </ul>
         </nav>
 
       <article class="article-body" data-article-type="design">
@@ -102,6 +121,8 @@
         The same scope also matches the existing <code>NodeHealth</code> object.
         This article records one decision and its checks: the Kueue ClusterQueue is the only GPU ledger in training mode. Kueue reclaim was measured first on kind with a fake <a href="../notes/device-plugin-dra.html">device plugin</a> and then on four A10Gs.
         The owner wait gap between the SIGTERM-ignoring and honouring arms was 29.0s on kind and 28.8s on four A10Gs.</p>
+
+        <h3 id="one-gpu-ledger-for-each-mode">One GPU ledger for each mode</h3>
 
         <p>The harder question was where that one number is enforced.
         A namespace <code>ResourceQuota</code> was the first answer and it remains the answer when training quota is off.
@@ -129,6 +150,8 @@
 
         <details class="cf-panel cf-panel--decision" aria-label="Decision"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">Who counts training GPUs</span></summary><dl><dt>Chosen</dt><dd><ul><li>Kueue ClusterQueue as the only GPU ledger in training mode</li></ul></dd><dt>Why</dt><dd><ul><li>Kueue already owns the training admission decision</li><li>No double counting of the same GPU requests by two mechanisms</li></ul></dd><dt>Rejected</dt><dd><ul><li>A namespace <code>ResourceQuota</code> that also counts training GPUs</li></ul></dd><dt>Why rejected</dt><dd><ul><li>Possible refusal of a Pod that Kueue had admitted</li></ul></dd><dt>Kept as an option</dt><dd><ul><li>A coarse namespace ceiling on purpose<ul><li>Documented invariant <code>Kueue quota ≤ ceiling</code></li></ul></li></ul></dd></dl></details>
 
+        <h3 id="later-changes-to-the-ownership-rule">Later changes to quota ownership</h3>
+
         <p>Two later changes reinforced this quota ownership rule.
         On 2026-08-19 serving workloads were put on the quota path so that the admission guard could be turned on.
         In training mode their GPUs are charged to the same ClusterQueue.
@@ -136,10 +159,14 @@
         <span class="em-hot hl-key">Flipping it in place moved the ceiling between ledgers in one reconcile</span> and left running GPU <a href="../notes/pod-node-namespace.html">Pods</a> counted by neither.
         A mode change is now delete then drain then recreate.</p>
 
+        <h3 id="request-rate-limit-at-the-gateway">Request rate limit at the gateway</h3>
+
         <p>The gateway token bucket limits request rate and not GPU count.
         Each tenant's limit is set by <code>requestsPerMinute</code> and <code>burst</code> in its policy and the gateway returns 429 when the bucket has no token left.
         The gateway reached EKS on 2026-09-25 through the <a href="../notes/gitops.html">GitOps</a> path.
         That deployment reached authentication and the key store and served no model.</p>
+
+        <h3 id="gpu-count-and-request-rate-paths">GPU count and request rate paths</h3>
 
         <figure class="diagram fig-play fp-trail">
           <svg viewBox="-2 -2 788 578" role="img" aria-labelledby="gq1-t gq1-d" class="figure-svg"><title id="gq1-t">One GPU budget, one ledger chosen by trainingQuota, and a separate request-rate limit</title><desc id="gq1-d">A cluster-scoped GPUQuotaPolicy sits on the left. Its immutable trainingQuota field selects exactly one GPU ledger. With false the ledger is a namespace ResourceQuota on requests.nvidia.com/gpu and a Pod create request over the ceiling is Forbidden. With true the ledger is a Kueue ClusterQueue reached through a LocalQueue. The ResourceQuota is deleted. A training or serving Workload stays Queued when no quota is available. Separately the rateLimit field with requestsPerMinute and burst sets a token bucket per tenant at the Gateway. A request check there does not count GPUs and returns HTTP 429 when no token is left.</desc><defs><marker id="gq1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="gq1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="gq1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0313f"/></marker><marker id="gq1-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="gq1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#ef99ad"/></marker><marker id="gq1-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d42d76"/></marker><marker id="gq1-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f9d55"/></marker><symbol id="gq1-r-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M7.5 2.021V1h1v1.021a5.97 5.97 0 0 1 3.374 1.397l.722-.721.707.707-.721.722A5.97 5.97 0 0 1 13.979 7.5H15v1h-1.021a5.97 5.97 0 0 1-1.397 3.374l.721.722-.707.707-.722-.721A5.97 5.97 0 0 1 8.5 13.979V15h-1v-1.021a5.97 5.97 0 0 1-3.374-1.397l-.722.721-.707-.707.721-.722A5.97 5.97 0 0 1 2.021 8.5H1v-1h1.021a5.97 5.97 0 0 1 1.397-3.374l-.721-.722.707-.707.722.721A5.97 5.97 0 0 1 7.5 2.021m1 4.042q.276.072.516.214l2.148-2.148A4.97 4.97 0 0 0 8.5 3.025Zm2.664 5.809L9.016 9.723a2 2 0 0 1-.516.214v3.038a4.97 4.97 0 0 0 2.664-1.103m.708-7.036L9.723 6.984q.142.24.214.516h3.038a4.97 4.97 0 0 0-1.103-2.664M3.025 7.5h3.038q.072-.276.214-.516L4.129 4.836A4.97 4.97 0 0 0 3.025 7.5M7.5 3.025a4.97 4.97 0 0 0-2.664 1.104l2.148 2.148q.24-.142.516-.214Zm0 9.95V9.937a2 2 0 0 1-.516-.214l-2.148 2.149A4.97 4.97 0 0 0 7.5 12.975M12.975 8.5H9.937q-.072.276-.214.516l2.149 2.148A4.97 4.97 0 0 0 12.975 8.5m-8.846 2.664 2.148-2.148a2 2 0 0 1-.214-.516H3.025a4.97 4.97 0 0 0 1.104 2.664M8 7a1 1 0 0 0-.707.293A1 1 0 0 0 7 8c0 .276.111.526.293.707A1 1 0 0 0 8 9a1 1 0 0 0 .707-.293A1 1 0 0 0 9 8a1 1 0 0 0-.293-.707A1 1 0 0 0 8 7"/></symbol><symbol id="gq1-r-i1" viewBox="0 0 18.035334 17.500378">
@@ -497,6 +524,8 @@
         With <code>Never</code> Kueue does not <a href="../notes/preemption.html">preempt</a> a borrower through this reclaim policy.
         With <code>Any</code> Kueue may preempt the borrower to take the units back.</p>
 
+        <h3 id="test-queues-and-run-conditions">Test queues and run conditions</h3>
+
         <p>My controller forces <code>Any</code> on every queue it owns.
         So I did not test the setting through my own policy object.
         The lab created its own ClusterQueues and LocalQueues for each run and still submitted through the real path from <code>MLTrainingJob</code> to the Job to the <a href="../notes/kueue-workload-lifecycle.html">Kueue Workload</a>.
@@ -506,6 +535,8 @@
         A watch-based ledger correlated events through the controller UID chain.</p>
 
         <details class="cf-panel cf-panel--note" aria-label="Measurement"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 13.5a5 5 0 0 1 10 0" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 13.5l2.4-3.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">Test setup</span></summary><dl><dt>Reclaim runs</dt><dd><ul><li>kind cluster with 3 nodes</li><li>Kueue v0.18.3</li><li>Fake device plugin advertising <code>nvidia.com/gpu</code></li><li>Watch-based ledger correlated through the controller UID chain</li></ul></dd><dt>Device-observed runs</dt><dd><ul><li>g5.12xlarge Spot instance with 4 A10Gs</li><li>DCGM exporter naming the Pod UID on each card</li><li>8 interleaved runs with 4 per arm</li><li>Acceptance by <code>-require-device</code></li><li>Follow-up of 6 runs with 3 per arm for D-full and D-quarter</li></ul></dd><dt>Comparisons</dt><dd><ul><li><code>Never</code> against <code>Any</code> on the same ledger</li><li>SIGTERM-ignoring arm against SIGTERM-honouring arm</li></ul></dd></dl></details>
+
+        <h3 id="first-latency-and-waste-figures">First latency and waste figures</h3>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">scroll sideways for the rest</p>
@@ -533,6 +564,8 @@
         A third round of adversarial review doubted the mechanism.
         I reproduced the run with the ledger saved and then ran a control test.</p>
 
+        <h3 id="sigterm-ignored-by-sleep">SIGTERM ignored by sleep</h3>
+
         <p>The borrower's container ran <code>sh -c "sleep N"</code>.
         A shell given a single command usually replaces itself with that command.
         I therefore took <code>sleep</code> to be PID 1.
@@ -552,6 +585,8 @@
         </table>
         </div>
         </div>
+
+        <h3 id="events-in-the-reproduced-run">Events in the reproduced run</h3>
 
         <p>The reproduced run recorded the following events.
         The borrower was marked <code>Preempted</code> at 34.076s and <span class="em-hot hl-bad">finished on its own at 42.638s with exit 0</span>.
@@ -584,6 +619,8 @@
         The borrower completed successfully and its suspended Job did not credit the completion so the work ran again.
         My ledger had recorded the borrower's stop reason as <code>Succeeded</code> and no rule read that field.</p>
 
+        <h3 id="published-correction-and-new-rules">Published correction and new acceptance rules</h3>
+
         <details class="cf-panel cf-panel--decision" aria-label="Decision"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">What to do with the published result</span></summary><dl><dt>Chosen</dt><dd><ul><li>A correction section added to the published document on the same day</li></ul></dd><dt>Why</dt><dd><ul><li>The original reading was wrong about the mechanism</li><li>The correction itself shows which part held</li></ul></dd><dt>Rejected</dt><dd><ul><li>A silent edit of the original</li></ul></dd></dl></details>
 
         <p>I changed the acceptance criteria so that a run without a preserved ledger could not support a verdict.
@@ -603,6 +640,8 @@
         Twelve kind records carried it.
         It was the largest caveat on the largest body of work in the repository.
         That is why I rented hardware for a question that looked like a scheduling question.</p>
+
+        <h3 id="owner-wait-on-four-a10gs">Owner wait on four A10Gs</h3>
 
         <p>On 2026-09-06 a g5.12xlarge <a href="../notes/spot-instance.html">Spot instance</a> with four A10Gs ran eight interleaved runs with four runs per arm.
         <span class="em-hot hl-good">All eight passed <code>-require-device</code></span>.
@@ -632,6 +671,8 @@
         A fake device plugin exposes those resources without physical GPUs.
         So the tested admission, placement and preemption behaviour can be studied on kind without renting hardware.
         Behaviour after placement needs separate validation.</p>
+
+        <h3 id="reserved-and-observed-gpu-time">Reserved and observed GPU time</h3>
 
         <p>The same day a follow-up separated reservation from use directly.
         Two arms reserved the card for nearly the same time and ran a workload at full duty (D-full) and at a quarter of that duty (D-quarter).

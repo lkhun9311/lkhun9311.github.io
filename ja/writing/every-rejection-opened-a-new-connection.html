@@ -85,17 +85,41 @@
       <aside class="article-aside" data-aside="writing" data-slug="every-rejection-opened-a-new-connection"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#構成">どんな構成ですか</a></li>
-            <li><a href="#思い込み">最初は Connection Pool がすでに検証済みだと思っていました</a></li>
-            <li><a href="#結論">修正前後のConnection数</a></li>
-            <li><a href="#body">Body を読まずに閉じると Connection は Pool に戻りません</a></li>
-            <li><a href="#本経路">拒否は例外ではなくこの Harness が最も多く通る経路です</a></li>
-            <li><a href="#drain-only"><code>drain-only</code> が別にある理由</a></li>
-            <li><a href="#コメント">Commentに証拠の範囲を書きました</a></li>
-            <li><a href="#同じ形">同じ日に出た欠陥4件が同じ形でした</a></li>
-            <li><a href="#主張しないこと">この記事が主張しないこと</a></li>
-            <li><a href="#おわりに">おわりに</a></li>
+          <ul class="toc-tree">
+            <li><a href="#構成" title="どんな構成ですか">どんな構成ですか</a></li>
+            <li><a href="#思い込み" title="最初は Connection Pool がすでに検証済みだと思っていました">最初は Connection Pool がすでに検証済みだと思っていました</a>
+              <ul>
+                <li><a href="#evidence-for-the-pool" title="Poolの効果の根拠">Poolの効果の根拠</a></li>
+                <li><a href="#trace-without-rejections" title="拒否のないTrace">拒否のないTrace</a></li>
+              </ul></li>
+            <li><a href="#結論" title="修正前後のConnection数">修正前後のConnection数</a>
+              <ul>
+                <li><a href="#connections-per-mode" title="Mode別のConnection数">Mode別のConnection数</a></li>
+                <li><a href="#rejection-trace-conditions" title="測定条件">測定条件</a></li>
+                <li><a href="#origin-of-the-mode-names" title="修正前の3つのMode">修正前の3つのMode</a></li>
+              </ul></li>
+            <li><a href="#body" title="Body を読まずに閉じると Connection は Pool に戻りません">Body を読まずに閉じると Connection は Pool に戻りません</a>
+              <ul>
+                <li><a href="#reuse-condition-in-go" title="Go HTTP Transportの再利用条件">Connectionの再利用条件</a></li>
+                <li><a href="#drain-of-non-200-bodies" title="200以外の応答のBodyの読み切り">Bodyを読み切る修正</a></li>
+                <li><a href="#change-in-send" title="SendのCode変更">SendのCode変更</a></li>
+                <li><a href="#handshake-in-reported-latency" title="報告する遅延に入るHandshakeのCost">遅延に入る測定側のCost</a></li>
+              </ul></li>
+            <li><a href="#本経路" title="拒否は例外ではなくこの Harness が最も多く通る経路です">拒否は例外ではなくこの Harness が最も多く通る経路です</a></li>
+            <li><a href="#drain-only" title="drain-only が別にある理由"><code>drain-only</code> が別にある理由</a></li>
+            <li><a href="#コメント" title="Commentに証拠の範囲を書きました">Commentに証拠の範囲を書きました</a>
+              <ul>
+                <li><a href="#scope-sentence-in-the-comment" title="drainForReuseに書いた範囲">drainForReuseに書いた範囲</a></li>
+                <li><a href="#document-without-the-scope" title="範囲が書かれていない証拠文書">範囲が書かれていない証拠文書</a></li>
+              </ul></li>
+            <li><a href="#同じ形" title="同じ日に出た欠陥4件が同じ形でした">同じ日に出た欠陥4件が同じ形でした</a>
+              <ul>
+                <li><a href="#paths-left-uncovered" title="Testが覆わなかった経路">Testが覆わなかった経路</a></li>
+                <li><a href="#output-of-failed-validation" title="検証に失敗したRunの出力">検証に失敗したRunの出力</a></li>
+                <li><a href="#watchstream-without-caller" title="呼び出されなかったwatchstream">呼び出しのないwatchstream</a></li>
+              </ul></li>
+            <li><a href="#主張しないこと" title="この記事が主張しないこと">この記事が主張しないこと</a></li>
+            <li><a href="#おわりに" title="おわりに">おわりに</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="troubleshooting">
@@ -136,11 +160,15 @@
         この記事の Connection 数はGuardではなく Harness がつながったServer側で <code>ConnState</code> を使って数えました。</p>
 
         <h2 id="思い込み">最初は Connection Pool がすでに検証済みだと思っていました</h2>
+        <h3 id="evidence-for-the-pool">Poolの効果の根拠</h3>
+
         <p><code>Send</code> と同じFileのCommentは Pool の効果を数字で語っていました。Server側で <code>ConnState</code> を使って
         受け付けた Connection を数えると Pool を入れる前が431本で入れた後が6本だったという記録です。8月8日に kind で Harness を
         Gateway なしで <a href="../notes/stub.html">Stub</a> Serverに直接つないで要求884件のTraceを <code>legacy</code> と <code>pooled</code> で再生して測った値です
         (<code>hack/m5b-gateway-path-evidence.log</code>)。Testも通っていました。数字も方法もあってTestが緑だったので
         検証済みだと読みました。</p>
+        <h3 id="trace-without-rejections">拒否のないTrace</h3>
+
         <p>その数字を出した記録を開いてみると<strong>すべての Arm で 429 が0件</strong>でした。<code>done == total</code> です。つまり送った要求が
         すべて完了していました。<code>431 → 6</code> は拒否が一度もないTraceで測った値です。Reviewが指摘した経路を覆ったことは
         ありませんでした。</p>
@@ -155,6 +183,8 @@
         2つの欄は一度も重なっていません。</p>
 
         <h2 id="結論">修正前後のConnection数</h2>
+        <h3 id="connections-per-mode">Mode別のConnection数</h3>
+
         <p>同じ方法(Server側の <code>ConnState</code> による計数)で要求884件がすべて拒否されるTraceを同時実行数20で測り直しました。
         要求数は <code>431 → 6</code> のTraceと同じです。ただしCommit Messageは2つを別のTraceとして記しています。</p>
         <table>
@@ -169,6 +199,8 @@
         <p>実際のRunが使う <code>pooled</code> Modeが<strong>要求1件ごとに Connection を1本</strong>開いていました。Pool を有効にしていても
         <code>legacy</code> と区別がつきませんでした。拒否のないTraceの「直す前」の値431よりも多かったのです。200 以外の応答の
         Body を読み切るように直すと22本になりました。直す前との差は40倍です。</p>
+        <h3 id="rejection-trace-conditions">測定条件</h3>
+
         <p>測定条件もあわせて書きます。</p>
         <table>
           <caption class="sr-only">拒否Traceの測定条件</caption>
@@ -182,12 +214,16 @@
         </table>
         <p>884件がすべて拒否応答だったという根拠は修正Commit <code>d450877</code> のMessageです。
         同じCommitが入れたCode CommentもこのTraceを「an 884-rejection trace」と書いています。</p>
+        <h3 id="origin-of-the-mode-names">修正前の3つのMode</h3>
+
         <p>Mode名はこの修正より前からありました。3つのModeは8月8日のCommit <code>651140c</code> で生まれました。<code>431 → 6</code> を
         測ったLogもすでに3つの名前で回っていました。修正前のCodeで Body を読み切る場所は 200 応答を読む <code>readStream</code>
         だけでした。200 以外の応答は読み切らずに返していました。そのため拒否だけが出るTraceでは <code>drain-only</code> も読み切る応答が
         なく <code>legacy</code> と同じ884になりました。</p>
 
         <h2 id="body">Body を読まずに閉じると Connection は Pool に戻りません</h2>
+        <h3 id="reuse-condition-in-go">Go HTTP Transportの再利用条件</h3>
+
         <p>Go の HTTP Transport は応答の Body を最後まで読まないまま <code>Close()</code> が呼ばれるとその Connection を再利用
         できません。すると次の要求は TCP Handshake からやり直します。</p>
 
@@ -197,6 +233,8 @@
           <ol class="fp-steps"><li><span>どちらの行も要求から始まります。<br>上の行は 200 応答を受け取り下の行は修正前の 429 応答を受け取ります。</span></li><li><span>200 応答は Body を最後まで読みます。<br>429 応答は Body を読みません。</span></li><li><span>どちらの応答も Close します。<br>200 の Connection は Pool に戻り 429 の Connection は破棄されます。</span></li><li><span>次の要求は Pool の Connection を再利用します。<br>429 の後の次の要求は TCP Handshake からやり直します。</span></li></ol>
           <figcaption>200 応答と読まれなかった 429 応答</figcaption>
         </figure>
+
+        <h3 id="drain-of-non-200-bodies">200以外の応答のBodyの読み切り</h3>
 
         <p>修正は 200 以外の応答でも Body を最後まで読み切ってから閉じるようにしたものです。</p>
 
@@ -306,6 +344,8 @@
         })();
         </script>
 
+        <h3 id="change-in-send">SendのCode変更</h3>
+
         <p>修正前後の <code>Send</code> で 200 以外の応答を扱う部分です。どちらもその日のCommitのCodeです。修正後のほうはCommentを
         除きました。<code>resp.Body.Close()</code> はどちらのCodeでもこの手前で <code>defer</code> されています。</p>
 <pre data-lang="go"><code>// before: d450877^
@@ -334,6 +374,8 @@ if resp.StatusCode != http.StatusOK {
 </code></pre>
         <p><code>drainForReuse</code> は Body を最大 8KB まで読んで捨てます。その範囲で終わりに届かなければその Connection 1本だけが
         再利用をあきらめます。</p>
+        <h3 id="handshake-in-reported-latency">報告する遅延に入るHandshakeのCost</h3>
+
         <p>問題はこの Handshake のCostが<strong>測定対象ではなく測定Toolの側で</strong>生じることです。そしてそのCostは Harness が
         報告する遅延の中に入ります。Guardが拒否した要求の遅延にもToolが Connection を新しく開く時間が混ざります。</p>
 
@@ -357,18 +399,24 @@ if resp.StatusCode != http.StatusOK {
         ことはしません。</p>
 
         <h2 id="コメント">Commentに証拠の範囲を書きました</h2>
+        <h3 id="scope-sentence-in-the-comment">drainForReuseに書いた範囲</h3>
+
         <p>数字を直すだけでは同じことが繰り返されます。次に誰かが <code>431 → 6</code> をまた引用するかもしれないからです。そこで
         <code>drainForReuse</code> のCommentにこの文を入れました(Commit <code>d450877</code>)。</p>
         <blockquote><p><code>Read that trace's scope before quoting those numbers: every arm in it recorded ZERO rejections, so they describe the all-200 path only.</code></p></blockquote>
         <p>(「この数字を引用する前にそのTraceの範囲を読め。その中のすべての Arm が拒否0件だったのでこの数字はすべてが 200 の経路についてしか語らない。」)</p>
         <p><code>431 → 6</code> は私が書いた証拠でした。今回その数字自体を測り直してはいません。問題はその数字を<strong>別の経路の
         根拠として</strong>読んだことにありました。</p>
+        <h3 id="document-without-the-scope">範囲が書かれていない証拠文書</h3>
+
         <p><code>431 → 6</code> はCode Commentの外にも載っています。8月8日にCommitした証拠文書 <code>hack/m5b-gateway-path.md</code> が
         「431 connections down to 6, a factor of 72」と書いています。8月15日の修正はこの文書に触れておらずその後も変わって
         いないので範囲を書いた場所はCode CommentとCommit Messageだけです。公開した記事(<code>lkhun9311.github.io</code>)
         にはこの数字はありません。</p>
 
         <h2 id="同じ形">同じ日に出た欠陥4件が同じ形でした</h2>
+        <h3 id="paths-left-uncovered">Testが覆わなかった経路</h3>
+
         <p>その日に見つけた欠陥4件を並べると 1文にまとまります。<strong>証拠が測ろうとした経路を覆っていませんでした。</strong></p>
         <table>
           <caption class="sr-only">同じ日に見つけた欠陥4件と証拠が覆った範囲</caption>
@@ -382,10 +430,14 @@ if resp.StatusCode != http.StatusOK {
         </table>
         <p>4件の欠陥にはどれもTestがあって通っていました。欠けていたのはTestではなく<strong>Testが覆う範囲と主張する範囲が
         同じかを確かめる習慣</strong>でした。</p>
+        <h3 id="output-of-failed-validation">検証に失敗したRunの出力</h3>
+
         <p>3行目も短く書いておきます。<code>reportRun</code> は読み戻しがRecordを拒否しても結果と台帳をすべて stdout に出力したあとで
         stderr に「上のものは引用するな」と書いていました。ShellのRedirectがすでに持っていったものを読み手に見なかった
         ことにしてくれと求めていたわけです。出力してから取り消すのではなく検証に失敗したらすべてを stderr に送るように変えました。
         検証に失敗した実行で stdout は929 ByteでEvent 0行になりました。stderr は2,696 ByteでEvent 13行になりました。</p>
+        <h3 id="watchstream-without-caller">呼び出されなかったwatchstream</h3>
+
         <p>1行目は同じ日の先の作業で出た欠陥です。<code>watchstream.go</code> には基準の List を受け取ってその resourceVersion から watch を
         続けるCodeとTestがありました。しかし本番Codeにその関数(<code>startWatchStream</code>)を呼ぶ場所がありませんでした。実際に
         動いていたのは基準の List なしに「今」から watch をかける <code>collector.watch</code> でした。</p>

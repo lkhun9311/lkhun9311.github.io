@@ -80,8 +80,33 @@
       <aside class="article-aside" data-aside="open-source" data-slug="kueue-elastic-partial-scaleup-suspended-job"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob</a></li><li><a href="#cause">原因: Reconcilerに渡された保留中のProbe</a></li><li><a href="#what-changed">変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動</a></li><li><a href="#how-the-review-shaped-it">Review: v0.21 向けのこの PR を含む3つの PR への分割</a></li><li><a href="#verification-and-its-conditions">検証: Job と SparkApplication の spec</a></li><li><a href="#what-this-does-not-claim">主張しないこと: #19046 の非Active化の部分と RayJob のTest</a></li><li><a href="#wrapping-up">まとめ </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob">問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob</a>
+              <ul>
+                <li><a href="#eviction-with-pending-probe" title="保留中のProbeがあるSliceの退避">保留中のProbeのケース</a></li>
+                <li><a href="#eviction-after-scale-down" title="Idle時の縮小後の退避">Idle縮小後のケース</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因: Reconcilerに渡された保留中のProbe">原因: Reconcilerに渡された保留中のProbe</a></li>
+            <li><a href="#what-changed" title="変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動">変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動</a>
+              <ul>
+                <li><a href="#mapping-to-admitted-slice" title="Admission済みのSliceへの対応付け">Sliceへの対応付け</a></li>
+                <li><a href="#mapping-conditions" title="対応付けの4つの条件">対応付けの4つの条件</a></li>
+                <li><a href="#start-after-mapping" title="対応付け後の処理経路">対応付け後の処理経路</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: v0.21 向けのこの PR を含む3つの PR への分割">Review: v0.21 向けのこの PR を含む3つの PR への分割</a>
+              <ul>
+                <li><a href="#first-revision-split" title="最初のPRの内容の分割">最初のPRの内容の分割</a></li>
+                <li><a href="#requested-test-changes" title="Reviewで求められたTestの変更">求められたTestの変更</a></li>
+                <li><a href="#repro-run-and-merge" title="再現の実行とMerge">再現の実行とMerge</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: Job と SparkApplication の spec">検証: Job と SparkApplication の spec</a></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: #19046 の非Active化の部分と RayJob のTest">主張しないこと: #19046 の非Active化の部分と RayJob のTest</a>
+              <ul>
+                <li><a href="#cases-this-pr-leaves-open" title="この PR で残るケース">この PR で残るケース</a></li>
+                <li><a href="#follow-up-status" title="後続作業の状況">後続作業の状況</a></li>
+                <li><a href="#scope-of-the-evidence" title="根拠の範囲">根拠の範囲</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ </a></li>
           </ul>
         </nav>
 
@@ -103,9 +128,13 @@
 
         <h2 id="problem">問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="eviction-with-pending-probe">保留中のProbeがあるSliceの退避</h3>
+
                 <p>Issue <a href="https://github.com/kubernetes-sigs/kueue/issues/19046">#19046</a> は reruno によって作成されました。
                 部分的にAdmissionされた <a href="../notes/kueue-workload-lifecycle.html">Workload Slice</a>を退避させるとJobが一時停止したまま保留中のProbeがQuotaを保持する問題が報告されています。
                 私はその Issue に対する修正の初版を作成しました。</p>
+
+                <h3 id="eviction-after-scale-down">Idle時の縮小後の退避</h3>
 
                 <p>11月24日に reruno は <a href="https://github.com/kubernetes-sigs/kueue/issues/19524">#19524</a> で同じ最終状態に至る別の経路を発見しました。
                 Sliceが退避される時点で保留中のProbeが存在する必要はありません。
@@ -153,6 +182,8 @@
 
                 <h2 id="what-changed">変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動 <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="mapping-to-admitted-slice">Admission済みのSliceへの対応付け</h3>
+
                 <p>最終的な差分では <code>reconciler.go</code> に26行が追加されています。
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L818-L823"><code>reconcileSuspendedJob</code> <span class="em-hot">はまず受け取った Workload をProbeが置き換えるSliceに対応付けます</span>。</a>
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L853-L873"><code>admittedSliceReplacedByProbe</code> <span class="em-hot">はそれ以外のすべての場合に Workload を変更せずに返します</span>。</a></p>
@@ -174,6 +205,8 @@ if active != nil &amp;&amp; workload.Key(active) == *key &amp;&amp; workload.IsA
 // それ以外のすべての場合はWorkloadを変更せずに返します。
 return wl, nil</code></pre>
 
+                <h3 id="mapping-conditions">対応付けの4つの条件</h3>
+
                 <p>この関数は4つの条件が満たされる場合にのみAdmission済みのSliceを返します。</p>
 
                 <ul>
@@ -182,6 +215,8 @@ return wl, nil</code></pre>
                   <li>最新のActiveなSliceがProbeの置換対象でありAdmission済みである</li>
                   <li>そのSliceに削除Timestampがない</li>
                 </ul>
+
+                <h3 id="start-after-mapping">対応付け後の処理経路</h3>
 
                 <p>対応付けの後は <code>reconcileSuspendedJob</code> が従来どおりに動作します。
                 Admission済みの Workload によってJobが起動します。
@@ -202,6 +237,8 @@ return wl, nil</code></pre>
 
 
                 <h2 id="how-the-review-shaped-it">Review: v0.21 向けのこの PR を含む3つの PR への分割 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
+
+                <h3 id="first-revision-split">最初のPRの内容の分割</h3>
 
                 <p>11月20日に #19046 の修正として PR を作成しました。
                 この PR には非Active化されたSliceのProbeをSchedulerがAdmissionしないようにする変更とそのようなProbeを削除する変更も含まれていました。
@@ -240,6 +277,8 @@ return wl, nil</code></pre>
         この部分を修正するのが #19708 です。</p>
 
 
+                <h3 id="requested-test-changes">Reviewで求められたTestの変更</h3>
+
                 <p>その後 reruno は2回のReviewで以下の変更を求めました。</p>
 
                 <ul>
@@ -258,6 +297,8 @@ return wl, nil</code></pre>
                 <p>Gateを無効化したTest Caseには事前作成済みの Workload が必要でした。
                 Gateが無効な場合はSlicingを行わない処理経路が1つの Workload を維持して <code>reconcileSuspendedJob</code> の実行前にProbeを削除します。
                 Guard条件がなければこのTest Caseは失敗します。Jobの一時停止が解除されて Started Eventが発生するためです。</p>
+
+                <h3 id="repro-run-and-merge">再現の実行とMerge</h3>
 
                 <p>ivnovakov は main に今回の PR を適用した状態で #19046 の再現用 spec を実行しました。
                 非Active化されたSliceは依然として <code>WorkloadSliceReplaced</code> として終了処理されました。Probeは解放されたQuotaでAdmissionされました。
@@ -304,7 +345,7 @@ return wl, nil</code></pre>
 
                 <h2 id="what-this-does-not-claim">主張しないこと: #19046 の非Active化の部分と RayJob のTest <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
-                <h3>この PR で残るケース</h3>
+                <h3 id="cases-this-pr-leaves-open">この PR で残るケース</h3>
                 <ul>
                   <li>#19046 の非Active化に関する部分は未修正
                     <ul><li>今回の PR だけでは部分的にAdmissionされたSliceが非Active化されたJobはProbe上で再起動します。</li><li><a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a> と <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a> は確認時点でまだOpenでした。</li><li>Issue #19046 もまだOpenでした。</li></ul></li>
@@ -314,7 +355,7 @@ return wl, nil</code></pre>
                     <ul><li>reruno はAutoscalingを使用する RayJob でも共有Reconcilerを経由して同じBugが発生すると述べました。</li><li>後続作業として spec を担当すると伝え12月24日に <a href="https://github.com/kubernetes-sigs/kueue/pull/21619">#21619</a> を作成しました。まだOpenです。</li></ul></li>
                 </ul>
 
-                <h3>後続作業の状況</h3>
+                <h3 id="follow-up-status">後続作業の状況</h3>
                 <ul>
                   <li>Cherry-pickは確認できていない
                     <ul><li>reruno は #19524 の修正を v0.21 に含めることを希望していました。</li><li>#19219 のCherry-pick PR は見つかりませんでした。</li></ul></li>
@@ -322,7 +363,7 @@ return wl, nil</code></pre>
                     <ul><li><code>reconciler.go</code> に対する後続Commitの1つである <a href="https://github.com/kubernetes-sigs/kueue/pull/20212">#20212</a> のPatchを読みましたがこの関数への変更はありませんでした。</li><li>他の後続Commitは読んでいません。</li></ul></li>
                 </ul>
 
-                <h3>根拠の範囲</h3>
+                <h3 id="scope-of-the-evidence">根拠の範囲</h3>
                 <ul>
                   <li>この状態が発生する頻度は未測定
                     <ul><li>根拠は2件の統合Testの spec と reruno による kind の再現Testです。</li></ul></li>

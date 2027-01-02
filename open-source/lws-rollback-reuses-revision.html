@@ -80,14 +80,29 @@
       <aside class="article-aside" data-aside="open-source" data-slug="lws-rollback-reuses-revision"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#problem">Problem: a rollback that creates a second revision for A</a></li>
-            <li><a href="#cause">Cause: a revision check against the current key only</a></li>
-            <li><a href="#alternatives-i-did-not-take">Alternatives not taken: new rollback planning and duplicate cleanup</a></li>
-            <li><a href="#why-this-change">Why this change: an existing revision reused under the updated key</a></li>
-            <li><a href="#verification-and-its-conditions">Verification: unit tests, integration tests and kind runs</a></li>
-            <li><a href="#what-this-does-not-claim">Not claimed: serving effects or a GPU workload</a></li>
-            <li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="Problem: a rollback that creates a second revision for A">Problem: a rollback that creates a second revision for A</a>
+              <ul>
+                <li><a href="#duplicate-revision-and-error" title="Duplicate revision and ERROR log">Duplicate and ERROR log</a></li>
+                <li><a href="#reproduction-on-kind" title="Reproduction on kind">Reproduction on kind</a></li>
+                <li><a href="#effect-on-the-workload" title="Effect on the workload">Effect on the workload</a></li>
+              </ul></li>
+            <li><a href="#cause" title="Cause: a revision check against the current key only">Cause: a revision check against the current key only</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="Alternatives not taken: new rollback planning and duplicate cleanup">Alternatives not taken: new rollback planning and duplicate cleanup</a></li>
+            <li><a href="#why-this-change" title="Why this change: an existing revision reused under the updated key">Why this change: an existing revision reused under the updated key</a>
+              <ul>
+                <li><a href="#lookup-under-updated-key" title="Lookup under the updated key">Updated key lookup</a></li>
+                <li><a href="#test-gaps-from-mutations" title="Test gaps found by mutations">Test gaps</a></li>
+                <li><a href="#fallback-for-unmarked-revisions" title="Fallback for unmarked revisions">Unmarked revisions</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="Verification: unit tests, integration tests and kind runs">Verification: unit tests, integration tests and kind runs</a>
+              <ul>
+                <li><a href="#coverage-of-each-level" title="Coverage of each test level">Coverage of each test level</a></li>
+                <li><a href="#integration-entry-results" title="Integration test results">Integration test results</a></li>
+                <li><a href="#kind-results-main-and-fix" title="kind results for main and the fix">kind results</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="Not claimed: serving effects or a GPU workload">Not claimed: serving effects or a GPU workload</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -108,6 +123,8 @@
 
 <h2 id="problem">Problem: a rollback that creates a second revision for A<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="duplicate-revision-and-error">Duplicate revision and ERROR log</h3>
+
         <p>Take a LeaderWorkerSet on template A and update it to template B. Revert it to A before the rolling update finishes. The controller created a new ControllerRevision for A even though A's
         revision still existed. Revisions are truncated only when an update completes.</p>
 
@@ -115,6 +132,8 @@
         for A's key found two revisions and logged at ERROR level with a nil error:</p>
 
         <pre data-lang="text"><code>ERROR  More than one revision exists for the given template hash; returning the latest revision</code></pre>
+
+        <h3 id="reproduction-on-kind">Reproduction on kind</h3>
 
         <p>I reproduced it on kind v0.33.0 with Kubernetes v1.37.0 and LWS built from main at <code>b869a69</code> and installed from <code>config/default</code>. That setup runs two manager replicas with leader election. The script in the issue waits until B's revision exists and the
         leader <a href="../notes/kubernetes-workloads.html">StatefulSet</a> carries B's hash before it reverts. So the controller has applied B to the leader workload. The workload is <code>registry.k8s.io/pause</code>. B is an image tag that never starts and that keeps the rollout in progress. Results from that run:</p>
@@ -131,6 +150,8 @@
           <code>rbh-5d46b5b8df-1</code> and <code>rbh-5d46b5b8df-3</code> and 25 such lines for
           <code>rbh</code>.</li>
         </ul>
+
+        <h3 id="effect-on-the-workload">Effect on the workload</h3>
 
         <p>In that run I found no impact on the workload. Both copies hold the same data and <code>GetRevision</code>
         returns the higher one. So groups keep the right template, size and restart policy. The visible
@@ -176,6 +197,8 @@
 
         <h2 id="why-this-change">Why this change: an existing revision reused under the updated key<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="lookup-under-updated-key">Lookup under the updated key</h3>
+
         <p>Both <code>Reconcile</code> and <code>reconcileHash</code> now call
         <code>createUpdatedRevision</code>. The production change is 41 added and 4 removed lines in two
         files. It looks up a revision under the updated revision's key and returns it when the data is
@@ -189,6 +212,8 @@
           <figcaption>createUpdatedRevision and the revision under the target key</figcaption>
         </figure>
 
+        <h3 id="test-gaps-from-mutations">Test gaps found by mutations</h3>
+
         <p>Review changed the fallback. On 23 November anneheartrecord ran four mutations after reading <code>c69df9e</code> against main. Two of them stayed green and a throwaway test showed a third gap. Together they showed that three behaviours were not pinned by tests:</p>
 
         <ul>
@@ -196,6 +221,8 @@
           <li>putting <code>CreateRevision</code> back in <code>reconcileHash</code> kept the unit tests and the whole integration suite green. So the Hash call site was covered only by the kind run in the PR description;</li>
           <li>a throwaway test with an unmarked A then B then a rollback to A ended with <code>-1</code> (no marker) and <code>-3</code> (marker) under A's key and truncation kept both.</li>
         </ul>
+
+        <h3 id="fallback-for-unmarked-revisions">Fallback for unmarked revisions</h3>
 
         <p>The reviewer's point was that revisions written by a released controller have no marker. So an LWS without exclusive placement that is mid-rollout when the controller is upgraded and then
         rolled back would take that path and log the error on every reconcile until a later update
@@ -209,6 +236,8 @@
         asked for.</p>
 
         <h2 id="verification-and-its-conditions">Verification: unit tests, integration tests and kind runs<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="coverage-of-each-level">Coverage of each test level</h3>
 
         <p>The checks live at three levels and each one answers a different question:</p>
 
@@ -231,6 +260,8 @@
         <p>In Figure 3 the unit tests and the envtest suite cover the final code.
         Only the kind runs show the log lines and the two manager replicas and they predate the last two commits.</p>
 
+        <h3 id="integration-entry-results">Integration test results</h3>
+
         <p>Before the PR I checked the new integration entry against main's controller files and then
         against the fix. That gave the failure above and then a pass. The two later review commits
         changed the fallback and added tests. The PR body lists
@@ -240,6 +271,8 @@
         integration suite passed after the two later commits and that the Hash test fails with
         <code>revisions under key 7bdcf6cbd6 = [test-sample-7bdcf6cbd6-1 test-sample-7bdcf6cbd6-3], want only the first revision</code>
         when <code>CreateRevision</code> is put back.</p>
+
+        <h3 id="kind-results-main-and-fix">kind results for main and the fix</h3>
 
         <p>The kind runs used the same cluster setup as the reproduction: kind v0.33.0, Kubernetes
         v1.37.0, two manager replicas, the <code>pause</code> workload. Counts are of the ERROR line on each manager pod. The run with the change used my local commit of the fix before the

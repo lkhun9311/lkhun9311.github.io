@@ -80,8 +80,26 @@
       <aside class="article-aside" data-aside="open-source" data-slug="kueue-inactive-clusterqueue-reclaim"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: Hold 状態の ClusterQueue から回収できない借用Quota</a></li><li><a href="#cause">原因: SnapshotのTreeから外れた非Activeな ClusterQueue</a></li><li><a href="#what-changed">変更内容: SnapshotのTreeに残す NotActive の ClusterQueue</a></li><li><a href="#how-the-review-shaped-it">Review: 削除された ResourceFlavor のケースと新たな読み取り側の処理</a></li><li><a href="#verification-and-its-conditions">検証: Hold、Terminating、削除された ResourceFlavor のケース</a></li><li><a href="#what-this-does-not-claim">主張しないこと: Hold による保護の判断と実際の GPU での実行</a></li><li><a href="#wrapping-up">まとめ </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: Hold 状態の ClusterQueue から回収できない借用Quota">問題: Hold 状態の ClusterQueue から回収できない借用Quota</a>
+              <ul>
+                <li><a href="#reproduction-on-kind" title="kind での再現">kind での再現</a></li>
+                <li><a href="#lender-job-left-pending" title="待機のまま残る Lender Job">待機のまま残る Lender Job</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因: SnapshotのTreeから外れた非Activeな ClusterQueue">原因: SnapshotのTreeから外れた非Activeな ClusterQueue</a></li>
+            <li><a href="#what-changed" title="変更内容: SnapshotのTreeに残す NotActive の ClusterQueue">変更内容: SnapshotのTreeに残す NotActive の ClusterQueue</a>
+              <ul>
+                <li><a href="#notactive-in-the-keep-set" title="残す対象に入れた NotActive">残す対象に入れた NotActive</a></li>
+                <li><a href="#check-order-and-resulting-tree" title="検査の順序と結果のTree">検査の順序と結果のTree</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: 削除された ResourceFlavor のケースと新たな読み取り側の処理">Review: 削除された ResourceFlavor のケースと新たな読み取り側の処理</a>
+              <ul>
+                <li><a href="#review-timeline" title="Review の時系列">Review の時系列</a></li>
+                <li><a href="#changes-requested-by-aliceco01" title="aliceco01 の要望">aliceco01 の要望</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: Hold、Terminating、削除された ResourceFlavor のケース">検証: Hold、Terminating、削除された ResourceFlavor のケース</a></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: Hold による保護の判断と実際の GPU での実行">主張しないこと: Hold による保護の判断と実際の GPU での実行</a></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ </a></li>
           </ul>
         </nav>
 
@@ -103,6 +121,8 @@
                 PR は12月11日にMergeされて release-0.21 と release-0.20 にCherry-pickされました。</p>
 
         <h2 id="problem">問題: Hold 状態の ClusterQueue から回収できない借用Quota <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+
+                <h3 id="reproduction-on-kind">kind での再現</h3>
 
                 <p>main からBuildした Kueue を実行する kind Clusterでこの問題を発見しました。
                 2台のWorker NodeはNodeのStatusへのPatchによってそれぞれ2 GPU を報告していました。
@@ -126,6 +146,8 @@
 
         <p>図1は Issue #19064 における kind での再現です。
         Kubernetes v1.37 と Kueue main 563774b で実行しました。</p>
+
+        <h3 id="lender-job-left-pending">待機のまま残る Lender Job</h3>
 
         <p>Hold と Terminating のケースでは貸し手の Job が次のMessageを表示して保留状態のままでした。</p>
 <pre data-lang="text">insufficient unused quota for nvidia.com/gpu in flavor gpu, 2 more needed</pre>
@@ -243,6 +265,8 @@
 
                 <h2 id="what-changed">変更内容: SnapshotのTreeに残す NotActive の ClusterQueue <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="notactive-in-the-keep-set">残す対象に入れた NotActive</h3>
+
                 <p>変更内容は <code>snapshot.go</code> の17行の追加と7行の削除です。
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/689aae0240b33ad2f8124edecaf48d6dfeec36d8/pkg/cache/scheduler/snapshot.go#L376-L391"><code>recordInactiveClusterQueues</code> <span class="em-hot">はTreeに残す ClusterQueue の集合を返すようになりました</span>。</a>
                 除外対象の ClusterQueue はすべて引き続き <code>InactiveClusterQueueSets</code> に追加されます。
@@ -262,6 +286,8 @@ if reason := skipInactiveCQReason(cq); reason != "" {
                 Schedulerは Workload を指名する前に <code>InactiveClusterQueueSets</code> を確認します。
                 そのため Hold 状態の ClusterQueue は引き続き Workload を受け入れることができません。</p>
 
+                <h3 id="check-order-and-resulting-tree">検査の順序と結果のTree</h3>
+
                 <p><a href="https://github.com/kubernetes-sigs/kueue/blob/689aae0240b33ad2f8124edecaf48d6dfeec36d8/pkg/cache/scheduler/snapshot.go#L558-L577">2つ目の変更は <code>skipInactiveCQReason</code> <span class="em-hot">の確認順序です</span>。</a>
                 Cohort 内の循環に含まれる ClusterQueue も非Activeです。
                 <code>NotActive</code> を先に確認するとその ClusterQueue もTreeに残ってしまいます。
@@ -275,6 +301,8 @@ if reason := skipInactiveCQReason(cq); reason != "" {
 
 
                 <h2 id="how-the-review-shaped-it">Review: 削除された ResourceFlavor のケースと新たな読み取り側の処理 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
+
+                <h3 id="review-timeline">Review の時系列</h3>
 
                 <ul>
           <li>11月18日
@@ -290,6 +318,8 @@ if reason := skipInactiveCQReason(cq); reason != "" {
           <li>12月11日
             <ul><li>mimowo の承認</li><li>release-0.21 と release-0.20 へのCherry-pickの依頼</li></ul></li>
         </ul>
+
+        <h3 id="changes-requested-by-aliceco01">aliceco01 の要望</h3>
 
         <p>11月23日に aliceco01 から次の2つの変更を求められました。</p>
 

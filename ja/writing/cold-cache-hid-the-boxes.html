@@ -45,17 +45,21 @@
       <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>社内Cloud管理Consoleの統合Monitoring DashboardのTopology UI</li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">Deploy直後のnetwork Node LayerのProject Box数 0個</span></li><li>他のLayerとNodeの正常な描画</li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li>cold開始時の半分だけの状態<ul><li>gen ≥ 1のnode Data</li><li>degraded Flag付きのgen 0の空のinstance List</li></ul></li><li>空のinstance側から読んだBox</li><li><span class="em-hot hl-key">何年も自己代入のno-opだったREST Fallbackの行</span></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>狭い修正<ul><li>no-opの削除</li><li>instance側のDataを初めて正常に受理するまでのREST Fallback</li></ul></li><li>単一のSource<ul><li>Box、Server状態Widget、Projectごとの件数を1つの計算値から導出</li><li>Code 45行の削減</li></ul></li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>cold Payloadでの再現<ul><li>cold #1とcold #2のBox <span class="em-hot hl-good">0個 → 2個に増加</span></li><li>実際のProject数が0件の場合のBox数0個の維持</li></ul></li><li>Backendからの構造情報の送出機能の未実装</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="cold-cache-hid-the-boxes"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#symptoms">症状: 描画は速いがBoxがない</a></li>
-      <li><a href="#background">背景: 部分障害に耐えるためのRefactoring</a></li>
-      <li><a href="#partial-state">cold startによって生じた部分的なData状態</a></li>
-      <li><a href="#empty-list">Frontendは空のListをBoxのData Sourceとして参照していた</a></li>
-      <li><a href="#broken-fallback">機能しない安全機構: 自己代入によるno-op</a></li>
-      <li><a href="#fix">修正: 単一のData Sourceから値を導出</a></li>
-      <li><a href="#verification">検証: 決定論的な再現</a></li>
-      <li><a href="#backend-solution">本来の解決策はBackendにある</a></li>
-      <li><a href="#おわりに">おわりに</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#symptoms" title="症状: 描画は速いがBoxがない">症状: 描画は速いがBoxがない</a></li>
+            <li><a href="#background" title="背景: 部分障害に耐えるためのRefactoring">背景: 部分障害に耐えるためのRefactoring</a></li>
+            <li><a href="#partial-state" title="cold startによって生じた部分的なData状態">cold startによって生じた部分的なData状態</a></li>
+            <li><a href="#empty-list" title="Frontendは空のListをBoxのData Sourceとして参照していた">Frontendは空のListをBoxのData Sourceとして参照していた</a></li>
+            <li><a href="#broken-fallback" title="機能しない安全機構: 自己代入によるno-op">機能しない安全機構: 自己代入によるno-op</a></li>
+            <li><a href="#fix" title="修正: 単一のData Sourceから値を導出">修正: 単一のData Sourceから値を導出</a>
+              <ul>
+                <li><a href="#narrow-fix-for-cold-start" title="Cold Start だけの狭い修正">Cold Start だけの狭い修正</a></li>
+                <li><a href="#one-computed-value-for-all-elements" title="全要素が使う1つの計算値">全要素が使う1つの計算値</a></li>
+              </ul></li>
+            <li><a href="#verification" title="検証: 決定論的な再現">検証: 決定論的な再現</a></li>
+            <li><a href="#backend-solution" title="本来の解決策はBackendにある">本来の解決策はBackendにある</a></li>
+            <li><a href="#おわりに" title="おわりに">おわりに</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
 
       <p>社内Cloud管理Console向けの統合監視Dashboardを開発しています。Deploy直後のTopology UIは通常どおり高速に描画されました。<strong>Network Node層のProject Boxだけが表示されませんでした。</strong>
@@ -114,8 +118,12 @@ data[0].items = arrayData(socketData)[0]?.items || [];
       Fallback処理は一度も実行されませんでした。cold start時の空のListはそのまま画面に残りました。このCode行は長い間存在していましたが通常（warm）はSSEにDataが入っているのでこの行は画面に影響しませんでした。このため問題の発見が遅れたと推定します。</p>
 
       <h2 id="fix">修正: 単一のData Sourceから値を導出<a class="anchor" href="#fix" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="narrow-fix-for-cold-start">Cold Start だけの狭い修正</h3>
+
       <p>まず修正範囲を限定しました。機能していないno-opを削除し<strong>instance側のDataが少なくとも1回正常に受理されたかどうか</strong>を基準にFallbackの要否を判断しました。
       RESTの構造情報へのFallbackはcold start時にのみ実行しました。InstanceのDataが利用可能になった後の空のListは実際の状態として扱いました。これにより存在しないProjectが再び表示されることを防ぎました。</p>
+      <h3 id="one-computed-value-for-all-elements">全要素が使う1つの計算値</h3>
+
       <p>その後で限定的な修正を<strong>単一のData Source</strong>を用いる実装に置き換えました。Box、Server状態Widget、Projectごとの件数は
       すべて単一の計算結果から導出するようにしました。分散していた状態管理と複数の参照を削除したことでCodeが45行減りました。</p>
 <pre data-lang="js"><code>// 修正: 複数のUI要素を単一のデータソースから導出する

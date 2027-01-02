@@ -89,14 +89,25 @@
 
                 <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#완료-조건">식으로 적은 완료 조건</a></li>
-            <li><a href="#첫째-게이트">첫째 Gate는 Project 수만큼 도는 호출</a></li>
-            <li><a href="#둘째-게이트">둘째 Gate와 빨라져서 드러난 것</a></li>
-            <li><a href="#결과">결과</a></li>
-            <li><a href="#남긴-한계">Review 뒤에 남은 한계</a></li>
-            <li><a href="#주장하지-않는-것">이 글이 주장하지 않는 것</a></li>
-            <li><a href="#마치며">마치며</a></li>
+          <ul class="toc-tree">
+            <li><a href="#완료-조건" title="식으로 적은 완료 조건">식으로 적은 완료 조건</a></li>
+            <li><a href="#첫째-게이트" title="첫째 Gate는 Project 수만큼 도는 호출">첫째 Gate는 Project 수만큼 도는 호출</a>
+              <ul>
+                <li><a href="#external-calls-per-project" title="Project마다 생기는 외부 호출">Project마다 생기는 외부 호출</a></li>
+                <li><a href="#background-usage-loader" title="뒤에서 도는 사용량 Loader">뒤에서 도는 사용량 Loader</a></li>
+                <li><a href="#empty-project-list-stored-as-zero" title="0으로 저장된 빈 목록">0으로 저장된 빈 목록</a></li>
+                <li><a href="#rest-latency-after-the-fix" title="수정 후 REST 응답 시간">수정 후 REST 응답 시간</a></li>
+              </ul></li>
+            <li><a href="#둘째-게이트" title="둘째 Gate와 빨라져서 드러난 것">둘째 Gate와 빨라져서 드러난 것</a>
+              <ul>
+                <li><a href="#data-built-by-a-15-second-worker" title="Worker가 미리 만드는 Data">Worker가 미리 만드는 Data</a></li>
+                <li><a href="#hidden-order-of-rest-and-sse" title="REST와 SSE의 숨은 순서">REST와 SSE의 숨은 순서</a></li>
+                <li><a href="#three-guards-for-frame-order" title="Frame 순서를 지키는 장치 3개">Frame 순서를 지키는 장치 3개</a></li>
+              </ul></li>
+            <li><a href="#결과" title="결과">결과</a></li>
+            <li><a href="#남긴-한계" title="Review 뒤에 남은 한계">Review 뒤에 남은 한계</a></li>
+            <li><a href="#주장하지-않는-것" title="이 글이 주장하지 않는 것">이 글이 주장하지 않는 것</a></li>
+            <li><a href="#마치며" title="마치며">마치며</a></li>
           </ul>
         </nav>
 
@@ -164,6 +175,8 @@
 
         <h2 id="첫째-게이트">첫째 Gate는 Project 수만큼 도는 호출<a class="anchor" href="#첫째-게이트" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="external-calls-per-project">Project마다 생기는 외부 호출</h3>
+
         <p>REST 경로는 Project 목록을 돌면서 각 Project의 Compute와 Network 또는 Storage 할당량을
         차례로 조회했습니다. Project가 N개면 외부 호출이 약 2N개가 됩니다.
         Client를 만들 때마다 인증까지 하는 경로라면 비용은 더 커집니다.</p>
@@ -171,6 +184,8 @@
         <p>먼저 떠오르는 해법은 병렬화입니다. 그런데 제한 없는 병렬 호출은 인증 Service와
         외부 API와 Application <a href="../notes/thread-pool.html">Thread Pool</a>에 순간 부하를 몰아넣습니다. 중앙값은 줄어도
         <a href="../notes/percentile.html">p99</a>와 오류율이 나빠질 수 있고 요청이 몰리면 사용자 수만큼 같은 Fan-out이 복제됩니다.</p>
+
+        <h3 id="background-usage-loader">뒤에서 도는 사용량 Loader</h3>
 
         <p>고른 방법은 Fan-out을 사용자 요청에서 떼어 내는 것이었습니다.</p>
 
@@ -195,6 +210,8 @@ REST 요청
         <p>그림 2에서 이 화면의 N+1을 고친 방법은 사용자 요청과 그 N개 사이의 동기 결합을 끊는 것입니다.
         이 구조에서는 N개를 더 빨리 끝내는 것보다 이득이 컸습니다.</p>
 
+        <h3 id="empty-project-list-stored-as-zero">0으로 저장된 빈 목록</h3>
+
         <p>여기서 Review 지적이 하나 나왔습니다. 구조 Cache가 저하되어 빈 Project 목록을
         돌려줬을 때 Loader가 그것을 정상 성공으로 받으면 <code>0/0</code> 사용량이
         새 정상값으로 저장됩니다. ③편에서 본 것과 같은 모양입니다.</p>
@@ -203,13 +220,19 @@ REST 요청
         실패는 기존 값을 지키지만 <strong>빈 목록의 성공은 기존 값을 0으로 덮습니다.</strong>
         <a href="../notes/serve-stale.html">serve-stale</a>에서는 실패를 정확히 실패로 표현해야 Cache가 마지막 정상값을 지킵니다.</p>
 
+        <h3 id="rest-latency-after-the-fix">수정 후 REST 응답 시간</h3>
+
         <p>REST 중앙값은 약 2,627ms → 5~12ms로 줄었고 p99는 약 3,005ms → 10~20ms대로 줄었습니다.</p>
 
         <h2 id="둘째-게이트">둘째 Gate와 빨라져서 드러난 것<a class="anchor" href="#둘째-게이트" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="data-built-by-a-15-second-worker">Worker가 미리 만드는 Data</h3>
+
         <p>SSE 쪽은 앞의 두 화면과 같았습니다. 접속할 때 Metric을 새로 수집해 첫 Data를 보냈고
         15s Worker가 미리 만들어 두고 접속에는 즉시 재생하는 구조로 바꿨습니다.
         중앙값은 약 1,436ms에서 24ms가 되었습니다.</p>
+
+        <h3 id="hidden-order-of-rest-and-sse">REST와 SSE의 숨은 순서</h3>
 
         <p>그런데 여기서 회귀 후보가 하나 나왔습니다.</p>
 
@@ -226,6 +249,8 @@ REST 요청
         </figure>
 
         <p>그림 3처럼 <strong>성능 개선이 숨은 순서 의존성을 드러냈습니다.</strong></p>
+
+        <h3 id="three-guards-for-frame-order">Frame 순서를 지키는 장치 3개</h3>
 
         <p>그래서 안전장치를 셋 뒀습니다. 접속 응답과 주기 방송이 역전될 수 있으므로
         만든 시각으로 오래된 Frame을 버립니다. Process를 재기동하면 시각 기준이 되감길 수 있으므로

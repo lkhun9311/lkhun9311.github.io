@@ -80,8 +80,28 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-nonblocking-stdout-logs"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">문제: stdout을 읽는 쪽이 없을 때 응답을 멈춘 EPP</a></li><li><a href="#cause">원인: 가득 찬 Pipe에 대한 Blocking Log 쓰기</a></li><li><a href="#alternatives-i-did-not-take">채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer</a></li><li><a href="#why-this-change">변경 이유: 크기를 제한한 Non-blocking stdout Writer</a></li><li><a href="#verification-and-its-conditions">검증: 변경 전후 kind에서의 containerd 중단</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것: 유실 없는 Log, Failover, 운영 환경 측정</a></li><li><a href="#wrapping-up">마무리</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="문제: stdout을 읽는 쪽이 없을 때 응답을 멈춘 EPP">문제: stdout을 읽는 쪽이 없을 때 응답을 멈춘 EPP</a></li>
+            <li><a href="#cause" title="원인: 가득 찬 Pipe에 대한 Blocking Log 쓰기">원인: 가득 찬 Pipe에 대한 Blocking Log 쓰기</a>
+              <ul>
+                <li><a href="#log-calls-waiting-on-one-lock" title="하나의 쓰기 Lock을 기다리는 Log 호출">쓰기 Lock 대기</a></li>
+                <li><a href="#reproduction-on-kind-and-one-process" title="kind와 단일 Process에서의 재현">두 환경에서의 재현</a></li>
+                <li><a href="#log-path-before-and-after" title="변경 전후의 Log 쓰기 경로">변경 전후 Log 경로</a></li>
+              </ul></li>
+            <li><a href="#alternatives-i-did-not-take" title="채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer">채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer</a></li>
+            <li><a href="#why-this-change" title="변경 이유: 크기를 제한한 Non-blocking stdout Writer">변경 이유: 크기를 제한한 Non-blocking stdout Writer</a>
+              <ul>
+                <li><a href="#queue-limit-and-drop-count" title="Queue 한도와 버린 Log 집계">Queue 한도와 집계</a></li>
+                <li><a href="#flush-before-exit" title="종료 전 Flush">종료 전 Flush</a></li>
+                <li><a href="#reason-and-cost" title="선택 이유와 비용">선택 이유와 비용</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="검증: 변경 전후 kind에서의 containerd 중단">검증: 변경 전후 kind에서의 containerd 중단</a>
+              <ul>
+                <li><a href="#timeouts-and-dropped-records" title="Timeout된 요청과 버린 Log">Timeout과 버린 Log</a></li>
+                <li><a href="#added-tests-and-mutation-checks" title="추가한 Test와 Mutation 확인">Test와 Mutation</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="주장하지 않는 것: 유실 없는 Log, Failover, 운영 환경 측정">주장하지 않는 것: 유실 없는 Log, Failover, 운영 환경 측정</a></li>
+            <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
 
@@ -122,6 +142,8 @@
 
         <h2 id="cause">원인: 가득 찬 Pipe에 대한 Blocking Log 쓰기<a class="anchor" href="#cause" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="log-calls-waiting-on-one-lock">하나의 쓰기 Lock을 기다리는 Log 호출</h3>
+
         <ul>
           <li>모든 Log 호출이 stdout에 Blocking 쓰기
             <ul><li>Log Writer는 Buffer도 Writer Goroutine도 없는 평범한 동기 Writer</li></ul></li>
@@ -132,6 +154,8 @@
           <li>Health Server는 Log를 쓰지 않음
             <ul><li>Handler가 막힌 동안에도 계속 SERVING을 반환</li></ul></li>
         </ul>
+
+        <h3 id="reproduction-on-kind-and-one-process">kind와 단일 Process에서의 재현</h3>
 
         <p>저는 Control Plane 1개와 Worker 3개로 만든 kind 환경에서 이 문제를 재현했습니다.
         Standalone Chart에 1+1 Priority Routing을 켜고 llm-d-inference-sim Backend 2개를 붙였습니다.
@@ -145,6 +169,8 @@
         <p>원인은 Process 하나로도 확인했습니다.
         실제 Logger가 아무도 읽지 않는 가득 찬 Pipe에 쓰게 하자 Stream 20개 가운데 응답을 받은 Stream은 0개였습니다.
         Goroutine Dump에서 1개는 <code>write(2)</code> 안에 있었고 나머지 19개는 File 쓰기 Lock을 기다렸습니다.</p>
+
+        <h3 id="log-path-before-and-after">변경 전후의 Log 쓰기 경로</h3>
 
         <figure class="diagram fig-play fp-trail">
         <svg viewBox="-2 -2 788 602" role="img" aria-labelledby="nb1-t nb1-d" class="figure-svg"><title id="nb1-t">How the EPP wrote logs to stdout before and after the change</title><desc id="nb1-d">On a Linux workstation in a kind cluster the node of the primary EPP pod has containerd stopped. Before the change the handlers wrote to stdout directly. A full pipe blocked one write while the other handlers waited on the file write lock. After the change the handlers put records into a bounded queue of 8192 records or 4 MiB and one writer goroutine drains it to stdout. A record that does not fit is dropped and counted.</desc><defs><marker id="nb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nb1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nb1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0313f"/></marker><marker id="nb1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nb1-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f9d55"/></marker><marker id="nb1-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d98a00"/></marker><marker id="nb1-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="nb1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 2h5v5H5v4h4V9h5v5H9v-2H4V7H2Zm1 1v3h3V3Zm7 7v3h3v-3Z"/></symbol><symbol id="nb1-i1" viewBox="0 0 16 16"><path fill="#e0313f" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#e0313f" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="nb1-i2" viewBox="0 0 16 16"><path fill="#d98a00" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nb1-i3" viewBox="0 0 16 16"><path fill="#1f9d55" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1f9d55" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="nb1-i4" viewBox="0 0 16 16"><path fill="#e0313f" d="M5 5a3 3 0 1 1 6 0v2h1v7H4V7h1Zm0 3v5h6V8Zm5-1V5a2 2 0 1 0-4 0v2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="598" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M5 1H27V27H1V5A4 4 0 0 1 5 1Z" fill="#326ce5"/><use href="#nb1-i0" x="6" y="6" width="16" height="16"/><text x="36" y="19" font-size="13.5" font-weight="600" fill="#3a3340">llm-d router EPP</text><rect x="16" y="44" width="752" height="210" rx="10" fill="#ffffff" stroke="#cfc6dc" stroke-width="1.2"/><text x="32" y="68" font-size="13.5" fill="#6b6474" font-weight="700">수정 전</text><rect x="16" y="268" width="752" height="222" rx="10" fill="#ffffff" stroke="#cfc6dc" stroke-width="1.2"/><text x="32" y="292" font-size="13.5" fill="#4f5bd5" font-weight="700">수정 후</text><g data-s="1"><text x="64" y="94" font-size="12.5" fill="#3a3340" font-weight="600">요청 Handler</text><text x="64" y="111" font-size="12.5" fill="#6b6474">각 Stream 처리 전 Log 기록</text><rect x="64" y="124" width="180" height="24" rx="5" fill="#ffffff" stroke="#e0313f" stroke-width="1.3"/><use href="#nb1-i1" x="70.0" y="128" width="16" height="16"/><text x="92" y="140.5" font-size="12.5" fill="#3a3340">write(2) 안에서 차단</text><rect x="64" y="154" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="158" width="16" height="16"/><text x="92" y="170.5" font-size="12.5" fill="#3a3340">Lock 대기</text><rect x="64" y="184" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="188" width="16" height="16"/><text x="92" y="200.5" font-size="12.5" fill="#3a3340">Lock 대기</text><rect x="64" y="214" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="218" width="16" height="16"/><text x="92" y="230.5" font-size="12.5" fill="#3a3340">Lock 대기</text><text x="64" y="318" font-size="12.5" fill="#3a3340" font-weight="600">요청 Handler</text><text x="64" y="335" font-size="12.5" fill="#6b6474">각 Stream 처리 전 Log 기록</text><rect x="64" y="348" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="352" width="16" height="16"/><text x="92" y="364.5" font-size="12.5" fill="#3a3340">대기 없이 진행</text><rect x="64" y="378" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="382" width="16" height="16"/><text x="92" y="394.5" font-size="12.5" fill="#3a3340">대기 없이 진행</text><rect x="64" y="408" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="412" width="16" height="16"/><text x="92" y="424.5" font-size="12.5" fill="#3a3340">대기 없이 진행</text><rect x="64" y="438" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="442" width="16" height="16"/><text x="92" y="454.5" font-size="12.5" fill="#3a3340">대기 없이 진행</text></g><g data-s="2"><path d="M244 181 H286" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="2:0"/><g data-badge="2"><circle cx="267.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="267.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="290" y="136" width="176" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><use href="#nb1-i4" x="366.0" y="146" width="24" height="24"/><text x="378" y="188" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">File 쓰기 Lock</text><text x="378" y="207" font-size="12.5" fill="#b3202d" text-anchor="middle">차단된 쓰기가 보유</text><path d="M244 405 H286" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="2:0"/><rect x="290" y="360" width="176" height="90" rx="8" fill="#f4f5fd" stroke="#4f5bd5" stroke-width="1.2"/><rect x="306" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="324" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="342" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="360" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="378" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="396" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><rect x="414" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><rect x="432" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><text x="378" y="414" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">상한이 있는 Queue</text><text x="378" y="433" font-size="12.5" fill="#6b6474" text-anchor="middle">Record 8192개와 4 MiB</text></g><g data-s="3"><path d="M466 181 H608" fill="none" stroke="#e0313f" stroke-width="1.7" marker-end="url(#nb1-r)" data-draw="3:0"/><g data-badge="3"><circle cx="539.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="539.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="612" y="136" width="144" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><rect x="628" y="148" width="112" height="20" rx="10" fill="#ffffff" stroke="#e0313f" stroke-width="1.2"/><rect x="628" y="148" width="112" height="20" rx="10" fill="#e0313f" fill-opacity="0.75"/><text x="684" y="190" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">stdout Pipe</text><text x="684" y="209" font-size="12.5" fill="#b3202d" text-anchor="middle" font-weight="600">64 KiB 가득 참</text><text x="684" y="126" font-size="12.5" fill="#6b6474" text-anchor="middle">읽는 쪽 없음</text><text x="756" y="68" font-size="12.5" fill="#6b6474" text-anchor="end">kind에서 containerd 60초 중단</text><text x="756" y="88" font-size="13" fill="#b3202d" text-anchor="end" font-weight="700">요청 1,202개 중 876개 Timeout</text><path d="M466 405 H486" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="3:0"/><rect x="490" y="372" width="98" height="66" rx="8" fill="#f4f5fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="539" y="398" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">Writer</text><text x="539" y="415" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">Goroutine</text><text x="539" y="432" font-size="12.5" fill="#6b6474" text-anchor="middle">1개만 사용</text><path d="M588 405 H608" fill="none" stroke="#e0313f" stroke-width="1.7" marker-end="url(#nb1-r)" data-draw="3:300"/><rect x="612" y="360" width="144" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><rect x="628" y="372" width="112" height="20" rx="10" fill="#ffffff" stroke="#e0313f" stroke-width="1.2"/><rect x="628" y="372" width="112" height="20" rx="10" fill="#e0313f" fill-opacity="0.75"/><text x="684" y="414" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">stdout Pipe</text><text x="684" y="433" font-size="12.5" fill="#b3202d" text-anchor="middle" font-weight="600">64 KiB 가득 참</text><text x="684" y="350" font-size="12.5" fill="#6b6474" text-anchor="middle">Writer만 차단</text><path d="M330 450 V470" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#nb1-a)"/><text x="342" y="468" font-size="12.5" fill="#6b6474">들어가지 않으면 버리고 집계</text><text x="756" y="292" font-size="12.5" fill="#6b6474" text-anchor="end">kind에서 containerd 60초 중단</text><text x="756" y="312" font-size="13" fill="#1f9d55" text-anchor="end" font-weight="700">요청 1,212개 중 0개 Timeout</text></g><g data-s="1"><path d="M22 181 H60" fill="none" stroke="#7266bc" stroke-width="1.7" marker-end="url(#nb1-a)" data-draw="1:0"/><g data-badge="1"><circle cx="43.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="43.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M22 405 H60" fill="none" stroke="#7266bc" stroke-width="1.7" marker-end="url(#nb1-a)" data-draw="1:0"/></g><path d="M24 518 H54" stroke="#7266bc" stroke-width="1.8" fill="none" marker-end="url(#nb1-a)"/><text x="66" y="522.5" font-size="12.5" fill="#3a3340">새로 들어오는 Stream</text><path d="M24 538 H54" stroke="#4f5bd5" stroke-width="1.8" fill="none" marker-end="url(#nb1-b)"/><text x="66" y="542.5" font-size="12.5" fill="#3a3340">Log 쓰기</text><path d="M24 558 H54" stroke="#e0313f" stroke-width="1.8" fill="none" marker-end="url(#nb1-r)"/><text x="66" y="562.5" font-size="12.5" fill="#3a3340">가득 찬 Pipe에서 차단된 쓰기</text><path d="M24 578 H54" stroke="#7266bc" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#nb1-a)"/><text x="66" y="582.5" font-size="12.5" fill="#3a3340">들어가지 않아 버린 Record</text></g></svg>
@@ -170,6 +196,8 @@
 
         <h2 id="why-this-change">변경 이유: 크기를 제한한 Non-blocking stdout Writer<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="queue-limit-and-drop-count">Queue 한도와 버린 Log 집계</h3>
+
         <p>이 변경은 <code>logging.NonBlockingStdout</code>을 <code>zap.Opts</code>로 추가합니다.
         Log Record는 8192개와 4 MiB로 묶은 Queue를 거쳐 stdout에 씁니다.
         Writer Goroutine 1개가 Queue를 비웁니다.
@@ -181,9 +209,13 @@
         <code>InitSetupLogging</code>은 <code>zap.Opts</code>를 선택 인자로 받고 <code>Runner.Run</code>에서 <code>NonBlockingStdout</code>을 넘기는 곳은 EPP Binary뿐입니다.
         Coordinator와 Sidecar는 동기 Writer를 그대로 씁니다.</p>
 
+        <h3 id="flush-before-exit">종료 전 Flush</h3>
+
         <p><code>Runner.Run</code>은 반환할 때 <code>logging.Flush</code>를 호출합니다.
         Flush는 Queue에 남은 Record를 쓰고 stdout Pipe가 비워지지 않으면 최대 2 s까지 기다립니다.
         zap이 Panic이나 Fatal 종료 전에 <code>Sync</code>를 부르므로 <code>Sync</code>도 똑같이 동작합니다.</p>
+
+        <h3 id="reason-and-cost">선택 이유와 비용</h3>
 
         <p>이 방식을 고른 까닭은 요청 처리 경로와 Drain 경로의 막힘을 한 번에 없애기 때문입니다.
         9003 Port Handler의 Error Log도 같이 덮습니다.
@@ -192,6 +224,8 @@
         Reviewer ahg-g가 11월 24일에 PR을 승인했고 PR은 같은 날 병합됐습니다.</p>
 
         <h2 id="verification-and-its-conditions">검증: 변경 전후 kind에서의 containerd 중단<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="timeouts-and-dropped-records">Timeout된 요청과 버린 Log</h3>
 
         <p>모든 실험은 앞의 kind 환경에서 같은 부하로 돌렸습니다.
         Primary EPP가 도는 Node에서 <code>systemctl stop containerd</code>로 멈췄고 Pod에는 신호를 보내지 않았습니다.</p>
@@ -224,6 +258,8 @@
         180 s 중단에서는 Queue가 8192개 상한에 닿았고 EPP는 <code>"dropped_records":2238</code>이 담긴 WARN Record 1개를 남겼습니다.
         맞바꾼 대가가 실험에서도 드러났습니다.
         요청은 계속 응답을 받았고 Log 2,238줄을 잃었습니다.</p>
+
+        <h3 id="added-tests-and-mutation-checks">추가한 Test와 Mutation 확인</h3>
 
         <ul>
           <li>PR에서 추가한 Test

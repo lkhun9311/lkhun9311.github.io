@@ -80,8 +80,24 @@
       <aside class="article-aside" data-aside="open-source" data-slug="model-serving-signals-sglang-priority-total"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">Problem: queued requests counted twice with priority scheduling</a></li><li><a href="#cause">Cause: total and per-priority series under one gauge name</a></li><li><a href="#what-changed">What changed: a {priority=""} selector on both request gauges</a></li><li><a href="#how-the-selector-was-chosen">Selector choice: from equality to regex and back</a></li><li><a href="#verification-and-its-conditions">Verification: unit tests with priority scheduling on and off</a></li><li><a href="#what-this-does-not-claim">Not claimed: grammar-wait requests or custom priority labels</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="Problem: queued requests counted twice with priority scheduling">Problem: queued requests counted twice with priority scheduling</a>
+              <ul>
+                <li><a href="#series-written-by-sglang" title="Series written by SGLang">Series written by SGLang</a></li>
+                <li><a href="#doubled-sum-in-the-exporter" title="Doubled sum in the exporter">Doubled sum in the exporter</a></li>
+                <li><a href="#unaffected-latency-histograms" title="Unaffected latency histograms">Latency histograms</a></li>
+              </ul></li>
+            <li><a href="#cause" title="Cause: total and per-priority series under one gauge name">Cause: total and per-priority series under one gauge name</a></li>
+            <li><a href="#what-changed" title="What changed: a {priority=""} selector on both request gauges">What changed: a {priority=""} selector on both request gauges</a></li>
+            <li><a href="#how-the-selector-was-chosen" title="Selector choice: from equality to regex and back">Selector choice: from equality to regex and back</a>
+              <ul>
+                <li><a href="#equality-matcher-from-issue-79" title="Equality matcher from #79">Equality matcher from #79</a></li>
+                <li><a href="#regex-for-breakdown-values" title="Regex for breakdown values">Regex for breakdown values</a></li>
+                <li><a href="#return-to-the-equality-matcher" title="Return to the equality matcher">Return to equality</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="Verification: unit tests with priority scheduling on and off">Verification: unit tests with priority scheduling on and off</a></li>
+            <li><a href="#what-this-does-not-claim" title="Not claimed: grammar-wait requests or custom priority labels">Not claimed: grammar-wait requests or custom priority labels</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -103,6 +119,8 @@
 
 <h2 id="problem">Problem: queued requests counted twice with priority scheduling<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="series-written-by-sglang">Series written by SGLang</h3>
+
         <p>With <a href="../notes/inference-scheduling-fairness.html">priority scheduling</a> on SGLang writes <code>sglang:num_queue_reqs</code> and <code>sglang:num_running_reqs</code> as a total and as one series per priority value it has seen.
         Issue #79 showed the shape with a synthetic scrape of 5 queued requests (3 at priority 0 and 2 at priority 1).</p>
 
@@ -110,12 +128,16 @@
 sglang:num_queue_reqs{model_name="m",tp_rank="0",priority="0"} 3
 sglang:num_queue_reqs{model_name="m",tp_rank="0",priority="1"} 2</code></pre>
 
+        <h3 id="doubled-sum-in-the-exporter">Doubled sum in the exporter</h3>
+
         <p>On this input the exporter on main emitted all three series as <code>gen_ai_server_request_queued</code>.
         <code>sum(gen_ai_server_request_queued)</code> therefore returned 10 for 5 queued requests.
         <code>gen_ai.server.request.running</code> had the same problem.
         No error was reported.
         Only the value doubled.
         Anything that sums the signal per <a href="../notes/pod-node-namespace.html">pod</a> reads twice the real count.</p>
+
+        <h3 id="unaffected-latency-histograms">Unaffected latency histograms</h3>
 
         <p>The latency histograms were not affected.
         The tokenizer side gives each request exactly one priority value.
@@ -175,11 +197,15 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
         A separate commit in between fixed how the regex was displayed.
         I record the steps in order because the final choice trades one failure case for another.</p>
 
+        <h3 id="equality-matcher-from-issue-79">Equality matcher from #79</h3>
+
         <p>The first step was the Issue #79 discussion on Nov 25.
         nirrozenbaum asked what happens with priority scheduling off and whether <code>{priority=""}</code> picks the total in both modes.
         I answered from SGLang's code that the default labels have no <code>priority</code> key when the feature is off and that the empty matcher covers both.
         We agreed on <code>{priority=""}</code>.
         Requests waiting for grammar compilation went to Issue #82 to keep each PR narrow.</p>
+
+        <h3 id="regex-for-breakdown-values">Regex for breakdown values</h3>
 
         <p>In the first review on Dec 3 yindia suggested <code>{priority!~"-?[0-9]+|None"}</code>.
         SGLang writes breakdowns only as integers or <code>None</code>.
@@ -190,6 +216,8 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
         <p>On Dec 15 yindia found that the contract table on the docs site showed a literal backslash before the <code>|</code> inside the regex.
         yindia pointed out that a reader who copied it would get a filter that keeps every series and the double count would come back.
         I switched the cells to <code>&lt;code&gt;</code> with <code>&amp;#124;</code> in <code>954bc9c</code>.</p>
+
+        <h3 id="return-to-the-equality-matcher">Return to the equality matcher</h3>
 
         <p>In the final review on Dec 16 nirrozenbaum approved but held the lgtm on one point.
         The regex works for the values SGLang writes today.

@@ -80,8 +80,33 @@
       <aside class="article-aside" data-aside="open-source" data-slug="kueue-elastic-partial-scaleup-suspended-job"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">문제: 승인된 Slice가 Quota를 확보한 채 중단된 Job</a></li><li><a href="#cause">원인: Reconciler에 전달된 대기 중인 Probe</a></li><li><a href="#what-changed">수정 내용: Probe가 대체하는 승인된 Slice에서 Job 시작</a></li><li><a href="#how-the-review-shaped-it">Review: v0.21용 이 PR을 포함한 세 PR로 분리</a></li><li><a href="#verification-and-its-conditions">검증: Job과 SparkApplication Integration Spec</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것: #19046의 비활성화 문제와 RayJob Test</a></li><li><a href="#wrapping-up">마무리</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="문제: 승인된 Slice가 Quota를 확보한 채 중단된 Job">문제: 승인된 Slice가 Quota를 확보한 채 중단된 Job</a>
+              <ul>
+                <li><a href="#eviction-with-pending-probe" title="대기 중인 Probe가 있는 Slice의 Evict">대기 중인 Probe 사례</a></li>
+                <li><a href="#eviction-after-scale-down" title="유휴 상태로 축소된 뒤의 Evict">유휴 축소 뒤의 사례</a></li>
+              </ul></li>
+            <li><a href="#cause" title="원인: Reconciler에 전달된 대기 중인 Probe">원인: Reconciler에 전달된 대기 중인 Probe</a></li>
+            <li><a href="#what-changed" title="수정 내용: Probe가 대체하는 승인된 Slice에서 Job 시작">수정 내용: Probe가 대체하는 승인된 Slice에서 Job 시작</a>
+              <ul>
+                <li><a href="#mapping-to-admitted-slice" title="승인된 Slice로의 Mapping">승인된 Slice로의 Mapping</a></li>
+                <li><a href="#mapping-conditions" title="Mapping의 4가지 조건">Mapping의 4가지 조건</a></li>
+                <li><a href="#start-after-mapping" title="Mapping 이후의 처리 경로">Mapping 이후의 처리 경로</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: v0.21용 이 PR을 포함한 세 PR로 분리">Review: v0.21용 이 PR을 포함한 세 PR로 분리</a>
+              <ul>
+                <li><a href="#first-revision-split" title="첫 PR 내용의 분리">첫 PR 내용의 분리</a></li>
+                <li><a href="#requested-test-changes" title="Review에서 요청된 Test 변경">요청된 Test 변경</a></li>
+                <li><a href="#repro-run-and-merge" title="재현 실행과 병합">재현 실행과 병합</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="검증: Job과 SparkApplication Integration Spec">검증: Job과 SparkApplication Integration Spec</a></li>
+            <li><a href="#what-this-does-not-claim" title="주장하지 않는 것: #19046의 비활성화 문제와 RayJob Test">주장하지 않는 것: #19046의 비활성화 문제와 RayJob Test</a>
+              <ul>
+                <li><a href="#cases-this-pr-leaves-open" title="이 PR이 남긴 사례">이 PR이 남긴 사례</a></li>
+                <li><a href="#follow-up-status" title="후속 작업 상태">후속 작업 상태</a></li>
+                <li><a href="#scope-of-the-evidence" title="근거의 범위">근거의 범위</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
 
@@ -103,9 +128,13 @@
 
         <h2 id="problem">문제: 승인된 Slice가 Quota를 확보한 채 중단된 Job<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
+                <h3 id="eviction-with-pending-probe">대기 중인 Probe가 있는 Slice의 Evict</h3>
+
                 <p>reruno가 Issue <a href="https://github.com/kubernetes-sigs/kueue/issues/19046">#19046</a>을 등록했습니다.
                 이 Issue는 부분 승인된 <a href="../notes/kueue-workload-lifecycle.html">Workload Slice</a>를 Evict하면 대기 중이던 Probe가 Quota를 확보하는 동안 Job이 중단 상태로 남는 문제를 보고합니다.
                 저는 해당 Issue를 해결하기 위한 첫 번째 수정안을 작성했습니다.</p>
+
+                <h3 id="eviction-after-scale-down">유휴 상태로 축소된 뒤의 Evict</h3>
 
                 <p>11월 24일 reruno는 <a href="https://github.com/kubernetes-sigs/kueue/issues/19524">#19524</a>에서 동일한 최종 상태에 도달하는 두 번째 경로를 발견했습니다.
                 이 경로에서는 Slice를 Evict할 때 대기 중인 Probe가 없어도 됩니다.
@@ -149,6 +178,8 @@
 
                 <h2 id="what-changed">수정 내용: Probe가 대체하는 승인된 Slice에서 Job 시작<a class="anchor" href="#what-changed" aria-label="이 절로 가는 Link">#</a></h2>
 
+                <h3 id="mapping-to-admitted-slice">승인된 Slice로의 Mapping</h3>
+
                 <p>최종 Diff에서는 <code>reconciler.go</code>에 26줄을 추가했습니다.
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L818-L823"><code>reconcileSuspendedJob</code><span class="em-hot">은 먼저 전달받은 Workload를 Probe가 대체하는 Slice로 Mapping합니다</span>.</a>
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L853-L873"><code>admittedSliceReplacedByProbe</code><span class="em-hot">는 그 외의 모든 경우에 Workload를 변경하지 않고 반환합니다</span>.</a></p>
@@ -170,6 +201,8 @@ if active != nil &amp;&amp; workload.Key(active) == *key &amp;&amp; workload.IsA
 // 그 외의 모든 경우에 Workload를 변경하지 않고 반환합니다.
 return wl, nil</code></pre>
 
+                <h3 id="mapping-conditions">Mapping의 4가지 조건</h3>
+
                 <p>함수는 다음 4개 조건을 모두 충족할 때만 승인된 Slice를 반환합니다.</p>
 
                 <ul>
@@ -178,6 +211,8 @@ return wl, nil</code></pre>
                   <li>가장 최근 활성 Slice가 Probe의 대체 대상이며 승인된 상태임</li>
                   <li>해당 Slice에 삭제 Timestamp가 없음</li>
                 </ul>
+
+                <h3 id="start-after-mapping">Mapping 이후의 처리 경로</h3>
 
                 <p>Mapping 이후 <code>reconcileSuspendedJob</code>은 기존과 동일하게 동작합니다.
                 승인된 Workload에서 Job을 시작합니다.
@@ -195,6 +230,8 @@ return wl, nil</code></pre>
 
 
                 <h2 id="how-the-review-shaped-it">Review: v0.21용 이 PR을 포함한 세 PR로 분리<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 Link">#</a></h2>
+
+                <h3 id="first-revision-split">첫 PR 내용의 분리</h3>
 
                 <p>11월 20일 #19046을 해결하기 위해 PR을 등록했습니다.
                 당시에는 Scheduler가 비활성화된 Slice의 Probe를 승인하지 못하도록 하고 해당 Probe를 삭제하는 수정도 포함했습니다.
@@ -230,6 +267,8 @@ return wl, nil</code></pre>
         이는 #19708에서 해결하는 부분입니다.</p>
 
 
+                <h3 id="requested-test-changes">Review에서 요청된 Test 변경</h3>
+
                 <p>이후 reruno는 2차례의 Review에 걸쳐 다음 변경 사항을 요청했습니다.</p>
 
                 <ul>
@@ -248,6 +287,8 @@ return wl, nil</code></pre>
                 <p>Gate가 비활성화된 경우를 검증하는 Test Case에는 Prebuilt Workload가 필요했습니다.
                 Gate가 꺼져 있으면 Slicing을 사용하지 않는 경로가 Workload 1개만 유지하고 <code>reconcileSuspendedJob</code>이 실행되기 전에 Probe를 삭제합니다.
                 Guard 조건이 없으면 해당 Test Case가 실패합니다. Job의 중단 상태가 해제되고 Started Event가 발생하기 때문입니다.</p>
+
+                <h3 id="repro-run-and-merge">재현 실행과 병합</h3>
 
                 <p>ivnovakov는 main에 이 PR을 적용한 뒤 #19046의 재현 Spec을 실행했습니다.
                 비활성화된 Slice는 여전히 <code>WorkloadSliceReplaced</code> 상태로 완료 처리되었고 Probe는 반환된 Quota를 사용해 승인되었습니다.
@@ -294,7 +335,7 @@ return wl, nil</code></pre>
 
                 <h2 id="what-this-does-not-claim">주장하지 않는 것: #19046의 비활성화 문제와 RayJob Test<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 Link">#</a></h2>
 
-                <h3>이 PR이 남긴 사례</h3>
+                <h3 id="cases-this-pr-leaves-open">이 PR이 남긴 사례</h3>
                 <ul>
                   <li>#19046의 비활성화 관련 문제는 해결하지 않음
                     <ul><li>이 PR만 적용하면 부분 승인된 Slice가 비활성화된 Job이 Probe에서 재시작함</li><li>확인 당시 <a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a>과 <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a>는 아직 열려 있었음</li><li>Issue #19046도 아직 열려 있었음</li></ul></li>
@@ -305,7 +346,7 @@ return wl, nil</code></pre>
                     아직 열려 있습니다.</li></ul></li>
                 </ul>
 
-                <h3>후속 작업 상태</h3>
+                <h3 id="follow-up-status">후속 작업 상태</h3>
                 <ul>
                   <li>Cherry-pick PR을 찾지 못함
                     <ul><li>reruno는 #19524의 수정 사항을 v0.21에 포함하고자 했음</li><li>#19219의 Cherry-pick PR을 찾지 못함</li></ul></li>
@@ -313,7 +354,7 @@ return wl, nil</code></pre>
                     <ul><li><code>reconciler.go</code>를 수정한 후속 Commit 중 1개인 <a href="https://github.com/kubernetes-sigs/kueue/pull/20212">#20212</a>의 Patch를 읽었으며 해당 함수를 변경하지 않았음을 확인함</li><li>나머지 후속 Commit은 읽지 않음</li></ul></li>
                 </ul>
 
-                <h3>근거의 범위</h3>
+                <h3 id="scope-of-the-evidence">근거의 범위</h3>
                 <ul>
                   <li>해당 상태의 발생 빈도는 측정하지 않음
                     <ul><li>검증 근거는 Integration Spec 2개와 reruno의 kind 재현 Test</li></ul></li>

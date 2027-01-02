@@ -80,8 +80,28 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-pull-mode-kv-events"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: Subscriber なしで起動する Pull Mode の設定</a></li><li><a href="#cause">原因: 宣言されていない endpoint-notification Source への依存</a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案: 起動時の設定の拒否とすべての Mode での登録</a></li><li><a href="#why-this-change">変更の理由: Pull Mode で依存として登録する Source</a></li><li><a href="#verification-and-its-conditions">検証: 依存関係のTestと kind 上の3つの Simulator Pod</a></li><li><a href="#what-this-does-not-claim">主張しないこと: GPU での実行と実際の Model Server</a></li><li><a href="#wrapping-up">おわりに </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: Subscriber なしで起動する Pull Mode の設定">問題: Subscriber なしで起動する Pull Mode の設定</a>
+              <ul>
+                <li><a href="#two-failing-configurations" title="失敗する2つの設定">失敗する2つの設定</a></li>
+                <li><a href="#reproduction-on-kind" title="kind での再現">kind での再現</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因: 宣言されていない endpoint-notification Source への依存">原因: 宣言されていない endpoint-notification Source への依存</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: 起動時の設定の拒否とすべての Mode での登録">採用しなかった代替案: 起動時の設定の拒否とすべての Mode での登録</a></li>
+            <li><a href="#why-this-change" title="変更の理由: Pull Mode で依存として登録する Source">変更の理由: Pull Mode で依存として登録する Source</a>
+              <ul>
+                <li><a href="#conditions-for-registration" title="Source を登録する条件">Source を登録する条件</a></li>
+                <li><a href="#one-registration-for-both-cases" title="両方の設定を直す1つの登録">両方の設定を直す1つの登録</a></li>
+                <li><a href="#limits-of-the-reused-mechanism" title="再利用した仕組みの制限">再利用した仕組みの制限</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: 依存関係のTestと kind 上の3つの Simulator Pod">検証: 依存関係のTestと kind 上の3つの Simulator Pod</a>
+              <ul>
+                <li><a href="#dependency-and-wiring-tests" title="依存関係と接続のTest">依存関係と接続のTest</a></li>
+                <li><a href="#simulator-runs-before-and-after" title="修正前後の Simulator 実行">修正前後の Simulator 実行</a></li>
+                <li><a href="#approval-and-merge" title="承認とMerge">承認とMerge</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: GPU での実行と実際の Model Server">主張しないこと: GPU での実行と実際の Model Server</a></li>
+            <li><a href="#wrapping-up" title="おわりに">おわりに </a></li>
           </ul>
         </nav>
 
@@ -98,12 +118,16 @@
         この修正では1つの File に21行を追加しTestを135行追加しました。</p>
 <h2 id="problem">問題: Subscriber なしで起動する Pull Mode の設定 <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="two-failing-configurations">失敗する2つの設定</h3>
+
                 <p>Pull Mode とは <code>kvEventsConfig.discoverPods</code> が有効であり（Default）Pod Discovery の設定が存在してGlobalな <code>zmqEndpoint</code> が設定されていない状態を指します。
         この Mode では次の2つの設定で起動時に Subscriber が存在しませんでした。</p>
                 <ul>
                   <li>設定に <code>endpoint-notification-source</code> がまったく存在しない場合</li>
                   <li><code>dataLayer.sources</code> の下に Source が宣言されているものの <code>extractors</code> の一覧に <code>precise-prefix-cache-producer</code> が含まれていない場合</li>
                 </ul>
+                <h3 id="reproduction-on-kind">kind での再現</h3>
+
                 <p>kind（Node Image <code>kindest/node:v1.31.12</code>、kind v0.24.0、CPU のみ）上で main の <code>93d930f5</code> を使用し Port 5557から KV Event を配信する llm-d-inference-sim v1.2.0 の Pod を3つ用意して両方のケースを再現しました。
         どちらの設定でも同じ結果になりました。</p>
                 <ul>
@@ -151,6 +175,8 @@
         そのため別の Issue で扱うことにしました。</p>
 
                 <h2 id="why-this-change">変更の理由: Pull Mode で依存として登録する Source <a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
+                <h3 id="conditions-for-registration">Source を登録する条件</h3>
+
                 <p>Producer は <code>RegisterDependencies</code> を実装するようになりました。
         Pod Discovery が有効であり Pod Discovery の設定が存在してGlobalな <code>zmqEndpoint</code> が設定されていない場合にDefaultのInstanceを指定して endpoint-notification Source を登録します。
         それ以外の場合は何も登録しません。</p>
@@ -181,11 +207,15 @@
         <p>図2で Source を登録するのは Pull Mode だけです。
         Globalな <code>zmqEndpoint</code> が設定されていても <code>discoverPods</code> はDefault値の <code>true</code> のままです。
         そのため3つ目の条件によってGlobal Socket Mode での登録を防ぎます。</p>
+                <h3 id="one-registration-for-both-cases">両方の設定を直す1つの登録</h3>
+
                 <p>1つの登録で不具合が発生した両方の設定に対応できます。
         Source が存在しない場合は Runtime がDefaultのInstanceを生成します。
         Source が存在して Producer が接続されていない場合は Runtime が Producer を Source に接続します。
         Producer をすでに明示的に接続している設定では Pod ごとの Subscription が1つに保たれます。
         Runtime が選択した Source に同じ Type の Extractor が設定されている場合は Code による登録よりもその Extractor の設定を優先するためです。</p>
+                <h3 id="limits-of-the-reused-mechanism">再利用した仕組みの制限</h3>
+
                 <p>この変更では Runtime にすでに存在しており <code>approx-prefix-cache-producer</code> と <code>lora-residency</code> も使用している仕組みを再利用します。
         Runtime 自体は変更しません。
         そのためこれらの Plugin と同じ制約があります。
@@ -200,6 +230,8 @@
                 <p>Repository 内の設定にはこれらのケースはありません。</p>
 
                 <h2 id="verification-and-its-conditions">検証: 依存関係のTestと kind 上の3つの Simulator Pod <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+                <h3 id="dependency-and-wiring-tests">依存関係と接続のTest</h3>
+
                 <p>一方のTest群は <code>RegisterDependencies</code> を直接呼び出して宣言内容を記録します。
         もう一方のTest群は <code>Runtime.Configure</code> を通じて Runtime を構築して各ケースに新しい Endpoint を1つ追加し Fake Subscriber Manager への呼び出し回数を数えます。</p>
                 <ul>
@@ -215,6 +247,8 @@
                   <figcaption>検証方法ごとに確認する経路の範囲</figcaption>
                 </figure>
         <p>図3で Unit Testは接続設定を確認して Subscription の回数を数えます。</p>
+                <h3 id="simulator-runs-before-and-after">修正前後の Simulator 実行</h3>
+
                 <p>これらのTestは Subscriber Manager までしか確認していません。
         ZMQ の接続性、KV Event の取り込み、Scoring は再現時と同じ kind 環境で別途確認しました。
         CPU のみを使用する llm-d-inference-sim v1.2.0 の Pod を3つ用意した環境です。
@@ -242,6 +276,8 @@
         <code>make
                 presubmit</code> は <code>verify-review-playbook</code> を除いて成功しました。
         未変更の main でも同じように失敗しました。</p>
+                <h3 id="approval-and-merge">承認とMerge</h3>
+
                 <p><a href="https://github.com/llm-d/llm-d-router/commit/7ad29f1fa86c56765201dbbe344db7a5b401cd5e">ahg-g は2026年11月18日に PR を承認し同日に <code>7ad29f1</code> <span class="em-hot">としてMergeしました</span>。</a>
         ReviewではCommentが記録されていません。</p>
 

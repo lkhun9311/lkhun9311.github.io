@@ -84,15 +84,44 @@
       <aside class="article-aside" data-aside="writing" data-slug="parallelism-made-the-tail-worse"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#six-rows">測定した6つの構成</a></li>
-            <li><a href="#why-the-tail">Tailが長くなった原因（未確認）</a></li>
-            <li><a href="#shared-executor">3つの経路で共有するExecutor</a></li>
-            <li><a href="#empty-results">Cacheに保存されない空の結果</a></li>
-            <li><a href="#contribution">各修正の寄与</a></li>
-            <li><a href="#before-after">修正前後の測定報告の誤読</a></li>
-            <li><a href="#limits">限界</a></li>
-            <li><a href="#closing">教訓</a></li>
+          <ul class="toc-tree">
+            <li><a href="#six-rows" title="測定した6つの構成">測定した6つの構成</a>
+              <ul>
+                <li><a href="#results-under-one-load" title="同じ負荷での測定結果">同じ負荷での測定結果</a></li>
+                <li><a href="#pair-with-a-fixed-cache" title="Cacheを固定した比較">Cacheを固定した比較</a></li>
+              </ul></li>
+            <li><a href="#why-the-tail" title="Tailが長くなった原因（未確認）">Tailが長くなった原因（未確認）</a>
+              <ul>
+                <li><a href="#dropped-hypothesis" title="除外したbin Lockの仮説">除外したbin Lockの仮説</a></li>
+                <li><a href="#candidates-in-intermediate-code" title="修正途中のCodeに残る候補">修正途中のCodeに残る候補</a></li>
+                <li><a href="#loading-cache-in-final-code" title="最終CodeのLoadingCache">最終CodeのLoadingCache</a></li>
+                <li><a href="#p99-at-a-fixed-cache" title="構成別のP99比較">構成別のP99比較</a></li>
+              </ul></li>
+            <li><a href="#shared-executor" title="3つの経路で共有するExecutor">3つの経路で共有するExecutor</a>
+              <ul>
+                <li><a href="#pool-settings-and-rejection" title="Poolの設定とTaskの拒否">Poolの設定とTaskの拒否</a></li>
+                <li><a href="#tasks-on-the-request-thread" title="RequestのThreadで動くTask">投入元で動くTask</a></li>
+                <li><a href="#executor-use-after-caffeine" title="Caffeine導入後のExecutor">Caffeine導入後のExecutor</a></li>
+                <li><a href="#unmeasured-executor-effect" title="測定していないExecutorの影響">未測定のExecutorの影響</a></li>
+              </ul></li>
+            <li><a href="#empty-results" title="Cacheに保存されない空の結果">Cacheに保存されない空の結果</a>
+              <ul>
+                <li><a href="#two-defects-in-the-lookup" title="照会Codeの2つの欠陥">照会Codeの2つの欠陥</a></li>
+                <li><a href="#empty-list-as-a-value" title="値として保存する空のList">値として保存する空のList</a></li>
+                <li><a href="#different-kinds-of-defect" title="2つの欠陥の違い">2つの欠陥の違い</a></li>
+              </ul></li>
+            <li><a href="#contribution" title="各修正の寄与">各修正の寄与</a>
+              <ul>
+                <li><a href="#difference-per-step" title="段階ごとの差">段階ごとの差</a></li>
+                <li><a href="#results-on-four-screens" title="4画面の結果">4画面の結果</a></li>
+              </ul></li>
+            <li><a href="#before-after" title="修正前後の測定報告の誤読">修正前後の測定報告の誤読</a>
+              <ul>
+                <li><a href="#credit-given-to-parallelism" title="並列化の効果とされた改善">並列化の効果とされた改善</a></li>
+                <li><a href="#thread-pool-and-median-questions" title="Poolの大きさと中央値への疑問">Poolの大きさと中央値への疑問</a></li>
+              </ul></li>
+            <li><a href="#limits" title="限界">限界</a></li>
+            <li><a href="#closing" title="教訓">教訓</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="performance">
@@ -117,6 +146,8 @@
         この記事ではその6行の測定結果と各変更の影響を確認できるようにしたTest設計について説明します。</p>
 
         <h2 id="six-rows">測定した6つの構成<a class="anchor" href="#six-rows" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="results-under-one-load">同じ負荷での測定結果</h3>
 
         <p>すべての修正を一度に適用して修正前後を測定すると1つの事実しか分かりません。
         速くなったという事実です。
@@ -153,6 +184,8 @@
         そのため遅い構成ほど完了するRequest数が少なくなりSample数は54から7,658まで幅があります。
         Sample数が異なるためTailの厳密な比較には限界があります。</p>
 
+        <h3 id="pair-with-a-fixed-cache">Cacheを固定した比較</h3>
+
         <p>まず目につくのは③行目が②行目よりも悪いことです。
         42.6sに対して129.9sです。
         この2行は互いに対照条件となるものではありません。
@@ -174,11 +207,15 @@
         6つの構成でそれぞれどのCodeのRevisionを測定したのかを示す記録はありません。
         以下の候補は残っている資料に基づくものです。</p>
 
+        <h3 id="dropped-hypothesis">除外したbin Lockの仮説</h3>
+
         <p>当初は社内資料に従って<code>computeIfAbsent</code>のMapping関数内でVolume Groupを照会するCodeが原因だと考えました。
         この記事の以前の版ではその説明を使用していました。
         再確認したところそのCodeは測定対象の管理者向けVolume一覧APIとは異なるMethodにあることが分かりました。
         そのMethodではRequestごとに新しいMapも作成していました。
         そのため多数のRequestが1つの共有Mapの<a href="../notes/bin-lock.html">bin Lock</a>を取り合っていたという仮説は取り下げました。</p>
+
+        <h3 id="candidates-in-intermediate-code">修正途中のCodeに残る候補</h3>
 
         <p>社内資料に抜粋されていた修正途中のCodeには以下の構造が見られます。
         このCodeが④で測定したRevisionであることは確認できませんでした。</p>
@@ -242,9 +279,13 @@
         RequestごとのLock待ち時間とExecutorの飽和状況は記録されていませんでした。
         そのためどちらかの候補がP99の増加に寄与したかどうかは判断できませんでした。</p>
 
+        <h3 id="loading-cache-in-final-code">最終CodeのLoadingCache</h3>
+
         <p>最終的なCodeでは自作CacheをCaffeineの<code>LoadingCache</code>に置き換えました。
         Cacheミス時に<code>LoadingCache</code>はKeyごとにLoaderを1回実行し他の呼び出し元はその結果を待ちます。
         すでに値が存在するKeyに対して<code>refreshAfterWrite</code>は以前の値を先に返しBackgroundで再読み込みします。</p>
+
+        <h3 id="p99-at-a-fixed-cache">構成別のP99比較</h3>
 
         <p>②と③の比較では実行方式の効果を分離できません。
         Cache設定も同時に変わるためです。</p>
@@ -257,6 +298,8 @@
         <p>図2のようにCacheを5sに固定すると並列④のP99は逐次②の1.85倍でした。</p>
 
         <h2 id="shared-executor">3つの経路で共有するExecutor<a class="anchor" href="#shared-executor" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="pool-settings-and-rejection">Poolの設定とTaskの拒否</h3>
 
         <p>Codeには②と④の差を読むうえで重要な実行経路がもう1つあります。
         一覧用<a href="../notes/dto.html">DTO</a>を組み立てるFan-out処理、CaffeineのRefresh Loader、Volumeの作成完了を待つ<a href="../notes/polling-webhook-sse.html">Polling</a>処理はすべて同じExecutor Beanを使用します。
@@ -297,6 +340,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         そのため拒否は100 Workerがすべて使用中のときだけに起きるわけではありません。
         2026年12月にこの共有Executorを計測したところactiveが1でも15秒に186件が拒否されました。
         この計測はここの6つの構成を測定した後のものであり<a href="../notes/backpressure-flow-control.html">CallerRunsPolicy</a>がそのP99に影響したかどうかは確認できていません。</p>
+
+        <h3 id="tasks-on-the-request-thread">RequestのThreadで動くTask</h3>
 
         <p>一覧処理の経路ではVolumeごとに1つの<code>supplyAsync</code>Taskを投入します。
         それぞれN個のVolumeを処理するR個のRequestでは最大R×N回のTask投入が発生します。
@@ -368,15 +413,21 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         Volumeの作成完了を確認するPolling処理は<code>Thread.sleep</code>を繰り返すため同じPoolのWorkerを最大3600sにわたって占有する可能性があります。
         3つの経路が重なると各経路が使えるWorker数が変わります。</p>
 
+        <h3 id="executor-use-after-caffeine">Caffeine導入後のExecutor</h3>
+
         <p>Caffeineを導入しても一覧処理の経路はこのExecutorを使用します。
         Refreshを開始しないCache Hitでは一覧のLoaderとそのFan-out処理は動きません。
         Refreshが始まるとLoaderは同じExecutorを再び使用します。</p>
+
+        <h3 id="unmeasured-executor-effect">測定していないExecutorの影響</h3>
 
         <p>これらはすべてCodeの構造から分かることです。
         6つの構成ではExecutorの共有も<code>CallerRunsPolicy</code>が作動した頻度も測定していません。
         そのため42.6sから79.0sへの増加をこのExecutorに帰することはできません。</p>
 
         <h2 id="empty-results">Cacheに保存されない空の結果<a class="anchor" href="#empty-results" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="two-defects-in-the-lookup">照会Codeの2つの欠陥</h3>
 
         <p>同じ画面の別の経路には自作のCacheがもう1つありました。</p>
 
@@ -406,10 +457,14 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         この経路では0件が一般的な答えでした。
         つまり最も頻繁なケースでCacheは<span class="em-hot hl-key">まったく機能していませんでした</span>。</p>
 
+        <h3 id="empty-list-as-a-value">値として保存する空のList</h3>
+
         <p>処方は同じです。
         CaffeineはLoaderが返した空のListを他の値と同じように値としてCacheに保存します。
         Data構造が「値がない」ことと「まだ誰も照会していない」ことを区別します。
         自作のCacheは両方を1つの<code>isEmpty()</code>にまとめていました。</p>
+
+        <h3 id="different-kinds-of-defect">2つの欠陥の違い</h3>
 
         <p>2つの欠陥は種類が異なります。
         1つ目は正しく動作しますが遅いものです。
@@ -418,6 +473,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         CodeにはCacheがありましたが実際にDataが格納されているかどうかを誰も集計していませんでした。</p>
 
         <h2 id="contribution">各修正の寄与<a class="anchor" href="#contribution" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="difference-per-step">段階ごとの差</h3>
 
         <p>6行から選んだ組み合わせは記録されている各変更について観測された差を示しています。</p>
 
@@ -453,6 +510,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         同じ構成にはServerの起動時にCacheへDataを格納する変更も含まれていました。
         そのためこの差をRefreshだけに起因するものとは判断できません。</p>
 
+        <h3 id="results-on-four-screens">4画面の結果</h3>
+
         <p>他の3画面にも同様の修正を適用しました。
         4画面すべてを同じ負荷で測定しました。</p>
 
@@ -474,6 +533,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
 
         <h2 id="before-after">修正前後の測定報告の誤読<a class="anchor" href="#before-after" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="credit-given-to-parallelism">並列化の効果とされた改善</h3>
+
         <p>①と⑥だけを測定していたら報告は次のようになっていたはずです。
         <em>「Cacheの適用と並列化によってError率が83.3%から0%に低下しP99が10minから23msに低下しました。」</em></p>
 
@@ -490,6 +551,8 @@ Caffeine.newBuilder().refreshAfterWrite(5, SECONDS).executor(executor).build(loa
         再確認したところそのCodeは測定対象のAPIとは異なるMethodにありRequestごとに新しいMapを作成していました。
         そのため残る仮説はLock内での外部APIの応答待ちとExecutorの飽和です。
         どちらも原因として確認されていません。</p>
+
+        <h3 id="thread-pool-and-median-questions">Poolの大きさと中央値への疑問</h3>
 
         <p>読者が疑問に思うであろう2つの質問にここで答えます。</p>
 

@@ -80,8 +80,25 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-shared-session-table"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">Problem: live sessions moved by a new revision</a></li><li><a href="#design">Design: a shared table published under 64 shards</a></li><li><a href="#coordination">Coordination: GetOrSet on redis-syncer and the merge alone on p2p-syncer</a></li><li><a href="#bounds">Bounds: idle TTL, propagation margin and MaxSessions</a></li><li><a href="#review">Review: bandwidth, adopted entries, clocks and test size</a></li><li><a href="#verification">Verification: race tests, lint and the test cases</a></li><li><a href="#not-claimed">Not claimed: routing, rollout results and wire cost</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="Problem: live sessions moved by a new revision">Problem: live sessions moved by a new revision</a></li>
+            <li><a href="#design" title="Design: a shared table published under 64 shards">Design: a shared table published under 64 shards</a>
+              <ul>
+                <li><a href="#local-table-and-shard-ids" title="Local table and shard IDs">Local table and shard IDs</a></li>
+                <li><a href="#entry-fields-and-merge-order" title="Entry fields and merge order">Entries and merge order</a></li>
+                <li><a href="#two-replicas-and-two-sessions" title="Two replicas and two sessions">Two-replica example</a></li>
+              </ul></li>
+            <li><a href="#coordination" title="Coordination: GetOrSet on redis-syncer and the merge alone on p2p-syncer">Coordination: GetOrSet on redis-syncer and the merge alone on p2p-syncer</a></li>
+            <li><a href="#bounds" title="Bounds: idle TTL, propagation margin and MaxSessions">Bounds: idle TTL, propagation margin and MaxSessions</a></li>
+            <li><a href="#review" title="Review: bandwidth, adopted entries, clocks and test size">Review: bandwidth, adopted entries, clocks and test size</a>
+              <ul>
+                <li><a href="#benchmark-of-bytes-per-peer" title="Benchmark of bytes per peer">Bytes per peer</a></li>
+                <li><a href="#sync-costs-and-recording-time" title="Sync costs and recording time">Sync costs</a></li>
+                <li><a href="#comment-api-and-test-changes" title="Comment, API and test changes">API and test changes</a></li>
+              </ul></li>
+            <li><a href="#verification" title="Verification: race tests, lint and the test cases">Verification: race tests, lint and the test cases</a></li>
+            <li><a href="#not-claimed" title="Not claimed: routing, rollout results and wire cost">Not claimed: routing, rollout results and wire cost</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -121,9 +138,13 @@
 
         <h2 id="design">Design: a shared table published under 64 shards<a class="anchor" href="#design" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="local-table-and-shard-ids">Local table and shard IDs</h3>
+
         <p>The new package <code>stickytable</code> defines a local table for each EPP replica.
         Each copy is published through the existing <code>CrossReplicaSyncer</code> under 64 fixed shard IDs.
         A key goes to shard <code>key % 64</code>.</p>
+
+        <h3 id="entry-fields-and-merge-order">Entry fields and merge order</h3>
 
         <ul>
           <li>One entry per session key
@@ -139,6 +160,8 @@
         The re-pick is one generation above the entry it replaces.
         A late copy of the R1 entry still on its way from a peer then loses the merge.
         The PR has a test for exactly this case.</p>
+
+        <h3 id="two-replicas-and-two-sessions">Two replicas and two sessions</h3>
 
         <figure class="diagram">
         <svg viewBox="0 0 760 490" role="img" aria-labelledby="st1-t st1-d" class="figure-svg"><title id="st1-t">How two EPP replicas share one session-to-revision table</title><desc id="st1-d">Two EPP replicas each hold a copy of the table. Each copy is published through the CrossReplicaSyncer under 64 shard IDs. Between full refreshes changed and failed shards are sent. At each full refresh all 64 shards are sent with a default interval of 1 second. A replica merges a peer's copy of a key with its own. The higher generation wins. Next the earlier assignment wins and after that the smaller replica ID and revision. The later use time is kept. On redis-syncer GetOrSet coordinates first assignments and replacements on a best-effort basis. On p2p-syncer replicas rely on the merge alone. Routing is not changed by this PR. The wiring is in the separate open PR 5633.</desc><defs><marker id="st1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b4a94"/></marker></defs><g font-family="Inter, sans-serif">
@@ -239,6 +262,8 @@
 
         <h2 id="review">Review: bandwidth, adopted entries, clocks and test size<a class="anchor" href="#review" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="benchmark-of-bytes-per-peer">Benchmark of bytes per peer</h3>
+
         <p>kfirtoledo asked how much the table sends to each peer at 65k sessions or more.
         The PR has <code>BenchmarkPublishBytesPerPeer</code> for that.
         The benchmark simulates one request per session every 10 s on average.
@@ -260,6 +285,8 @@
         The refresh also changes the requested state TTL.
         So the runs do not isolate the bytes caused by full refreshes.</p>
 
+        <h3 id="sync-costs-and-recording-time">Sync costs and recording time</h3>
+
         <ul>
           <li>Bandwidth
             <ul><li>About 7.0 MB/s of serialized shard data per peer with the default 1 s refresh</li><li>New assignments marked 10 to 16 of the 64 shards per 250 ms tick after warm-up</li><li>Per-entry deltas are not in this PR</li></ul></li>
@@ -270,6 +297,8 @@
           <li>When to record
             <ul><li>kfirtoledo asked whether the follow-up records only while more than one revision exists</li><li>I explained that #5633 records in steady state too so a session that is live before a second revision turns Ready already has an assignment</li></ul></li>
         </ul>
+
+        <h3 id="comment-api-and-test-changes">Comment, API and test changes</h3>
 
         <p>nilig asked for the clock assumption in the package comment.
         nilig also pointed out that <code>Lookup</code> had no caller outside the tests and that the shard ID was formatted on every <code>Assign</code>.

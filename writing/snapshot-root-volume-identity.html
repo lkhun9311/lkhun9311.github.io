@@ -36,15 +36,32 @@
       <dl><div class="sp-row"><dt>Target</dt><dd><ul><li>Root and Mount classification of Volumes in a Snapshot Scheduler</li></ul></dd></div><div class="sp-row"><dt>Symptom</dt><dd><ul><li><span class="em-hot hl-bad">Bootable data Volume classified as a Root Volume</span><ul><li>Same ROOT_VOLUME name format for both</li><li>Possible naming collision within one minute</li><li>Possible deletion of each other's Snapshots in one retention group</li></ul></li></ul></dd></div><div class="sp-row"><dt>Cause analysis</dt><dd><ul><li><span class="em-hot hl-key">bootable as boot capability and not Root identity</span></li><li>OpenStack4j Server model without root_device_name</li><li><span class="em-hot hl-key">Risk of admin token and header reuse while ThreadLocal current holds the admin session</span></li></ul></dd></div><div class="sp-row"><dt>Fix</dt><dd><ul><li>Server and NovaServer extended with root_device_name<ul><li>Default getter on the interface</li></ul></li><li>Nova lookup with microversion 2.3 through the admin Client</li><li>Root Device lookup followed by creation of a new member Client</li><li>root_device_name first with bootable and the device name list as fallbacks</li></ul></dd></div><div class="sp-row"><dt>Result</dt><dd><ul><li>Bootable counterexample<ul><li><span class="em-hot hl-good">Only /dev/vda classified as Root</span></li><li>/dev/vdb classified as Mount</li></ul></li><li>Execution history SUCCESS 2/2</li><li>Client-scoped token and header ownership left as an improvement</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-root-volume-identity"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#misclassification">Both Volumes were classified as Root Volumes</a></li>
-      <li><a href="#signal-semantics">bootable does not identify the Root Volume</a></li>
-      <li><a href="#authoritative-signal">Extending OpenStack4j to expose root_device_name</a></li>
-      <li><a href="#session-isolation">Client variables did not isolate sessions</a></li>
-      <li><a href="#classification-order">Prioritising the authoritative signal over heuristic Fallbacks</a></li>
-      <li><a href="#trade-offs">Trade-offs and remaining risks</a></li>
-      <li><a href="#wrapping-up">Wrapping up</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#misclassification" title="Both Volumes were classified as Root Volumes">Both Volumes were classified as Root Volumes</a>
+              <ul>
+                <li><a href="#bootable-data-volume" title="Bootable data Volume">Bootable data Volume</a></li>
+                <li><a href="#naming-collision-risk" title="Risk of a naming collision">Naming collision risk</a></li>
+              </ul></li>
+            <li><a href="#signal-semantics" title="bootable does not identify the Root Volume">bootable does not identify the Root Volume</a></li>
+            <li><a href="#authoritative-signal" title="Extending OpenStack4j to expose root_device_name">Extending OpenStack4j to expose root_device_name</a>
+              <ul>
+                <li><a href="#requirements-for-the-field" title="Requirements for reading the field">Field requirements</a></li>
+                <li><a href="#field-missing-from-the-model" title="Field missing from the Server model">Missing Server field</a></li>
+                <li><a href="#admin-lookup-and-fallback" title="Administrator lookup and fallback">Admin lookup</a></li>
+              </ul></li>
+            <li><a href="#session-isolation" title="Client variables did not isolate sessions">Client variables did not isolate sessions</a>
+              <ul>
+                <li><a href="#session-held-in-threadlocal" title="Session held in ThreadLocal">ThreadLocal session</a></li>
+                <li><a href="#member-client-after-lookup" title="Member Client created after the lookup">Client after the lookup</a></li>
+              </ul></li>
+            <li><a href="#classification-order" title="Prioritising the authoritative signal over heuristic Fallbacks">Prioritising the authoritative signal over heuristic Fallbacks</a>
+              <ul>
+                <li><a href="#order-of-the-checks" title="Order of the checks">Order of the checks</a></li>
+                <li><a href="#check-with-two-bootable-volumes" title="Check with two bootable Volumes">Two bootable Volumes</a></li>
+              </ul></li>
+            <li><a href="#trade-offs" title="Trade-offs and remaining risks">Trade-offs and remaining risks</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
       <p>This article is part of a series on Snapshot execution history design. It covers how I accurately
       identified the resources to recover. You can start with the <a href="snapshot-scheduler-observability.html">overall introduction and reading order</a>.</p>
@@ -63,6 +80,8 @@
       how the actual call session follows the ThreadLocal current even when a Client object already exists.</p>
 
 <h2 id="misclassification">Both Volumes were classified as Root Volumes<a class="anchor" href="#misclassification" aria-label="Link to this section">#</a></h2>
+      <h3 id="bootable-data-volume">Bootable data Volume</h3>
+
       <p>The existing classification logic checked the Volume's <code>bootable</code> attribute first. This appears to be
       a reasonable condition because Root Volumes are generally bootable. However a data Volume created from an Image
       that retains its bootable attribute still returns true when mounted as a non-Root Volume.</p>
@@ -75,6 +94,8 @@
       </figure>
 
         <p>As Figure 1 shows the set of bootable Volumes differs from the Volume that this Instance has actually booted from.</p>
+
+      <h3 id="naming-collision-risk">Risk of a naming collision</h3>
 
       <p>After misclassification both resources used the same <code>ROOT_VOLUME_&lt;schedule&gt;_snapshot_&lt;minute&gt;</code>
       naming format. The Mount classification path should include <code>dev_vdb</code> in the name. A naming collision can cause
@@ -96,10 +117,14 @@
       </div></div>
 
       <h2 id="authoritative-signal">Extending OpenStack4j to expose root_device_name<a class="anchor" href="#authoritative-signal" aria-label="Link to this section">#</a></h2>
+      <h3 id="requirements-for-the-field">Requirements for reading the field</h3>
+
       <p>The <code>OS-EXT-SRV-ATTR:root_device_name</code> field in the Nova Server response returns a value such as
       <code>/dev/vda</code>. When it is nonblank and the Attachment Device is non-null an exact match identifies Root and a mismatch identifies Mount.
       However this attribute required Nova API microversion 2.3 or later and an administrator policy.
       It might not be visible to the member account dedicated to Snapshots.</p>
+
+      <h3 id="field-missing-from-the-model">Field missing from the Server model</h3>
 
       <p>The <code>Server</code> model in the version of OpenStack4j in use did not contain this field. If the external library
       discards the value the Scheduler cannot use it regardless of its classification logic. I modified both the interface
@@ -119,6 +144,8 @@ public String getRootDeviceName() {
     return rootDeviceName;
 }</code></pre>
 
+      <h3 id="admin-lookup-and-fallback">Administrator lookup and fallback</h3>
+
       <p>I added a default getter to the interface to avoid breaking existing implementations and test Mock objects
       and added the actual JSON field mapping to <code>NovaServer</code>. I then retrieved the Server using the service
       administrator Client with the <code>X-OpenStack-Nova-API-Version: 2.3</code> header. To maintain compatibility
@@ -131,6 +158,8 @@ Server server = admin.compute().servers().get(instanceId);
 String rootDevice = server != null ? server.getRootDeviceName() : null;</code></pre>
 
       <h2 id="session-isolation">Client variables did not isolate sessions<a class="anchor" href="#session-isolation" aria-label="Link to this section">#</a></h2>
+      <h3 id="session-held-in-threadlocal">Session held in ThreadLocal</h3>
+
       <p>Another unexpected issue occurred here. Based on the code alone the microversion header attached to the
       <code>admin</code> variable appears to apply only to Nova requests made through that object. However the
       OpenStack4j code path in use stores the session in ThreadLocal current. Creating a new Client replaces current.
@@ -151,11 +180,15 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
 
         <p>As Figure 2 shows the placement of the lookup code could change the permissions and headers of the subsequent API call.</p>
 
+      <h3 id="member-client-after-lookup">Member Client created after the lookup</h3>
+
       <p>I corrected the order by retrieving the Root Device first and then creating a new member Client for the target project.
       The lookup result is not used in Image boot or no-Volume paths. However I chose the same order to keep
       the session restoration sequence simple. This is a trade-off between one unnecessary Nova request and context safety.</p>
 
       <h2 id="classification-order">Prioritising the authoritative signal over heuristic Fallbacks<a class="anchor" href="#classification-order" aria-label="Link to this section">#</a></h2>
+      <h3 id="order-of-the-checks">Order of the checks</h3>
+
       <p>When <code>root_device_name</code> is nonblank and the Attachment Device is non-null the code compares the two names.
       In this case other Volumes are classified as Mount even if they are bootable. Otherwise it returns the Volume's <code>bootable</code> value if it is readable.
       If the Volume is missing or the read fails it checks the Device against the known Root Device name list.</p>
@@ -181,6 +214,8 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
       </figure>
 
         <p>Figure 3 puts the authoritative signal first because combining heuristics with an available authoritative signal reintroduces ambiguity.</p>
+
+      <h3 id="check-with-two-bootable-volumes">Check with two bootable Volumes</h3>
 
       <p>For unit tests and verification in an actual OpenStack environment I used a counterexample in which both Root
       and Mount Volumes were bootable. After the fix only <code>/dev/vda</code> was classified as Root and

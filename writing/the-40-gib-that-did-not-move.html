@@ -86,15 +86,28 @@
       <aside class="article-aside" data-aside="writing" data-slug="the-40-gib-that-did-not-move"></aside>
         <nav class="article-toc" aria-label="Table of contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#first-model">The first model: 40GiB flowing for three hours</a></li>
-            <li><a href="#before-i-believed">Two measured snapshots against the first model</a></li>
-            <li><a href="#real-data">Transferred bytes against real data and provisioned size</a></li>
-            <li><a href="#slowest-link">The slowest link as the critical-path candidate</a></li>
-            <li><a href="#why-three-hours">Snapshot time at three real-data sizes</a></li>
-            <li><a href="#two-layers">Two independent layers with separate fixes</a></li>
-            <li><a href="#not-claiming">Limits of these claims</a></li>
-            <li><a href="#closing">Conclusions</a></li>
+          <ul class="toc-tree">
+            <li><a href="#first-model" title="The first model: 40GiB flowing for three hours">The first model: 40GiB flowing for three hours</a>
+              <ul>
+                <li><a href="#fallback-to-file-upload" title="Fallback from clone to file upload">Fallback to file upload</a></li>
+                <li><a href="#unmeasured-transfer-assumptions" title="Unmeasured transfer assumptions">Unmeasured assumptions</a></li>
+              </ul></li>
+            <li><a href="#before-i-believed" title="Two measured snapshots against the first model">Two measured snapshots against the first model</a></li>
+            <li><a href="#real-data" title="Transferred bytes against real data and provisioned size">Transferred bytes against real data and provisioned size</a>
+              <ul>
+                <li><a href="#total-across-two-nics" title="Total across two NICs">Total across two NICs</a></li>
+                <li><a href="#replication-on-the-slow-link" title="Replication traffic on the slow link">Replication traffic</a></li>
+              </ul></li>
+            <li><a href="#slowest-link" title="The slowest link as the critical-path candidate">The slowest link as the critical-path candidate</a></li>
+            <li><a href="#why-three-hours" title="Snapshot time at three real-data sizes">Snapshot time at three real-data sizes</a>
+              <ul>
+                <li><a href="#timings-of-three-snapshots" title="Timings of three snapshots">Three timings</a></li>
+                <li><a href="#disk-write-speed-below-link-throughput" title="Disk write speed below link throughput">Disk write speed</a></li>
+                <li><a href="#likely-reason-and-untested-size" title="Likely reason and the untested size">Likely reason</a></li>
+              </ul></li>
+            <li><a href="#two-layers" title="Two independent layers with separate fixes">Two independent layers with separate fixes</a></li>
+            <li><a href="#not-claiming" title="Limits of these claims">Limits of these claims</a></li>
+            <li><a href="#closing" title="Conclusions">Conclusions</a></li>
           </ul>
         </nav>
       <article class="article-body" data-article-type="performance">
@@ -132,7 +145,11 @@
         <p>"Slow" usually splits into two axes. Path is what flows and how much of it;
         throughput is how fast it flows. The first model joined the two like this.</p>
 
+        <h3 id="fallback-to-file-upload">Fallback from clone to file upload</h3>
+
         <p>First the path. This farm keeps instance disks on Ceph block storage. But the fast copy there (a copy-on-write clone) works <strong>only when the base image is raw</strong>. The base was qcow2 so the clone broke and the snapshot fell back to the slow standard path: extract to a file and then upload it over HTTP. All of that is confirmed by the logs.</p>
+
+        <h3 id="unmeasured-transfer-assumptions">Unmeasured transfer assumptions</h3>
 
         <p>The next step was the problem. I wrote that <em>"during extract and upload, the empty regions
         get filled with zeros, so the whole disk size (the provisioned 40GiB) crosses the network."</em>
@@ -177,6 +194,8 @@
 
         <h2 id="real-data">Transferred bytes against real data and provisioned size<a class="anchor" href="#real-data" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="total-across-two-nics">Total across two NICs</h3>
+
         <p>The biggest miss was <strong>"the full 40GiB flows."</strong> The total that actually crossed
         the network was about 6.8GB. That is the ~3.83GB on the public NIC plus the ~3.00GB on the
         cluster NIC summed across both directions and not a single 40GiB stream. With
@@ -186,6 +205,8 @@
         <p>With only two samples of the same size all I can claim here is that <strong>the
         "full 40GiB transfer" model was disproven.</strong> Whether the transfer scales exactly with data
         size needs more runs on instances of different sizes.</p>
+
+        <h3 id="replication-on-the-slow-link">Replication traffic on the slow link</h3>
 
         <figure class="diagram fig-play fp-trail">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollable diagram">
@@ -230,6 +251,8 @@
         I had just cleared that spot of one guess and could have put another in its place: <em>"probably it was a large instance."</em>
         To avoid that I asked a measurable question instead: how does snapshot time grow as real data grows?</p>
 
+        <h3 id="timings-of-three-snapshots">Timings of three snapshots</h3>
+
         <p>I timed a snapshot at three real-data sizes.
         These are three direct measurements and not an extrapolation.
         The conditions were not held fixed.
@@ -268,10 +291,14 @@
         What stands is that <strong>11GiB is already 30 minutes</strong>.
         A few times more data could approach or exceed the scheduler's waiting budget.</p>
 
+        <h3 id="disk-write-speed-below-link-throughput">Disk write speed below link throughput</h3>
+
         <p>I also picked up a clue about why it is slow. The write speed to fill the disk itself was only 4–8MB/s and below even the link throughput measured by the load tool (11.5MB/s).
         It looks related to replication (three copies) traversing that slow link with disk sync on top but the critical path is as noted still a hypothesis. Either way at that speed filling 40–50GiB
         alone takes roughly 1.5–3.7 hours. One aside: this instance took 6 minutes just to boot. That is possibly related to the same slow path (the cause is still pending a raw comparison
         and post-deployment verification).</p>
+
+        <h3 id="likely-reason-and-untested-size">Likely reason and the untested size</h3>
 
         <p>So the "three hours" in the original report was <em>probably</em> not a wild number. If so the reason differs from what I first wrote. It is closer to tens of GiB of real data crossing a slow write path than to 40GiB of empty space flowing. This picture is consistent with the
         measurements but confirming it on the actual instance means looking at its real usage, host and timestamp.</p>

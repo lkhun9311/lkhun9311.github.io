@@ -80,8 +80,23 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-saturation-429"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">문제: 빈 Pool처럼 503으로 응답한 포화된 Pool</a></li><li><a href="#cause">원인: 후보를 비우는 모든 Filter에 대한 같은 503</a></li><li><a href="#what-changed">변경 사항: 포화 Filter가 후보를 비웠을 때 반환하는 429</a></li><li><a href="#how-the-review-shaped-it">Review: Marker Interface 대신 SaturationDetector 확인</a></li><li><a href="#verification-and-its-conditions">검증: 세 가지 Detector Mode의 Unit Test와 Director Test</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것: 거부 요청 감소와 재시도</a></li><li><a href="#wrapping-up">마무리</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="문제: 빈 Pool처럼 503으로 응답한 포화된 Pool">문제: 빈 Pool처럼 503으로 응답한 포화된 Pool</a>
+              <ul>
+                <li><a href="#drop-reason-in-the-issue" title="Issue에 보고된 거부 사유">보고된 거부 사유</a></li>
+                <li><a href="#reproduction-on-main" title="kind를 사용한 main에서의 재현">main에서의 재현</a></li>
+              </ul></li>
+            <li><a href="#cause" title="원인: 후보를 비우는 모든 Filter에 대한 같은 503">원인: 후보를 비우는 모든 Filter에 대한 같은 503</a></li>
+            <li><a href="#what-changed" title="변경 사항: 포화 Filter가 후보를 비웠을 때 반환하는 429">변경 사항: 포화 Filter가 후보를 비웠을 때 반환하는 429</a></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: Marker Interface 대신 SaturationDetector 확인">Review: Marker Interface 대신 SaturationDetector 확인</a>
+              <ul>
+                <li><a href="#first-version-from-the-issue" title="Issue 설계를 따른 첫 Version">첫 Version</a></li>
+                <li><a href="#two-requested-changes" title="요청받은 두 가지 변경">요청받은 두 변경</a></li>
+                <li><a href="#failing-unit-test-from-main" title="main에서 들어온 Unit Test의 실패">Unit Test 실패</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="검증: 세 가지 Detector Mode의 Unit Test와 Director Test">검증: 세 가지 Detector Mode의 Unit Test와 Director Test</a></li>
+            <li><a href="#what-this-does-not-claim" title="주장하지 않는 것: 거부 요청 감소와 재시도">주장하지 않는 것: 거부 요청 감소와 재시도</a></li>
+            <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
 
@@ -102,6 +117,8 @@
 
         <h2 id="problem">문제: 빈 Pool처럼 503으로 응답한 포화된 Pool<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
+                <h3 id="drop-reason-in-the-issue">Issue에 보고된 거부 사유</h3>
+
                 <p>Issue <a href="https://github.com/llm-d/llm-d-router/issues/2881">#2881</a>은 <a href="../notes/backpressure-flow-control.html">Flow Control</a> End-to-End Test가 실패하면서 시작되었습니다.
                 Flow Control은 Pool이 <a href="../notes/utilisation-and-queueing.html">포화</a> 상태가 아닌 것으로 판단하고 요청을 통과시켰습니다.
                 이후 Scheduler Filter는 동시 처리량이 포화 상태임을 확인하고 모든 Endpoint를 제거했습니다.
@@ -112,6 +129,8 @@
                 해당 요청을 수용할 여유가 없는 상태였습니다.
                 blacksoxx는 Issue에서 포화 상태 Sentinel을 사용하면 이러한 요청 거부에 saturated 사유와 429를 반환할 수 있다고 설명했습니다.
                 이 부분은 다른 변경 사항과 별개로 먼저 병합할 수 있었습니다.</p>
+
+                <h3 id="reproduction-on-main">kind를 사용한 main에서의 재현</h3>
 
                 <p>11월 19일 kind와 llm-d-inference-sim을 사용해 main에서 Flow Control을 통과한 뒤 요청이 거부되는 상황을 재현했습니다.
                 <code>--max-num-seqs=4</code>로 설정한 <a href="../notes/pod-node-namespace.html">Pod</a> 3개와 <a href="../notes/inference-routing.html">EPP</a> 1개로 환경을 구성했습니다.
@@ -202,9 +221,13 @@ if _, ok := drainedBy.(fwkfc.SaturationDetector); ok {
 
                 <h2 id="how-the-review-shaped-it">Review: Marker Interface 대신 SaturationDetector 확인<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 Link">#</a></h2>
 
+                <h3 id="first-version-from-the-issue">Issue 설계를 따른 첫 Version</h3>
+
                 <p>첫 번째 Version은 Issue에서 제안한 설계를 따랐습니다.
                 ahg-g는 Filter에 선택적 Marker Interface와 <code>ErrSaturated</code> 같은 Sentinel Error를 추가하는 방안을 제안했습니다.
                 <code>pkg/epp/framework/interface/scheduling</code>에 <code>SaturationFilter</code> Interface와 <code>ErrSaturated</code> Symbol을 추가했습니다.</p>
+
+                <h3 id="two-requested-changes">요청받은 두 가지 변경</h3>
 
                 <p>12월 5일 ahg-g는 2가지 변경 사항을 요청했습니다.</p>
 
@@ -234,6 +257,8 @@ if _, ok := drainedBy.(fwkfc.SaturationDetector); ok {
         </figure>
         <p>그림 4의 Review 후에도 동작은 유지되었고 공개 Plugin API의 범위는 넓어지지 않았습니다.</p>
 
+
+                <h3 id="failing-unit-test-from-main">main에서 들어온 Unit Test의 실패</h3>
 
                 <p>이후 ahg-g는 실패하는 Unit Test를 발견했습니다.
                 <code>TestBuildSchedulerForReloadRetainsSaturationFilter</code>는 제 Branch의 기준 Commit 이후 main에 추가되었습니다.

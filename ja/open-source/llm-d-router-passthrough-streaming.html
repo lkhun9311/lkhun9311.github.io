@@ -80,8 +80,30 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-passthrough-streaming"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: Backendの終了まで止められた gRPC StreamのMessage</a></li><li><a href="#cause">原因: TrailerまでBufferされるResponseのChunk</a></li><li><a href="#what-changed">変更内容: passthrough-parser が設定する OpaqueResponse Flag</a></li><li><a href="#how-the-review-shaped-it">Review: 維持された設計案 B と rebase 後の承認</a></li><li><a href="#verification-and-its-conditions">検証: CPU の kind Node 1台での最初のMessageまでの時間</a></li><li><a href="#what-this-does-not-claim">主張しないこと: GPU Backend、同時実行数256、CPU Costの削減</a></li><li><a href="#wrapping-up">まとめ </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: Backendの終了まで止められた gRPC StreamのMessage">問題: Backendの終了まで止められた gRPC StreamのMessage</a></li>
+            <li><a href="#cause" title="原因: TrailerまでBufferされるResponseのChunk">原因: TrailerまでBufferされるResponseのChunk</a></li>
+            <li><a href="#what-changed" title="変更内容: passthrough-parser が設定する OpaqueResponse Flag">変更内容: passthrough-parser が設定する OpaqueResponse Flag</a>
+              <ul>
+                <li><a href="#two-designs-in-the-issue" title="Issueで提案した2つの設計案">提案した2つの設計案</a></li>
+                <li><a href="#chunk-forwarding-and-completion" title="Chunkの転送と応答の完了処理">Chunk転送と完了</a></li>
+                <li><a href="#scope-of-the-opaque-path" title="Opaque経路の適用範囲">Opaque経路の範囲</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: 維持された設計案 B と rebase 後の承認">Review: 維持された設計案 B と rebase 後の承認</a></li>
+            <li><a href="#verification-and-its-conditions" title="検証: CPU の kind Node 1台での最初のMessageまでの時間">検証: CPU の kind Node 1台での最初のMessageまでの時間</a>
+              <ul>
+                <li><a href="#results-at-concurrency-1" title="同時実行数1の結果">同時実行数1の結果</a></li>
+                <li><a href="#results-at-concurrency-128" title="同時実行数128の結果">同時実行数128の結果</a></li>
+                <li><a href="#fault-injection" title="障害注入">障害注入</a></li>
+                <li><a href="#automated-tests" title="自動Test">自動Test</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: GPU Backend、同時実行数256、CPU Costの削減">主張しないこと: GPU Backend、同時実行数256、CPU Costの削減</a>
+              <ul>
+                <li><a href="#test-environment" title="Test環境">Test環境</a></li>
+                <li><a href="#cost-and-features" title="Costと機能">Costと機能</a></li>
+                <li><a href="#state-after-the-merge" title="Merge後の状態">Merge後の状態</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ </a></li>
           </ul>
         </nav>
 
@@ -128,10 +150,14 @@
 
                 <h2 id="what-changed">変更内容: passthrough-parser が設定する OpaqueResponse Flag <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="two-designs-in-the-issue">Issueで提案した2つの設計案</h3>
+
                 <p>Issue で 2 つの設計案を提示してMaintainerにどちらが望ましいかを尋ねました。
                 設計案 A は passthrough が gRPC RequestをStreamingとしてMarkする方式です。
                 設計案 B はParserがBodyの内容を扱わずに転送することを宣言できる方式です。
                 B を提案しましたが A から着手することも申し出ました。</p>
+
+                <h3 id="chunk-forwarding-and-completion">Chunkの転送と応答の完了処理</h3>
 
                 <p><a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/framework/interface/requesthandling/parser.go#L143-L147"><code>ParseResult</code> に <code>OpaqueResponse</code> <span class="em-hot">Fieldを追加しました</span>。</a>
                 <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/framework/plugins/requesthandling/parsers/passthrough/passthrough.go#L81">このFieldを設定するParserは <code>passthrough-parser</code> <span class="em-hot">だけです</span>。</a></p>
@@ -157,6 +183,8 @@ case reqCtx.opaqueResponse:
                 <p>gRPC ErrorではBodyがなくHeaderだけでResponseが終了する場合があります。
                 <a href="https://github.com/llm-d/llm-d-router/blob/bf0463ff978ab09fba3a4ff746819d70935f9a52/pkg/epp/handlers/server.go#L1118-L1126"><span class="em-hot">この場合はHeaderの処理時に完了します。Headerへの応答には最終的な動的Metadataが含まれます</span>。</a>
                 Trailerがある場合は EPP がその前に最終的なMetadataを含む空のBodyへの応答を 1 回送信します。</p>
+
+                <h3 id="scope-of-the-opaque-path">Opaque経路の適用範囲</h3>
 
                 <p>3 つの動作は従来のままです。</p>
 
@@ -203,6 +231,8 @@ case reqCtx.opaqueResponse:
 
                 <h2 id="verification-and-its-conditions">検証: CPU の kind Node 1台での最初のMessageまでの時間 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="results-at-concurrency-1">同時実行数1の結果</h3>
+
                 <p>検証環境はClient、Gateway、EPP、Backendが共有する CPU kind Node上の agentgateway v1.7.0 です。
                 負荷は 80 ms 間隔の 18 Messageです。
                 最初の表は同時実行数 1 での 100 回の呼び出しの結果です。</p>
@@ -233,6 +263,8 @@ case reqCtx.opaqueResponse:
         <p>図2でこの PR の各点は送信時刻に合わせて描画しています。
         この図で実測値として示しているのは最初のMessageまでの時間の p50 のみです。</p>
 
+                <h3 id="results-at-concurrency-128">同時実行数128の結果</h3>
+
                 <p>同時実行数 128 で各Imageにつき 128 回の呼び出しを行う測定も 10 回実施しました。</p>
 
                 <div class="table-scroll">
@@ -261,6 +293,8 @@ case reqCtx.opaqueResponse:
         </figure>
 
 
+                <h3 id="fault-injection">障害注入</h3>
+
                 <p>障害注入Testは各Imageにつき 2 回実施しました。</p>
 
                 <ul>
@@ -272,6 +306,8 @@ case reqCtx.opaqueResponse:
                     <ul><li>16 回すべてが 1.6 s 以内に <code>INTERNAL</code> で終了</li><li>強制終了前に届いたMessageはこの PR で 18 件、main で 0 件</li></ul></li>
                 </ul>
 
+                <h3 id="automated-tests">自動Test</h3>
+
                 <p>TestではBackendが次のMessageを保持している間のMessage単位の転送、Trailerより前の最終的なMetadataの送信、TrailerのみのError、Clientの切断を検証しています。
                 最大 3 Chunkの先読みでのBackpressureとHeap使用量の増加が 16 MiB 未満に収まる 66 MB のStreamも検証しています。
                 転送に関するTestは main では失敗します。
@@ -279,7 +315,7 @@ case reqCtx.opaqueResponse:
 
                 <h2 id="what-this-does-not-claim">主張しないこと: GPU Backend、同時実行数256、CPU Costの削減 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
-                <h3>Test環境</h3>
+                <h3 id="test-environment">Test環境</h3>
                 <ul>
                   <li>実 GPU Backendまたは本番GatewayでのTestは未実施
                     <ul><li>agentgateway v1.7.0 を使用する 1 つの CPU kind Node</li></ul></li>
@@ -288,14 +324,14 @@ case reqCtx.opaqueResponse:
                   <li>EPP 起動後の 1 回目の測定が遅かった原因は未特定</li>
                 </ul>
 
-                <h3>Costと機能</h3>
+                <h3 id="cost-and-features">Costと機能</h3>
                 <ul>
                   <li>CPU Costの削減なし
                     <ul><li>agentgateway 経由で同時実行数 128 の場合における EPP Process全体の呼び出し 1 回あたりの CPU 時間はこの設計で 1.13 ms、main で 0.97 ms</li><li>Envoy 経由で同時実行数 1 から 32 の場合は 6.18 ms に対して 3.88 ms</li><li>いずれも 1 回のみの測定</li></ul></li>
                   <li>OpaqueResponse が設定されたResponseに対するModel名の書き換えとToken使用量の処理なし</li>
                 </ul>
 
-                <h3>Merge後の状態</h3>
+                <h3 id="state-after-the-merge">Merge後の状態</h3>
                 <ul>
                   <li>Issue の自動Closeなし
                     <ul><li>PR が別のRepositoryにあるため確認時点で llm-d/llm-d#3089 は未Close</li></ul></li>

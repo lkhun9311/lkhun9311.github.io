@@ -45,16 +45,21 @@
       <dl><div class="sp-row"><dt>問題</dt><dd>SnapshotのQuotaが保持数と同じだとRotationに使う空きがなくなり毎回の実行が作成の段階で失敗します。</dd></div><div class="sp-row"><dt>判断</dt><dd>保存時に空きを検査する、ProjectごとにRotationと空きの予約をまとめる、古い復元ポイントをBackupに移す、の3段階で直します。</dd></div><div class="sp-row"><dt>採らなかった案</dt><dd>先に削除してから作成する(作成に失敗するとBackupが減ります)。Quotaだけを増やす(同じQuotaを使うほかの作成でまた埋まります)。</dd></div></dl>
     </section>
     <aside class="article-aside" data-aside="writing" data-slug="self-heal-is-not-a-fixed-number"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#failure">毎回同じ処理で失敗します</a></li>
-      <li><a href="#retention-and-quota">保持数を減らしてもQuotaを増やしても終わりません</a></li>
-      <li><a href="#three-conditions">障害が起きる3つの条件</a></li>
-      <li><a href="#cloud-providers">Cloud 3社は保持PolicyとQuotaを分けています</a></li>
-      <li><a href="#short-term-fix">今回はQuotaの引き上げで止めました</a></li>
-      <li><a href="#design-options">5つの設計案</a></li>
-      <li><a href="#proposed-design">第1段階から第3段階まで</a></li>
-      <li><a href="#limitations">限界</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#failure" title="毎回同じ処理で失敗します">毎回同じ処理で失敗します</a></li>
+            <li><a href="#retention-and-quota" title="保持数を減らしてもQuotaを増やしても終わりません">保持数を減らしてもQuotaを増やしても終わりません</a></li>
+            <li><a href="#three-conditions" title="障害が起きる3つの条件">障害が起きる3つの条件</a></li>
+            <li><a href="#cloud-providers" title="Cloud 3社は保持PolicyとQuotaを分けています">Cloud 3社は保持PolicyとQuotaを分けています</a></li>
+            <li><a href="#short-term-fix" title="今回はQuotaの引き上げで止めました">今回はQuotaの引き上げで止めました</a></li>
+            <li><a href="#design-options" title="5つの設計案">5つの設計案</a></li>
+            <li><a href="#proposed-design" title="第1段階から第3段階まで">第1段階から第3段階まで</a>
+              <ul>
+                <li><a href="#headroom-check-in-phase-1" title="第1段階の空き枠の確認">第1段階の空き枠の確認</a></li>
+                <li><a href="#serialized-rotation-in-phase-2" title="第2段階の逐次Rotationと予約">第2段階の逐次処理</a></li>
+                <li><a href="#hot-and-cold-tiers-in-phase-3" title="第3段階のHot層とCold層">第3段階のHot層とCold層</a></li>
+              </ul></li>
+            <li><a href="#limitations" title="限界">限界</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="design">
 
       <p>OpenStack 基盤の Cloud Platformの<a href="../notes/snapshot.html">Snapshot</a> Schedulerは決まった時刻にVolumeのSnapshotを作成します。Policyで定めた保持数を超えた古いSnapshotは削除します。Backupを失わないように新しいSnapshotができたことを確認してから古いものを削除します。</p>
@@ -143,9 +148,15 @@
         第3段階はSnapshotのQuota使用量そのものを扱います。
         前の段階は後の段階がなくても使えます。</p>
 
+      <h3 id="headroom-check-in-phase-1">第1段階の空き枠の確認</h3>
+
       <p>第1段階では設定を保存するときに同じProjectのScheduleが使う数をすべて足します。Rotation用の空きが残らない設定は保存しません。すでにその状態にあるScheduleは <code>BLOCKED_CAPACITY</code> として表示してAlertを送ります。画面には使用中の数と空きの数を並べて表示します。Snapshotを削除する動作はないので設計上Backupは減りません。</p>
+      <h3 id="serialized-rotation-in-phase-2">第2段階の逐次Rotationと予約</h3>
+
       <p>第2段階ではVolumeが実際に属するProjectごとにRotationを1つずつ実行します。削除したSnapshotのQuotaが実際に戻るまでその分を予約しておきます。こうすると複数のScheduleが同時刻に動いても追加で必要な空きは1回のRotationが一度に作るSnapshotの数に収まります。これは取得するVolumeの数です。空きがなければ <code>FAILED</code> で終わらせずに <code>WAITING_CAPACITY</code> で待ってから再試行します。待っている間も既存のBackupはそのまま残ります。</p>
       <p>この予約が効くのはSchedulerの中だけです。Userが手で作るSnapshotや外部 API からの呼び出しは止められないのでそちらが空きを返さなければ待ち続けます。手動の作成にも同じ確認を通すか運用用の空きを確保しておく補助策が一緒に必要です。</p>
+      <h3 id="hot-and-cold-tiers-in-phase-3">第3段階のHot層とCold層</h3>
+
       <p>第3段階ではScheduleごとにSnapshotを最近の1個から3個だけ残してRotation用の空きを確保しておきます。古い復元ポイントはQuotaが別にある <a href="../notes/openstack-services.html">Cinder</a> Backup や Swift のObject Storageへ移します。RotationはまずHotのSnapshotを作成します。次に最も古いHotのSnapshotをColdへCopyして検証します。続いてそのHotのSnapshotを削除します。最後にColdの保持上限を超えた復元ポイントを整理します。SnapshotのQuotaに残るのはScheduleごとのHotのSnapshot数個と1回のRotation分の空きだけになって古い復元ポイントの数は加算されません。</p>
       <p>HotのSnapshotはColdのCopyを検証してからしか削除しません。検証を整合性Checkにするか実際の復元まで試すかはまだ決めていません。cinder-backup のDeployが必要です。Coldからの復元はSnapshotより遅くなると予想しています。測定はしていません。</p>
 

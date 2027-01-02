@@ -80,8 +80,28 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-nonblocking-stdout-logs"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: stdout を読む側がないときに応答を止めた EPP</a></li><li><a href="#cause">原因: 満杯のPipeへの同期Log書き込み</a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer</a></li><li><a href="#why-this-change">変更の理由: 上限付きのNon-blocking方式の stdout Writer</a></li><li><a href="#verification-and-its-conditions">検証: 変更の前後での kind 上の containerd の停止</a></li><li><a href="#what-this-does-not-claim">主張しないこと: 欠落のないLog、Failover、本番環境での測定</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: stdout を読む側がないときに応答を止めた EPP">問題: stdout を読む側がないときに応答を止めた EPP</a></li>
+            <li><a href="#cause" title="原因: 満杯のPipeへの同期Log書き込み">原因: 満杯のPipeへの同期Log書き込み</a>
+              <ul>
+                <li><a href="#log-calls-waiting-on-one-lock" title="1つの書き込みLockを待つLog呼び出し">書き込みLockの待機</a></li>
+                <li><a href="#reproduction-on-kind-and-one-process" title="kindと単一Processでの再現">2つの環境での再現</a></li>
+                <li><a href="#log-path-before-and-after" title="変更前後のLog書き込み経路">変更前後のLog経路</a></li>
+              </ul></li>
+            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer">採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer</a></li>
+            <li><a href="#why-this-change" title="変更の理由: 上限付きのNon-blocking方式の stdout Writer">変更の理由: 上限付きのNon-blocking方式の stdout Writer</a>
+              <ul>
+                <li><a href="#queue-limit-and-drop-count" title="Queueの上限と破棄数の集計">Queue上限と破棄数</a></li>
+                <li><a href="#flush-before-exit" title="終了前のFlush">終了前のFlush</a></li>
+                <li><a href="#reason-and-cost" title="選択の理由と代償">選択の理由と代償</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: 変更の前後での kind 上の containerd の停止">検証: 変更の前後での kind 上の containerd の停止</a>
+              <ul>
+                <li><a href="#timeouts-and-dropped-records" title="TimeoutしたRequestと破棄されたLog">Timeoutと破棄Log</a></li>
+                <li><a href="#added-tests-and-mutation-checks" title="追加したTestとMutation確認">TestとMutation</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: 欠落のないLog、Failover、本番環境での測定">主張しないこと: 欠落のないLog、Failover、本番環境での測定</a></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ</a></li>
           </ul>
         </nav>
 
@@ -122,6 +142,8 @@
 
         <h2 id="cause">原因: 満杯のPipeへの同期Log書き込み<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="log-calls-waiting-on-one-lock">1つの書き込みLockを待つLog呼び出し</h3>
+
         <ul>
           <li>すべてのLog出力処理がstdoutへのBlocking書き込み
             <ul><li>Log WriterはBufferも書き込み用goroutineも持たない単純な同期Writer</li></ul></li>
@@ -132,6 +154,8 @@
           <li>Health Check用ServerはLogを出力しない
             <ul><li>HandlerがBlockされている間もSERVINGを返し続ける</li></ul></li>
         </ul>
+
+        <h3 id="reproduction-on-kind-and-one-process">kindと単一Processでの再現</h3>
 
         <p>私はControl Plane 1つとWorker 3つで構成したkind環境でこの問題を再現しました。
         Standalone Chartに1+1の優先度Routingを設定してllm-d-inference-sim Backendを2つ構成しました。
@@ -147,6 +171,8 @@
         <p>単一Processでも原因を確認しました。
         実際のLoggerの出力先を読み取るものがいない満杯のPipeに設定すると20本のStreamのうち応答を受け取ったものは0本でした。
         goroutineのDumpでは1つのgoroutineが<code>write(2)</code>の内部にあり残りの19のgoroutineがFileの書き込みLockを待機していました。</p>
+
+        <h3 id="log-path-before-and-after">変更前後のLog書き込み経路</h3>
 
         <figure class="diagram fig-play fp-trail">
         <svg viewBox="-2 -2 788 602" role="img" aria-labelledby="nb1-t nb1-d" class="figure-svg"><title id="nb1-t">How the EPP wrote logs to stdout before and after the change</title><desc id="nb1-d">On a Linux workstation in a kind cluster the node of the primary EPP pod has containerd stopped. Before the change the handlers wrote to stdout directly. A full pipe blocked one write while the other handlers waited on the file write lock. After the change the handlers put records into a bounded queue of 8192 records or 4 MiB and one writer goroutine drains it to stdout. A record that does not fit is dropped and counted.</desc><defs><marker id="nb1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><marker id="nb1-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4f5bd5"/></marker><marker id="nb1-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e0313f"/></marker><marker id="nb1-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d62976"/></marker><marker id="nb1-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f9d55"/></marker><marker id="nb1-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d98a00"/></marker><marker id="nb1-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.4" markerHeight="5.4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7266bc"/></marker><symbol id="nb1-i0" viewBox="0 0 16 16"><path fill="#ffffff" d="M2 2h5v5H5v4h4V9h5v5H9v-2H4V7H2Zm1 1v3h3V3Zm7 7v3h3v-3Z"/></symbol><symbol id="nb1-i1" viewBox="0 0 16 16"><path fill="#e0313f" d="M4.646 5.354 7.293 8l-2.647 2.646.708.708L8 8.707l2.646 2.647.708-.708L8.707 8l2.647-2.646-.708-.708L8 7.293 5.354 4.646z"/><path fill="#e0313f" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="nb1-i2" viewBox="0 0 16 16"><path fill="#d98a00" d="M3 1h10v2.634L10.479 8 13 12.366V15H3v-2.634L5.521 8 3 3.634Zm8.634 3H4.366l2.309 4-2.309 4h7.268L9.325 8ZM4 3h8V2H4Zm0 11h8v-1H4Z"/></symbol><symbol id="nb1-i3" viewBox="0 0 16 16"><path fill="#1f9d55" d="m7 10.707 4.854-4.853-.708-.708L7 9.293 4.854 7.146l-.708.708z"/><path fill="#1f9d55" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1M2 8a6 6 0 1 0 12 0A6 6 0 0 0 2 8"/></symbol><symbol id="nb1-i4" viewBox="0 0 16 16"><path fill="#e0313f" d="M5 5a3 3 0 1 1 6 0v2h1v7H4V7h1Zm0 3v5h6V8Zm5-1V5a2 2 0 1 0-4 0v2Z"/></symbol></defs><g font-family="Inter, sans-serif"><rect x="1" y="1" width="782" height="598" rx="4" fill="none" stroke="#326ce5" stroke-width="1.4"/><path d="M5 1H27V27H1V5A4 4 0 0 1 5 1Z" fill="#326ce5"/><use href="#nb1-i0" x="6" y="6" width="16" height="16"/><text x="36" y="19" font-size="13.5" font-weight="600" fill="#3a3340">llm-d router EPP</text><rect x="16" y="44" width="752" height="210" rx="10" fill="#ffffff" stroke="#cfc6dc" stroke-width="1.2"/><text x="32" y="68" font-size="13.5" fill="#6b6474" font-weight="700">修正前</text><rect x="16" y="268" width="752" height="222" rx="10" fill="#ffffff" stroke="#cfc6dc" stroke-width="1.2"/><text x="32" y="292" font-size="13.5" fill="#4f5bd5" font-weight="700">修正後</text><g data-s="1"><text x="64" y="94" font-size="12.5" fill="#3a3340" font-weight="600">Request Handler</text><text x="64" y="111" font-size="12.5" fill="#6b6474">各Streamの処理前にLog出力</text><rect x="64" y="124" width="180" height="24" rx="5" fill="#ffffff" stroke="#e0313f" stroke-width="1.3"/><use href="#nb1-i1" x="70.0" y="128" width="16" height="16"/><text x="92" y="140.5" font-size="12.5" fill="#3a3340">write(2) 内でBlock</text><rect x="64" y="154" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="158" width="16" height="16"/><text x="92" y="170.5" font-size="12.5" fill="#3a3340">Lock を待つ</text><rect x="64" y="184" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="188" width="16" height="16"/><text x="92" y="200.5" font-size="12.5" fill="#3a3340">Lock を待つ</text><rect x="64" y="214" width="180" height="24" rx="5" fill="#ffffff" stroke="#e9b35a" stroke-width="1.3"/><use href="#nb1-i2" x="70.0" y="218" width="16" height="16"/><text x="92" y="230.5" font-size="12.5" fill="#3a3340">Lock を待つ</text><text x="64" y="318" font-size="12.5" fill="#3a3340" font-weight="600">Request Handler</text><text x="64" y="335" font-size="12.5" fill="#6b6474">各Streamの処理前にLog出力</text><rect x="64" y="348" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="352" width="16" height="16"/><text x="92" y="364.5" font-size="12.5" fill="#3a3340">待たずに進む</text><rect x="64" y="378" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="382" width="16" height="16"/><text x="92" y="394.5" font-size="12.5" fill="#3a3340">待たずに進む</text><rect x="64" y="408" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="412" width="16" height="16"/><text x="92" y="424.5" font-size="12.5" fill="#3a3340">待たずに進む</text><rect x="64" y="438" width="180" height="24" rx="5" fill="#ffffff" stroke="#9fd6b4" stroke-width="1.3"/><use href="#nb1-i3" x="70.0" y="442" width="16" height="16"/><text x="92" y="454.5" font-size="12.5" fill="#3a3340">待たずに進む</text></g><g data-s="2"><path d="M244 181 H286" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="2:0"/><g data-badge="2"><circle cx="267.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="267.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">2</text></g><rect x="290" y="136" width="176" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><use href="#nb1-i4" x="366.0" y="146" width="24" height="24"/><text x="378" y="188" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">Fileの書き込み Lock</text><text x="378" y="207" font-size="12.5" fill="#b3202d" text-anchor="middle">Blockした書き込みが保持</text><path d="M244 405 H286" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="2:0"/><rect x="290" y="360" width="176" height="90" rx="8" fill="#f4f5fd" stroke="#4f5bd5" stroke-width="1.2"/><rect x="306" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="324" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="342" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="360" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="378" y="372" width="16" height="22" rx="2" fill="#4f5bd5" fill-opacity="0.75" stroke="#4f5bd5" stroke-width="1"/><rect x="396" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><rect x="414" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><rect x="432" y="372" width="16" height="22" rx="2" fill="#ffffff" fill-opacity="1" stroke="#4f5bd5" stroke-width="1"/><text x="378" y="414" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">上限付きQueue</text><text x="378" y="433" font-size="12.5" fill="#6b6474" text-anchor="middle">8192件と 4 MiB</text></g><g data-s="3"><path d="M466 181 H608" fill="none" stroke="#e0313f" stroke-width="1.7" marker-end="url(#nb1-r)" data-draw="3:0"/><g data-badge="3"><circle cx="539.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="539.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">3</text></g><rect x="612" y="136" width="144" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><rect x="628" y="148" width="112" height="20" rx="10" fill="#ffffff" stroke="#e0313f" stroke-width="1.2"/><rect x="628" y="148" width="112" height="20" rx="10" fill="#e0313f" fill-opacity="0.75"/><text x="684" y="190" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">stdout Pipe</text><text x="684" y="209" font-size="12.5" fill="#b3202d" text-anchor="middle" font-weight="600">64 KiB が満杯</text><text x="684" y="126" font-size="12.5" fill="#6b6474" text-anchor="middle">読む側がいない</text><text x="756" y="68" font-size="12.5" fill="#6b6474" text-anchor="end">kind で containerd を60秒停止</text><text x="756" y="88" font-size="13" fill="#b3202d" text-anchor="end" font-weight="700">1,202件中 876件が Timeout</text><path d="M466 405 H486" fill="none" stroke="#4f5bd5" stroke-width="1.7" marker-end="url(#nb1-b)" data-draw="3:0"/><rect x="490" y="372" width="98" height="66" rx="8" fill="#f4f5fd" stroke="#4f5bd5" stroke-width="1.2"/><text x="539" y="398" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">書き込み用</text><text x="539" y="415" font-size="12.5" fill="#3a3340" text-anchor="middle" font-weight="600">goroutine</text><text x="539" y="432" font-size="12.5" fill="#6b6474" text-anchor="middle">1つのみ</text><path d="M588 405 H608" fill="none" stroke="#e0313f" stroke-width="1.7" marker-end="url(#nb1-r)" data-draw="3:300"/><rect x="612" y="360" width="144" height="90" rx="8" fill="#fff7f7" stroke="#f0a3aa" stroke-width="1.2"/><rect x="628" y="372" width="112" height="20" rx="10" fill="#ffffff" stroke="#e0313f" stroke-width="1.2"/><rect x="628" y="372" width="112" height="20" rx="10" fill="#e0313f" fill-opacity="0.75"/><text x="684" y="414" font-size="13" fill="#3a3340" text-anchor="middle" font-weight="600">stdout Pipe</text><text x="684" y="433" font-size="12.5" fill="#b3202d" text-anchor="middle" font-weight="600">64 KiB が満杯</text><text x="664" y="350" font-size="12.5" fill="#6b6474" text-anchor="middle">Blockするのは書き込み側だけ</text><path d="M330 450 V470" fill="none" stroke="#7266bc" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#nb1-a)"/><text x="342" y="468" font-size="12.5" fill="#6b6474">入らなければ破棄して集計</text><text x="756" y="292" font-size="12.5" fill="#6b6474" text-anchor="end">kind で containerd を60秒停止</text><text x="756" y="312" font-size="13" fill="#1f9d55" text-anchor="end" font-weight="700">1,212件中 0件が Timeout</text></g><g data-s="1"><path d="M22 181 H60" fill="none" stroke="#7266bc" stroke-width="1.7" marker-end="url(#nb1-a)" data-draw="1:0"/><g data-badge="1"><circle cx="43.0" cy="181" r="10.5" fill="#5b2a86" stroke="#fff" stroke-width="2"/><text x="43.0" y="185.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle">1</text></g><path d="M22 405 H60" fill="none" stroke="#7266bc" stroke-width="1.7" marker-end="url(#nb1-a)" data-draw="1:0"/></g><path d="M24 518 H54" stroke="#7266bc" stroke-width="1.8" fill="none" marker-end="url(#nb1-a)"/><text x="66" y="522.5" font-size="12.5" fill="#3a3340">新しく届くStream</text><path d="M24 538 H54" stroke="#4f5bd5" stroke-width="1.8" fill="none" marker-end="url(#nb1-b)"/><text x="66" y="542.5" font-size="12.5" fill="#3a3340">Logの書き込み</text><path d="M24 558 H54" stroke="#e0313f" stroke-width="1.8" fill="none" marker-end="url(#nb1-r)"/><text x="66" y="562.5" font-size="12.5" fill="#3a3340">満杯のPipeでBlockした書き込み</text><path d="M24 578 H54" stroke="#7266bc" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#nb1-a)"/><text x="66" y="582.5" font-size="12.5" fill="#3a3340">入らずに破棄したRecord</text></g></svg>
@@ -172,6 +198,8 @@
 
         <h2 id="why-this-change">変更の理由: 上限付きのNon-blocking方式の stdout Writer<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="queue-limit-and-drop-count">Queueの上限と破棄数の集計</h3>
+
         <p>今回の変更では<code>logging.NonBlockingStdout</code>を<code>zap.Opts</code>として追加しました。
         8192件のRecordと4 MiBを上限とするQueueからstdoutにRecordを書き込みます。
         1つの書き込み用goroutineがQueueからRecordを取り出して書き込みます。
@@ -184,10 +212,14 @@
         EPP Binaryだけが<code>Runner.Run</code>で<code>NonBlockingStdout</code>を渡します。
         CoordinatorとSidecarは従来の同期Writerを使用し続けます。</p>
 
+        <h3 id="flush-before-exit">終了前のFlush</h3>
+
         <p><code>Runner.Run</code>から戻る際に<code>logging.Flush</code>を呼び出します。
         FlushはQueueに残っているRecordを書き込みます。
         stdoutのPipeからDataが読み取られない場合は最大2 s待機します。
         zapはpanicまたはfatalによる終了前に<code>Sync</code>を呼び出すため<code>Sync</code>も同じように動作します。</p>
+
+        <h3 id="reason-and-cost">選択の理由と代償</h3>
 
         <p>他の選択肢ではなくこの方式を選んだ理由はRequest処理経路とDrain処理経路のBlockを同時に解消できるためです。
         9003番PortのHandlerのError Logも対象になります。
@@ -195,6 +227,8 @@
         Reviewerのahg-gは11月24日にPRを承認し同じ日にPRがMergeされました。</p>
 
         <h2 id="verification-and-its-conditions">検証: 変更の前後での kind 上の containerd の停止<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="timeouts-and-dropped-records">TimeoutしたRequestと破棄されたLog</h3>
 
         <p>すべての実験は前述のkind環境で同じRequest負荷を使用しました。
         Primary EPPが稼働するNodeで<code>systemctl stop containerd</code>を実行して停止させました。
@@ -228,6 +262,8 @@
         180 sの停止ではQueueが8192件のRecordという上限に達してEPPは<code>"dropped_records":2238</code>を含むWARN Recordを1件出力しました。
         この実験では変更に伴うTrade-offも確認できました。
         Requestへの応答は継続しましたが2,238行のLogが失われました。</p>
+
+        <h3 id="added-tests-and-mutation-checks">追加したTestとMutation確認</h3>
 
         <ul>
           <li>PRで追加したTest

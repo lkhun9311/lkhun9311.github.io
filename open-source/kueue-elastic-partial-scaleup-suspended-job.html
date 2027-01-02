@@ -80,8 +80,33 @@
       <aside class="article-aside" data-aside="open-source" data-slug="kueue-elastic-partial-scaleup-suspended-job"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">Problem: a suspended job while its admitted slice holds quota</a></li><li><a href="#cause">Cause: the pending probe handed to the reconciler</a></li><li><a href="#what-changed">What changed: the job started on the admitted slice the probe replaces</a></li><li><a href="#how-the-review-shaped-it">Review: a split into three PRs with this one for v0.21</a></li><li><a href="#verification-and-its-conditions">Verification: Job and SparkApplication integration specs</a></li><li><a href="#what-this-does-not-claim">Not claimed: the deactivation half of #19046 and a RayJob test</a></li><li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="Problem: a suspended job while its admitted slice holds quota">Problem: a suspended job while its admitted slice holds quota</a>
+              <ul>
+                <li><a href="#eviction-with-pending-probe" title="Eviction with a pending probe">Pending probe case</a></li>
+                <li><a href="#eviction-after-scale-down" title="Eviction after an idle scale-down">Idle scale-down case</a></li>
+              </ul></li>
+            <li><a href="#cause" title="Cause: the pending probe handed to the reconciler">Cause: the pending probe handed to the reconciler</a></li>
+            <li><a href="#what-changed" title="What changed: the job started on the admitted slice the probe replaces">What changed: the job started on the admitted slice the probe replaces</a>
+              <ul>
+                <li><a href="#mapping-to-admitted-slice" title="Mapping to the admitted slice">Admitted slice mapping</a></li>
+                <li><a href="#mapping-conditions" title="Four conditions for the mapping">Mapping conditions</a></li>
+                <li><a href="#start-after-mapping" title="Suspended path after the mapping">Path after the mapping</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: a split into three PRs with this one for v0.21">Review: a split into three PRs with this one for v0.21</a>
+              <ul>
+                <li><a href="#first-revision-split" title="Split of the first revision">Split of the first revision</a></li>
+                <li><a href="#requested-test-changes" title="Test changes requested in review">Requested test changes</a></li>
+                <li><a href="#repro-run-and-merge" title="Repro run and merge">Repro run and merge</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="Verification: Job and SparkApplication integration specs">Verification: Job and SparkApplication integration specs</a></li>
+            <li><a href="#what-this-does-not-claim" title="Not claimed: the deactivation half of #19046 and a RayJob test">Not claimed: the deactivation half of #19046 and a RayJob test</a>
+              <ul>
+                <li><a href="#cases-this-pr-leaves-open" title="Cases this PR leaves open">Open cases</a></li>
+                <li><a href="#follow-up-status" title="Follow-up status">Follow-up status</a></li>
+                <li><a href="#scope-of-the-evidence" title="Scope of the evidence">Scope of the evidence</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -103,9 +128,13 @@
 
 <h2 id="problem">Problem: a suspended job while its admitted slice holds quota<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="eviction-with-pending-probe">Eviction with a pending probe</h3>
+
         <p>Issue <a href="https://github.com/kubernetes-sigs/kueue/issues/19046">#19046</a> was opened by reruno.
         It reports that evicting a partially admitted <a href="../notes/kueue-workload-lifecycle.html">Workload slice</a> lets its pending probe hold quota while the job stays suspended.
         I wrote the first version of the fix for that issue.</p>
+
+        <h3 id="eviction-after-scale-down">Eviction after an idle scale-down</h3>
 
         <p>On Nov 24 reruno found a second way into the same end state in <a href="https://github.com/kubernetes-sigs/kueue/issues/19524">#19524</a>.
         No probe has to be pending when the slice is evicted.
@@ -149,6 +178,8 @@
 
         <h2 id="what-changed">What changed: the job started on the admitted slice the probe replaces<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="mapping-to-admitted-slice">Mapping to the admitted slice</h3>
+
         <p>The final diff adds 26 lines to <code>reconciler.go</code>.
         <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L818-L823"><code>reconcileSuspendedJob</code> first maps the Workload it got to the slice that the probe replaces.</a>
         <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L853-L873"><code>admittedSliceReplacedByProbe</code> returns the Workload unchanged in every other case.</a></p>
@@ -170,6 +201,8 @@ if active != nil &amp;&amp; workload.Key(active) == *key &amp;&amp; workload.IsA
 // In every other case the Workload is returned unchanged.
 return wl, nil</code></pre>
 
+        <h3 id="mapping-conditions">Four conditions for the mapping</h3>
+
         <p>The function returns the admitted slice only when four things hold.</p>
 
         <ul>
@@ -178,6 +211,8 @@ return wl, nil</code></pre>
           <li>The latest active slice is the one the probe replaces and it is admitted</li>
           <li>That slice has no deletion timestamp</li>
         </ul>
+
+        <h3 id="start-after-mapping">Suspended path after the mapping</h3>
 
         <p>After the mapping <code>reconcileSuspendedJob</code> runs as before.
         An admitted Workload starts the job.
@@ -195,6 +230,8 @@ return wl, nil</code></pre>
 
 
         <h2 id="how-the-review-shaped-it">Review: a split into three PRs with this one for v0.21<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="first-revision-split">Split of the first revision</h3>
 
         <p>I opened the PR on Nov 20 as a fix for #19046.
         It also stopped the scheduler from admitting the probe of a deactivated slice and deleted such probes.
@@ -230,6 +267,8 @@ return wl, nil</code></pre>
         That is the part #19708 fixes.</p>
 
 
+        <h3 id="requested-test-changes">Test changes requested in review</h3>
+
         <p>reruno then asked for these changes in two rounds.</p>
 
         <ul>
@@ -248,6 +287,8 @@ return wl, nil</code></pre>
         <p>The gate-off row needed a prebuilt Workload.
         With the gate off the non-slicing path keeps one Workload and deletes the probe before <code>reconcileSuspendedJob</code> runs.
         Without the guard that row fails: the job is unsuspended and gets a Started event.</p>
+
+        <h3 id="repro-run-and-merge">Repro run and merge</h3>
 
         <p>ivnovakov ran the repro spec from #19046 with this PR on top of main.
         The deactivated slice was still finished as <code>WorkloadSliceReplaced</code> and the probe was admitted into the freed quota.
@@ -294,7 +335,7 @@ return wl, nil</code></pre>
 
         <h2 id="what-this-does-not-claim">Not claimed: the deactivation half of #19046 and a RayJob test<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
-        <h3>Cases this PR leaves open</h3>
+        <h3 id="cases-this-pr-leaves-open">Cases this PR leaves open</h3>
         <ul>
           <li>No fix for the deactivation half of #19046
             <ul><li>With this PR alone a job whose partially admitted slice was deactivated restarts on the probe</li><li><a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a> and <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a> were still open when I checked</li><li>Issue #19046 was still open too</li></ul></li>
@@ -305,7 +346,7 @@ return wl, nil</code></pre>
             It remains open.</li></ul></li>
         </ul>
 
-        <h3>Follow-up status</h3>
+        <h3 id="follow-up-status">Follow-up status</h3>
         <ul>
           <li>No cherry-pick found
             <ul><li>reruno wanted the #19524 fix in v0.21</li><li>I did not find a cherry-pick PR for #19219</li></ul></li>
@@ -313,7 +354,7 @@ return wl, nil</code></pre>
             <ul><li>I read the patch of one later commit on <code>reconciler.go</code>, <a href="https://github.com/kubernetes-sigs/kueue/pull/20212">#20212</a>, and it did not touch this function</li><li>I did not read the other later commits</li></ul></li>
         </ul>
 
-        <h3>Scope of the evidence</h3>
+        <h3 id="scope-of-the-evidence">Scope of the evidence</h3>
         <ul>
           <li>No measurement of how often the state happens
             <ul><li>The evidence is two integration specs and a kind repro from reruno</li></ul></li>

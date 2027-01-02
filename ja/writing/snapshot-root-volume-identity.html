@@ -35,15 +35,32 @@
       <dl><div class="sp-row"><dt>対象</dt><dd><ul><li>Snapshot SchedulerにおけるVolumeのRootとMountの分類</li></ul></dd></div><div class="sp-row"><dt>症状</dt><dd><ul><li><span class="em-hot hl-bad">bootableなData VolumeをRoot Volumeに分類</span><ul><li>両方のVolumeに共通するROOT_VOLUMEの命名形式</li><li>同じ分の中での名前の衝突の可能性</li><li>同じ保持Groupで互いのSnapshotを削除する可能性</li></ul></li></ul></dd></div><div class="sp-row"><dt>原因分析</dt><dd><ul><li><span class="em-hot hl-key">Volumeの起動可否を示すbootable</span></li><li>root_device_nameを持たないOpenStack4jのServer Model</li><li><span class="em-hot hl-key">ThreadLocal currentに管理者Sessionが残る場合の後続Requestでの管理者TokenとHeaderの使用可能性</span></li></ul></dd></div><div class="sp-row"><dt>修正</dt><dd><ul><li>ServerとNovaServerにroot_device_nameを追加<ul><li>Interfaceにはdefault getter</li></ul></li><li>管理者Clientでmicroversion 2.3のNova照会</li><li>Root Deviceの照会後の新しいmember Clientの作成</li><li>root_device_nameの優先使用とbootableおよびDevice名一覧によるFallback</li></ul></dd></div><div class="sp-row"><dt>結果</dt><dd><ul><li>bootableの反例<ul><li><span class="em-hot hl-good">/dev/vdaだけをRootに分類</span></li><li>/dev/vdbはMountに分類</li></ul></li><li>実行履歴の記録結果 SUCCESS 2/2</li><li>ClientごとのTokenとHeaderの所有範囲の明確化という残る改善点</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-root-volume-identity"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#misclassification">両方のVolumeがRoot Volumeに分類された</a></li>
-      <li><a href="#signal-semantics">bootableではRoot Volumeを識別できない</a></li>
-      <li><a href="#authoritative-signal">OpenStack4jを拡張してroot_device_nameを公開する</a></li>
-      <li><a href="#session-isolation">Client変数ではSessionを分離できなかった</a></li>
-      <li><a href="#classification-order">HeuristicなFallbackより確定的な識別情報を優先する</a></li>
-      <li><a href="#trade-offs">Trade-offと残るRisk</a></li>
-      <li><a href="#おわりに">おわりに</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#misclassification" title="両方のVolumeがRoot Volumeに分類された">両方のVolumeがRoot Volumeに分類された</a>
+              <ul>
+                <li><a href="#bootable-data-volume" title="起動可能なData Volume">起動可能なData Volume</a></li>
+                <li><a href="#naming-collision-risk" title="命名の衝突のRisk">命名の衝突のRisk</a></li>
+              </ul></li>
+            <li><a href="#signal-semantics" title="bootableではRoot Volumeを識別できない">bootableではRoot Volumeを識別できない</a></li>
+            <li><a href="#authoritative-signal" title="OpenStack4jを拡張してroot_device_nameを公開する">OpenStack4jを拡張してroot_device_nameを公開する</a>
+              <ul>
+                <li><a href="#requirements-for-the-field" title="Fieldを読むための条件">Fieldを読むための条件</a></li>
+                <li><a href="#field-missing-from-the-model" title="Server ModelになかったField">ModelになかったField</a></li>
+                <li><a href="#admin-lookup-and-fallback" title="管理者での照会とFallback">管理者での照会とFallback</a></li>
+              </ul></li>
+            <li><a href="#session-isolation" title="Client変数ではSessionを分離できなかった">Client変数ではSessionを分離できなかった</a>
+              <ul>
+                <li><a href="#session-held-in-threadlocal" title="ThreadLocalが保持するSession">ThreadLocalのSession</a></li>
+                <li><a href="#member-client-after-lookup" title="照会後に作成するmember Client">照会後のClient作成</a></li>
+              </ul></li>
+            <li><a href="#classification-order" title="HeuristicなFallbackより確定的な識別情報を優先する">HeuristicなFallbackより確定的な識別情報を優先する</a>
+              <ul>
+                <li><a href="#order-of-the-checks" title="判定の順序">判定の順序</a></li>
+                <li><a href="#check-with-two-bootable-volumes" title="起動可能なVolume 2つでの検証">Volume 2つでの検証</a></li>
+              </ul></li>
+            <li><a href="#trade-offs" title="Trade-offと残るRisk">Trade-offと残るRisk</a></li>
+            <li><a href="#おわりに" title="おわりに">おわりに</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
       <p>この記事はSnapshot実行履歴の設計に関する連載の一部です。
       復旧対象のResourceを正確に識別した方法を説明します。<a href="snapshot-scheduler-observability.html">全体の概要と読む順序</a>から読み始めることもできます。</p>
@@ -62,6 +79,8 @@
       実際の呼び出しSessionがThreadLocalのcurrentに従う仕組みを調べたうえでAPIの呼び出し順序を修正しました。</p>
 
 <h2 id="misclassification">両方のVolumeがRoot Volumeに分類された<a class="anchor" href="#misclassification" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="bootable-data-volume">起動可能なData Volume</h3>
+
       <p>既存の分類LogicはVolumeの<code>bootable</code>属性を最初に確認していました。
       Root Volumeは一般に起動可能であるため妥当な条件に見えます。しかしImageから作成され
       bootable属性を保持しているData VolumeはRoot以外のVolumeとしてMountされてもtrueを返します。</p>
@@ -74,6 +93,8 @@
       </figure>
 
         <p>図1のとおり起動可能なVolumeの集合とこのInstanceが実際に起動したVolumeは異なります。</p>
+
+      <h3 id="naming-collision-risk">命名の衝突のRisk</h3>
 
       <p>誤分類後は両方のResourceが同じ<code>ROOT_VOLUME_&lt;schedule&gt;_snapshot_&lt;minute&gt;</code>
       という命名形式を使用しました。Mountとして分類する処理では名前に<code>dev_vdb</code>を含める必要があります。
@@ -95,10 +116,14 @@
       </div></div>
 
       <h2 id="authoritative-signal">OpenStack4jを拡張してroot_device_nameを公開する<a class="anchor" href="#authoritative-signal" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="requirements-for-the-field">Fieldを読むための条件</h3>
+
       <p>NovaのServer Responseに含まれる<code>OS-EXT-SRV-ATTR:root_device_name</code>Fieldは
       <code>/dev/vda</code>などの値を返します。root_device_nameに空白以外の文字があり接続先のDevice名がnullでない場合は両者を比較します。一致すればRootです。一致しなければMountです。
       ただしこの属性にはNova API Microversion 2.3以降と管理者Policyが必要でした。
       Snapshot専用のmember Accountからは参照できない可能性があります。</p>
+
+      <h3 id="field-missing-from-the-model">Server ModelになかったField</h3>
 
       <p>使用していたVersionのOpenStack4jの<code>Server</code>ModelにはこのFieldが含まれていませんでした。
       外部Libraryが値を破棄すると分類Logicに関係なくSchedulerはその値を使用できません。
@@ -118,6 +143,8 @@ public String getRootDeviceName() {
     return rootDeviceName;
 }</code></pre>
 
+      <h3 id="admin-lookup-and-fallback">管理者での照会とFallback</h3>
+
       <p>既存の実装やTest用のMock Objectへの影響を避けるためにInterfaceにDefault getterを追加し
       <code>NovaServer</code>に実際のJSON FieldのMappingを追加しました。次に
       <code>X-OpenStack-Nova-API-Version: 2.3</code>Headerを設定したService管理者Clientを使用してServerを取得しました。
@@ -130,6 +157,8 @@ Server server = admin.compute().servers().get(instanceId);
 String rootDevice = server != null ? server.getRootDeviceName() : null;</code></pre>
 
       <h2 id="session-isolation">Client変数ではSessionを分離できなかった<a class="anchor" href="#session-isolation" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="session-held-in-threadlocal">ThreadLocalが保持するSession</h3>
+
       <p>ここで別の予期しない問題が発生しました。Codeだけを見ると<code>admin</code>変数に設定したMicroversion Headerは
       そのObjectを通じて送信されるNova Requestにのみ適用されるように見えます。しかし使用していたOpenStack4jのCode Pathでは
       SessionをThreadLocalのcurrentに保存します。新しいClientを作成するとcurrentが置き換わります。
@@ -150,12 +179,16 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
 
         <p>図2のとおり照会Codeの配置によって後続のAPI呼び出しの権限とHeaderが変わる可能性がありました。</p>
 
+      <h3 id="member-client-after-lookup">照会後に作成するmember Client</h3>
+
       <p>最初にRoot Deviceを取得してから対象Projectの新しいmember Clientを作成するように順序を修正しました。
       Imageからの起動やVolumeが存在しない処理経路では照会結果を使用しません。
       しかしSessionの復元手順を単純に保つために同じ順序を採用しました。
       これは不要なNova Request 1回とContextの安全性とのTrade-offです。</p>
 
       <h2 id="classification-order">HeuristicなFallbackより確定的な識別情報を優先する<a class="anchor" href="#classification-order" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="order-of-the-checks">判定の順序</h3>
+
       <p><code>root_device_name</code>がnullでも空文字列でも空白だけの文字列でもなくDeviceがnullでない場合は両者を比較します。
       この場合は他のVolumeが起動可能であってもMountに分類します。それ以外の場合はVolumeの<code>bootable</code>の値を読み取ってそのまま返します。
       Volumeがない場合や読み取りに失敗した場合は既知のRoot Device名のListを確認します。</p>
@@ -181,6 +214,8 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
       </figure>
 
         <p>図3で確定的な識別情報を先に見るのは確定的な識別情報を取得できる場合にHeuristicを組み合わせると再び曖昧さが生じるためです。</p>
+
+      <h3 id="check-with-two-bootable-volumes">起動可能なVolume 2つでの検証</h3>
 
       <p>単体Testと実際のOpenStack環境での検証にはRootとMountの両方のVolumeが起動可能な反例を使用しました。
       修正後は<code>/dev/vda</code>のみがRootに分類され

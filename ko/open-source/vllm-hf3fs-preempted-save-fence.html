@@ -80,8 +80,38 @@
       <aside class="article-aside" data-aside="open-source" data-slug="vllm-hf3fs-preempted-save-fence"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">문제: 선점 후 다른 요청의 KV를 담은 Page</a></li><li><a href="#cause">원인: 선점이 Block을 해제한 뒤 Gather하는 대기 중인 저장</a></li><li><a href="#what-changed">변경 사항: 대기 중인 Gather를 기다리는 handle_preemptions</a></li><li><a href="#how-the-review-shaped-it">Review: Gather만 기다리는 대기</a></li><li><a href="#verification-and-its-conditions">검증: A10G 1개에서 저장된 Page의 상대 오차</a></li><li><a href="#what-this-does-not-claim">주장하지 않는 것: 실제 3FS 실행, 대기 Timeout, 병합된 후속 변경</a></li><li><a href="#wrapping-up">마무리</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="문제: 선점 후 다른 요청의 KV를 담은 Page">문제: 선점 후 다른 요청의 KV를 담은 Page</a>
+              <ul>
+                <li><a href="#block-reuse-before-gather" title="Gather 전의 Block 재사용">Gather 전의 Block 재사용</a></li>
+                <li><a href="#reproduction-on-a10g" title="A10G 1개에서의 재현">A10G 1개에서의 재현</a></li>
+              </ul></li>
+            <li><a href="#cause" title="원인: 선점이 Block을 해제한 뒤 Gather하는 대기 중인 저장">원인: 선점이 Block을 해제한 뒤 Gather하는 대기 중인 저장</a></li>
+            <li><a href="#what-changed" title="변경 사항: 대기 중인 Gather를 기다리는 handle_preemptions">변경 사항: 대기 중인 Gather를 기다리는 handle_preemptions</a>
+              <ul>
+                <li><a href="#gather-record-per-task" title="저장 작업별 Gather Record">저장 작업별 Gather Record</a></li>
+                <li><a href="#scope-of-the-host-wait" title="Host 대기의 범위">Host 대기의 범위</a></li>
+                <li><a href="#handling-of-a-failed-save" title="실패한 저장 작업의 처리">실패한 저장 작업의 처리</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: Gather만 기다리는 대기">Review: Gather만 기다리는 대기</a>
+              <ul>
+                <li><a href="#wait-narrowed-in-review" title="전체 저장에서 좁힌 대기 범위">전체 저장에서 좁힌 대기 범위</a></li>
+                <li><a href="#failed-gather-and-approval" title="실패한 Gather 처리와 승인">실패한 Gather 처리와 승인</a></li>
+                <li><a href="#test-repair-after-merge" title="main 병합 뒤의 Test 수정">main 병합 뒤의 Test 수정</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="검증: A10G 1개에서 저장된 Page의 상대 오차">검증: A10G 1개에서 저장된 Page의 상대 오차</a>
+              <ul>
+                <li><a href="#page-errors-before-and-after" title="수정 전후의 Page 오차">수정 전후의 Page 오차</a></li>
+                <li><a href="#cost-of-the-wait" title="대기에 따른 비용">대기에 따른 비용</a></li>
+                <li><a href="#final-ci-and-a100-run" title="최종 CI와 A100 실행">최종 CI와 A100 실행</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="주장하지 않는 것: 실제 3FS 실행, 대기 Timeout, 병합된 후속 변경">주장하지 않는 것: 실제 3FS 실행, 대기 Timeout, 병합된 후속 변경</a>
+              <ul>
+                <li><a href="#test-scope" title="Test 범위">Test 범위</a></li>
+                <li><a href="#design-limits" title="설계상 제약">설계상 제약</a></li>
+                <li><a href="#follow-up-status" title="후속 작업 상태">후속 작업 상태</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
 
@@ -102,6 +132,8 @@
 
         <h2 id="problem">문제: 선점 후 다른 요청의 KV를 담은 Page<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="block-reuse-before-gather">Gather 전의 Block 재사용</h3>
+
         <p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a>에 이 결함을 설명했습니다.
         A10G 1개에서 Connector의 전체 동작을 실행하던 중 발견했습니다.
         저장소에 포함된 Mock File Client와 Metadata Server로 3FS를 대체했습니다.</p>
@@ -116,6 +148,8 @@
         대기열에 등록된 저장 작업이 Gather를 수행하면 다른 요청의 KV를 읽게 됩니다.
         저장 작업은 해당 KV를 선점된 요청의 <a href="../notes/hash-checksum.html">Block Hash</a>로 저장합니다.
         이후 동일한 Prefix를 가진 요청이 Cache Hit로 잘못된 KV를 Load할 수 있습니다.</p>
+
+        <h3 id="reproduction-on-a10g">A10G 1개에서의 재현</h3>
 
         <p>재현에는 GPU Block 48개와 각각 480개의 Token을 Greedy 방식으로 Decode하는 253 Token 길이의 Prompt 2개를 사용했습니다.
         2번째로 도착한 대상 요청이 선점되었습니다.
@@ -164,6 +198,8 @@
 
         <h2 id="what-changed">변경 사항: 대기 중인 Gather를 기다리는 handle_preemptions<a class="anchor" href="#what-changed" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="gather-record-per-task">저장 작업별 Gather Record</h3>
+
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883"><code>build_connector_meta</code>는 해당 Step에서 <span class="em-hot">선점된 요청의 ID를 복사하여 Connector Metadata에 넣습니다</span>.</a>
         <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705"><code>handle_preemptions</code>는 Step에서 Forward를 실행하거나 Load를 시작하기 전에 <span class="em-hot">해당 ID를 저장 Manager에 전달합니다</span>.</a></p>
 
@@ -189,6 +225,8 @@
                 # 3FS 쓰기와 Metadata 확인은 기다리지 않습니다.
                 gather.cuda_event.synchronize()</code></pre>
 
+        <h3 id="scope-of-the-host-wait">Host 대기의 범위</h3>
+
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code><span class="em-hot">는 신호를 기다린 후 Host에서 CUDA Event를 동기화합니다</span>.</a>
         3FS 쓰기와 Metadata 확인은 기다리지 않습니다.
         두 작업은 Device Buffer만 읽습니다.</p>
@@ -208,6 +246,8 @@
         HF3FS의 Load는 자체 Stream에서 Scatter하므로 Host에서 기다립니다.</p>
 
 
+        <h3 id="handling-of-a-failed-save">실패한 저장 작업의 처리</h3>
+
         <p>일부 Gather를 시작한 후 저장 작업이 실패할 수 있습니다.
         이러한 Gather는 여전히 Block을 읽고 저장 Buffer에 값을 쓰고 있을 수 있습니다.
         <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L409-L427">이제 <span class="em-hot">실패 처리 경로는 Buffer를 Pool에 반환하기 전에 저장 Stream을 동기화합니다</span>.</a>
@@ -218,6 +258,8 @@
 
         <h2 id="how-the-review-shaped-it">Review: Gather만 기다리는 대기<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="wait-narrowed-in-review">전체 저장에서 좁힌 대기 범위</h3>
+
         <p>첫 번째 수정본은 선점된 각 요청의 전체 저장 작업이 끝날 때까지 기다렸습니다.
         여기에는 3FS 쓰기와 Metadata 확인도 포함되어 있었습니다.</p>
 
@@ -226,6 +268,8 @@
         이에 동의하고 <code>23884c5e</code>에서 대기 방식을 변경했습니다.
         처음에는 현재 Stream이 Gather Event를 기다리도록 할 계획이었습니다.
         Load 경로를 확인한 후 앞서 설명한 이유로 Host에서 기다리는 방식을 사용했습니다.</p>
+
+        <h3 id="failed-gather-and-approval">실패한 Gather 처리와 승인</h3>
 
         <p>bzsuni는 동일한 Code에서 두 번째 문제를 지적했습니다.
         Block별 Gather의 두 번째 실행을 요청하는 과정에서 예외가 발생하면 <code>cuda_event</code>가 <code>None</code>인 상태에서 첫 번째 Gather가 여전히 KV를 읽고 있을 수 있었습니다.
@@ -236,6 +280,8 @@
         <p>almogtavor는 12월 4일 Gather만 기다리는 방식과 실패한 Gather의 처리 방식 모두 괜찮다는 의견과 함께 승인했습니다.
         bzsuni는 12월 1일 Comment에서 수정 사항을 확인했습니다.
         orozery는 12월 8일 CI를 실행하고 승인했습니다.</p>
+
+        <h3 id="test-repair-after-merge">main 병합 뒤의 Test 수정</h3>
 
         <p>main을 작업 Branch에 병합한 후 CI에서 2건의 실패가 발생했습니다.
         실패 상황을 검증하는 Test는 <code>torch.cuda.Stream.synchronize</code>를 Patch했습니다.
@@ -248,6 +294,8 @@
         Connector Code를 변경하지 않도록 <code>1c90031b</code>에서 두 번째 방법을 선택했습니다.</p>
 
         <h2 id="verification-and-its-conditions">검증: A10G 1개에서 저장된 Page의 상대 오차<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="page-errors-before-and-after">수정 전후의 Page 오차</h3>
 
         <p>모든 GPU 실행에는 A10G 1개(g5.xlarge)와 torch 2.14.0+cu130을 사용했습니다.
         각 비교 조건은 별도의 Process에서 실행했습니다.
@@ -286,6 +334,8 @@
         PR에 이 사실과 <code>tests/AGENTS.md</code>에서 이 방식을 사용하지 않도록 요청한다는 점을 명시했습니다.
         이 실행 순서를 제어할 수 있는 Public Hook을 찾지 못했습니다.</p>
 
+        <h3 id="cost-of-the-wait">대기에 따른 비용</h3>
+
         <p>대기에 따른 비용도 측정했습니다.
         Mock File Client와 GPU Block 128개를 사용하여 입력 256 Token과 출력 256 Token으로 구성된 요청 64개를 실행했습니다.
         실행당 약 51회의 선점이 발생했습니다.</p>
@@ -308,13 +358,15 @@
         <p>Mock Client는 Local File에 값을 씁니다.
         이 수치로는 실제 3FS에서의 동작을 판단할 수 없습니다.</p>
 
+        <h3 id="final-ci-and-a100-run">최종 CI와 A100 실행</h3>
+
         <p><code>ece8d0d9</code>에 대한 최종 Buildkite Build <a href="https://buildkite.com/vllm/ci/builds/109114">#109114</a>가 통과했으며 V1 KV Connectors 단계도 통과했습니다.
         12월 8일 kamb-code는 A100에서 이 Head와 #61248의 수정 사항을 함께 실행했습니다.
         Lifecycle, Preemption, Connector, Metadata Server Test Suite의 Test 62개가 모두 통과했습니다.</p>
 
         <h2 id="what-this-does-not-claim">주장하지 않는 것: 실제 3FS 실행, 대기 Timeout, 병합된 후속 변경<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 Link">#</a></h2>
 
-        <h3>Test 범위</h3>
+        <h3 id="test-scope">Test 범위</h3>
         <ul>
           <li>이후 Cache Hit에 대한 Test 없음
             <ul><li>Test는 저장된 Page만 확인</li></ul></li>
@@ -324,7 +376,7 @@
             <ul><li>동일 Step에서 재사용된 Block으로 수행하는 Load</li><li>저장 작업이 여러 작업에 걸쳐 있는 요청</li><li>선점된 요청 자체에서 진행 중인 Load</li></ul></li>
         </ul>
 
-        <h3>설계상 제약</h3>
+        <h3 id="design-limits">설계상 제약</h3>
         <ul>
           <li>대기에 대한 Timeout 없음
             <ul><li>기다려야 하는 Gather보다 앞선 할당 작업이나 Gather가 멈추면 Step도 중단된 상태로 대기</li></ul></li>
@@ -332,7 +384,7 @@
             <ul><li>저장 Thread는 한 번에 하나의 작업을 실행하므로 Gather는 앞선 쓰기와 확인 작업이 끝날 때까지 대기</li><li>이 PR의 범위에서 제외</li></ul></li>
         </ul>
 
-        <h3>후속 작업 상태</h3>
+        <h3 id="follow-up-status">후속 작업 상태</h3>
         <ul>
           <li>이 Code에 병합된 후속 변경 사항 없음
             <ul><li>확인 당시 관련 PR #61248과 #69095는 아직 Open 상태</li><li><code>hf3fs_connector.py</code>에서 이 수정 사항에 영향을 주는 이후 변경을 찾지 못함</li></ul></li>

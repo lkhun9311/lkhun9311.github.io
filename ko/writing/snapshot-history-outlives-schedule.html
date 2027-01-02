@@ -46,14 +46,18 @@
       <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>Snapshot Scheduler 실행 이력</li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">Scheduler 삭제 시 실행 이력까지 함께 삭제</span></li><li>삭제와 실행 경합 시 이력 누락 또는 삭제</li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li><span class="em-hot hl-key">부모 행의 수명에 묶인 이력</span><ul><li><code>ON DELETE CASCADE</code>를 건 FK</li></ul></li><li>세 겹의 삭제 경로<ul><li>DDL의 cascade</li><li>Scheduler Service의 Repository 직접 호출</li><li>History Service의 bulk delete</li></ul></li><li>이력 저장 시 Scheduler 재조회</li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>FK와 삭제 경로 세 겹 전부 제거</li><li>실행 시작 시 설정과 Project Capture<ul><li><code>SnapshotScheduleRunRecord</code>를 통한 Project와 설정의 쓰기 경로 전달</li></ul></li><li>소유권 검사<ul><li>Scheduler가 있을 때 현재 Project 기준</li><li>Scheduler가 없을 때 같은 schedule_id의 가장 최근 이력에 있는 non-null Project 기준</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li><span class="em-hot hl-good">부모 삭제 뒤에도 실행 당시 설정과 소유 Project 보존</span></li><li>OpenStack 대상 이름 조회 없이 DB 값만으로 하는 이력 조회</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-history-outlives-schedule"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#처음-설계">처음에는 함께 지우는 것이 정합성이라고 생각했습니다</a></li>
-      <li><a href="#삭제-경로">삭제 경로는 세 겹이었습니다</a></li>
-      <li><a href="#실행-시점-Snapshot">현재 상태 대신 실행 시점 설정을 저장했습니다</a></li>
-      <li><a href="#권한">부모가 없어도 소유권을 검사해야 합니다</a></li>
-      <li><a href="#트레이드오프">JSON 비정규화가 남긴 유지 부담</a></li>
-      <li><a href="#마치며">마치며</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#처음-설계" title="처음에는 함께 지우는 것이 정합성이라고 생각했습니다">처음에는 함께 지우는 것이 정합성이라고 생각했습니다</a></li>
+            <li><a href="#삭제-경로" title="삭제 경로는 세 겹이었습니다">삭제 경로는 세 겹이었습니다</a></li>
+            <li><a href="#실행-시점-Snapshot" title="현재 상태 대신 실행 시점 설정을 저장했습니다">현재 상태 대신 실행 시점 설정을 저장했습니다</a>
+              <ul>
+                <li><a href="#configuration-copied-at-the-start" title="시작할 때 복사한 설정">시작할 때 복사한 설정</a></li>
+                <li><a href="#run-record-without-a-second-read" title="다시 조회하지 않는 실행 기록">다시 조회하지 않는 실행 기록</a></li>
+              </ul></li>
+            <li><a href="#권한" title="부모가 없어도 소유권을 검사해야 합니다">부모가 없어도 소유권을 검사해야 합니다</a></li>
+            <li><a href="#트레이드오프" title="JSON 비정규화가 남긴 유지 부담">JSON 비정규화가 남긴 유지 부담</a></li>
+            <li><a href="#마치며" title="마치며">마치며</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="design">
       <p>Snapshot 실행 이력 설계 연작의 한 편입니다. 이번 주제는 Schedule이 사라진 뒤에도 실행의 증거는
       남아야 한다는 것입니다. <a href="snapshot-scheduler-observability.html">전체 개요와 글 순서</a>를 먼저
@@ -111,6 +115,8 @@
       <p>부모를 없애면 과거 실행이 <em>어떤 설정으로 돌았는지</em>도 잃습니다. Scheduler 이름, 대상, 주기,
       보관 개수는 모두 현재 행에 있었습니다. 따라서 FK만 끊으면 이력은 남아도 해석할 수 없는 ID 모음이 됩니다.</p>
 
+      <h3 id="configuration-copied-at-the-start">시작할 때 복사한 설정</h3>
+
       <p>실행을 시작해 Scheduler <a href="../notes/dto.html">DTO</a>를 읽은 직후 전용 <code>SnapshotScheduleHistorySnapshot</code>으로
       설정을 복사했습니다. API DTO 자체를 JSON으로 넣지 않고 Field를 따로 선언했습니다. API Field가 바뀔 때
       과거 JSON의 의미까지 따라 바뀌지 않게 하려는 선택입니다.</p>
@@ -133,6 +139,8 @@ scheduleService.recordRun(run.toBuilder()
     .projectId(capturedProjectId)
     .scheduleSnapshot(capturedScheduleSnapshot)
     .build());</code></pre>
+
+      <h3 id="run-record-without-a-second-read">다시 조회하지 않는 실행 기록</h3>
 
       <p>Snapshot을 Capture해 놓고도 저장 Service가 Scheduler를 다시 읽으면 삭제 경합이 돌아옵니다. 그래서
       <code>SnapshotScheduleRunRecord</code>가 Project와 설정 Snapshot을 함께 전달합니다. 저장 Service는

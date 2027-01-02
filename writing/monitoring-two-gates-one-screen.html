@@ -89,14 +89,25 @@
 
                 <nav class="article-toc" aria-label="Table of contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#the-formula">The completion condition as a formula</a></li>
-            <li><a href="#first-gate">The first gate and its one call per project</a></li>
-            <li><a href="#second-gate">The second gate and what speed exposed</a></li>
-            <li><a href="#the-result">The result</a></li>
-            <li><a href="#limits-left">Limits left after the review</a></li>
-            <li><a href="#what-this-does-not-claim">What this article does not claim</a></li>
-            <li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#the-formula" title="The completion condition as a formula">The completion condition as a formula</a></li>
+            <li><a href="#first-gate" title="The first gate and its one call per project">The first gate and its one call per project</a>
+              <ul>
+                <li><a href="#external-calls-per-project" title="External calls per project">External calls per project</a></li>
+                <li><a href="#background-usage-loader" title="Background usage loader">Background usage loader</a></li>
+                <li><a href="#empty-project-list-stored-as-zero" title="Empty project list stored as zero">Empty list stored as zero</a></li>
+                <li><a href="#rest-latency-after-the-fix" title="REST latency after the fix">REST latency after the fix</a></li>
+              </ul></li>
+            <li><a href="#second-gate" title="The second gate and what speed exposed">The second gate and what speed exposed</a>
+              <ul>
+                <li><a href="#data-built-by-a-15-second-worker" title="Data built by a 15-second worker">Data built by a worker</a></li>
+                <li><a href="#hidden-order-of-rest-and-sse" title="Hidden order of REST and SSE">Hidden REST and SSE order</a></li>
+                <li><a href="#three-guards-for-frame-order" title="Three guards for frame order">Frame order guards</a></li>
+              </ul></li>
+            <li><a href="#the-result" title="The result">The result</a></li>
+            <li><a href="#limits-left" title="Limits left after the review">Limits left after the review</a></li>
+            <li><a href="#what-this-does-not-claim" title="What this article does not claim">What this article does not claim</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -157,6 +168,8 @@
 
         <h2 id="first-gate">The first gate and its one call per project<a class="anchor" href="#first-gate" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="external-calls-per-project">External calls per project</h3>
+
         <p>The REST path walked the project list and fetched each project's compute and network or storage quota
         in turn. With N projects that is <strong>about 2N external calls.</strong> The cost is higher still if the client factory authenticates on every call.</p>
 
@@ -164,6 +177,8 @@
         authentication service, the external API and the application <a href="../notes/thread-pool.html">thread pool</a> at once. The median falls
         while <a href="../notes/percentile.html">P99</a> and the error rate can worsen and under load
         the same fan-out is duplicated per user.</p>
+
+        <h3 id="background-usage-loader">Background usage loader</h3>
 
         <p>What I chose was taking the fan-out off the user request.</p>
 
@@ -188,19 +203,27 @@ REST request
         <p>In Figure 2 the N+1 on this screen is fixed by breaking the synchronous coupling between the user request and those N calls.
         In this structure that gained more than finishing the N calls faster.</p>
 
+        <h3 id="empty-project-list-stored-as-zero">Empty project list stored as zero</h3>
+
         <p>A review caught one thing here. The loader took an empty project list returned by a degraded structure cache as a successful result and stored <code>0/0</code> usage as the new healthy value. The same shape as part three.</p>
 
         <p>The fix was throwing when the structure information is missing.
         A failure preserves the existing value while a successful empty list overwrites it with zero. A failure has to be expressed exactly as a failure under <a href="../notes/serve-stale.html">serve-stale</a> for the cache to keep the last good value.</p>
+
+        <h3 id="rest-latency-after-the-fix">REST latency after the fix</h3>
 
         <p>The REST median went from about 2,627ms to <strong>5 to 12ms</strong> and P99 from about 3,005ms
         into the 10 to 20ms range.</p>
 
         <h2 id="second-gate">The second gate and what speed exposed<a class="anchor" href="#second-gate" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="data-built-by-a-15-second-worker">Data built by a 15-second worker</h3>
+
         <p>The SSE side matched the other two screens: it collected metrics at connection time and sent first
         data. A 15 second worker now builds it ahead and the connection replays it at once. The median went from
         about 1,436ms to <strong>24ms.</strong></p>
+
+        <h3 id="hidden-order-of-rest-and-sse">Hidden order of REST and SSE</h3>
 
         <p>And here a regression candidate appeared.</p>
 
@@ -216,6 +239,8 @@ REST request
         </figure>
 
         <p>As Figure 3 shows <strong>the improvement exposed a hidden ordering dependency.</strong></p>
+
+        <h3 id="three-guards-for-frame-order">Three guards for frame order</h3>
 
         <p>So three guards went in. Connection replies and periodic broadcasts can invert so frames older by creation time are dropped; a process restart can move the time base backwards so the client rebaselines and accepts the new stream; and the first frame initialises the project and VM lists if SSE arrives before REST.</p>
 

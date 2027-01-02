@@ -80,8 +80,34 @@
       <aside class="article-aside" data-aside="open-source" data-slug="sglang-lpm-gate-vectorize"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: 最大202 ms かかる bounded-LPM Gateの呼び出し</a></li><li><a href="#cause">原因: Python TupleへのTokenのCopyとToken単位のLoop</a></li><li><a href="#what-changed">変更内容: 大きな int64 Window向けの NumPy Path</a></li><li><a href="#how-the-review-shaped-it">Review: 短い共有Prefixと TTFT の外れ値の測定</a></li><li><a href="#verification-and-its-conditions">検証: Qwen3-0.6B と実行Request上限32での L4 上の実行</a></li><li><a href="#what-this-does-not-claim">主張しないこと: End-to-endの改善と短いWindowの高速化</a></li><li><a href="#wrapping-up">まとめ </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: 最大202 ms かかる bounded-LPM Gateの呼び出し">問題: 最大202 ms かかる bounded-LPM Gateの呼び出し</a></li>
+            <li><a href="#cause" title="原因: Python TupleへのTokenのCopyとToken単位のLoop">原因: Python TupleへのTokenのCopyとToken単位のLoop</a></li>
+            <li><a href="#what-changed" title="変更内容: 大きな int64 Window向けの NumPy Path">変更内容: 大きな int64 Window向けの NumPy Path</a>
+              <ul>
+                <li><a href="#input-conditions-and-group-keys" title="入力の条件とGroup Key">入力の条件とGroup Key</a></li>
+                <li><a href="#prefix-scan-and-sort-keys" title="Prefix比較と並べ替えKey">Prefix比較と並べ替えKey</a></li>
+                <li><a href="#options-not-taken" title="採用しなかった方法">採用しなかった方法</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: 短い共有Prefixと TTFT の外れ値の測定">Review: 短い共有Prefixと TTFT の外れ値の測定</a>
+              <ul>
+                <li><a href="#system-prompt-pattern" title="System Prompt 共有のPattern">System Prompt 共有のPattern</a></li>
+                <li><a href="#ttft-outlier-over-20-cycles" title="20 Cycleの TTFT 外れ値">20 Cycleの TTFT 外れ値</a></li>
+                <li><a href="#effect-of-byte-ordering-keys" title="Byte順Keyの効果">Byte順Keyの効果</a></li>
+                <li><a href="#approval-and-merge" title="承認とMerge">承認とMerge</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: Qwen3-0.6B と実行Request上限32での L4 上の実行">検証: Qwen3-0.6B と実行Request上限32での L4 上の実行</a>
+              <ul>
+                <li><a href="#gate-calls-on-the-l4" title="L4 で測ったGateの呼び出し">L4 で測ったGateの呼び出し</a></li>
+                <li><a href="#cpu-only-gate-time" title="CPU だけで測ったGate時間">CPU だけで測ったGate時間</a></li>
+                <li><a href="#result-equivalence" title="結果の一致確認">結果の一致確認</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: End-to-endの改善と短いWindowの高速化">主張しないこと: End-to-endの改善と短いWindowの高速化</a>
+              <ul>
+                <li><a href="#limits-of-the-performance-results" title="性能結果の限界">性能結果の限界</a></li>
+                <li><a href="#state-after-the-merge" title="Merge後の状態">Merge後の状態</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ </a></li>
           </ul>
         </nav>
 
@@ -135,12 +161,16 @@
 
         <h2 id="what-changed">変更内容: 大きな int64 Window向けの NumPy Path <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="input-conditions-and-group-keys">入力の条件とGroup Key</h3>
+
         <p>変更箇所は <code>lpm_opportunity.py</code> とその等価性Testです。
         <a href="https://github.com/sgl-project/sglang/blob/9f00f1371846ea687d8e88c9380a9dcd7e9e3fe3/python/sglang/srt/managers/lpm_opportunity.py#L18-L33">すべてのRequestの <code>origin_input_ids</code> と <code>output_ids</code> が厳密に <code>array('q')</code> 型または1次元の int64 型 <code>ndarray</code> である場合に NumPy 処理経路が<span class="em-hot">実行されます</span>。</a>
         Windowには32,768 Token以上が含まれている必要もあります。
         それ以外のすべての入力では従来のTuple処理を変更せずに使用します。</p>
 
         <p><a href="https://github.com/sgl-project/sglang/blob/9f00f1371846ea687d8e88c9380a9dcd7e9e3fe3/python/sglang/srt/managers/lpm_opportunity.py#L63-L75">Checkpoint GroupではTupleではなく先頭4,096 Tokenの<span class="em-hot">Byte列をKeyとして使用します</span>。</a></p>
+
+        <h3 id="prefix-scan-and-sort-keys">Prefix比較と並べ替えKey</h3>
 
         <p><a href="https://github.com/sgl-project/sglang/blob/9f00f1371846ea687d8e88c9380a9dcd7e9e3fe3/python/sglang/srt/managers/lpm_opportunity.py#L79-L115"><span class="em-hot">共通Prefixは3段階で検出します</span>。</a>
         Python で先頭32 Tokenを事前比較します。
@@ -170,6 +200,8 @@
         </figure>
 
 
+        <h3 id="options-not-taken">採用しなかった方法</h3>
+
         <p>PR には採用しなかった4つの案を記載しています。</p>
 
         <ul>
@@ -190,17 +222,23 @@
         System Promptを共有してその後に異なるTokenが続くBatchは私が示した測定値のうち1.6倍遅くなるケースに相当するように見えたとのことです。
         また4種類のPrefixを使用した場合に1 Cycleで <a href="../notes/ttft-throughput.html">TTFT</a> <a href="../notes/percentile.html">p50</a> が81.9 s まで増加したことについても質問しました。</p>
 
+        <h3 id="system-prompt-pattern">System Prompt 共有のPattern</h3>
+
         <p>両方を測定しました。
         System PromptのPatternについてはRandomなUser Suffixを持つ64件のRequestを使用して測定条件を交互に切り替えて7 Round実行しました。
         14ケースすべてで PR 適用後の処理が高速になりました。
         例えば32k のSystem Promptと50～300のUser Tokenを使用した場合は変更前の70.700 ms から変更後の1.417 ms に短縮されました。
         残りのTokenが少ない場合の最悪ケースでは依然として1回の呼び出しあたり最大+1.3 ms の増加がありました。</p>
 
+        <h3 id="ttft-outlier-over-20-cycles">20 Cycleの TTFT 外れ値</h3>
+
         <p>TTFT の外れ値についてはDefaultのPool設定で ABBA Blockを使用して20 Cycle実行しました。
         各Cycleの TTFT p50 の中央値は変更前が52.85 s で変更後が50.67 s でした。
         変更前の10 Cycle中4 Cycleと PR 適用後の10 Cycle中3 Cycleが外れ値でした。
         私はこれを飽和状態のWorkloadにおける実行間のばらつきと解釈しました。
         Gateは1 Cycleあたり1～2回しか実行されないためGateの判定に関する証拠が十分ではないと記載しました。</p>
+
+        <h3 id="effect-of-byte-ordering-keys">Byte順Keyの効果</h3>
 
         <p>11月25日に thetumbled が3つ目の論点を挙げました。
         Prefix比較のみをベクトル化するより単純な実装と比較してByte KeyによるSortがどの程度の効果をもたらすのかという質問でした。
@@ -235,11 +273,15 @@
                 右の2列は変更前とTupleによるSortの時間をこの PR の時間で割った値です。</p>
 
 
+        <h3 id="approval-and-merge">承認とMerge</h3>
+
         <p>自動Review Agentの sglang-bot から最新の main をMergeするか main に対してRebaseするように複数回求められました。
         sglang-bot は3回承認して12月8日に xiezhq-hermann が承認してMergeしました。
         sglang-bot の2回目の承認前に int64 Bufferが NumPy 処理経路を使用してそれ以外は従来の処理経路にFallbackすることを確認するTestを追加しました。</p>
 
         <h2 id="verification-and-its-conditions">検証: Qwen3-0.6B と実行Request上限32での L4 上の実行 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="gate-calls-on-the-l4">L4 で測ったGateの呼び出し</h3>
 
         <p>GPU での検証には1基の L4 (g6.xlarge) と Qwen/Qwen3-0.6B を使用して <code>--max-running-requests 32</code> を設定しました。
         この上限によって128件を超えるRequestが待機する状態を維持できます。
@@ -264,10 +306,14 @@
         </div>
         </div>
 
+        <h3 id="cpu-only-gate-time">CPU だけで測ったGate時間</h3>
+
         <p>CPU のみの環境 (AMD Ryzen 9 9950X、Python 3.12) では32k Tokenを共有する64件のRequestに対するGateの処理時間が44.9 ms から1.5 ms に短縮されました。
         1 TokenのRequest 64件の場合は従来の処理経路が使用されて11 µs から21 µs に増加しました。
         共通Tokenが数十個しかないPairを多数含むように構成した最悪ケースでは最大1.6倍遅くなりました。
         処理時間の最大増加量は1回の呼び出しあたり約1.3 ms でした。</p>
+
+        <h3 id="result-equivalence">結果の一致確認</h3>
 
         <p>正確性についてはTestしたケースで処理時間以外のすべての結果Fieldが参照実装と一致しました。
         CPU 上で5つのTest Fileを実行して60件のTestが成功しました。
@@ -275,7 +321,7 @@
 
         <h2 id="what-this-does-not-claim">主張しないこと: End-to-endの改善と短いWindowの高速化 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
-        <h3>性能結果の限界</h3>
+        <h3 id="limits-of-the-performance-results">性能結果の限界</h3>
         <ul>
           <li>End-to-endの一貫した改善は未確認
             <ul><li>1種類のPrefixを使用した測定では ITL p50、TTFT p50、出力Throughputの範囲が変更前後で重複</li></ul></li>
@@ -287,7 +333,7 @@
             <ul><li>32,768 Token未満のWindowでは従来のTuple処理経路を維持</li><li>合計Token数が多くても早い段階で不一致が生じるWindowは変更前より遅くなる可能性 (ある比較では0.18 ms から0.24 ms に増加)</li></ul></li>
         </ul>
 
-        <h3>Merge後の状態</h3>
+        <h3 id="state-after-the-merge">Merge後の状態</h3>
         <ul>
           <li>Merge後にModuleのPathが変更
             <ul><li>hnyls2002 が12月10日にMergeされた <a href="https://github.com/sgl-project/sglang/pull/51667">#51667</a> でFileを <code>schedule_policies/lpm_opportunity.py</code> に移動</li><li>同じ PR でUnit Testも変更</li><li>NumPy 処理経路は移動後のFileにも存在</li></ul></li>

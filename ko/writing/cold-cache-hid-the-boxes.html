@@ -46,17 +46,21 @@
       <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>사내 Cloud 관리 Console 통합 Monitoring Dashboard의 Topology UI</li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">배포 직후 network Node 계층의 Project 상자 0개</span></li><li>다른 계층과 Node의 정상 Rendering</li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li>cold 시작 시점의 반쪽 상태<ul><li>gen ≥ 1인 node Data</li><li>degraded Flag가 설정된 gen 0의 빈 instance 목록</li></ul></li><li>빈 instance 절반에서 읽은 상자</li><li><span class="em-hot hl-key">수년간 자기 대입 no-op이었던 REST fallback 줄</span></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>좁은 수정<ul><li>no-op 제거</li><li>instance Data의 첫 정상 채택 전까지만 REST fallback</li></ul></li><li>단일 Source<ul><li>상자, Server 상태 Widget, Project별 개수를 계산값 하나에서 파생</li><li>Code 45줄 감소</li></ul></li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>cold Payload 재현<ul><li>cold #1과 cold #2의 상자 <span class="em-hot hl-good">0개 → 2개 증가</span></li><li>실제 0개인 경우는 0개 유지</li></ul></li><li>Backend의 구조 송출 기능 미구현</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="cold-cache-hid-the-boxes"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#증상">증상: 빠르게 뜨는데 Box만 없다</a></li>
-      <li><a href="#배경">배경: 부분 실패에 강하게 만든 Refactor</a></li>
-      <li><a href="#반쪽-상태">cold가 만든 반쪽 상태</a></li>
-      <li><a href="#빈-목록">Frontend가 빈 목록을 Box Source로 읽었습니다</a></li>
-      <li><a href="#죽은-폴백">작동하지 않은 Fallback: 자기대입 no-op</a></li>
-      <li><a href="#수정">수정: 한 Source에서 파생하도록</a></li>
-      <li><a href="#검증">검증: 결정론적 재현</a></li>
-      <li><a href="#정석">정석은 Backend에 있습니다</a></li>
-      <li><a href="#마치며">마치며</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#증상" title="증상: 빠르게 뜨는데 Box만 없다">증상: 빠르게 뜨는데 Box만 없다</a></li>
+            <li><a href="#배경" title="배경: 부분 실패에 강하게 만든 Refactor">배경: 부분 실패에 강하게 만든 Refactor</a></li>
+            <li><a href="#반쪽-상태" title="cold가 만든 반쪽 상태">cold가 만든 반쪽 상태</a></li>
+            <li><a href="#빈-목록" title="Frontend가 빈 목록을 Box Source로 읽었습니다">Frontend가 빈 목록을 Box Source로 읽었습니다</a></li>
+            <li><a href="#죽은-폴백" title="작동하지 않은 Fallback: 자기대입 no-op">작동하지 않은 Fallback: 자기대입 no-op</a></li>
+            <li><a href="#수정" title="수정: 한 Source에서 파생하도록">수정: 한 Source에서 파생하도록</a>
+              <ul>
+                <li><a href="#narrow-fix-for-cold-start" title="Cold Start만 다룬 좁은 수정">Cold Start만 다룬 좁은 수정</a></li>
+                <li><a href="#one-computed-value-for-all-elements" title="모든 요소가 쓰는 계산 값 하나">모든 요소가 쓰는 계산 값 하나</a></li>
+              </ul></li>
+            <li><a href="#검증" title="검증: 결정론적 재현">검증: 결정론적 재현</a></li>
+            <li><a href="#정석" title="정석은 Backend에 있습니다">정석은 Backend에 있습니다</a></li>
+            <li><a href="#마치며" title="마치며">마치며</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
 
       <p>사내 Cloud 관리 Console의 통합 Monitoring Dashboard를 만들고 있습니다. 어느 배포 직후
@@ -118,9 +122,13 @@ data[0].items = arrayData(socketData)[0]?.items || [];
       Fallback은 한 번도 돌지 않았고 cold의 빈 목록이 그대로 화면에 남았습니다. 오래전부터 있던 줄인데 평소(warm)에는 SSE에 Data가 있어 이 줄이 화면에 영향을 주지 않았기 때문에 문제 발견이 늦어진 것으로 추정합니다.</p>
 
       <h2 id="수정">수정: 한 Source에서 파생하도록<a class="anchor" href="#수정" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="narrow-fix-for-cold-start">Cold Start만 다룬 좁은 수정</h3>
+
       <p>먼저 좁게 고쳤습니다. 효과 없는 no-op을 지우고 <strong>instance 반쪽을 한 번이라도 정상 채택했는지</strong>로
       판정해 cold 구간에만 REST 구조로 Fallback했습니다. Instance가 붙은 뒤의 빈 목록은 실제 상태로 둬서
       존재하지 않는 Project가 다시 표시되지 않게 했습니다.</p>
+      <h3 id="one-computed-value-for-all-elements">모든 요소가 쓰는 계산 값 하나</h3>
+
       <p>그다음 좁은 Patch를 <strong>단일 Source</strong>로 교체했습니다. Box, Server 상태 Widget, Project별 Count를
       전부 하나의 파생값에서 뽑게 했습니다. 흩어져 있던 상태와 여러 참조를 걷어내 Code가 45줄 줄었습니다.</p>
 <pre data-lang="js"><code>// 수정: 화면의 여러 요소가 '한 소스'에서 파생한다

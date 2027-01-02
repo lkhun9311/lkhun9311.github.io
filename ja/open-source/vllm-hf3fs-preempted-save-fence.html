@@ -80,8 +80,38 @@
       <aside class="article-aside" data-aside="open-source" data-slug="vllm-hf3fs-preempted-save-fence"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: Preemption後に別のRequestの KV を保持したPage</a></li><li><a href="#cause">原因: PreemptionでBlockが解放された後に gather するQueue内の保存</a></li><li><a href="#what-changed">変更内容: 保留中の gather を待つ handle_preemptions</a></li><li><a href="#how-the-review-shaped-it">Review: gather だけを待つ待機</a></li><li><a href="#verification-and-its-conditions">検証: A10G 1台で保存されたPageの相対誤差</a></li><li><a href="#what-this-does-not-claim">主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正</a></li><li><a href="#wrapping-up">まとめ </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: Preemption後に別のRequestの KV を保持したPage">問題: Preemption後に別のRequestの KV を保持したPage</a>
+              <ul>
+                <li><a href="#block-reuse-before-gather" title="gather前のBlockの再利用">gather前のBlockの再利用</a></li>
+                <li><a href="#reproduction-on-a10g" title="1基のA10Gでの再現">1基のA10Gでの再現</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因: PreemptionでBlockが解放された後に gather するQueue内の保存">原因: PreemptionでBlockが解放された後に gather するQueue内の保存</a></li>
+            <li><a href="#what-changed" title="変更内容: 保留中の gather を待つ handle_preemptions">変更内容: 保留中の gather を待つ handle_preemptions</a>
+              <ul>
+                <li><a href="#gather-record-per-task" title="保存Taskごとのgather Record">gather Record</a></li>
+                <li><a href="#scope-of-the-host-wait" title="Hostでの待機の範囲">Hostでの待機の範囲</a></li>
+                <li><a href="#handling-of-a-failed-save" title="失敗した保存の処理">失敗した保存の処理</a></li>
+              </ul></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: gather だけを待つ待機">Review: gather だけを待つ待機</a>
+              <ul>
+                <li><a href="#wait-narrowed-in-review" title="保存全体から絞った待機範囲">保存全体から絞った待機範囲</a></li>
+                <li><a href="#failed-gather-and-approval" title="失敗したgatherの処理と承認">失敗したgatherの処理と承認</a></li>
+                <li><a href="#test-repair-after-merge" title="mainのMerge後のTest修正">mainのMerge後のTest修正</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: A10G 1台で保存されたPageの相対誤差">検証: A10G 1台で保存されたPageの相対誤差</a>
+              <ul>
+                <li><a href="#page-errors-before-and-after" title="修正前後のPageの誤差">修正前後のPageの誤差</a></li>
+                <li><a href="#cost-of-the-wait" title="待機によるCost">待機によるCost</a></li>
+                <li><a href="#final-ci-and-a100-run" title="最終CIとA100での実行">最終CIとA100での実行</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正">主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正</a>
+              <ul>
+                <li><a href="#test-scope" title="Testの範囲">Testの範囲</a></li>
+                <li><a href="#design-limits" title="設計上の制約">設計上の制約</a></li>
+                <li><a href="#follow-up-status" title="後続作業の状況">後続作業の状況</a></li>
+              </ul></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ </a></li>
           </ul>
         </nav>
 
@@ -102,6 +132,8 @@
 
         <h2 id="problem">問題: Preemption後に別のRequestの KV を保持したPage <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="block-reuse-before-gather">gather前のBlockの再利用</h3>
+
         <p>Issue <a href="https://github.com/vllm-project/vllm/issues/69269">#69269</a> にこの不具合が記載されています。
         私は1基の A10G でConnectorのEnd-to-end実行を行っているときにこの不具合を発見しました。
         3FS の代わりにRepository内のMock File ClientとMetadata Serverを使用しました。</p>
@@ -116,6 +148,8 @@
         その後にQueueに入っていた保存Taskが gather を実行して別のRequestの KV を読み取ります。
         その KV をPreemptされたRequestの<a href="../notes/hash-checksum.html">Block Hash</a>で保存します。
         後続のRequestが同じPrefixを持つ場合は Cache Hitとして誤った KV を読み込む可能性があります。</p>
+
+        <h3 id="reproduction-on-a10g">1基のA10Gでの再現</h3>
 
         <p>再現Testでは48個の GPU Blockと253 TokenのPrompt 2つを使用してそれぞれ greedy decoding で480 Tokenを生成しました。
         対象Requestは2番目に到着してPreemptされる側でした。
@@ -169,6 +203,8 @@
 
         <h2 id="what-changed">変更内容: 保留中の gather を待つ handle_preemptions <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="gather-record-per-task">保存Taskごとのgather Record</h3>
+
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L879-L883"><code>build_connector_meta</code> はStep内で <span class="em-hot">PreemptされたRequestの ID をCopyしてConnectorのMetadataに格納します</span>。</a>
         <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L691-L705"><code>handle_preemptions</code> はStepが forward を実行する前または読み込みを開始する前に<span class="em-hot">それらの ID を保存Managerに渡します</span>。</a></p>
 
@@ -194,6 +230,8 @@
                 # The 3FS write and the metadata confirm are not waited for.
                 gather.cuda_event.synchronize()</code></pre>
 
+        <h3 id="scope-of-the-host-wait">Hostでの待機の範囲</h3>
+
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code> <span class="em-hot">はSignalを待機してからHost上で CUDA Eventを同期します</span>。</a>
         3FS への書き込みとMetadataの確定は待機しません。
         これらの処理はDevice Bufferのみを読み取ります。</p>
@@ -216,6 +254,8 @@
         HF3FS の読み込み処理は独自のStream上で scatter を実行するためHost上で待機します。</p>
 
 
+        <h3 id="handling-of-a-failed-save">失敗した保存の処理</h3>
+
         <p>保存処理はいくつかの gather を開始した後に失敗する可能性があります。
         それらの gather は引き続きBlockを読み取って保存Bufferに書き込んでいる可能性があります。
         <a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L409-L427">現在の<span class="em-hot">失敗時の処理経路ではBufferをPoolに返却する前に保存Streamを同期します</span>。</a>
@@ -226,6 +266,8 @@
 
         <h2 id="how-the-review-shaped-it">Review: gather だけを待つ待機 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="wait-narrowed-in-review">保存全体から絞った待機範囲</h3>
+
         <p>私の最初の修正版はPreemptされた各Requestの保存処理全体の完了を待機していました。
         これには3FS への書き込みとMetadataの確定も含まれていました。</p>
 
@@ -234,6 +276,8 @@
         私は同意してCommit <code>23884c5e</code> で待機処理を変更しました。
         当初は現在のStreamに gather Eventを待機させる予定でした。
         読み込み経路を確認したうえで前述の理由からHost上での待機を採用しました。</p>
+
+        <h3 id="failed-gather-and-approval">失敗したgatherの処理と承認</h3>
 
         <p>bzsuni は同じCodeにある2つ目の問題を指摘しました。
         Blockごとの2回目の gather の起動で例外が発生すると <code>cuda_event</code> が <code>None</code> のまま最初の gather が KV を読み取り続けている可能性がありました。
@@ -246,6 +290,8 @@
         bzsuni は12月1日のCommentで修正を確認しました。
         orozery は CI を実行して12月8日に承認しました。</p>
 
+        <h3 id="test-repair-after-merge">mainのMerge後のTest修正</h3>
+
         <p>main をBranchにMergeした後に CI で2件の失敗が発生しました。
         失敗時の処理を確認するTestでは <code>torch.cuda.Stream.synchronize</code> にPatchを適用していました。
         #66969以降はManagerが汎用の <code>torch.Stream</code> を使用しています。
@@ -257,6 +303,8 @@
         ConnectorのCodeを変更せずに済むようにCommit <code>1c90031b</code> で2つ目の方法を選択しました。</p>
 
         <h2 id="verification-and-its-conditions">検証: A10G 1台で保存されたPageの相対誤差 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="page-errors-before-and-after">修正前後のPageの誤差</h3>
 
         <p>すべての GPU Testでは1基の A10G (g5.xlarge) と torch 2.14.0+cu130 を使用しました。
         各検証条件は個別のProcessで実行しました。
@@ -295,6 +343,8 @@
         PR にはそのことと <code>tests/AGENTS.md</code> がその方法を使用しないよう求めていることを記載しています。
         この実行順序を制御するための public Hookは見つかりませんでした。</p>
 
+        <h3 id="cost-of-the-wait">待機によるCost</h3>
+
         <p>待機によるCostも測定しました。
         負荷条件はMock File Clientを使用した128個の GPU Block上での64 Requestで入力256 Tokenと出力256 Tokenでした。
         1回の実行あたり約51回のPreemptionが発生しました。</p>
@@ -317,13 +367,15 @@
         <p>Mock ClientはLocal Fileに書き込みます。
         これらの数値から実際の3FS について判断することはできません。</p>
 
+        <h3 id="final-ci-and-a100-run">最終CIとA100での実行</h3>
+
         <p>最終的な Buildkite のBuild <a href="https://buildkite.com/vllm/ci/builds/109114">#109114</a> はCommit <code>ece8d0d9</code> で成功してその V1 KV Connectors Stepも成功しました。
         12月8日に kamb-code はこの HEAD を#61248の修正とともに A100 で実行しました。
         Lifecycle、Preemption、Connector、Metadata ServerのTest Suiteで全62件のTestが成功しました。</p>
 
         <h2 id="what-this-does-not-claim">主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
-        <h3>Testの範囲</h3>
+        <h3 id="test-scope">Testの範囲</h3>
         <ul>
           <li>後続の Cache HitのTestは未実施
             <ul><li>Testは保存されたPageのみを確認</li></ul></li>
@@ -333,7 +385,7 @@
             <ul><li>同じStep内で再利用されたBlockへの読み込み</li><li>保存処理が複数のTaskにまたがるRequest</li><li>PreemptされたRequest自身の進行中の読み込み</li></ul></li>
         </ul>
 
-        <h3>設計上の制約</h3>
+        <h3 id="design-limits">設計上の制約</h3>
         <ul>
           <li>待機処理に Timeout は未設定
             <ul><li>待機対象の gather より前にある割り当て処理や gather が停止するとStepもBlockされる</li></ul></li>
@@ -341,7 +393,7 @@
             <ul><li>保存 Thread は一度に1つのTaskを実行するため gather は先行する書き込みとMetadataの確定の完了を待機する</li><li>この PR の対象外とした</li></ul></li>
         </ul>
 
-        <h3>後続作業の状況</h3>
+        <h3 id="follow-up-status">後続作業の状況</h3>
         <ul>
           <li>このCodeに対する後続修正のMergeは未確認
             <ul><li>確認時点で関連 PR #61248と#69095はまだOpenだった</li><li><code>hf3fs_connector.py</code> でこの修正に関係する後続の変更は見つからなかった</li></ul></li>

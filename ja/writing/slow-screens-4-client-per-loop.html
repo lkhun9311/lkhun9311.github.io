@@ -88,16 +88,29 @@
 
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#どんな画面">Monitoring画面の 2 つの経路</a></li>
-            <li><a href="#まずクエリ">最初に疑った時系列Query</a></li>
-            <li><a href="#原因">原因: Client の生成に含まれる認証</a></li>
-            <li><a href="#死んだcache">読むCodeがなかったQuotaの Cache</a></li>
-            <li><a href="#修正">修正: Loopの外に移した認証</a></li>
-            <li><a href="#測っていない">前後の測定の欠如</a></li>
-            <li><a href="#負荷ツール">負荷試験の範囲: Scenarioが送った経路</a></li>
-            <li><a href="#限界">限界</a></li>
-            <li><a href="#おわりに">まとめ</a></li>
+          <ul class="toc-tree">
+            <li><a href="#どんな画面" title="Monitoring画面の 2 つの経路">Monitoring画面の 2 つの経路</a></li>
+            <li><a href="#まずクエリ" title="最初に疑った時系列Query">最初に疑った時系列Query</a></li>
+            <li><a href="#原因" title="原因: Client の生成に含まれる認証">原因: Client の生成に含まれる認証</a>
+              <ul>
+                <li><a href="#authentication-in-the-factory" title="Factory の中の認証">Factory の中の認証</a></li>
+                <li><a href="#round-trips-per-project" title="Projectごとの往復">Projectごとの往復</a></li>
+              </ul></li>
+            <li><a href="#死んだcache" title="読むCodeがなかったQuotaの Cache">読むCodeがなかったQuotaの Cache</a></li>
+            <li><a href="#修正" title="修正: Loopの外に移した認証">修正: Loopの外に移した認証</a>
+              <ul>
+                <li><a href="#one-authentication-per-request" title="Requestごとに1回の認証">Requestごとに1回の認証</a></li>
+                <li><a href="#client-kept-between-requests" title="Request間での Client の保持">Request間での Client の保持</a></li>
+                <li><a href="#timeouts-for-this-client-only" title="この Client だけのTimeout">この Client だけのTimeout</a></li>
+              </ul></li>
+            <li><a href="#測っていない" title="前後の測定の欠如">前後の測定の欠如</a></li>
+            <li><a href="#負荷ツール" title="負荷試験の範囲: Scenarioが送った経路">負荷試験の範囲: Scenarioが送った経路</a>
+              <ul>
+                <li><a href="#initial-load-left-out" title="抜けている初回の読み込み">抜けている初回の読み込み</a></li>
+                <li><a href="#project-count-as-the-axis" title="軸にするProjectの数">軸にするProjectの数</a></li>
+              </ul></li>
+            <li><a href="#限界" title="限界">限界</a></li>
+            <li><a href="#おわりに" title="まとめ">まとめ</a></li>
           </ul>
         </nav>
 
@@ -156,6 +169,8 @@
 
         <h2 id="原因">原因: Client の生成に含まれる認証<a class="anchor" href="#原因" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="authentication-in-the-factory">Factory の中の認証</h3>
+
         <p>初期Load側のCodeはこうなっていました。</p>
 
 <pre data-lang="java"><code>for (String projectId : projects) {
@@ -180,6 +195,8 @@
         <p>この内容の根拠は社内文書 2 件です。
         保管資料にはその文書だけがあり <code>serviceClient()</code> の実装はありません。
         そのため実装はこの記事に載せていません。</p>
+
+        <h3 id="round-trips-per-project">Projectごとの往復</h3>
 
         <p>するとLoopはこう回ります。</p>
 
@@ -221,6 +238,8 @@
 
         <h2 id="修正">修正: Loopの外に移した認証<a class="anchor" href="#修正" aria-label="この節へのLink">#</a></h2>
 
+<h3 id="one-authentication-per-request">Requestごとに1回の認証</h3>
+
 <pre data-lang="java"><code>// 認証 1 回。Loopの外で作る
 final var client = ClientUtil.serviceClient(
         Config.newConfig()
@@ -246,12 +265,16 @@ for (String projectId : projects) {
         この点は確認していません。
         Tokenの有効期間がLoopの実行時間よりずっと長いのでこの場合は表に出ませんでした。</p>
 
+        <h3 id="client-kept-between-requests">Request間での Client の保持</h3>
+
         <p>Requestの間 Client を保持すれば認証をさらに減らせます。
         その方法はより難しいです。
         この系統の Client は現在のSessionを Thread に結び付けます。
         1 つの Client を複数のRequest Thread で共有するとSessionが混ざったり空になったりする可能性があります。
         Tokenの期限も自分で扱う必要があります。
         今回の修正はそこまで進めていません。</p>
+
+        <h3 id="timeouts-for-this-client-only">この Client だけのTimeout</h3>
 
         <p><a href="../notes/timeout.html">Timeout</a> をこの Client にだけ掛けたのも意図した選択です。
         全体の設定に掛けると正常に長くかかる他の呼び出しまで切れます。
@@ -299,6 +322,8 @@ for (String projectId : projects) {
 
         <h2 id="負荷ツール">負荷試験の範囲: Scenarioが送った経路<a class="anchor" href="#負荷ツール" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="initial-load-left-out">抜けている初回の読み込み</h3>
+
         <p>次の問いはなぜ単に測らなかったのかです。
         <strong>この画面でよく書かれるScenarioは遅い区間を試験から外します。</strong></p>
 
@@ -315,6 +340,8 @@ for (String projectId : projects) {
         User 10 人がそれぞれ画面を開けば初期Loadも 10 回回ります。
         接続を保って push を受けるように書いたScenarioにはそのRequestが含まれません。
         負荷試験の結果はScenarioが実際に送ったRequestについてだけ有効です。</p>
+
+        <h3 id="project-count-as-the-axis">軸にするProjectの数</h3>
 
         <figure class="diagram">
           <div class="diagram-scroll" tabindex="0" role="region" aria-label="Scrollできる図">

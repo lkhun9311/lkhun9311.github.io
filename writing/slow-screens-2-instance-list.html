@@ -87,16 +87,29 @@
 
         <nav class="article-toc" aria-label="Table of contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#the-screen">Instance list request paths</a></li>
-            <li><a href="#the-fork">CLI reproduction</a></li>
-            <li><a href="#cause-a">Nearly full swap on the controller host</a></li>
-            <li><a href="#cause-b">Soft-deleted rows in the instances table</a></li>
-            <li><a href="#the-fix">Emergency cleanup in QA</a></li>
-            <li><a href="#not-in-production">Risks of the emergency commands</a></li>
-            <li><a href="#the-real-answer">Archive and purge proposal</a></li>
-            <li><a href="#measurement">Before and after measurements</a></li>
-            <li><a href="#limits">Limits</a></li>
+          <ul class="toc-tree">
+            <li><a href="#the-screen" title="Instance list request paths">Instance list request paths</a></li>
+            <li><a href="#the-fork" title="CLI reproduction">CLI reproduction</a></li>
+            <li><a href="#cause-a" title="Nearly full swap on the controller host">Nearly full swap on the controller host</a>
+              <ul>
+                <li><a href="#measured-swap-usage" title="Measured swap usage">Measured swap usage</a></li>
+                <li><a href="#hypothesis-of-swap-in-latency" title="Hypothesis of swap-in latency">Swap-in hypothesis</a></li>
+              </ul></li>
+            <li><a href="#cause-b" title="Soft-deleted rows in the instances table">Soft-deleted rows in the instances table</a></li>
+            <li><a href="#the-fix" title="Emergency cleanup in QA">Emergency cleanup in QA</a>
+              <ul>
+                <li><a href="#swap-cleared-into-ram" title="Swap contents moved back to RAM">Swap moved back to RAM</a></li>
+                <li><a href="#row-deletion-and-api-filter" title="Row deletion and the list API filter">Row deletion and filter</a></li>
+              </ul></li>
+            <li><a href="#not-in-production" title="Risks of the emergency commands">Risks of the emergency commands</a></li>
+            <li><a href="#the-real-answer" title="Archive and purge proposal">Archive and purge proposal</a>
+              <ul>
+                <li><a href="#retention-periods-and-commands" title="Retention periods and commands">Retention periods</a></li>
+                <li><a href="#errors-in-the-proposed-cron-example" title="Errors in the proposed cron example">Cron example errors</a></li>
+                <li><a href="#batch-size-and-backup-scope" title="Batch size and backup scope">Batch size and backup</a></li>
+              </ul></li>
+            <li><a href="#measurement" title="Before and after measurements">Before and after measurements</a></li>
+            <li><a href="#limits" title="Limits">Limits</a></li>
           </ul>
         </nav>
 
@@ -155,6 +168,8 @@
 
         <h2 id="cause-a">Nearly full swap on the controller host<a class="anchor" href="#cause-a" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="measured-swap-usage">Measured swap usage</h3>
+
         <p>I logged into the host and looked at memory first.</p>
 
 <pre data-lang="text"><code>[root@host ~]# free -h
@@ -165,6 +180,8 @@ Swap:          8.0Gi  8.0Gi  2.0Mi</code></pre>
         <p>Reported swap usage was <span class="em-hot">8.0GiB out of 8.0GiB</span>.
         What was left was 2.0MiB.
         That much is observed.</p>
+
+        <h3 id="hypothesis-of-swap-in-latency">Hypothesis of swap-in latency</h3>
 
         <p>From here on it is a hypothesis.
         Accessing a swapped-out page requires a swap-in that may involve storage I/O.
@@ -234,6 +251,8 @@ SELECT deleted, COUNT(*) FROM instances GROUP BY deleted;</code></pre>
 
         <h2 id="the-fix">Emergency cleanup in QA<a class="anchor" href="#the-fix" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="swap-cleared-into-ram">Swap contents moved back to RAM</h3>
+
         <p>First I cleared swap.</p>
 
 <pre data-lang="bash"><code># swapoff pulls everything in swap back into RAM and swapon turns swap on again.
@@ -257,6 +276,8 @@ Swap:          8.0Gi     0B  8.0Gi</code></pre>
         That 8GiB decrease cannot all be pinned on the swap-in.
         <code>free -h</code> rounds and other processes were running throughout.
         Whether swap fills again is something I did not measure afterwards.</p>
+
+        <h3 id="row-deletion-and-api-filter">Row deletion and the list API filter</h3>
 
         <p>Then the table.</p>
 
@@ -291,6 +312,8 @@ SET FOREIGN_KEY_CHECKS = 1;</code></pre>
         <details class="cf-panel cf-panel--error" aria-label="Error"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="co-title">Risks of the commands</span></summary><dl><dt><code>swapoff -a &amp;&amp; swapon -a</code></dt><dd><ul><li>Non-zero exit when only some swap devices turn off</li><li>No <code>swapon -a</code> after a partial failure<ul><li>Possible loss of active swap capacity</li></ul></li></ul></dd><dt><code>FOREIGN_KEY_CHECKS = 0</code></dt><dd><ul><li>Foreign key enforcement disabled for that session</li><li>No retroactive check after turning the checks back on</li><li>Possible broken references from a missed child table or a concurrent write</li><li>Possible stale instance mappings and other records in the <code>nova_api</code> database</li></ul></dd><dt>Backup</dt><dd><ul><li>No backup before the deletes</li></ul></dd><dt>Recurrence</dt><dd><ul><li>Soft-deleted rows accumulating again after the cleanup</li></ul></dd></dl></details>
 
         <h2 id="the-real-answer">Archive and purge proposal<a class="anchor" href="#the-real-answer" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="retention-periods-and-commands">Retention periods and commands</h3>
 
         <p>The OpenStack documentation has a section on soft delete and shadow tables.
         It explains that accumulated deleted rows may affect performance and recommends regular archiving and purging.
@@ -333,6 +356,8 @@ nova-manage db purge \
   --verbose --all-cells \
   --before "$(date -d '90 days ago' '+%Y-%m-%d')"</code></pre>
 
+        <h3 id="errors-in-the-proposed-cron-example">Errors in the proposed cron example</h3>
+
         <p>While writing this article I found that the cron example in my own proposal contradicted my own retention policy.
         Three things were wrong.</p>
 
@@ -346,6 +371,8 @@ nova-manage db purge \
         That flag deletes everything left in shadow and conflicts with <code>--before</code>.
         The corrected proposal drops it and gives both the archive and the purge job a <code>--before</code> window.
         The corrected proposal is untested.</p>
+
+        <h3 id="batch-size-and-backup-scope">Batch size and backup scope</h3>
 
         <p>Whether the batch size is enough is a separate question.
         The backlog grows if eligible rows accumulate faster than the archive job processes them.</p>

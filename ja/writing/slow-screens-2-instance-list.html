@@ -87,16 +87,29 @@
 
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#the-screen">Instance 一覧のRequest経路</a></li>
-            <li><a href="#the-fork">CLI による再現</a></li>
-            <li><a href="#cause-a">Controller Hostの Swap 容量の逼迫</a></li>
-            <li><a href="#cause-b">instances Tableの論理削除済み行</a></li>
-            <li><a href="#the-fix">QA 環境での緊急整理作業</a></li>
-            <li><a href="#not-in-production">緊急対応CommandのRisk</a></li>
-            <li><a href="#the-real-answer">Archive と Purge の提案</a></li>
-            <li><a href="#measurement">整理作業前後の計測結果</a></li>
-            <li><a href="#limits">限界</a></li>
+          <ul class="toc-tree">
+            <li><a href="#the-screen" title="Instance 一覧のRequest経路">Instance 一覧のRequest経路</a></li>
+            <li><a href="#the-fork" title="CLI による再現">CLI による再現</a></li>
+            <li><a href="#cause-a" title="Controller Hostの Swap 容量の逼迫">Controller Hostの Swap 容量の逼迫</a>
+              <ul>
+                <li><a href="#measured-swap-usage" title="確認したSwap使用量">確認したSwap使用量</a></li>
+                <li><a href="#hypothesis-of-swap-in-latency" title="Swap-inによる遅延の仮説">Swap-inによる遅延の仮説</a></li>
+              </ul></li>
+            <li><a href="#cause-b" title="instances Tableの論理削除済み行">instances Tableの論理削除済み行</a></li>
+            <li><a href="#the-fix" title="QA 環境での緊急整理作業">QA 環境での緊急整理作業</a>
+              <ul>
+                <li><a href="#swap-cleared-into-ram" title="RAMへ戻したSwap">RAMへ戻したSwap</a></li>
+                <li><a href="#row-deletion-and-api-filter" title="行の削除と一覧APIのFilter">行の削除とFilter</a></li>
+              </ul></li>
+            <li><a href="#not-in-production" title="緊急対応CommandのRisk">緊急対応CommandのRisk</a></li>
+            <li><a href="#the-real-answer" title="Archive と Purge の提案">Archive と Purge の提案</a>
+              <ul>
+                <li><a href="#retention-periods-and-commands" title="保持期間とCommand">保持期間とCommand</a></li>
+                <li><a href="#errors-in-the-proposed-cron-example" title="提案書のcron例の誤り">提案書のcron例の誤り</a></li>
+                <li><a href="#batch-size-and-backup-scope" title="Batch SizeとBackupの範囲">BatchとBackupの範囲</a></li>
+              </ul></li>
+            <li><a href="#measurement" title="整理作業前後の計測結果">整理作業前後の計測結果</a></li>
+            <li><a href="#limits" title="限界">限界</a></li>
           </ul>
         </nav>
 
@@ -156,6 +169,8 @@
 
         <h2 id="cause-a">Controller Hostの Swap 容量の逼迫<a class="anchor" href="#cause-a" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="measured-swap-usage">確認したSwap使用量</h3>
+
         <p>Hostに Login して最初に Memory の状態を確認しました。</p>
 
 <pre data-lang="text"><code>[root@host ~]# free -h
@@ -166,6 +181,8 @@ Swap:          8.0Gi  8.0Gi  2.0Mi</code></pre>
         <p>表示上の <a href="../notes/swap.html">Swap</a> 使用量は <span class="em-hot">8.0GiB 中8.0GiB</span> でした。
         残りは2.0MiBでした。
         ここまでは観測結果です。</p>
+
+        <h3 id="hypothesis-of-swap-in-latency">Swap-inによる遅延の仮説</h3>
 
         <p>ここから先は仮説です。
         Swap-out された Page にAccessするには Storage I/O を伴う可能性のある Swap-in が必要です。
@@ -237,6 +254,8 @@ SELECT deleted, COUNT(*) FROM instances GROUP BY deleted;</code></pre>
 
         <h2 id="the-fix">QA 環境での緊急整理作業<a class="anchor" href="#the-fix" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="swap-cleared-into-ram">RAMへ戻したSwap</h3>
+
         <p>最初に Swap を空にしました。</p>
 
 <pre data-lang="bash"><code># swapoff は Swap の内容をすべて RAM に戻し swapon は Swap を再び有効にします。
@@ -263,6 +282,8 @@ Swap:          8.0Gi     0B  8.0Gi</code></pre>
         <code>free -h</code> の表示値は丸められています。
         その間もほかのProcessが動作していました。
         その後 Swap が再び満杯になるかどうかは計測していません。</p>
+
+        <h3 id="row-deletion-and-api-filter">行の削除と一覧APIのFilter</h3>
 
         <p>次にTableを整理しました。</p>
 
@@ -299,6 +320,8 @@ SET FOREIGN_KEY_CHECKS = 1;</code></pre>
         <details class="cf-panel cf-panel--error" aria-label="失敗"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="co-title">CommandのRisk</span></summary><dl><dt><code>swapoff -a &amp;&amp; swapon -a</code></dt><dd><ul><li>一部の Swap Device のみが無効になった場合の0 以外の終了 Code</li><li>部分的な失敗後に <code>swapon -a</code> が実行されないこと<ul><li>利用可能な Swap 容量を失う可能性</li></ul></li></ul></dd><dt><code>FOREIGN_KEY_CHECKS = 0</code></dt><dd><ul><li>該当Session内での外部Key制約の検査の無効化</li><li>検査の再有効化後に既存Dataを遡って検査しないこと</li><li>処理対象から漏れた子Tableや並行書き込みによる参照関係の破損の可能性</li><li><code>nova_api</code> Databaseに実態と整合しない Instance Mapping やほかのRecordが残存する可能性</li></ul></dd><dt>Backup</dt><dd><ul><li>削除前の Backup 未実施</li></ul></dd><dt>再発</dt><dd><ul><li>整理作業後の論理削除済み行の再蓄積</li></ul></dd></dl></details>
 
         <h2 id="the-real-answer">Archive と Purge の提案<a class="anchor" href="#the-real-answer" aria-label="この節へのLink">#</a></h2>
+
+        <h3 id="retention-periods-and-commands">保持期間とCommand</h3>
 
         <p>OpenStack の公式文書には論理削除と Shadow Table に関する節があります。
         削除済み行の蓄積が性能に影響する可能性があると説明されています。
@@ -343,6 +366,8 @@ nova-manage db purge \
   --verbose --all-cells \
   --before "$(date -d '90 days ago' '+%Y-%m-%d')"</code></pre>
 
+        <h3 id="errors-in-the-proposed-cron-example">提案書のcron例の誤り</h3>
+
         <p>この記事を書く途中で提案書の cron の例が自分で決めた保持方針と矛盾していることに気づきました。
         3つの問題がありました。</p>
 
@@ -356,6 +381,8 @@ nova-manage db purge \
         この Flag は Shadow Table に残っているすべての行を削除するもので <code>--before</code> と競合します。
         修正版ではこの Flag を外して Archive と Purge の両方の Job に <code>--before</code> で期間を指定しました。
         修正版はまだ Test していません。</p>
+
+        <h3 id="batch-size-and-backup-scope">Batch SizeとBackupの範囲</h3>
 
         <p>Batch Size が十分かどうかは別の問題です。
         Archive Job の処理速度よりも対象行の蓄積速度が速い場合は未処理分が増加します。</p>

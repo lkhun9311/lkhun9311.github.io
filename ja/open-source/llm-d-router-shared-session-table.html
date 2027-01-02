@@ -80,8 +80,25 @@
       <aside class="article-aside" data-aside="open-source" data-slug="llm-d-router-shared-session-table"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: 新しいRevisionによって移動する進行中のSession</a></li><li><a href="#design">設計: 64個のShardで発行する共有Table</a></li><li><a href="#coordination">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式</a></li><li><a href="#bounds">上限: Idle TTL、伝播の余裕、MaxSessions</a></li><li><a href="#review">Review: 帯域、取り込んだ項目、時計、Testの量</a></li><li><a href="#verification">検証: Race Test、Lint、TestのCase</a></li><li><a href="#not-claimed">主張しないこと: Routing、Rolloutの結果、WireのCost</a></li><li><a href="#wrapping-up">まとめ</a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: 新しいRevisionによって移動する進行中のSession">問題: 新しいRevisionによって移動する進行中のSession</a></li>
+            <li><a href="#design" title="設計: 64個のShardで発行する共有Table">設計: 64個のShardで発行する共有Table</a>
+              <ul>
+                <li><a href="#local-table-and-shard-ids" title="ReplicaごとのTableとShard ID">TableとShard ID</a></li>
+                <li><a href="#entry-fields-and-merge-order" title="項目のFieldとMergeの順序">項目とMerge順序</a></li>
+                <li><a href="#two-replicas-and-two-sessions" title="2つのReplicaと2つのSessionの例">2つのReplicaの例</a></li>
+              </ul></li>
+            <li><a href="#coordination" title="調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式</a></li>
+            <li><a href="#bounds" title="上限: Idle TTL、伝播の余裕、MaxSessions">上限: Idle TTL、伝播の余裕、MaxSessions</a></li>
+            <li><a href="#review" title="Review: 帯域、取り込んだ項目、時計、Testの量">Review: 帯域、取り込んだ項目、時計、Testの量</a>
+              <ul>
+                <li><a href="#benchmark-of-bytes-per-peer" title="Peerごとの送信量のBenchmark">Peerごとの送信量</a></li>
+                <li><a href="#sync-costs-and-recording-time" title="同期のCostと記録の時点">同期のCostと記録の時点</a></li>
+                <li><a href="#comment-api-and-test-changes" title="Comment、API、Testの変更">Comment、API、Testの変更</a></li>
+              </ul></li>
+            <li><a href="#verification" title="検証: Race Test、Lint、TestのCase">検証: Race Test、Lint、TestのCase</a></li>
+            <li><a href="#not-claimed" title="主張しないこと: Routing、Rolloutの結果、WireのCost">主張しないこと: Routing、Rolloutの結果、WireのCost</a></li>
+            <li><a href="#wrapping-up" title="まとめ">まとめ</a></li>
           </ul>
         </nav>
 
@@ -122,9 +139,13 @@
 
         <h2 id="design">設計: 64個のShardで発行する共有Table<a class="anchor" href="#design" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="local-table-and-shard-ids">ReplicaごとのTableとShard ID</h3>
+
         <p>新しいPackage <code>stickytable</code>はEPP ReplicaごとのLocal Tableを定義します。
         各Copyは既存の<code>CrossReplicaSyncer</code>を通じて固定のShard ID 64個で発行されます。
         KeyはShard <code>key % 64</code>に入ります。</p>
+
+        <h3 id="entry-fields-and-merge-order">項目のFieldとMergeの順序</h3>
 
         <ul>
           <li>Session Keyごとに1項目
@@ -140,6 +161,8 @@
         選び直した割り当ては置き換えた項目よりGenerationが1つ高くなります。
         Peerからまだ届く途中だったR1の項目の遅いCopyはMergeで負けます。
         PRにはまさにこのCaseのTestがあります。</p>
+
+        <h3 id="two-replicas-and-two-sessions">2つのReplicaと2つのSessionの例</h3>
 
         <figure class="diagram">
         <svg viewBox="0 0 760 490" role="img" aria-labelledby="st1-t st1-d" class="figure-svg"><title id="st1-t">2つのEPP Replicaが1つのSession-to-Revision Tableを共有する仕組み</title><desc id="st1-d">2つのEPP ReplicaがそれぞれTableのCopyを持ちます。各CopyはCrossReplicaSyncerを通じてShard ID 64個で発行されます。全体Refreshの間には変わったShardと失敗したShardを送ります。全体Refreshごとに64個のShardをすべて送り既定の間隔は1秒です。ReplicaはPeerのKeyのCopyを自分のものとMergeします。Generationが高い方が勝ちます。次に先に割り当てた方が勝ちます。その次は小さいReplica IDとRevisionが勝ちます。遅い使用時刻は保持します。redis-syncerではGetOrSetが最初の割り当てと置き換えをBest-effortで調整します。p2p-syncerではReplicaはMergeだけに頼ります。このPRはRoutingを変えません。接続は別のOpenなPR 5633にあります。</desc><defs><marker id="st1-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6b4a94"/></marker></defs><g font-family="Inter, sans-serif">
@@ -240,6 +263,8 @@
 
         <h2 id="review">Review: 帯域、取り込んだ項目、時計、Testの量<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
 
+        <h3 id="benchmark-of-bytes-per-peer">Peerごとの送信量のBenchmark</h3>
+
         <p>kfirtoledoはSessionが65k以上のときにTableがPeerごとにどれだけ送るかを尋ねました。
         PRにはそのための<code>BenchmarkPublishBytesPerPeer</code>があります。
         BenchmarkはSessionごとに平均10 sに1回のRequestを模擬します。
@@ -261,6 +286,8 @@
         Refreshによって要求するState TTLも変わります。
         そのため全体RefreshによるByteだけを切り分けてはいません。</p>
 
+        <h3 id="sync-costs-and-recording-time">同期のCostと記録の時点</h3>
+
         <ul>
           <li>帯域
             <ul><li>既定の1 s RefreshでPeerごとに直列化されたShardのDataが約7.0 MB/s</li><li>Warm-upの後は250 msのTickごとに新しい割り当てが64 Shardのうち10から16に印を付けた</li><li>項目ごとのDeltaはこのPRにない</li></ul></li>
@@ -271,6 +298,8 @@
           <li>記録の時点
             <ul><li>kfirtoledoは続きのPRがRevisionが2つ以上あるときだけ記録するのかを質問</li><li>私は#5633が平常時も記録するので2つ目のRevisionがReadyになる前から進行中のSessionはすでに割り当てを持つと説明</li></ul></li>
         </ul>
+
+        <h3 id="comment-api-and-test-changes">Comment、API、Testの変更</h3>
 
         <p>niligはPackageのCommentに時計の前提を書くよう求めました。
         niligは<code>Lookup</code>をTest以外で呼ぶ箇所がないことと<code>Assign</code>のたびにShard IDをFormatしていることも指摘しました。

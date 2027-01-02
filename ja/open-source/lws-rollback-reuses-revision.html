@@ -80,8 +80,29 @@
       <aside class="article-aside" data-aside="open-source" data-slug="lws-rollback-reuses-revision"></aside>
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#problem">問題: A の2つ目の Revision を作る Rollback</a></li><li><a href="#cause">原因: 現在の Key とだけ比較する Revision の確認</a></li><li><a href="#alternatives-i-did-not-take">採用しなかった代替案: Rollback の計画の変更と重複の整理</a></li><li><a href="#why-this-change">変更の理由: 更新後の Key で既存の Revision を再利用</a></li><li><a href="#verification-and-its-conditions">検証: 単体Test、統合Test、kind での実行</a></li><li><a href="#what-this-does-not-claim">主張しないこと: Serving への影響と GPU Workload</a></li><li><a href="#wrapping-up">おわりに </a></li>
+          <ul class="toc-tree">
+            <li><a href="#problem" title="問題: A の2つ目の Revision を作る Rollback">問題: A の2つ目の Revision を作る Rollback</a>
+              <ul>
+                <li><a href="#duplicate-revision-and-error" title="重複するRevisionとERROR Log">重複するRevisionとERROR Log</a></li>
+                <li><a href="#reproduction-on-kind" title="kindでの再現">kindでの再現</a></li>
+                <li><a href="#effect-on-the-workload" title="Workloadへの影響">Workloadへの影響</a></li>
+              </ul></li>
+            <li><a href="#cause" title="原因: 現在の Key とだけ比較する Revision の確認">原因: 現在の Key とだけ比較する Revision の確認</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: Rollback の計画の変更と重複の整理">採用しなかった代替案: Rollback の計画の変更と重複の整理</a></li>
+            <li><a href="#why-this-change" title="変更の理由: 更新後の Key で既存の Revision を再利用">変更の理由: 更新後の Key で既存の Revision を再利用</a>
+              <ul>
+                <li><a href="#lookup-under-updated-key" title="更新後のKeyでの検索">更新後のKeyでの検索</a></li>
+                <li><a href="#test-gaps-from-mutations" title="Mutationで見つかったTestの不足">不足していたTest</a></li>
+                <li><a href="#fallback-for-unmarked-revisions" title="MarkerのないRevisionのFallback">MarkerのないRevision</a></li>
+              </ul></li>
+            <li><a href="#verification-and-its-conditions" title="検証: 単体Test、統合Test、kind での実行">検証: 単体Test、統合Test、kind での実行</a>
+              <ul>
+                <li><a href="#coverage-of-each-level" title="Level別の検証範囲">Level別の検証範囲</a></li>
+                <li><a href="#integration-entry-results" title="統合Testの結果">統合Testの結果</a></li>
+                <li><a href="#kind-results-main-and-fix" title="mainと修正版のkindでの結果">kindでの結果</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="主張しないこと: Serving への影響と GPU Workload">主張しないこと: Serving への影響と GPU Workload</a></li>
+            <li><a href="#wrapping-up" title="おわりに">おわりに </a></li>
           </ul>
         </nav>
 
@@ -103,6 +124,8 @@
 
 <h2 id="problem">問題: A の2つ目の Revision を作る Rollback <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="duplicate-revision-and-error">重複するRevisionとERROR Log</h3>
+
                 <p>Template A を使用する LeaderWorkerSet を Template B に Update します。
                 Rolling Update が完了する前に A に戻します。
                 Revision の整理は Update が完了したときにしか行われないため A の Revision がまだ存在しているにもかかわらず Controller は A に対して新しい ControllerRevision を作成しました。</p>
@@ -112,6 +135,8 @@
                 その後は A の Key で <code>GetRevision</code> を呼び出すたびに2つの Revision が見つかり Error の戻り値が nil であるにもかかわらず以下の ERROR Levelの Log が出力されました。</p>
 
                 <pre data-lang="text"><code>ERROR  More than one revision exists for the given template hash; returning the latest revision</code></pre>
+
+                <h3 id="reproduction-on-kind">kindでの再現</h3>
 
                 <p>kind v0.33.0 と Kubernetes v1.37.0 を使い main の <code>b869a69</code> から Build した LWS を <code>config/default</code> からInstallして再現しました。
                 この構成では Leader Election を使用して2つの Manager Replica を実行します。
@@ -127,6 +152,8 @@
                   <li>待機中の Manager は Error Log を出力しなかったため <code>kubectl logs deploy/lws-controller-manager</code> が待機中の Manager を選ぶと0行になることがあります。</li>
                   <li><code>groupIdentity: Hash</code> でも同じ動作になりました。<code>rbh-5d46b5b8df-1</code> と <code>rbh-5d46b5b8df-3</code> が残り <code>rbh</code> について同様の Log が25行出力されました。</li>
                 </ul>
+
+                <h3 id="effect-on-the-workload">Workloadへの影響</h3>
 
                 <p>この実行では Workload への影響は見つかりませんでした。
                 2つの Revision は同じ Data を保持しており <code>GetRevision</code> は Revision 番号が大きい方を返します。
@@ -177,6 +204,8 @@
 
                 <h2 id="why-this-change">変更の理由: 更新後の Key で既存の Revision を再利用 <a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="lookup-under-updated-key">更新後のKeyでの検索</h3>
+
                 <p>現在は <code>Reconcile</code> と <code>reconcileHash</code> の両方が <code>createUpdatedRevision</code> を呼び出します。
                 本体Codeの変更は2 Fileで41行の追加と4行の削除です。
                 更新先の Revision の Key で Revision を検索し Data が等しく配置情報が記録されていればその Revision を返します。
@@ -191,6 +220,8 @@
                   <figcaption>createUpdatedRevision による対象 Key の Revision の処理</figcaption>
                 </figure>
 
+                <h3 id="test-gaps-from-mutations">Mutationで見つかったTestの不足</h3>
+
                 <p>Reviewによって Fallback が変わりました。
                 11月23日に anneheartrecord は <code>c69df9e</code> と main の差分を確認した後に4つの Mutation を実行しました。
                 そのうち2つはTestが引き続き成功し一時的なTestによって3つ目の検証漏れが見つかりました。
@@ -201,6 +232,8 @@
                   <li><code>CreateRevision</code> を <code>reconcileHash</code> に戻しても単体Testと統合Test全体が成功しました。そのため Hash の呼び出し箇所は PR の説明にある kind での実行でしか検証されていませんでした。</li>
                   <li>Marker のない A から B に変更して A に Rollback する一時的なTestでは A の Key に対応する <code>-1</code>（Marker なし）と <code>-3</code>（Marker あり）が残り整理でも両方が保持されました。</li>
                 </ul>
+
+                <h3 id="fallback-for-unmarked-revisions">MarkerのないRevisionのFallback</h3>
 
                 <p>Review担当者の指摘はRelease済みの Controller が書き込んだ Revision には Marker がないという点でした。
                 そのため Exclusive Placement を使用しない LWS の Rollout 中に Controller を Upgrade してから LWS を Rollback するとこの処理を通って後続の Update が完了するまで Reconcile のたびに Error Log が出力されることになります。
@@ -217,6 +250,8 @@
 
                 <h2 id="verification-and-its-conditions">検証: 単体Test、統合Test、kind での実行 <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
 
+                <h3 id="coverage-of-each-level">Level別の検証範囲</h3>
+
                 <p>検証は3つのLevelで行いそれぞれ異なる点を確認します。</p>
 
                 <ul>
@@ -232,6 +267,8 @@
         <p>図3で単体Testと envtest のTest一式は最終Codeを検証しています。
         Log と2つの Manager Replica を確認できるのは kind での実行だけであり最後の2つのCommitより前に行ったものです。</p>
 
+                <h3 id="integration-entry-results">統合Testの結果</h3>
+
                 <p>PR を出す前に新しい統合Test Caseを main の Controller Fileに対して実行してから修正後のCodeに対して実行しました。
                 その結果は先に示した失敗とその後の成功です。
                 後続のReview対応の2つのCommitでは Fallback を変更してTestを追加しました。
@@ -239,6 +276,8 @@
                 Reviewへの返信では後続の2つのCommitを適用した後に <code>./pkg/...</code> と統合Test一式が成功したことを報告しました。
                 また Hash のTestは <code>revisions under key 7bdcf6cbd6 = [test-sample-7bdcf6cbd6-1 test-sample-7bdcf6cbd6-3], want only the first revision</code> という Error で失敗することを報告しました。
                 これは <code>CreateRevision</code> を元に戻した場合の結果です。</p>
+
+                <h3 id="kind-results-main-and-fix">mainと修正版のkindでの結果</h3>
 
                 <p>kind での実行には再現時と同じCluster構成を使用しました。
                 kind v0.33.0、Kubernetes v1.37.0、2つの Manager Replica、<code>pause</code> Workload です。

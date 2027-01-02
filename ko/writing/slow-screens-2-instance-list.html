@@ -87,16 +87,29 @@
 
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#the-screen">Instance 목록 요청 경로</a></li>
-            <li><a href="#the-fork">CLI를 통한 지연 재현</a></li>
-            <li><a href="#cause-a">Controller Host의 거의 가득 찬 Swap</a></li>
-            <li><a href="#cause-b">instances Table의 Soft Delete된 행</a></li>
-            <li><a href="#the-fix">QA 환경의 긴급 정리 작업</a></li>
-            <li><a href="#not-in-production">긴급 조치 명령의 위험성</a></li>
-            <li><a href="#the-real-answer">Archive와 Purge 제안</a></li>
-            <li><a href="#measurement">조치 전후 측정 결과</a></li>
-            <li><a href="#limits">측정의 한계</a></li>
+          <ul class="toc-tree">
+            <li><a href="#the-screen" title="Instance 목록 요청 경로">Instance 목록 요청 경로</a></li>
+            <li><a href="#the-fork" title="CLI를 통한 지연 재현">CLI를 통한 지연 재현</a></li>
+            <li><a href="#cause-a" title="Controller Host의 거의 가득 찬 Swap">Controller Host의 거의 가득 찬 Swap</a>
+              <ul>
+                <li><a href="#measured-swap-usage" title="확인된 Swap 사용량">확인된 Swap 사용량</a></li>
+                <li><a href="#hypothesis-of-swap-in-latency" title="Swap-in 지연 가설">Swap-in 지연 가설</a></li>
+              </ul></li>
+            <li><a href="#cause-b" title="instances Table의 Soft Delete된 행">instances Table의 Soft Delete된 행</a></li>
+            <li><a href="#the-fix" title="QA 환경의 긴급 정리 작업">QA 환경의 긴급 정리 작업</a>
+              <ul>
+                <li><a href="#swap-cleared-into-ram" title="RAM으로 되돌린 Swap">RAM으로 되돌린 Swap</a></li>
+                <li><a href="#row-deletion-and-api-filter" title="행 삭제와 목록 API의 Filter">행 삭제와 API Filter</a></li>
+              </ul></li>
+            <li><a href="#not-in-production" title="긴급 조치 명령의 위험성">긴급 조치 명령의 위험성</a></li>
+            <li><a href="#the-real-answer" title="Archive와 Purge 제안">Archive와 Purge 제안</a>
+              <ul>
+                <li><a href="#retention-periods-and-commands" title="보관 기간과 명령">보관 기간과 명령</a></li>
+                <li><a href="#errors-in-the-proposed-cron-example" title="제안서 cron 예시의 오류">제안서 cron 예시의 오류</a></li>
+                <li><a href="#batch-size-and-backup-scope" title="Batch 크기와 Backup 범위">Batch와 Backup 범위</a></li>
+              </ul></li>
+            <li><a href="#measurement" title="조치 전후 측정 결과">조치 전후 측정 결과</a></li>
+            <li><a href="#limits" title="측정의 한계">측정의 한계</a></li>
           </ul>
         </nav>
 
@@ -155,6 +168,8 @@
 
         <h2 id="cause-a">Controller Host의 거의 가득 찬 Swap<a class="anchor" href="#cause-a" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="measured-swap-usage">확인된 Swap 사용량</h3>
+
         <p>Host에 Login한 뒤 가장 먼저 Memory 상태를 확인했습니다.</p>
 
 <pre data-lang="text"><code>[root@host ~]# free -h
@@ -165,6 +180,8 @@ Swap:          8.0Gi  8.0Gi  2.0Mi</code></pre>
         <p>출력에 표시된 <a href="../notes/swap.html">Swap</a> 사용량은 <span class="em-hot">전체 8.0GiB 중 8.0GiB</span>였습니다.
         남은 용량은 2.0MiB였습니다.
         여기까지는 관측한 사실입니다.</p>
+
+        <h3 id="hypothesis-of-swap-in-latency">Swap-in 지연 가설</h3>
 
         <p>여기부터는 가설입니다.
         Swap으로 이동한 Page에 접근하려면 Swap-in이 필요하며 이 과정에서 Storage I/O가 발생할 수 있습니다.
@@ -234,6 +251,8 @@ SELECT deleted, COUNT(*) FROM instances GROUP BY deleted;</code></pre>
 
         <h2 id="the-fix">QA 환경의 긴급 정리 작업<a class="anchor" href="#the-fix" aria-label="이 절로 가는 Link">#</a></h2>
 
+        <h3 id="swap-cleared-into-ram">RAM으로 되돌린 Swap</h3>
+
         <p>먼저 Swap을 비웠습니다.</p>
 
 <pre data-lang="bash"><code># swapoff는 Swap의 모든 내용을 RAM으로 가져오고 swapon은 Swap을 다시 활성화합니다.
@@ -257,6 +276,8 @@ Swap:          8.0Gi     0B  8.0Gi</code></pre>
         8GiB 감소분 전체가 Swap-in 때문이라고 단정할 수는 없습니다.
         <code>free -h</code>는 값을 반올림하며 작업 중에도 다른 Process가 실행되고 있었습니다.
         이후 Swap이 다시 가득 차는지는 측정하지 않았습니다.</p>
+
+        <h3 id="row-deletion-and-api-filter">행 삭제와 목록 API의 Filter</h3>
 
         <p>다음으로 Table을 정리했습니다.</p>
 
@@ -291,6 +312,8 @@ SET FOREIGN_KEY_CHECKS = 1;</code></pre>
         <details class="cf-panel cf-panel--error" aria-label="실패"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span class="co-title">명령의 위험성</span></summary><dl><dt><code>swapoff -a &amp;&amp; swapon -a</code></dt><dd><ul><li>일부 Swap Device만 비활성화되었을 때 0이 아닌 Exit Code 반환</li><li>부분 실패 이후 <code>swapon -a</code> 미실행<ul><li>활성 Swap 용량 감소 가능성</li></ul></li></ul></dd><dt><code>FOREIGN_KEY_CHECKS = 0</code></dt><dd><ul><li>해당 Session의 Foreign Key 제약 조건 검사 비활성화</li><li>검사를 다시 활성화한 이후에도 기존 Data에 대한 소급 검사 미실행</li><li>누락된 하위 Table이나 동시 쓰기로 인한 참조 무결성 손상 가능성</li><li><code>nova_api</code> Database에 더 이상 유효하지 않은 Instance Mapping과 기타 Record가 남을 가능성</li></ul></dd><dt>Backup</dt><dd><ul><li>삭제 작업 전 Backup 미실행</li></ul></dd><dt>재발</dt><dd><ul><li>정리 작업 이후 Soft Delete된 행의 재누적</li></ul></dd></dl></details>
 
         <h2 id="the-real-answer">Archive와 Purge 제안<a class="anchor" href="#the-real-answer" aria-label="이 절로 가는 Link">#</a></h2>
+
+        <h3 id="retention-periods-and-commands">보관 기간과 명령</h3>
 
         <p>OpenStack 공식 문서에는 Soft Delete와 Shadow Table에 관한 절이 있습니다.
         문서에서는 삭제된 행의 누적이 성능에 영향을 줄 수 있다고 설명하며 정기적인 Archive와 Purge를 권장합니다.
@@ -333,6 +356,8 @@ nova-manage db purge \
   --verbose --all-cells \
   --before "$(date -d '90 days ago' '+%Y-%m-%d')"</code></pre>
 
+        <h3 id="errors-in-the-proposed-cron-example">제안서 cron 예시의 오류</h3>
+
         <p>이 글을 쓰다가 제 제안서의 cron 예시가 제가 정한 보존 정책과 충돌한다는 것을 발견했습니다.
         세 가지 문제가 있었습니다.</p>
 
@@ -346,6 +371,8 @@ nova-manage db purge \
         이 Option은 Shadow Table에 남아 있는 모든 행을 삭제하며 <code>--before</code>와 충돌합니다.
         고친 안에서는 이 Option을 빼고 Archive와 Purge 두 Job 모두 <code>--before</code>로 기간을 지정했습니다.
         고친 안은 아직 Test하지 않았습니다.</p>
+
+        <h3 id="batch-size-and-backup-scope">Batch 크기와 Backup 범위</h3>
 
         <p>Batch 크기가 충분한지는 별도의 문제입니다.
         Archive Job의 처리 속도보다 처리 대상 행의 누적 속도가 빠르면 미처리 작업량이 증가합니다.</p>

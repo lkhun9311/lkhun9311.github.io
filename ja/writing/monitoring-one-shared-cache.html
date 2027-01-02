@@ -89,15 +89,29 @@
 
                 <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#統合前の三つ">統合前の構造にあった三つの問題</a></li>
-            <li><a href="#部分的な失敗">部分的な失敗の項目ごとの引き継ぎ</a></li>
-            <li><a href="#リグレッション">統合直後のRegression</a></li>
-            <li><a href="#遅い消費者">遅い消費者と収集の分離</a></li>
-            <li><a href="#統合結果">統合の結果</a></li>
-            <li><a href="#確認すること">共有状態をまとめるときに確認する問い</a></li>
-            <li><a href="#主張しないこと">この記事が主張しないこと</a></li>
-            <li><a href="#おわりに">おわりに</a></li>
+          <ul class="toc-tree">
+            <li><a href="#統合前の三つ" title="統合前の構造にあった三つの問題">統合前の構造にあった三つの問題</a>
+              <ul>
+                <li><a href="#duplicate-collection" title="重複した収集">重複した収集</a></li>
+                <li><a href="#shared-mutable-dto" title="可変DTOの共有">可変DTOの共有</a></li>
+                <li><a href="#outage-stored-as-an-empty-value" title="空の値として扱われた障害">空の値として扱われた障害</a></li>
+              </ul></li>
+            <li><a href="#部分的な失敗" title="部分的な失敗の項目ごとの引き継ぎ">部分的な失敗の項目ごとの引き継ぎ</a></li>
+            <li><a href="#リグレッション" title="統合直後のRegression">統合直後のRegression</a>
+              <ul>
+                <li><a href="#previous-value-lost-on-refresh" title="一部の経路の更新で消えた以前の値">消えた以前の値</a></li>
+                <li><a href="#last-value-kept-for-each-path" title="経路ごとの最後の値の保持">経路ごとの最後の値の保持</a></li>
+              </ul></li>
+            <li><a href="#遅い消費者" title="遅い消費者と収集の分離">遅い消費者と収集の分離</a>
+              <ul>
+                <li><a href="#collection-token-release" title="送信前の収集Tokenの解放">収集Tokenの解放</a></li>
+                <li><a href="#ready-deque-and-resident-workers" title="準備Dequeと常駐Worker">Dequeと常駐Worker</a></li>
+                <li><a href="#remaining-synchronous-send-delay" title="残っている同期送信の遅延">残っている同期送信の遅延</a></li>
+              </ul></li>
+            <li><a href="#統合結果" title="統合の結果">統合の結果</a></li>
+            <li><a href="#確認すること" title="共有状態をまとめるときに確認する問い">共有状態をまとめるときに確認する問い</a></li>
+            <li><a href="#主張しないこと" title="この記事が主張しないこと">この記事が主張しないこと</a></li>
+            <li><a href="#おわりに" title="おわりに">おわりに</a></li>
           </ul>
         </nav>
 
@@ -115,6 +129,8 @@
 
 <h2 id="統合前の三つ">統合前の構造にあった三つの問題<a class="anchor" href="#統合前の三つ" aria-label="このSectionへのLink">#</a></h2>
 
+        <h3 id="duplicate-collection">重複した収集</h3>
+
         <p><strong>一つ目は重複収集です。</strong>三画面の 15 秒周期が重なると同じNodeと Instance を
         何度も読みます。画面が増えるほどData Sourceへの読み取り回数が<strong>消費者の数だけ</strong>増えます。</p>
 
@@ -130,11 +146,15 @@
 
         <p>図1だけ見ると<strong>まとめることは得しかないように見えます。</strong></p>
 
+        <h3 id="shared-mutable-dto">可変DTOの共有</h3>
+
         <p>二つ目は可変 DTO の共有です。構造 Cache が返したObjectを画面ごとに
         その場でMetricで埋めていました。ある Thread が値を変えているあいだに別の
         Thread が直列化すると一つの Payload に別々の時点が混ざります。
         原子的な参照でPointerを入れ替えても中のObjectが共有かつ可変なら不変Snapshotでは
         ありません。</p>
+
+        <h3 id="outage-stored-as-an-empty-value">空の値として扱われた障害</h3>
 
         <p>三つ目は障害を空の値として確定することです。Infrastructureの取得やMetricの取得が
         失敗したのに空のListを新しい正常Snapshotとして公開すると最後の正常な画面が 0 で
@@ -167,6 +187,8 @@ NO_VALID_METRICS   前のDataを引き継ぎ + 劣化表示</code></pre>
 
         <h2 id="リグレッション">統合直後のRegression<a class="anchor" href="#リグレッション" aria-label="このSectionへのLink">#</a></h2>
 
+        <h3 id="previous-value-lost-on-refresh">一部の経路の更新で消えた以前の値</h3>
+
         <p>統合後にいちばん目立ったのは<strong>Pageを移ってから戻ったとき</strong>でした。</p>
 
         <p>単一 Producer はいま購読されている経路だけを計算してMap一つで公開していました。
@@ -181,6 +203,8 @@ NO_VALID_METRICS   前のDataを引き継ぎ + 劣化表示</code></pre>
         <blockquote><p>分離された Cache が黙って持っていた規則はこれでした。
         「別の経路の更新が自分の最後の値を消さない。」
         まとめたことでその規則が消えました。しかも誰もそれを書き残していませんでした。</p></blockquote>
+
+<h3 id="last-value-kept-for-each-path">経路ごとの最後の値の保持</h3>
 
 <pre data-lang="text"><code>latestGeneration       今回の収集に含まれた経路の集合
 lastPageByPath[経路]   各経路の最後に成功した payload
@@ -208,9 +232,13 @@ lastPageByPath[経路]   各経路の最後に成功した payload
 
         <h2 id="遅い消費者">遅い消費者と収集の分離<a class="anchor" href="#遅い消費者" aria-label="このSectionへのLink">#</a></h2>
 
+        <h3 id="collection-token-release">送信前の収集Tokenの解放</h3>
+
         <p><a href="../notes/sse.html">SSE</a> の送信は遅いClientで詰まることがあります。収集Tokenを配信が終わるまで握っていると
         <strong>一つのClientのNetworkが次の収集を遅らせます。</strong>
         そこで新しい世代を公開した直後に収集Tokenを手放して送信は別のComponentに渡しました。</p>
+
+        <h3 id="ready-deque-and-resident-workers">準備Dequeと常駐Worker</h3>
 
         <p>ところが通常の実行QueueにSessionごとの処理を入れると小さな Pool では
         <strong>前のSessionだけが繰り返し受け入れられて後ろのSessionが拒否され続ける飢餓</strong>が
@@ -223,6 +251,8 @@ lastPageByPath[経路]   各経路の最後に成功した payload
           <li>すでに送った世代以下の値は捨てます。</li>
           <li>終了したSessionは送信の直前にもう一度確認します。</li>
         </ul>
+
+        <h3 id="remaining-synchronous-send-delay">残っている同期送信の遅延</h3>
 
         <blockquote><p>同期送信そのものが消えたわけではありません。
         同時に詰まったSessionの数が Worker の数を超えれば送信は依然として遅れます。

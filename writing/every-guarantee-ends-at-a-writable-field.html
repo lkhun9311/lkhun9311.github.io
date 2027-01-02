@@ -83,18 +83,41 @@
       <aside class="article-aside" data-aside="writing" data-slug="every-guarantee-ends-at-a-writable-field"></aside>
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
-          <ul>
-<li><a href="#what-the-tests-missed">Passing tests as the starting point</a></li>
-<li><a href="#at-first-nothing-stopped-it">A GPU Pod outside every queue</a></li>
-<li><a href="#an-ownerreference-is-a-claim">Forged ownership references</a></li>
-<li><a href="#an-exemption-anyone-can-grant">Exemption bypass through controllers</a></li>
-<li><a href="#a-number-the-victim-chooses">Termination grace period and reclaim</a></li>
-<li><a href="#a-reservation-for-pods-that-cannot-exist">Unusable quota reservations</a></li>
-<li><a href="#why-the-four-fixes-differ">Four fixes in different forms</a></li>
-<li><a href="#a-claim-in-this-document-was-false">Serving on the quota path</a></li>
-<li><a href="#what-this-does-not-claim">Limits of these findings</a></li>
-<li><a href="#wrapping-up">Wrapping up</a></li>
-</ul>
+          <ul class="toc-tree">
+            <li><a href="#what-the-tests-missed" title="Passing tests as the starting point">Passing tests as the starting point</a>
+              <ul>
+                <li><a href="#attack-from-the-tenant-side" title="Attack from the tenant side">Attack from the tenant side</a></li>
+                <li><a href="#four-bypasses-found" title="Four bypasses found">Four bypasses found</a></li>
+              </ul></li>
+            <li><a href="#at-first-nothing-stopped-it" title="A GPU Pod outside every queue">A GPU Pod outside every queue</a></li>
+            <li><a href="#an-ownerreference-is-a-claim" title="Forged ownership references">Forged ownership references</a>
+              <ul>
+                <li><a href="#owner-field-written-by-the-tenant" title="Owner field written by the tenant">Tenant-written owner</a></li>
+                <li><a href="#owner-check-by-requester-identity" title="Owner check by requester identity">Requester identity check</a></li>
+              </ul></li>
+            <li><a href="#an-exemption-anyone-can-grant" title="Exemption bypass through controllers">Exemption bypass through controllers</a>
+              <ul>
+                <li><a href="#annotation-open-to-any-pod" title="Annotation open to any Pod">Annotation open to any Pod</a></li>
+                <li><a href="#limit-to-service-accounts" title="Restriction to service accounts">Service account limit</a></li>
+                <li><a href="#removal-of-the-exemption" title="Removal of the exemption">Removal of the exemption</a></li>
+              </ul></li>
+            <li><a href="#a-number-the-victim-chooses" title="Termination grace period and reclaim">Termination grace period and reclaim</a>
+              <ul>
+                <li><a href="#device-hold-time-by-grace-period" title="Device hold time by grace period">Device hold time</a></li>
+                <li><a href="#cap-of-120-seconds" title="Cap of 120 seconds">Cap of 120 seconds</a></li>
+                <li><a href="#bypass-of-the-cap" title="Bypass of the cap">Bypass of the cap</a></li>
+              </ul></li>
+            <li><a href="#a-reservation-for-pods-that-cannot-exist" title="Unusable quota reservations">Unusable quota reservations</a></li>
+            <li><a href="#why-the-four-fixes-differ" title="Four fixes in different forms">Four fixes in different forms</a></li>
+            <li><a href="#a-claim-in-this-document-was-false" title="Serving on the quota path">Serving on the quota path</a>
+              <ul>
+                <li><a href="#correction-of-the-notes" title="Correction of the notes">Correction of the notes</a></li>
+                <li><a href="#queue-label-on-serving-deployments" title="Queue label on serving Deployments">Queue label for serving</a></li>
+                <li><a href="#bare-pods-under-a-resourcequota" title="Bare Pods under a ResourceQuota">Bare Pods and quota</a></li>
+              </ul></li>
+            <li><a href="#what-this-does-not-claim" title="Limits of these findings">Limits of these findings</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
+          </ul>
         </nav>
       <article class="article-body" data-article-type="troubleshooting">
 
@@ -104,6 +127,8 @@
 
         <h2 id="what-the-tests-missed">Passing tests as the starting point<a class="anchor" href="#what-the-tests-missed" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="attack-from-the-tenant-side">Attack from the tenant side</h3>
+
         <p>I build a <a href="../projects/gpuaas-control-plane.html">Kubernetes-native GPU control plane</a> as a
         personal project. Its quota guard decides how many GPUs a tenant may hold.
         The first version of that guard passed <span class="em-hot">ten unit specs and four live cases</span>.</p>
@@ -111,6 +136,8 @@
         <p>Passing tests told me the guard did what I had thought of.
         It did not tell me what a tenant could do that I had not thought of.
         So I stopped reading the guard and attacked it from the tenant side with plain <code>kubectl</code>.</p>
+
+        <h3 id="four-bypasses-found">Four bypasses found</h3>
 
         <p><span class="em-hot hl-bad">I found 4 bypasses</span> and every one started from a value the tenant writes.
         In two cases the guard took that value as evidence about the tenant.
@@ -513,6 +540,8 @@ $ kubectl -n serving get workloads
 
         <h2 id="an-ownerreference-is-a-claim">Forged ownership references<a class="anchor" href="#an-ownerreference-is-a-claim" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="owner-field-written-by-the-tenant">Owner field written by the tenant</h3>
+
         <p>So I wrote an <a href="../notes/admission-webhook.html">admission webhook</a>.
         The first rule looked natural.
         Admit a Pod whose controller is a Job in a queue.</p>
@@ -540,6 +569,8 @@ forged-owner   1/1   Running</code></pre>
         The guard now trusts the reference only when the requester is the Job controller.
         It still checks that the named Job sits in a queue.</p>
 
+        <h3 id="owner-check-by-requester-identity">Owner check by requester identity</h3>
+
         <p>This had a cost in the code.
         The typed <code>Validator</code> interface is handed only the object.
         The requester I needed is not part of the object.
@@ -563,10 +594,14 @@ forged-owner   1/1   Running</code></pre>
 
         <h2 id="an-exemption-anyone-can-grant">Exemption bypass through controllers<a class="anchor" href="#an-exemption-anyone-can-grant" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="annotation-open-to-any-pod">Annotation open to any Pod</h3>
+
         <p>The same guard honoured a <code>quota-exempt</code> <a href="../notes/labels-annotations.html">annotation</a> on any Pod.
         It existed because infrastructure such as a device plugin may need a device outside every tenant budget.
         A tenant could annotate its own Pod too.
         That made it the bypass with one extra step.</p>
+
+        <h3 id="limit-to-service-accounts">Restriction to service accounts</h3>
 
         <p>My first fix restricted who could use it.
         The annotation counted only when the requester was a <code>kube-system</code> service account.
@@ -583,6 +618,8 @@ forged-owner   1/1   Running</code></pre>
         The requester proved which controller submitted the Pod.
         It did not prove who chose the annotation.</p>
 
+        <h3 id="removal-of-the-exemption">Removal of the exemption</h3>
+
         <p>I could have narrowed the trusted set further.
         I checked what needed the exemption first.
         Nothing in the repository did because both device plugins request no device and run outside the namespaces the webhook selects.
@@ -593,6 +630,8 @@ forged-owner   1/1   Running</code></pre>
 
 
         <h2 id="a-number-the-victim-chooses">Termination grace period and reclaim<a class="anchor" href="#a-number-the-victim-chooses" aria-label="Link to this section">#</a></h2>
+
+        <h3 id="device-hold-time-by-grace-period">Device hold time by grace period</h3>
 
         <p>Quota reclaim works by <a href="../notes/preemption.html">preemption</a>.
         A preempted Pod can keep its device while it terminates gracefully.
@@ -620,6 +659,8 @@ forged-owner   1/1   Running</code></pre>
         A workload that ignores <a href="../notes/unix-signals.html">SIGTERM</a> keeps its device for its remaining work when that work fits inside grace.
         When the remaining work is longer it is killed at about the grace deadline.</p>
 
+        <h3 id="cap-of-120-seconds">Cap of 120 seconds</h3>
+
         <p>This fix had to take a different form.
         The grace period genuinely belongs to the workload because checkpointing before shutdown takes time.
         I could not replace it with a trusted value and I could not restrict it to a privileged set.
@@ -633,6 +674,8 @@ forged-owner   1/1   Running</code></pre>
         I had no measured checkpoint durations to derive it from.</p>
         <details class="cf-panel cf-panel--decision" aria-label="Decision"><summary><svg class="co-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6 10.3l2.8 2.8L14.2 7.4" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="co-title">How long a device holder may take to stop</span></summary><dl><dt>Chosen</dt><dd><ul><li>Grace period cap of 120s for Pods that hold devices</li></ul></dd><dt>Rejected</dt><dd><ul><li>A 30s cap</li></ul></dd><dt>Why rejected</dt><dd><ul><li>Possibly too short for a training step that checkpoints on SIGTERM</li><li>Possible pressure on tenants to ignore SIGTERM</li></ul></dd><dt>Open</dt><dd><ul><li>120s chosen by policy without derivation</li></ul></dd></dl></details>
 
+
+        <h3 id="bypass-of-the-cap">Bypass of the cap</h3>
 
         <p>The cap itself was bypassed once.
         On 2026-08-20 I found it <span class="em-hot hl-bad">sat behind two branches that admit</span>.
@@ -964,6 +1007,8 @@ t=240s   used=2  admitted=2  job.status.failed=0</code></pre>
 
         <h2 id="a-claim-in-this-document-was-false">Serving on the quota path<a class="anchor" href="#a-claim-in-this-document-was-false" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="correction-of-the-notes">Correction of the notes</h3>
+
         <p>My notes for this work once said that Kueue's <code>pod</code> and <code>deployment</code> integrations were not enabled.
         From that I concluded that only a Job could be governed and that a serving Pod was invisible to Kueue.</p>
 
@@ -978,6 +1023,8 @@ t=240s   used=2  admitted=2  job.status.failed=0</code></pre>
         It names the queue whose budget Kueue charges.
         A bare Pod with the label gets a Kueue Workload that uses that queue's quota once Kueue admits it.</p>
 
+        <h3 id="queue-label-on-serving-deployments">Queue label on serving Deployments</h3>
+
         <p>So I put serving on the quota path the same day.
         The <code>InferenceDeployment</code> controller now stamps the queue label on the Deployment it renders.
         It derives the queue from the namespace's <code>GPUQuotaPolicy</code> and not from the InferenceDeployment spec.
@@ -989,6 +1036,8 @@ t=240s   used=2  admitted=2  job.status.failed=0</code></pre>
         So I reconciled serving and then labelled the namespace.
         Measured after that: the serving Pod got an admitted Kueue Workload on <code>gpu-premium</code>.
         The webhook <span class="em-hot hl-good">admitted it with zero denials</span> and an unlabelled GPU Pod was still <code>Forbidden</code>.</p>
+
+        <h3 id="bare-pods-under-a-resourcequota">Bare Pods under a ResourceQuota</h3>
 
         <p>The bare-Pod refusal changed again on 2026-10-12.
         Some namespaces keep their GPU budget in a <code>ResourceQuota</code> instead of a Kueue queue.

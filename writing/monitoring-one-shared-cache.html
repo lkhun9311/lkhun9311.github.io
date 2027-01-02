@@ -89,15 +89,29 @@
 
                 <nav class="article-toc" aria-label="Table of contents">
           <p class="toc-label">Contents</p>
-          <ul>
-            <li><a href="#three-problems">Three problems in the structure before merging</a></li>
-            <li><a href="#partial-failure">Carrying partial failure per item</a></li>
-            <li><a href="#the-regression">Regression right after merging</a></li>
-            <li><a href="#slow-consumers">Separating slow consumers from collection</a></li>
-            <li><a href="#merged-result">The merged result</a></li>
-            <li><a href="#questions-to-answer">Questions to answer when merging shared state</a></li>
-            <li><a href="#what-this-does-not-claim">What this article does not claim</a></li>
-            <li><a href="#wrapping-up">Wrapping up</a></li>
+          <ul class="toc-tree">
+            <li><a href="#three-problems" title="Three problems in the structure before merging">Three problems in the structure before merging</a>
+              <ul>
+                <li><a href="#duplicate-collection" title="Duplicate collection">Duplicate collection</a></li>
+                <li><a href="#shared-mutable-dto" title="Shared mutable DTO">Shared mutable DTO</a></li>
+                <li><a href="#outage-stored-as-an-empty-value" title="Outage stored as an empty value">Outage as an empty value</a></li>
+              </ul></li>
+            <li><a href="#partial-failure" title="Carrying partial failure per item">Carrying partial failure per item</a></li>
+            <li><a href="#the-regression" title="Regression right after merging">Regression right after merging</a>
+              <ul>
+                <li><a href="#previous-value-lost-on-refresh" title="Previous value lost on a partial refresh">Lost previous value</a></li>
+                <li><a href="#last-value-kept-for-each-path" title="Last value kept for each path">Last value for each path</a></li>
+              </ul></li>
+            <li><a href="#slow-consumers" title="Separating slow consumers from collection">Separating slow consumers from collection</a>
+              <ul>
+                <li><a href="#collection-token-release" title="Collection token release before sending">Token release</a></li>
+                <li><a href="#ready-deque-and-resident-workers" title="Ready deque and resident workers">Ready deque and workers</a></li>
+                <li><a href="#remaining-synchronous-send-delay" title="Remaining delay of synchronous sends">Remaining send delay</a></li>
+              </ul></li>
+            <li><a href="#merged-result" title="The merged result">The merged result</a></li>
+            <li><a href="#questions-to-answer" title="Questions to answer when merging shared state">Questions to answer when merging shared state</a></li>
+            <li><a href="#what-this-does-not-claim" title="What this article does not claim">What this article does not claim</a></li>
+            <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
 
@@ -115,6 +129,8 @@
 
 <h2 id="three-problems">Three problems in the structure before merging<a class="anchor" href="#three-problems" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="duplicate-collection">Duplicate collection</h3>
+
         <p>First comes duplicate collection. The same nodes and instances are read several times when the three screens' 15 second cycles overlap. The number of reads on the source grows <strong>with the number of consumers</strong> as screens are added.</p>
 
         <figure class="diagram fig-play fp-trail">
@@ -129,8 +145,12 @@
 
         <p>From Figure 1 alone <strong>merging looks like pure gain</strong>.</p>
 
+        <h3 id="shared-mutable-dto">Shared mutable DTO</h3>
+
         <p>Second comes a shared mutable DTO. Each screen filled the object returned by the
         structure cache with metrics in place. Two different moments end up in one payload if one thread mutates while another serialises. Swapping the pointer atomically does not help: it is not an immutable snapshot if the objects inside are shared and mutable.</p>
+
+        <h3 id="outage-stored-as-an-empty-value">Outage stored as an empty value</h3>
 
         <p>Third comes treating an outage as an empty value. The last good screen was overwritten with zero when an infrastructure read or a metric fetch failed and an empty list went out as the new healthy snapshot. Parts three and four met this problem screen by screen.</p>
 
@@ -162,6 +182,8 @@ NO_VALID_METRICS   carry the previous data + degraded</code></pre>
 
         <h2 id="the-regression">Regression right after merging<a class="anchor" href="#the-regression" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="previous-value-lost-on-refresh">Previous value lost on a partial refresh</h3>
+
         <p>The most visible thing after merging was <strong>leaving a page and coming back.</strong></p>
 
         <p>The single producer computed only the paths currently subscribed and published them
@@ -173,6 +195,8 @@ NO_VALID_METRICS   carry the previous data + degraded</code></pre>
         <blockquote><p>The rule the separated caches had been keeping silently was this.
         “A refresh on another path does not erase my last value.”
         Merging removed that rule and nobody had ever written it down.</p></blockquote>
+
+<h3 id="last-value-kept-for-each-path">Last value kept for each path</h3>
 
 <pre data-lang="text"><code>latestGeneration       the set of paths included in this collection
 lastPageByPath[path]   the last successful payload for each path
@@ -201,9 +225,13 @@ onConnect(path):
 
         <h2 id="slow-consumers">Separating slow consumers from collection<a class="anchor" href="#slow-consumers" aria-label="Link to this section">#</a></h2>
 
+        <h3 id="collection-token-release">Collection token release before sending</h3>
+
         <p>An <a href="../notes/sse.html">SSE</a> send can block on a slow client. Holding the collection token until the broadcast finishes lets
         <strong>one client's network delay the next collection.</strong> So the collection token is released
         right after the new generation is published and sending is handed to a separate component.</p>
+
+        <h3 id="ready-deque-and-resident-workers">Ready deque and resident workers</h3>
 
         <p>Putting per-session tasks on an ordinary executor queue can starve them: in a small pool
         <strong>the leading sessions are accepted repeatedly while the trailing ones keep getting rejected.</strong>
@@ -216,6 +244,8 @@ onConnect(path):
           <li>Anything at or below an already-sent generation is dropped.</li>
           <li>A closed session is re-checked immediately before sending.</li>
         </ul>
+
+        <h3 id="remaining-synchronous-send-delay">Remaining delay of synchronous sends</h3>
 
         <blockquote><p>The synchronous send itself did not go away.
         Sending is still delayed when the number of simultaneously blocked sessions exceeds the number of workers. Asynchronous I/O and pre-emptive eviction of slow sessions

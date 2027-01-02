@@ -36,15 +36,32 @@
       <dl><div class="sp-row"><dt>대상</dt><dd><ul><li>Snapshot Scheduler의 Volume Root와 Mount 분류</li></ul></dd></div><div class="sp-row"><dt>현상</dt><dd><ul><li><span class="em-hot hl-bad">bootable Data Volume을 Root Volume으로 분류</span><ul><li>두 Volume에 공통으로 적용된 ROOT_VOLUME 이름 형식</li><li>같은 분 안에서 이름 충돌 가능</li><li>같은 보존 Group에서 서로의 Snapshot 삭제 가능</li></ul></li></ul></dd></div><div class="sp-row"><dt>원인 분석</dt><dd><ul><li><span class="em-hot hl-key">Volume의 Boot 가능 여부를 뜻하는 bootable</span></li><li>root_device_name이 없는 OpenStack4j Server Model</li><li><span class="em-hot hl-key">ThreadLocal current에 관리자 Session이 남을 때 후속 호출에서 관리자 Token과 Header가 사용될 가능성</span></li></ul></dd></div><div class="sp-row"><dt>해결 방안</dt><dd><ul><li>Server와 NovaServer에 root_device_name 추가<ul><li>Interface에는 default getter</li></ul></li><li>관리자 Client로 microversion 2.3 Nova 조회</li><li>Root Device 조회 후 새 member Client 생성</li><li>root_device_name 우선 판별과 bootable 및 Device 이름 목록의 Fallback 사용</li></ul></dd></div><div class="sp-row"><dt>결과</dt><dd><ul><li>bootable 반례<ul><li><span class="em-hot hl-good">/dev/vda만 Root로 분류</span></li><li>/dev/vdb는 Mount로 분류</li></ul></li><li>실행 이력 SUCCESS 2/2</li><li>Client 단위 Token과 Header 소유 범위의 남은 개선 과제</li></ul></dd></div></dl>
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-root-volume-identity"></aside>
-    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul>
-      <li><a href="#충돌">두 Volume을 모두 Root로 분류했습니다</a></li>
-      <li><a href="#신호의-의미">bootable은 Root의 식별자가 아닙니다</a></li>
-      <li><a href="#권위-신호">OpenStack4j에 root_device_name을 직접 확장했습니다</a></li>
-      <li><a href="#세션-함정">Client 변수는 session을 격리하지 않았습니다</a></li>
-      <li><a href="#판별-순서">권위 신호를 우선하고 Heuristic을 Fallback으로 사용했습니다</a></li>
-      <li><a href="#트레이드오프">Trade-off와 남은 위험</a></li>
-      <li><a href="#마치며">마치며</a></li>
-    </ul></nav>
+    <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
+            <li><a href="#충돌" title="두 Volume을 모두 Root로 분류했습니다">두 Volume을 모두 Root로 분류했습니다</a>
+              <ul>
+                <li><a href="#bootable-data-volume" title="bootable인 Data Volume">bootable인 Data Volume</a></li>
+                <li><a href="#naming-collision-risk" title="이름 충돌의 위험">이름 충돌의 위험</a></li>
+              </ul></li>
+            <li><a href="#신호의-의미" title="bootable은 Root의 식별자가 아닙니다">bootable은 Root의 식별자가 아닙니다</a></li>
+            <li><a href="#권위-신호" title="OpenStack4j에 root_device_name을 직접 확장했습니다">OpenStack4j에 root_device_name을 직접 확장했습니다</a>
+              <ul>
+                <li><a href="#requirements-for-the-field" title="Field를 읽기 위한 조건">Field를 읽기 위한 조건</a></li>
+                <li><a href="#field-missing-from-the-model" title="Server Model에 없던 Field">Server Model에 없던 Field</a></li>
+                <li><a href="#admin-lookup-and-fallback" title="관리자 조회와 Fallback">관리자 조회와 Fallback</a></li>
+              </ul></li>
+            <li><a href="#세션-함정" title="Client 변수는 session을 격리하지 않았습니다">Client 변수는 session을 격리하지 않았습니다</a>
+              <ul>
+                <li><a href="#session-held-in-threadlocal" title="ThreadLocal에 담긴 session">ThreadLocal에 담긴 session</a></li>
+                <li><a href="#member-client-after-lookup" title="조회 뒤에 만드는 member Client">조회 뒤의 Client 생성</a></li>
+              </ul></li>
+            <li><a href="#판별-순서" title="권위 신호를 우선하고 Heuristic을 Fallback으로 사용했습니다">권위 신호를 우선하고 Heuristic을 Fallback으로 사용했습니다</a>
+              <ul>
+                <li><a href="#order-of-the-checks" title="판별 순서">판별 순서</a></li>
+                <li><a href="#check-with-two-bootable-volumes" title="bootable Volume 2개로 한 검증">Volume 2개로 한 검증</a></li>
+              </ul></li>
+            <li><a href="#트레이드오프" title="Trade-off와 남은 위험">Trade-off와 남은 위험</a></li>
+            <li><a href="#마치며" title="마치며">마치며</a></li>
+          </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
       <p>Snapshot 실행 이력 설계 연작의 한 편입니다. 여기서는 복구할 자원을 어떻게 정확히 짚어냈는지를
       다룹니다. <a href="snapshot-scheduler-observability.html">전체 개요와 글 순서</a>를 먼저 볼 수 있습니다.</p>
@@ -63,6 +80,8 @@
       current를 따라간다는 점까지 추적해 API 호출 순서도 함께 고쳤습니다.</p>
 
 <h2 id="충돌">두 Volume을 모두 Root로 분류했습니다<a class="anchor" href="#충돌" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="bootable-data-volume">bootable인 Data Volume</h3>
+
       <p>기존 판별은 Volume의 <code>bootable</code>을 먼저 봤습니다. 일반적으로 Root Volume은 bootable이므로
       자연스러운 조건처럼 보입니다. 하지만 Image에서 만들어져 bootable 속성을 유지한 Data Volume을
       Mount한 상태에서도 bootable이 true입니다.</p>
@@ -75,6 +94,8 @@
       </figure>
 
         <p>그림 1처럼 Boot 가능한 Volume과 이 Instance가 지금 Boot한 Volume은 다른 집합입니다.</p>
+
+      <h3 id="naming-collision-risk">이름 충돌의 위험</h3>
 
       <p>오분류 뒤 두 자원의 이름은 같은 <code>ROOT_VOLUME_&lt;schedule&gt;_snapshot_&lt;minute&gt;</code> 형태가
       되었습니다. Mount 경로라면 이름에 <code>dev_vdb</code>가 들어가야 합니다. 이름 충돌은
@@ -95,10 +116,14 @@
       </div></div>
 
       <h2 id="권위-신호">OpenStack4j에 root_device_name을 직접 확장했습니다<a class="anchor" href="#권위-신호" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="requirements-for-the-field">Field를 읽기 위한 조건</h3>
+
       <p>Nova Server 응답의 <code>OS-EXT-SRV-ATTR:root_device_name</code>은
       <code>/dev/vda</code> 같은 값을 돌려줍니다. root_device_name에 공백 이외의 문자가 있고 Attachment의 Device가 null이 아니면 두 이름을 비교합니다. 일치하면 Root이고 다르면 Mount입니다. 다만 이 속성은
       Nova API microversion 2.3 이상과 관리자 정책이 필요했습니다. Snapshot 전용 member 계정으로는 보이지
       않을 수 있었습니다.</p>
+
+      <h3 id="field-missing-from-the-model">Server Model에 없던 Field</h3>
 
       <p>사용 중인 OpenStack4j의 <code>Server</code> model에는 이 Field가 없었습니다. 외부 Library가
       값을 버리면 Scheduler에서 아무리 판별 Logic을 작성해도 사용할 수 없습니다. 저는 Project에 포함된
@@ -118,6 +143,8 @@ public String getRootDeviceName() {
     return rootDeviceName;
 }</code></pre>
 
+      <h3 id="admin-lookup-and-fallback">관리자 조회와 Fallback</h3>
+
       <p>Interface에는 default getter를 추가해 기존 구현과 Test Mock 객체가 한꺼번에 깨지지 않게 했고
       <code>NovaServer</code>에는 실제 JSON field mapping을 추가했습니다. 그 다음 Service 관리자 Client에
       <code>X-OpenStack-Nova-API-Version: 2.3</code> header를 붙여 Server를 조회했습니다. 지원하지 않는
@@ -129,6 +156,8 @@ Server server = admin.compute().servers().get(instanceId);
 String rootDevice = server != null ? server.getRootDeviceName() : null;</code></pre>
 
       <h2 id="세션-함정">Client 변수는 session을 격리하지 않았습니다<a class="anchor" href="#세션-함정" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="session-held-in-threadlocal">ThreadLocal에 담긴 session</h3>
+
       <p>여기서 예상 밖의 문제가 하나 더 있었습니다. Code만 보면 <code>admin</code> 변수에 microversion Header를
       붙였으니 그 객체의 Nova 요청에만 적용될 것 같습니다. 하지만 사용 중인 OpenStack4j 경로는 session을
       ThreadLocal current에 둡니다. 새 Client를 만들 때 current가 교체되고 service proxy는 호출 시점의
@@ -149,11 +178,15 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
 
         <p>그림 2처럼 조회 Code를 어디에 놓는지가 다음 API 호출의 권한과 Header를 바꿀 수 있었습니다.</p>
 
+      <h3 id="member-client-after-lookup">조회 뒤에 만드는 member Client</h3>
+
       <p>수정은 Root Device 조회를 먼저 하고 그 다음 대상 Project의 member Client를 새로 만드는 순서로
       배치했습니다. Image Boot이나 Volume이 없는 경로에서는 조회 결과를 쓰지 않지만 session 복원 순서를
       단순하게 유지하려고 같은 순서를 택했습니다. 불필요한 Nova 요청 한 번과 context 안전성 사이의 선택입니다.</p>
 
       <h2 id="판별-순서">권위 신호를 우선하고 Heuristic을 Fallback으로 사용했습니다<a class="anchor" href="#판별-순서" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="order-of-the-checks">판별 순서</h3>
+
       <p><code>root_device_name</code>이 null이나 빈 문자열이나 공백뿐인 문자열이 아니고 Device가 null이 아니면 두 이름을 비교합니다.
       이때 다른 Volume이 bootable이어도 Mount입니다. 그 외에는 Volume의 <code>bootable</code> 값을 읽어 그대로 반환합니다.
       Volume이 없거나 읽기에 실패하면 알려진 Root Device 이름 목록을 확인합니다.</p>
@@ -179,6 +212,8 @@ String rootDevice = server != null ? server.getRootDeviceName() : null;</code></
       </figure>
 
         <p>그림 3에서 권위 신호를 먼저 보는 이유는 권위 신호가 있을 때 Heuristic을 함께 섞으면 다시 모호해지기 때문입니다.</p>
+
+      <h3 id="check-with-two-bootable-volumes">bootable Volume 2개로 한 검증</h3>
 
       <p>Unit Test와 실제 OpenStack 검증에는 Root와 Mount가 모두 bootable인 반례를 사용했습니다.
       수정 후에는 <code>/dev/vda</code>만 Root이고 <code>/dev/vdb</code>는 Mount로 분류되었고 실행 이력도
