@@ -81,21 +81,21 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="問題: 完了時の KeyError と古いKeyの下の古い KV">問題: 完了時の KeyError と古いKeyの下の古い KV</a>
+            <li><a href="#problem" title="問題: Request完了時のKeyErrorと誤ったKV保存">問題: Request完了時のKeyErrorと誤ったKV保存</a>
               <ul>
-                <li><a href="#two-cases-in-cpu-tests" title="CPU Test環境の2つのケース">CPU Test環境の2つのケース</a></li>
+                <li><a href="#two-cases-in-cpu-tests" title="CPU Testでの不具合再現条件">CPU Testでの不具合再現条件</a></li>
                 <li><a href="#block-reuse-in-one-request" title="1つのRequest内のBlock再利用">Request内のBlock再利用</a></li>
               </ul></li>
             <li><a href="#cause" title="原因: Full Attentionと同様に扱われた R-SWA のGroup">原因: Full Attentionと同様に扱われた R-SWA のGroup</a></li>
-            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: R-SWA の KV の再利用とGroupごとのWatermark">採用しなかった代替案: R-SWA の KV の再利用とGroupごとのWatermark</a></li>
-            <li><a href="#why-this-change" title="変更の理由: R-SWA Group向けの frees_running_blocks Flag">変更の理由: R-SWA Group向けの frees_running_blocks Flag</a></li>
-            <li><a href="#how-the-review-shaped-it" title="Review: 欠落したChunkのSkipとGroupのList名">Review: 欠落したChunkのSkipとGroupのList名</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="不採用のR-SWA Offload代替案">不採用のR-SWA Offload代替案</a></li>
+            <li><a href="#why-this-change" title="変更: frees_running_blocks Flagの追加">変更: frees_running_blocks Flagの追加</a></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: 解放済みChunkの処理とGroup命名">Review: 解放済みChunkの処理とGroup命名</a></li>
             <li><a href="#verification-and-its-conditions" title="検証: 4つの CPU SchedulerのTest">検証: 4つの CPU SchedulerのTest</a>
               <ul>
                 <li><a href="#checked-behaviours" title="Testごとの確認内容">Testごとの確認内容</a></li>
-                <li><a href="#recorded-runs" title="PRに記録された実行">PRに記録された実行</a></li>
+                <li><a href="#recorded-runs" title="修正前後のScheduler Test結果">修正前後のScheduler Test結果</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="主張しないこと: GPU での実行と古い ID の探索範囲の上限">主張しないこと: GPU での実行と古い ID の探索範囲の上限</a></li>
+            <li><a href="#what-this-does-not-claim" title="GPU未検証とID探索範囲の制約">GPU未検証とID探索範囲の制約</a></li>
             <li><a href="#wrapping-up" title="まとめ">まとめ</a></li>
           </ul>
         </nav>
@@ -123,9 +123,9 @@
         その修正内容はここでは繰り返しません。
         この記事では<a href="../notes/sliding-window-attention.html">R-SWA</a> Groupに追加で必要だった修正とTestで確認できたことおよび確認できていないことを説明します。</p>
 
-        <h2 id="problem">問題: 完了時の KeyError と古いKeyの下の古い KV<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+        <h2 id="problem">問題: Request完了時のKeyErrorと誤ったKV保存<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="two-cases-in-cpu-tests">CPU Test環境の2つのケース</h3>
+        <h3 id="two-cases-in-cpu-tests">CPU Testでの不具合再現条件</h3>
 
         <p>IssueではConnectorのCPU単体Test環境で2つのケースを再現しました。
         Requestは1つでBlock Sizeは4、R-SWA WindowのSizeは8、GPU Block数は5としました。
@@ -171,7 +171,7 @@
         <figcaption>Fenceの有無による保留中のStoreとBlockの再利用</figcaption>
         </figure>
 
-        <h2 id="alternatives-i-did-not-take">採用しなかった代替案: R-SWA の KV の再利用とGroupごとのWatermark<a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">不採用のR-SWA Offload代替案<a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
 
         <ul>
           <li>R-SWAのDecode KVをOffloadしてRequest間で再利用するかどうかの決定
@@ -180,7 +180,7 @@
             <ul><li>Preemption時のみのModeでは既存のSliding Window Groupと同様に位置0から探索</li><li>R-SWAでもDecode長に応じて探索範囲が拡大</li><li>Watermarkで探索範囲を制限できるが今回の修正範囲を小さくするために既存のRuleを維持</li></ul></li>
         </ul>
 
-        <h2 id="why-this-change">変更の理由: R-SWA Group向けの frees_running_blocks Flag<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
+        <h2 id="why-this-change">変更: frees_running_blocks Flagの追加<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
 
         <p>私は<code>GroupOffloadConfig.frees_running_blocks</code>を追加しました。
         Sliding Window GroupとManagerが<code>RSWAManager</code>であるGroupでは値がtrueになります。
@@ -194,7 +194,7 @@
         <p>Mergeされた差分では6 Fileを変更し176行を追加して31行を削除しました。
         追加した行のうち127行はTestです。</p>
 
-        <h2 id="how-the-review-shaped-it">Review: 欠落したChunkのSkipとGroupのList名<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
+        <h2 id="how-the-review-shaped-it">Review: 解放済みChunkの処理とGroup命名<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
 
         <p>orozeryは複数回にわたってPRをReviewしました。
         私は各指摘を反映しました。</p>
@@ -232,7 +232,7 @@
             <ul><li>再開したStoreが再利用されたGap BlockをSkipしてRequestが引き続き保持するBlockを保存することを確認</li></ul></li>
         </ul>
 
-        <h3 id="recorded-runs">PRに記録された実行</h3>
+        <h3 id="recorded-runs">修正前後のScheduler Test結果</h3>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">横にScrollすると残りが見えます</p>
@@ -253,7 +253,7 @@
         Test環境のMachineにはGPUがないためLocalのpytest Pluginを通じて<code>current_platform.support_hybrid_kv_cache()</code>がtrueを返すようにPatchを適用して実行しました。
         このRevisionはGPUで実行していません。</p>
 
-        <h2 id="what-this-does-not-claim">主張しないこと: GPU での実行と古い ID の探索範囲の上限<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
+        <h2 id="what-this-does-not-claim">GPU未検証とID探索範囲の制約<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
         <ul>
           <li>GPUでの実行なし

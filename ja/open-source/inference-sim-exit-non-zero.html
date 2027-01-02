@@ -85,19 +85,19 @@
               <ul>
                 <li><a href="#reproduction-in-919" title="#919 の再現">#919 の再現</a></li>
                 <li><a href="#affected-error-paths" title="影響を受けるErrorの経路">影響を受けるErrorの経路</a></li>
-                <li><a href="#pod-status-in-kubernetes" title="Kubernetes での Pod のStatus">Pod のStatus</a></li>
+                <li><a href="#pod-status-in-kubernetes" title="起動失敗時にもCompletedとなるPod">起動失敗時にもCompletedとなるPod</a></li>
               </ul></li>
-            <li><a href="#cause" title="原因: main の単純な return と戻らない Wait">原因: main の単純な return と戻らない Wait</a></li>
+            <li><a href="#cause" title="原因: mainのreturnと完了しないWait">原因: mainのreturnと完了しないWait</a></li>
             <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: すべてのErrorで終了Status 1">採用しなかった代替案: すべてのErrorで終了Status 1</a></li>
-            <li><a href="#why-this-change" title="変更の理由: Errorと停止 Signal の順序で決まる終了Status">変更の理由: Errorと停止 Signal の順序で決まる終了Status</a>
+            <li><a href="#why-this-change" title="修正: Errorと終了Signalの順序別終了Status">修正: Errorと終了Signalの順序別終了Status</a>
               <ul>
                 <li><a href="#exit-after-a-log-flush" title="LogのFlush後の終了">LogのFlush後の終了</a></li>
                 <li><a href="#rank-errors-in-runranks" title="runRanks での Rank のError処理">runRanks のError処理</a></li>
                 <li><a href="#exit-status-by-case" title="状況ごとの終了Status">状況ごとの終了Status</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="検証: GPU とClusterなしで実行したBuild済みの Binary">検証: GPU とClusterなしで実行したBuild済みの Binary</a>
+            <li><a href="#verification-and-its-conditions" title="検証: GPUとClusterなしでのBinary実行">検証: GPUとClusterなしでのBinary実行</a>
               <ul>
-                <li><a href="#test-cases-and-a-remaining-gap" title="Test項目と残る抜け">Test項目と残る抜け</a></li>
+                <li><a href="#test-cases-and-a-remaining-gap" title="Test項目と未検証範囲">Test項目と未検証範囲</a></li>
                 <li><a href="#make-targets-and-merge" title="make の実行結果とMerge">make の実行結果とMerge</a></li>
               </ul></li>
             <li><a href="#what-this-does-not-claim" title="主張しないこと: Kubernetes や実際の Model Server での実行">主張しないこと: Kubernetes や実際の Model Server での実行</a></li>
@@ -136,7 +136,7 @@ exit status 0</code></pre>
                 <p>Issue によると CPU のみを使用するLocal Machineで main の <code>0e16daa</code> からBuildした Binary でも同じ現象が発生します。
                 このように動作する経路として不正な Flag、未知の Engine、読み取れない Configuration File、Simulator の初期化失敗、HTTP または gRPC Listener の起動失敗が挙げられています。
                 <code>cmd/dataset-tool</code> も同じように動作していました。</p>
-                <h3 id="pod-status-in-kubernetes">Kubernetes での Pod のStatus</h3>
+                <h3 id="pod-status-in-kubernetes">起動失敗時にもCompletedとなるPod</h3>
 
                 <p>Issue には Kubernetes での影響が記載されています。
                 Pod には <code>Completed</code> と表示されてから <code>CrashLoopBackOff</code> だけが発生し <code>Error</code> は表示されません。
@@ -144,7 +144,7 @@ exit status 0</code></pre>
                 私はClusterで実行していません。
                 したがってこの部分は Issue の説明であって測定結果ではありません。
                 終了Status 0そのものは私が実行して確認した結果です。</p>
-                <h2 id="cause">原因: main の単純な return と戻らない Wait <a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
+                <h2 id="cause">原因: mainのreturnと完了しないWait<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
                 <p><code>main</code> の各Error処理経路ではErrorを Log に記録して <code>return</code> を実行していました。
                 Go では <code>main</code> から戻ると終了Status 0で終了します。
                 戻る際に失敗を示す処理がありませんでした。</p>
@@ -194,7 +194,7 @@ exit status 0</code></pre>
                 Dataset Downloader の <code>http.Get</code> は信号の Context に関連付けられていません。
                 そのため Download が停止した状態になると終了処理が遅れる可能性が残っています。
                 PR では別の Issue として登録することを提案しています。</p>
-                <h2 id="why-this-change">変更の理由: Errorと停止 Signal の順序で決まる終了Status <a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
+                <h2 id="why-this-change">修正: Errorと終了Signalの順序別終了Status<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
                 <h3 id="exit-after-a-log-flush">LogのFlush後の終了</h3>
 
                 <p><code>simulator.Start</code> より前に発生したErrorでは <code>klog.FlushAndExit(klog.ExitFlushTimeout, 1)</code> を呼び出すようになりました。
@@ -269,8 +269,8 @@ func exitAfterError(stopRequested bool) {
                 </div>
                 </div>
                 <p>PR 本文には不正な Engine とともに <code>--help</code> を指定した場合は main と同様に最初に Engine のErrorを報告し変更後は終了Status 1で終了することも記載されています。</p>
-                <h2 id="verification-and-its-conditions">検証: GPU とClusterなしで実行したBuild済みの Binary <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
-                <h3 id="test-cases-and-a-remaining-gap">Test項目と残る抜け</h3>
+                <h2 id="verification-and-its-conditions">検証: GPUとClusterなしでのBinary実行<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+                <h3 id="test-cases-and-a-remaining-gap">Test項目と未検証範囲</h3>
 
                 <p>Testに GPU やClusterは必要ありません。
                 Issue には CPU のみを使用するLocal環境と記載されています。

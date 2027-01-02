@@ -81,21 +81,21 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="문제: 완료 시 KeyError와 이전 Key 아래의 낡은 KV">문제: 완료 시 KeyError와 이전 Key 아래의 낡은 KV</a>
+            <li><a href="#problem" title="문제: 요청 완료 시 KeyError와 잘못된 KV 저장">문제: 요청 완료 시 KeyError와 잘못된 KV 저장</a>
               <ul>
-                <li><a href="#two-cases-in-cpu-tests" title="CPU Test 환경의 두 사례">CPU Test 환경의 두 사례</a></li>
+                <li><a href="#two-cases-in-cpu-tests" title="CPU Test의 결함 재현 조건">CPU Test의 결함 재현 조건</a></li>
                 <li><a href="#block-reuse-in-one-request" title="한 요청 안의 Block 재사용">한 요청 안의 Block 재사용</a></li>
               </ul></li>
             <li><a href="#cause" title="원인: Full Attention처럼 처리된 R-SWA Group">원인: Full Attention처럼 처리된 R-SWA Group</a></li>
-            <li><a href="#alternatives-i-did-not-take" title="채택하지 않은 대안: R-SWA KV 재사용과 Group별 Watermark">채택하지 않은 대안: R-SWA KV 재사용과 Group별 Watermark</a></li>
-            <li><a href="#why-this-change" title="변경 이유: R-SWA Group을 위한 frees_running_blocks Flag">변경 이유: R-SWA Group을 위한 frees_running_blocks Flag</a></li>
-            <li><a href="#how-the-review-shaped-it" title="Review: 빠진 Chunk 건너뛰기와 Group 목록 이름">Review: 빠진 Chunk 건너뛰기와 Group 목록 이름</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="검토한 R-SWA Offload 대안">검토한 R-SWA Offload 대안</a></li>
+            <li><a href="#why-this-change" title="변경: frees_running_blocks Flag 추가">변경: frees_running_blocks Flag 추가</a></li>
+            <li><a href="#how-the-review-shaped-it" title="Review: 해제된 Chunk 처리와 Group 명명">Review: 해제된 Chunk 처리와 Group 명명</a></li>
             <li><a href="#verification-and-its-conditions" title="검증: CPU Scheduler Test 4개">검증: CPU Scheduler Test 4개</a>
               <ul>
                 <li><a href="#checked-behaviours" title="Test별 확인 내용">Test별 확인 내용</a></li>
-                <li><a href="#recorded-runs" title="PR에 기록된 실행">PR에 기록된 실행</a></li>
+                <li><a href="#recorded-runs" title="수정 전후 Scheduler Test 결과">수정 전후 Scheduler Test 결과</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="주장하지 않는 것: GPU 실행과 낡은 ID 탐색 범위의 상한">주장하지 않는 것: GPU 실행과 낡은 ID 탐색 범위의 상한</a></li>
+            <li><a href="#what-this-does-not-claim" title="GPU 미검증과 ID 탐색 범위의 한계">GPU 미검증과 ID 탐색 범위의 한계</a></li>
             <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
@@ -122,9 +122,9 @@
         이전 수정은 여기서 다시 설명하지 않습니다.
         여기서는 <a href="../notes/sliding-window-attention.html">R-SWA</a> Group에 더 필요했던 수정과 Test로 확인한 것과 확인하지 못한 것을 적습니다.</p>
 
-        <h2 id="problem">문제: 완료 시 KeyError와 이전 Key 아래의 낡은 KV<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="problem">문제: 요청 완료 시 KeyError와 잘못된 KV 저장<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
-        <h3 id="two-cases-in-cpu-tests">CPU Test 환경의 두 사례</h3>
+        <h3 id="two-cases-in-cpu-tests">CPU Test의 결함 재현 조건</h3>
 
         <p>Issue에서는 Connector의 CPU 단위 Test 환경에서 두 가지 사례를 재현했습니다.
         요청은 1개이고 Block 크기 4, R-SWA Window 8, GPU Block 5개로 설정했습니다.
@@ -170,7 +170,7 @@
         <figcaption>Fence 유무에 따른 대기 중 Store와 Block 재사용</figcaption>
         </figure>
 
-        <h2 id="alternatives-i-did-not-take">채택하지 않은 대안: R-SWA KV 재사용과 Group별 Watermark<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">검토한 R-SWA Offload 대안<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 Link">#</a></h2>
 
         <ul>
           <li>R-SWA Decode KV를 Offload해서 여러 요청이 재사용할지 정하기
@@ -179,7 +179,7 @@
             <ul><li>Preemption-only Mode에서는 Sliding Window Group처럼 위치 0부터 탐색</li><li>R-SWA에서도 Decode가 길어질수록 탐색 범위 증가</li><li>Watermark로 범위를 묶을 수 있지만 수정을 작게 두려고 기존 규칙 유지</li></ul></li>
         </ul>
 
-        <h2 id="why-this-change">변경 이유: R-SWA Group을 위한 frees_running_blocks Flag<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="why-this-change">변경: frees_running_blocks Flag 추가<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
 
         <p>저는 <code>GroupOffloadConfig.frees_running_blocks</code>를 추가했습니다.
         Sliding Window Group과 Manager가 <code>RSWAManager</code>인 Group에서 이 값은 true입니다.
@@ -193,7 +193,7 @@
         <p>병합된 diff는 6개 File에서 176줄을 더하고 31줄을 지웠습니다.
         더한 줄 가운데 127줄이 Test입니다.</p>
 
-        <h2 id="how-the-review-shaped-it">Review: 빠진 Chunk 건너뛰기와 Group 목록 이름<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="how-the-review-shaped-it">Review: 해제된 Chunk 처리와 Group 명명<a class="anchor" href="#how-the-review-shaped-it" aria-label="이 절로 가는 Link">#</a></h2>
 
         <p>orozery는 PR을 여러 차례 Review했고 저는 의견마다 반영했습니다.</p>
 
@@ -230,7 +230,7 @@
             <ul><li>다시 시작한 Store가 재사용된 Gap Block을 건너뛰고 요청이 아직 가진 Block을 저장하는지 확인</li></ul></li>
         </ul>
 
-        <h3 id="recorded-runs">PR에 기록된 실행</h3>
+        <h3 id="recorded-runs">수정 전후 Scheduler Test 결과</h3>
 
         <div class="table-scroll">
 <p class="table-scroll-hint">가로로 Scroll하면 나머지가 보입니다</p>
@@ -250,7 +250,7 @@
         Test 장비에 GPU가 없어서 Local pytest Plugin으로 <code>current_platform.support_hybrid_kv_cache()</code>가 true를 반환하게 Patch하고 돌렸습니다.
         이번 Revision은 GPU에서 돌리지 않았습니다.</p>
 
-        <h2 id="what-this-does-not-claim">주장하지 않는 것: GPU 실행과 낡은 ID 탐색 범위의 상한<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="what-this-does-not-claim">GPU 미검증과 ID 탐색 범위의 한계<a class="anchor" href="#what-this-does-not-claim" aria-label="이 절로 가는 Link">#</a></h2>
 
         <ul>
           <li>GPU에서 실행하지 않음

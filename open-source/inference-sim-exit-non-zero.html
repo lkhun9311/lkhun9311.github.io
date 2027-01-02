@@ -85,19 +85,19 @@
               <ul>
                 <li><a href="#reproduction-in-919" title="Reproduction in #919">Reproduction in #919</a></li>
                 <li><a href="#affected-error-paths" title="Affected error paths">Affected error paths</a></li>
-                <li><a href="#pod-status-in-kubernetes" title="Pod status in Kubernetes">Pod status in Kubernetes</a></li>
+                <li><a href="#pod-status-in-kubernetes" title="Pod marked Completed despite startup failure">Pod marked Completed despite startup failure</a></li>
               </ul></li>
-            <li><a href="#cause" title="Cause: a bare return from main and a Wait that never returns">Cause: a bare return from main and a Wait that never returns</a></li>
+            <li><a href="#cause" title="Cause: main returns while Wait never completes">Cause: main returns while Wait never completes</a></li>
             <li><a href="#alternatives-i-did-not-take" title="Alternatives not taken: exit 1 on every error">Alternatives not taken: exit 1 on every error</a></li>
-            <li><a href="#why-this-change" title="Why this change: exit status from the order of error and stop signal">Why this change: exit status from the order of error and stop signal</a>
+            <li><a href="#why-this-change" title="Exit status based on error-signal order">Exit status based on error-signal order</a>
               <ul>
                 <li><a href="#exit-after-a-log-flush" title="Exit after a log flush">Exit after a log flush</a></li>
                 <li><a href="#rank-errors-in-runranks" title="Rank errors in runRanks">Rank errors in runRanks</a></li>
                 <li><a href="#exit-status-by-case" title="Exit status by case">Exit status by case</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="Verification: built binaries run without a GPU or cluster">Verification: built binaries run without a GPU or cluster</a>
+            <li><a href="#verification-and-its-conditions" title="Verification: binary execution without GPU or cluster">Verification: binary execution without GPU or cluster</a>
               <ul>
-                <li><a href="#test-cases-and-a-remaining-gap" title="Test cases and a remaining gap">Test cases and one gap</a></li>
+                <li><a href="#test-cases-and-a-remaining-gap" title="Test coverage and remaining gaps">Test coverage and remaining gaps</a></li>
                 <li><a href="#make-targets-and-merge" title="Make targets and merge">Make targets and merge</a></li>
               </ul></li>
             <li><a href="#what-this-does-not-claim" title="Not claimed: runs in Kubernetes or on a real model server">Not claimed: runs in Kubernetes or on a real model server</a></li>
@@ -127,12 +127,12 @@ exit status 0</code></pre>
         <h3 id="affected-error-paths">Affected error paths</h3>
 
         <p>The issue says the same happens with a binary built from main <code>0e16daa</code> on a local CPU-only machine. It lists the paths that behave this way: an invalid flag, an unknown engine, a configuration file that cannot be read, simulator initialization failing and the HTTP or gRPC listener failing. <code>cmd/dataset-tool</code> did the same.</p>
-        <h3 id="pod-status-in-kubernetes">Pod status in Kubernetes</h3>
+        <h3 id="pod-status-in-kubernetes">Pod marked Completed despite startup failure</h3>
 
         <p>The issue describes the consequence for Kubernetes: the pod shows <code>Completed</code> and only <code>CrashLoopBackOff</code> follows instead of <code>Error</code>.
         A script that checks the status sees success. I did not run this in a cluster.
         So that part is the issue's description and not a measurement. The exit status 0 itself is what I ran.</p>
-        <h2 id="cause">Cause: a bare return from main and a Wait that never returns<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: main returns while Wait never completes<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
         <p>Each error path in <code>main</code> logged the error and executed <code>return</code>. In Go, returning from <code>main</code> exits with status 0. Nothing marked the return as a failure.</p>
         <p><a href="../notes/lora-and-parallelism.html">Data parallelism</a> added a second problem. Each rank ran in an <code>errgroup.Group</code>.
         <code>Wait</code> returns only after every goroutine has returned. When one rank's listener or server failed, the other ranks kept serving.
@@ -165,7 +165,7 @@ exit status 0</code></pre>
         The review ended in approval without a reply on that point.</p>
         <p>Tying the dataset download to the signal context: the PR text names a limit and leaves it out. The dataset downloader's <code>http.Get</code> is not tied to the signal context.
         So a stalled download can still delay shutdown. The PR offers to file it separately.</p>
-        <h2 id="why-this-change">Why this change: exit status from the order of error and stop signal<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Exit status based on error-signal order<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
         <h3 id="exit-after-a-log-flush">Exit after a log flush</h3>
 
         <p>Errors before <code>simulator.Start</code> now call <code>klog.FlushAndExit(klog.ExitFlushTimeout, 1)</code>.
@@ -237,8 +237,8 @@ func exitAfterError(stopRequested bool) {
         </div>
         </div>
         <p>The PR text also says that <code>--help</code> given with an invalid engine reports the engine error first as on main and now exits 1.</p>
-        <h2 id="verification-and-its-conditions">Verification: built binaries run without a GPU or cluster<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
-        <h3 id="test-cases-and-a-remaining-gap">Test cases and a remaining gap</h3>
+        <h2 id="verification-and-its-conditions">Verification: binary execution without GPU or cluster<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h3 id="test-cases-and-a-remaining-gap">Test coverage and remaining gaps</h3>
 
         <p>The tests need no GPU and no cluster. The issue states a local CPU-only environment.
         The PR does not name the host that ran them. In <code>cmd/llm-d-inference-sim/main_test.go</code> and <code>cmd/dataset-tool/main_test.go</code> a <code>TestMain</code> builds the binary once in its own process group so a build that times out is stopped with its compiler processes. The PR lists the tests it keeps:</p>

@@ -50,15 +50,15 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-scheduler-observability"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#도입-이유" title="할당량 부족이 Scheduler 장애로 보였습니다">할당량 부족이 Scheduler 장애로 보였습니다</a></li>
-            <li><a href="#설계-범위" title="운영자가 답해야 할 질문에서 범위를 정했습니다">운영자가 답해야 할 질문에서 범위를 정했습니다</a></li>
-            <li><a href="#결과-해석" title="한 숫자로 설명할 수 없는 실행을 분리했습니다">한 숫자로 설명할 수 없는 실행을 분리했습니다</a></li>
-            <li><a href="#설계" title="실행, 증거, 표현의 경계를 분리했습니다">실행, 증거, 표현의 경계를 분리했습니다</a></li>
-            <li><a href="#구현-범위" title="제가 설계하고 구현한 범위">제가 설계하고 구현한 범위</a></li>
-            <li><a href="#트레이드오프" title="정확성과 호환성 사이에서 선택했습니다">정확성과 호환성 사이에서 선택했습니다</a></li>
-            <li><a href="#개선" title="무엇이 좋아졌고 무엇은 남겼나">무엇이 좋아졌고 무엇은 남겼나</a>
+            <li><a href="#도입-이유" title="Quota 부족의 Scheduler 장애 오인">Quota 부족의 Scheduler 장애 오인</a></li>
+            <li><a href="#설계-범위" title="운영자의 질문에서 정한 설계 범위">운영자의 질문에서 정한 설계 범위</a></li>
+            <li><a href="#결과-해석" title="Snapshot 실행 결과의 상태 구분">Snapshot 실행 결과의 상태 구분</a></li>
+            <li><a href="#설계" title="Batch와 History 및 화면의 역할 분리">Batch와 History 및 화면의 역할 분리</a></li>
+            <li><a href="#구현-범위" title="설계 및 구현 범위">설계 및 구현 범위</a></li>
+            <li><a href="#트레이드오프" title="정확성과 호환성의 Trade-off">정확성과 호환성의 Trade-off</a></li>
+            <li><a href="#개선" title="개선된 점과 남은 과제">개선된 점과 남은 과제</a>
               <ul>
-                <li><a href="#information-now-available" title="확인할 수 있게 된 정보">확인할 수 있게 된 정보</a></li>
+                <li><a href="#information-now-available" title="실행 결과와 실패 원인의 조회">실행 결과와 실패 원인의 조회</a></li>
                 <li><a href="#remaining-work-and-history" title="남은 과제와 이력의 활용">남은 과제와 이력의 활용</a></li>
               </ul></li>
             <li><a href="#시리즈" title="이 Series에서 다루는 것">이 Series에서 다루는 것</a></li>
@@ -90,7 +90,7 @@
         <figcaption>Snapshot 미생성을 판단하는 도입 전과 후의 흐름</figcaption>
       </figure>
 
-<h2 id="도입-이유">할당량 부족이 Scheduler 장애로 보였습니다<a class="anchor" href="#도입-이유" aria-label="이 절로 가는 Link">#</a></h2>
+<h2 id="도입-이유">Quota 부족의 Scheduler 장애 오인<a class="anchor" href="#도입-이유" aria-label="이 절로 가는 Link">#</a></h2>
       <p>고객은 가장 최근의 예약 실행에서 실제로 Snapshot이 생성되었는지 알고 싶어 했습니다.
       하지만 성공해도 완료 시각과 생성 건수가 없었고 실패해도 할당량 부족, <a href="../notes/timeout.html">Timeout</a>, 대상 부재 같은 이유가 보이지
       않았습니다. 대상이 사라진 경로는 이력 한 줄조차 남지 않았습니다.</p>
@@ -99,7 +99,7 @@
       Scheduler를 신뢰할 근거가 없었습니다. 따라서 실행 이력의 첫 목적은 <em>무엇이 실행되었고
       왜 그 결과가 나왔는지 증명하는 것</em>으로 정했습니다.</p>
 
-      <h2 id="설계-범위">운영자가 답해야 할 질문에서 범위를 정했습니다<a class="anchor" href="#설계-범위" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="설계-범위">운영자의 질문에서 정한 설계 범위<a class="anchor" href="#설계-범위" aria-label="이 절로 가는 Link">#</a></h2>
       <p>먼저 운영자가 답해야 할 질문을 정의했습니다. 「언제 실행되었는가, 무엇을 대상으로 했는가,
       새 Backup은 몇 건 완성되었는가, 전체 작업은 정상적으로 끝났는가, 왜 실패했는가, 당시 설정은 무엇이었는가」입니다.
       이 질문에 답하는 값을 한 실행이 남길 값으로 두고 Batch, API, 화면을 같은 의미로 맞췄습니다.</p>
@@ -117,7 +117,7 @@
       <p>반대로 전체 분산 추적, 장기 통계, 알림 자동화까지 한 번에 넣지는 않았습니다. 이번 이력은 운영자가
       실행의 건전성을 판단하는 요약 이력입니다. 운영자는 요청 단위의 상세한 원인 분석에 기존 Log를 계속 사용합니다. 추세 분석과 알림은 이 이력이 안정된 다음 확장할 영역으로 남겼습니다.</p>
 
-      <h2 id="결과-해석">한 숫자로 설명할 수 없는 실행을 분리했습니다<a class="anchor" href="#결과-해석" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="결과-해석">Snapshot 실행 결과의 상태 구분<a class="anchor" href="#결과-해석" aria-label="이 절로 가는 Link">#</a></h2>
       <p>「성공했는가」를 Boolean 하나로 저장하면 고객에게 다시 설명할 수 없는 경우가 생깁니다. 저는 새
       Snapshot의 완성도와 생성 뒤 작업까지 포함한 실행 전체의 건전성을 분리했습니다.</p>
       <div class="table-scroll"><div class="table-scroll-hint">가로로 넘겨 표 전체를 볼 수 있습니다.</div><div class="table-scroll-viewport">
@@ -133,7 +133,7 @@
       필요한 이유를 가장 잘 보여 줍니다. 2/2는 새 Snapshot의 완성도를 말하고 PARTIAL은 보관 정리나 Local
       저장까지 포함한 실행 전체를 말하므로 둘은 모순이 아닙니다.</p>
 
-      <h2 id="설계">실행, 증거, 표현의 경계를 분리했습니다<a class="anchor" href="#설계" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="설계">Batch와 History 및 화면의 역할 분리<a class="anchor" href="#설계" aria-label="이 절로 가는 Link">#</a></h2>
       <p>구현의 중심은 Table보다 경계였습니다. Batch는 모든 종료 경로를 모아 실행 결과를 한 번 확정하고
       History는 변경 가능한 Scheduler와 다른 수명으로 그 증거를 보존합니다. API와 화면은 저장된 의미를
       다시 추론하지 않고 Filter, Paging, 표현에 집중합니다.</p>
@@ -149,7 +149,7 @@
 
         <p>그림 2처럼 실행 Logic, 영속 증거, 사용자 표현이 같은 상태를 각자 다시 계산하지 않게 했습니다.</p>
 
-      <h2 id="구현-범위">제가 설계하고 구현한 범위<a class="anchor" href="#구현-범위" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="구현-범위">설계 및 구현 범위<a class="anchor" href="#구현-범위" aria-label="이 절로 가는 Link">#</a></h2>
       <p>이 작업에서 저는 화면만 추가하지 않았습니다. Batch에서 결과를 만드는 지점부터 Data Model,
       조회 API, Portal 표현, OpenStack SDK 경계와 검증까지 한 실행의 의미가 끊기지 않도록 연결했습니다.</p>
       <ul class="callout">
@@ -160,7 +160,7 @@
         <li>검증: 할당량 부족, 부분 성공, retention과 Local 저장 실패, 대상 삭제, 다중 bootable Volume을 Unit Test와 실제 OpenStack에서 확인했습니다.</li>
       </ul>
 
-      <h2 id="트레이드오프">정확성과 호환성 사이에서 선택했습니다<a class="anchor" href="#트레이드오프" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="트레이드오프">정확성과 호환성의 Trade-off<a class="anchor" href="#트레이드오프" aria-label="이 절로 가는 Link">#</a></h2>
       <div class="table-scroll"><div class="table-scroll-hint">가로로 넘겨 표 전체를 볼 수 있습니다.</div><div class="table-scroll-viewport">
         <table><caption class="sr-only">설계 선택별 이점과 비용</caption><thead><tr><th>선택</th><th>이점</th><th>비용</th></tr></thead><tbody>
           <tr><td>API 접수가 아닌 자원 완료 뒤 성공 확정</td><td>실제 Backup 완성과 같은 숫자</td><td>대기 시간과 Timeout 처리</td></tr>
@@ -171,8 +171,8 @@
         </tbody></table>
       </div></div>
 
-      <h2 id="개선">무엇이 좋아졌고 무엇은 남겼나<a class="anchor" href="#개선" aria-label="이 절로 가는 Link">#</a></h2>
-      <h3 id="information-now-available">확인할 수 있게 된 정보</h3>
+      <h2 id="개선">개선된 점과 남은 과제<a class="anchor" href="#개선" aria-label="이 절로 가는 Link">#</a></h2>
+      <h3 id="information-now-available">실행 결과와 실패 원인의 조회</h3>
 
       <ul class="callout">
         <li>고객은 각 예약 실행의 성공 여부와 완료 시각을 확인할 수 있습니다.</li>

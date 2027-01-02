@@ -83,20 +83,20 @@
           <ul class="toc-tree">
             <li><a href="#problem" title="Problem: queued requests counted twice with priority scheduling">Problem: queued requests counted twice with priority scheduling</a>
               <ul>
-                <li><a href="#series-written-by-sglang" title="Series written by SGLang">Series written by SGLang</a></li>
+                <li><a href="#series-written-by-sglang" title="SGLang total and per-priority series">SGLang total and per-priority series</a></li>
                 <li><a href="#doubled-sum-in-the-exporter" title="Doubled sum in the exporter">Doubled sum in the exporter</a></li>
                 <li><a href="#unaffected-latency-histograms" title="Unaffected latency histograms">Latency histograms</a></li>
               </ul></li>
-            <li><a href="#cause" title="Cause: total and per-priority series under one gauge name">Cause: total and per-priority series under one gauge name</a></li>
-            <li><a href="#what-changed" title="What changed: a {priority=""} selector on both request gauges">What changed: a {priority=""} selector on both request gauges</a></li>
-            <li><a href="#how-the-selector-was-chosen" title="Selector choice: from equality to regex and back">Selector choice: from equality to regex and back</a>
+            <li><a href="#cause" title="Cause: aggregating totals and per-priority series">Cause: aggregating totals and per-priority series</a></li>
+            <li><a href="#what-changed" title="What changed: a {priority=&quot;&quot;} selector on both request gauges">What changed: a {priority=""} selector on both request gauges</a></li>
+            <li><a href="#how-the-selector-was-chosen" title="Review: selector selection process">Review: selector selection process</a>
               <ul>
                 <li><a href="#equality-matcher-from-issue-79" title="Equality matcher from #79">Equality matcher from #79</a></li>
-                <li><a href="#regex-for-breakdown-values" title="Regex for breakdown values">Regex for breakdown values</a></li>
-                <li><a href="#return-to-the-equality-matcher" title="Return to the equality matcher">Return to equality</a></li>
+                <li><a href="#regex-for-breakdown-values" title="Regex for excluding per-priority series">Regex for excluding per-priority series</a></li>
+                <li><a href="#return-to-the-equality-matcher" title="Final adoption of the equality matcher">Final adoption of the equality matcher</a></li>
               </ul></li>
             <li><a href="#verification-and-its-conditions" title="Verification: unit tests with priority scheduling on and off">Verification: unit tests with priority scheduling on and off</a></li>
-            <li><a href="#what-this-does-not-claim" title="Not claimed: grammar-wait requests or custom priority labels">Not claimed: grammar-wait requests or custom priority labels</a></li>
+            <li><a href="#what-this-does-not-claim" title="Limits: grammar-wait requests and custom priority labels">Limits: grammar-wait requests and custom priority labels</a></li>
             <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
@@ -119,7 +119,7 @@
 
 <h2 id="problem">Problem: queued requests counted twice with priority scheduling<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="series-written-by-sglang">Series written by SGLang</h3>
+        <h3 id="series-written-by-sglang">SGLang total and per-priority series</h3>
 
         <p>With <a href="../notes/inference-scheduling-fairness.html">priority scheduling</a> on SGLang writes <code>sglang:num_queue_reqs</code> and <code>sglang:num_running_reqs</code> as a total and as one series per priority value it has seen.
         Issue #79 showed the shape with a synthetic scrape of 5 queued requests (3 at priority 0 and 2 at priority 1).</p>
@@ -143,7 +143,7 @@ sglang:num_queue_reqs{model_name="m",tp_rank="0",priority="1"} 2</code></pre>
         The tokenizer side gives each request exactly one priority value.
         Each request therefore lands in exactly one series.</p>
 
-        <h2 id="cause">Cause: total and per-priority series under one gauge name<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: aggregating totals and per-priority series<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li>A default <code>priority=""</code> label on every scheduler metric only with priority scheduling on
@@ -162,7 +162,7 @@ sglang:num_queue_reqs{model_name="m",tp_rank="0",priority="1"} 2</code></pre>
         </figure>
 
 
-        <h2 id="what-changed">What changed: a {priority=""} selector on both request gauges<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-changed">What changed: a {priority=&quot;&quot;} selector on both request gauges<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
         <p><a href="https://github.com/kubernetes-sigs/model-serving-signals/blob/6ac85e6f9e1d47d27cf754bc6ed555be68e9e690/catalog/profiles/sglang.yaml#L14-L15"><code>catalog/profiles/sglang.yaml</code> now selects the total for both gauges.</a></p>
 
@@ -190,7 +190,7 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
         </figure>
 
 
-        <h2 id="how-the-selector-was-chosen">Selector choice: from equality to regex and back<a class="anchor" href="#how-the-selector-was-chosen" aria-label="Link to this section">#</a></h2>
+        <h2 id="how-the-selector-was-chosen">Review: selector selection process<a class="anchor" href="#how-the-selector-was-chosen" aria-label="Link to this section">#</a></h2>
 
         <p>The selector changed twice before the merge.
         It went from the equality matcher to a regex and back again.
@@ -205,7 +205,7 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
         We agreed on <code>{priority=""}</code>.
         Requests waiting for grammar compilation went to Issue #82 to keep each PR narrow.</p>
 
-        <h3 id="regex-for-breakdown-values">Regex for breakdown values</h3>
+        <h3 id="regex-for-breakdown-values">Regex for excluding per-priority series</h3>
 
         <p>In the first review on Dec 3 yindia suggested <code>{priority!~"-?[0-9]+|None"}</code>.
         SGLang writes breakdowns only as integers or <code>None</code>.
@@ -217,7 +217,7 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
         yindia pointed out that a reader who copied it would get a filter that keeps every series and the double count would come back.
         I switched the cells to <code>&lt;code&gt;</code> with <code>&amp;#124;</code> in <code>954bc9c</code>.</p>
 
-        <h3 id="return-to-the-equality-matcher">Return to the equality matcher</h3>
+        <h3 id="return-to-the-equality-matcher">Final adoption of the equality matcher</h3>
 
         <p>In the final review on Dec 16 nirrozenbaum approved but held the lgtm on one point.
         The regex works for the values SGLang writes today.
@@ -252,7 +252,7 @@ gen_ai.server.request.running: sglang:num_running_reqs{priority=""} # gauge</cod
             <ul><li>Prow <code>pull-model-serving-signals-test</code> and <code>pull-model-serving-signals-test-e2e</code> passed on the final head</li><li>Local <code>make test</code>, <code>go test -race ./...</code> and <code>make test-e2e</code> listed in the PR description</li><li>My Dec 3 report of <code>make test-e2e</code> passing for all three engines after the rebase</li></ul></li>
         </ul>
 
-        <h2 id="what-this-does-not-claim">Not claimed: grammar-wait requests or custom priority labels<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Limits: grammar-wait requests and custom priority labels<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li>Requests waiting for grammar compilation still outside the queued signal

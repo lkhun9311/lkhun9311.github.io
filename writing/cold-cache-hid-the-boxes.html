@@ -47,18 +47,18 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="cold-cache-hid-the-boxes"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#symptoms" title="Symptoms: fast rendering but no boxes">Symptoms: fast rendering but no boxes</a></li>
-            <li><a href="#background" title="Background: a refactor designed to tolerate partial failures">Background: a refactor designed to tolerate partial failures</a></li>
-            <li><a href="#partial-state" title="The partial state created by cold start">The partial state created by cold start</a></li>
-            <li><a href="#empty-list" title="The frontend used an empty list as the source for boxes">The frontend used an empty list as the source for boxes</a></li>
-            <li><a href="#broken-fallback" title="Broken safety mechanism: a self-assignment no-op">Broken safety mechanism: a self-assignment no-op</a></li>
-            <li><a href="#fix" title="Fix: deriving values from a single source">Fix: deriving values from a single source</a>
+            <li><a href="#symptoms" title="Symptom: missing project boxes">Symptom: missing project boxes</a></li>
+            <li><a href="#background" title="Background: refactoring for partial failure tolerance">Background: refactoring for partial failure tolerance</a></li>
+            <li><a href="#partial-state" title="Partially populated cache during cold start">Partially populated cache during cold start</a></li>
+            <li><a href="#empty-list" title="Box generation from an empty instance list">Box generation from an empty instance list</a></li>
+            <li><a href="#broken-fallback" title="REST fallback disabled by self assignment">REST fallback disabled by self assignment</a></li>
+            <li><a href="#fix" title="Fix: unified rendering data source">Fix: unified rendering data source</a>
               <ul>
-                <li><a href="#narrow-fix-for-cold-start" title="Narrow fix for cold start">Narrow fix for cold start</a></li>
-                <li><a href="#one-computed-value-for-all-elements" title="One computed value for all elements">One computed value</a></li>
+                <li><a href="#narrow-fix-for-cold-start" title="REST fallback during cold start">REST fallback during cold start</a></li>
+                <li><a href="#one-computed-value-for-all-elements" title="Shared derived data for UI components">Shared derived data for UI components</a></li>
               </ul></li>
-            <li><a href="#verification" title="Verification: deterministic reproduction">Verification: deterministic reproduction</a></li>
-            <li><a href="#backend-solution" title="The proper solution belongs in the backend">The proper solution belongs in the backend</a></li>
+            <li><a href="#verification" title="Verification: deterministic cold start reproduction">Verification: deterministic cold start reproduction</a></li>
+            <li><a href="#backend-solution" title="Need for backend architecture improvements">Need for backend architecture improvements</a></li>
             <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
@@ -71,7 +71,7 @@
       <p>The cause was an earlier <strong>shared Cache refactor designed to tolerate partial failures</strong>. In the initial state called cold (immediately after a restart) it produced a new combination. The safety mechanism that should have handled this state had been ineffective for years.
       This article covers that partial state, the broken fallback and the fix that restored a single source.</p>
 
-<h2 id="symptoms">Symptoms: fast rendering but no boxes<a class="anchor" href="#symptoms" aria-label="Link to this section">#</a></h2>
+<h2 id="symptoms">Symptom: missing project boxes<a class="anchor" href="#symptoms" aria-label="Link to this section">#</a></h2>
       <p>The dashboard topology contains multiple Node layers with projects displayed as rectangular boxes on top of them.
       The symptom was that <strong>only the network Node layer had 0 boxes</strong>. Other layers and the Nodes themselves rendered normally.</p>
 
@@ -85,7 +85,7 @@
         <p>Figure 1 is an abstract diagram that shows only the structure of the Console.</p>
 
 
-      <h2 id="background">Background: a refactor designed to tolerate partial failures<a class="anchor" href="#background" aria-label="Link to this section">#</a></h2>
+      <h2 id="background">Background: refactoring for partial failure tolerance<a class="anchor" href="#background" aria-label="Link to this section">#</a></h2>
       <p>This dashboard retrieves <strong>structural information (Nodes and projects) once through <a href="../notes/rest-grpc.html">REST</a></strong> and receives
       <strong>real-time values through SSE</strong>. In the <a href="monitoring-one-shared-cache.html">previous shared Cache design</a>
       the <strong>node and instance halves of the SSE payload were accepted independently</strong> so that one half remained usable even if the other failed.
@@ -93,7 +93,7 @@
       <p>Each half arrives with a generation number (<code>gen</code>) and a <code>degraded</code> flag.
       <code>gen ≥ 1</code> indicates fresh data with actual measurements and <code>gen 0</code> indicates that actual measurements are not yet available.</p>
 
-      <h2 id="partial-state">The partial state created by cold start<a class="anchor" href="#partial-state" aria-label="Link to this section">#</a></h2>
+      <h2 id="partial-state">Partially populated cache during cold start<a class="anchor" href="#partial-state" aria-label="Link to this section">#</a></h2>
       <p>Immediately after a restart (cold) a previously nonexistent combination occurs. <strong>node is already populated (gen ≥ 1)
       but instance arrives as an empty list + <code>degraded</code> + <code>gen 0</code> because actual measurements are not yet available</strong>.
       Running Instances exist but the collected values have not yet been matched. I estimate that the pending match caused the backend to emit an empty list.</p>
@@ -105,13 +105,13 @@
         <figcaption>Node and instance acceptance with the cold state</figcaption>
       </figure>
 
-      <h2 id="empty-list">The frontend used an empty list as the source for boxes<a class="anchor" href="#empty-list" aria-label="Link to this section">#</a></h2>
+      <h2 id="empty-list">Box generation from an empty instance list<a class="anchor" href="#empty-list" aria-label="Link to this section">#</a></h2>
       <p>The frontend obtains project boxes for the network Node layer from the <strong>instance half</strong>.
       During cold start that half contains an empty list and the number of boxes becomes 0. I estimate that the populated node half allowed the screen to render quickly.</p>
       <p>When <a href="../notes/sse.html">SSE</a> was empty it should have <strong>fallen back to the structural information already retrieved through REST</strong>.
       If that fallback had worked the boxes would have been populated from the REST structure even during cold start.</p>
 
-      <h2 id="broken-fallback">Broken safety mechanism: a self-assignment no-op<a class="anchor" href="#broken-fallback" aria-label="Link to this section">#</a></h2>
+      <h2 id="broken-fallback">REST fallback disabled by self assignment<a class="anchor" href="#broken-fallback" aria-label="Link to this section">#</a></h2>
       <p>The line responsible for that fallback had been ineffective for years.</p>
 <pre data-lang="js"><code>// Safety mechanism: fall back to the REST structure when SSE is empty. However:
 data[0].items = arrayData(socketData)[0]?.items || [];
@@ -120,13 +120,13 @@ data[0].items = arrayData(socketData)[0]?.items || [];
       <p>Instead of using the REST structure it <strong>re-read the same empty SSE value from socketData itself</strong> and assigned it back.
       The fallback never executed and the empty list from cold start remained unchanged on the screen. The line had existed for a long time. One possible explanation for the delay in detection is that SSE normally contained data (warm) and the line had no visible effect in that state.</p>
 
-      <h2 id="fix">Fix: deriving values from a single source<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
-      <h3 id="narrow-fix-for-cold-start">Narrow fix for cold start</h3>
+      <h2 id="fix">Fix: unified rendering data source<a class="anchor" href="#fix" aria-label="Link to this section">#</a></h2>
+      <h3 id="narrow-fix-for-cold-start">REST fallback during cold start</h3>
 
       <p>I first made a narrow fix. I removed the ineffective no-op and determined whether to fall back based on <strong>whether the instance half had been successfully accepted at least once</strong>.
       The fallback to the REST structure occurred only during cold start. An empty list after Instance data became available was treated as the actual state
       to prevent nonexistent projects from reappearing.</p>
-      <h3 id="one-computed-value-for-all-elements">One computed value for all elements</h3>
+      <h3 id="one-computed-value-for-all-elements">Shared derived data for UI components</h3>
 
       <p>I then replaced the narrow patch with a <strong>single source</strong>. The boxes, server status widgets and per-project counts
       were all derived from a single computed value. Removing scattered state and multiple references reduced the code by 45 lines.</p>
@@ -144,7 +144,7 @@ const visibleInstances = arrayData(sse ?? rest);   // REST structure only when n
           <figcaption>Data source before and after the fix</figcaption>
       </figure>
 
-      <h2 id="verification">Verification: deterministic reproduction<a class="anchor" href="#verification" aria-label="Link to this section">#</a></h2>
+      <h2 id="verification">Verification: deterministic cold start reproduction<a class="anchor" href="#verification" aria-label="Link to this section">#</a></h2>
       <p>I extracted the frontend acceptance and rendering logic without modification and reproduced the issue using a cold payload sequence.
       I ran the logic before and after the fix with the same input and counted the boxes.</p>
       <table><caption class="sr-only">Boxes per cold-cache scenario before and after the fix</caption>
@@ -160,7 +160,7 @@ const visibleInstances = arrayData(sse ?? rest);   // REST structure only when n
       <p>The last row is important. When <strong>there are actually 0 projects</strong> the fallback must not restore nonexistent projects.
       The fixed version maintained 0 in this case. It populated the empty list during cold start while preserving an authoritative zero.</p>
 
-      <h2 id="backend-solution">The proper solution belongs in the backend<a class="anchor" href="#backend-solution" aria-label="Link to this section">#</a></h2>
+      <h2 id="backend-solution">Need for backend architecture improvements<a class="anchor" href="#backend-solution" aria-label="Link to this section">#</a></h2>
       <p>The architecture in which the frontend <strong>combines the REST structure with actual SSE measurements</strong> to render the screen is susceptible to these partial states.
       The proper solution is for the backend to <strong>emit the project and VM structure in a 'no-data/degraded' state even during cold start</strong>
       so that the frontend consumes only one source.</p>

@@ -46,18 +46,18 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="cold-cache-hid-the-boxes"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#symptoms" title="症状: 描画は速いがBoxがない">症状: 描画は速いがBoxがない</a></li>
+            <li><a href="#symptoms" title="症状: Project Boxの表示欠落">症状: Project Boxの表示欠落</a></li>
             <li><a href="#background" title="背景: 部分障害に耐えるためのRefactoring">背景: 部分障害に耐えるためのRefactoring</a></li>
-            <li><a href="#partial-state" title="cold startによって生じた部分的なData状態">cold startによって生じた部分的なData状態</a></li>
-            <li><a href="#empty-list" title="Frontendは空のListをBoxのData Sourceとして参照していた">Frontendは空のListをBoxのData Sourceとして参照していた</a></li>
-            <li><a href="#broken-fallback" title="機能しない安全機構: 自己代入によるno-op">機能しない安全機構: 自己代入によるno-op</a></li>
-            <li><a href="#fix" title="修正: 単一のData Sourceから値を導出">修正: 単一のData Sourceから値を導出</a>
+            <li><a href="#partial-state" title="Cold Start時の不完全なCache状態">Cold Start時の不完全なCache状態</a></li>
+            <li><a href="#empty-list" title="空のinstance ListによるBox生成">空のinstance ListによるBox生成</a></li>
+            <li><a href="#broken-fallback" title="自己代入で機能しないREST Fallback">自己代入で機能しないREST Fallback</a></li>
+            <li><a href="#fix" title="修正: 描画用Data Sourceの統合">修正: 描画用Data Sourceの統合</a>
               <ul>
-                <li><a href="#narrow-fix-for-cold-start" title="Cold Start だけの狭い修正">Cold Start だけの狭い修正</a></li>
-                <li><a href="#one-computed-value-for-all-elements" title="全要素が使う1つの計算値">全要素が使う1つの計算値</a></li>
+                <li><a href="#narrow-fix-for-cold-start" title="Cold Start時のREST Fallback">Cold Start時のREST Fallback</a></li>
+                <li><a href="#one-computed-value-for-all-elements" title="画面Componentで共有する派生Data">画面Componentで共有する派生Data</a></li>
               </ul></li>
-            <li><a href="#verification" title="検証: 決定論的な再現">検証: 決定論的な再現</a></li>
-            <li><a href="#backend-solution" title="本来の解決策はBackendにある">本来の解決策はBackendにある</a></li>
+            <li><a href="#verification" title="検証: Cold Start状態の決定的再現">検証: Cold Start状態の決定的再現</a></li>
+            <li><a href="#backend-solution" title="Backend構造改善の必要性">Backend構造改善の必要性</a></li>
             <li><a href="#おわりに" title="おわりに">おわりに</a></li>
           </ul></nav>
     <article class="article-body" data-article-type="troubleshooting">
@@ -70,7 +70,7 @@
       <p>原因は以前に実施した<strong>部分障害に耐えるための共有CacheのRefactoring</strong>でした。このRefactoringがcold（再起動直後）という特定の初期状態で新しい組み合わせを生みました。この状態に対処するはずの安全機構は何年も前から機能していませんでした。
       この記事ではその部分的なData状態、機能しなかったFallback処理、単一のData Sourceに統一した修正を説明します。</p>
 
-<h2 id="symptoms">症状: 描画は速いがBoxがない<a class="anchor" href="#symptoms" aria-label="このSectionへのLink">#</a></h2>
+<h2 id="symptoms">症状: Project Boxの表示欠落<a class="anchor" href="#symptoms" aria-label="このSectionへのLink">#</a></h2>
       <p>DashboardのTopologyには複数のNode層があります。その上にProjectが長方形のBoxとして表示されます。
       症状は<strong>Network Node層だけBoxが0個になる</strong>というものでした。他の層とNode自体は正常に描画されていました。</p>
 
@@ -90,7 +90,7 @@
       <p>それぞれのDataには世代番号（<code>gen</code>）と<code>degraded</code>Flagが付与されます。
       <code>gen ≥ 1</code>は実測値を含む新しいDataを示します。<code>gen 0</code>は実測値がまだ得られていないことを示します。</p>
 
-      <h2 id="partial-state">cold startによって生じた部分的なData状態<a class="anchor" href="#partial-state" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="partial-state">Cold Start時の不完全なCache状態<a class="anchor" href="#partial-state" aria-label="このSectionへのLink">#</a></h2>
       <p>再起動直後（cold）には以前は存在しなかった組み合わせが生じます。<strong>nodeにはすでにDataが入っています（gen ≥ 1）が
       instanceは実測値がまだ得られていないため空のList + <code>degraded</code> + <code>gen 0</code>として届きます</strong>。
       稼働中のInstanceは存在しますが収集された値はまだ対応付けられていません。対応付けが完了していなかったため空のListが送出されたと推定します。</p>
@@ -102,13 +102,13 @@
         <figcaption>nodeとinstanceの受理状況とcold状態</figcaption>
       </figure>
 
-      <h2 id="empty-list">Frontendは空のListをBoxのData Sourceとして参照していた<a class="anchor" href="#empty-list" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="empty-list">空のinstance ListによるBox生成<a class="anchor" href="#empty-list" aria-label="このSectionへのLink">#</a></h2>
       <p>FrontendはNetwork Node層のProject Boxを<strong>instance側のData</strong>から取得します。
       cold start時にはinstanceが空のListを持つためBoxの数は0になります。nodeにDataが入っていたため画面が高速に描画されたと推定します。</p>
       <p>本来は<a href="../notes/sse.html">SSE</a>が空の場合に<strong>REST経由で事前に取得した構造情報へFallbackする</strong>はずでした。
       このFallback処理が機能していればcold start時でもRESTの構造情報からBoxが表示されるはずでした。</p>
 
-      <h2 id="broken-fallback">機能しない安全機構: 自己代入によるno-op<a class="anchor" href="#broken-fallback" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="broken-fallback">自己代入で機能しないREST Fallback<a class="anchor" href="#broken-fallback" aria-label="このSectionへのLink">#</a></h2>
       <p>そのFallbackを担当するCode行は何年も前から機能していませんでした。</p>
 <pre data-lang="js"><code>// 安全機構: SSEが空の場合はRESTの構造情報へフォールバックする。しかし実際は:
 data[0].items = arrayData(socketData)[0]?.items || [];
@@ -117,12 +117,12 @@ data[0].items = arrayData(socketData)[0]?.items || [];
       <p>RESTの構造情報を参照する代わりに<strong>socketData自身から同じ空のSSEの値を読み直して</strong>代入していました。
       Fallback処理は一度も実行されませんでした。cold start時の空のListはそのまま画面に残りました。このCode行は長い間存在していましたが通常（warm）はSSEにDataが入っているのでこの行は画面に影響しませんでした。このため問題の発見が遅れたと推定します。</p>
 
-      <h2 id="fix">修正: 単一のData Sourceから値を導出<a class="anchor" href="#fix" aria-label="このSectionへのLink">#</a></h2>
-      <h3 id="narrow-fix-for-cold-start">Cold Start だけの狭い修正</h3>
+      <h2 id="fix">修正: 描画用Data Sourceの統合<a class="anchor" href="#fix" aria-label="このSectionへのLink">#</a></h2>
+      <h3 id="narrow-fix-for-cold-start">Cold Start時のREST Fallback</h3>
 
       <p>まず修正範囲を限定しました。機能していないno-opを削除し<strong>instance側のDataが少なくとも1回正常に受理されたかどうか</strong>を基準にFallbackの要否を判断しました。
       RESTの構造情報へのFallbackはcold start時にのみ実行しました。InstanceのDataが利用可能になった後の空のListは実際の状態として扱いました。これにより存在しないProjectが再び表示されることを防ぎました。</p>
-      <h3 id="one-computed-value-for-all-elements">全要素が使う1つの計算値</h3>
+      <h3 id="one-computed-value-for-all-elements">画面Componentで共有する派生Data</h3>
 
       <p>その後で限定的な修正を<strong>単一のData Source</strong>を用いる実装に置き換えました。Box、Server状態Widget、Projectごとの件数は
       すべて単一の計算結果から導出するようにしました。分散していた状態管理と複数の参照を削除したことでCodeが45行減りました。</p>
@@ -140,7 +140,7 @@ const visibleInstances = arrayData(sse ?? rest);   // nullのときだけRESTの
           <figcaption>修正前後のData Source</figcaption>
       </figure>
 
-      <h2 id="verification">検証: 決定論的な再現<a class="anchor" href="#verification" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="verification">検証: Cold Start状態の決定的再現<a class="anchor" href="#verification" aria-label="このSectionへのLink">#</a></h2>
       <p>Frontendの受理処理と描画処理のLogicを変更せずに抽出しました。これにcold状態のPayloadを順に与えて問題を再現しました。
       同じ入力で修正前と修正後のLogicを実行してBoxの数を計測しました。</p>
       <table><caption class="sr-only">Scenario別の修正前後のBox数</caption>
@@ -156,7 +156,7 @@ const visibleInstances = arrayData(sse ?? rest);   // nullのときだけRESTの
       <p>最後の行が重要です。<strong>実際にProjectが0個の場合</strong>はFallbackによって存在しないProjectを再表示してはいけません。
       修正後もこの場合は0個のままでした。cold start時の空のListを補完しながら確定した0は維持できました。</p>
 
-      <h2 id="backend-solution">本来の解決策はBackendにある<a class="anchor" href="#backend-solution" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="backend-solution">Backend構造改善の必要性<a class="anchor" href="#backend-solution" aria-label="このSectionへのLink">#</a></h2>
       <p>Frontendが<strong>RESTの構造情報とSSEの実測値を組み合わせて</strong>画面を描画するArchitectureそのものがこのような部分的なData状態に弱くなります。
       本来の解決策は<strong>cold start時にもBackendが「no-data/degraded」状態でProjectとVMの構造情報を送出する</strong>ことです。Frontendは単一のData Sourceだけを参照するようにします。</p>
       <p><strong>これはまだ実装していません。</strong>この記事の修正で症状は解消され整合性が回復しました。Backendからの送出は今後の課題です。またcold状態が非常に長く続く場合はFrontendがMount時に1回取得したRESTのSnapshot以降に作成または削除されたProjectを追跡できません。Backendがcold状態でも最新の構造情報を送出すればFrontendはProjectの変更を追跡できます。</p>

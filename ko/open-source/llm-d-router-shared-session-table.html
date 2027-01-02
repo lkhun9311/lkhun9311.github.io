@@ -81,23 +81,23 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="문제: 새 Revision 때문에 이동하는 진행 중 Session">문제: 새 Revision 때문에 이동하는 진행 중 Session</a></li>
-            <li><a href="#design" title="설계: Shard 64개로 발행하는 공유 Table">설계: Shard 64개로 발행하는 공유 Table</a>
+            <li><a href="#problem" title="문제: Rollout 중 Session의 Revision 변경">문제: Rollout 중 Session의 Revision 변경</a></li>
+            <li><a href="#design" title="설계: Shard 64개 기반 공유 Table">설계: Shard 64개 기반 공유 Table</a>
               <ul>
                 <li><a href="#local-table-and-shard-ids" title="Replica별 Table과 Shard ID">Table과 Shard ID</a></li>
-                <li><a href="#entry-fields-and-merge-order" title="항목의 Field와 Merge 순서">항목과 Merge 순서</a></li>
+                <li><a href="#entry-fields-and-merge-order" title="Table 항목 구조와 Merge 순서">Table 항목 구조와 Merge 순서</a></li>
                 <li><a href="#two-replicas-and-two-sessions" title="Replica 2개와 Session 2개의 예">Replica 2개의 예</a></li>
               </ul></li>
-            <li><a href="#coordination" title="조율: redis-syncer의 GetOrSet과 p2p-syncer의 Merge만 쓰는 방식">조율: redis-syncer의 GetOrSet과 p2p-syncer의 Merge만 쓰는 방식</a></li>
-            <li><a href="#bounds" title="한도: Idle TTL, 전파 여유, MaxSessions">한도: Idle TTL, 전파 여유, MaxSessions</a></li>
-            <li><a href="#review" title="Review: 대역폭, 받아들인 항목, 시계, Test 크기">Review: 대역폭, 받아들인 항목, 시계, Test 크기</a>
+            <li><a href="#coordination" title="Session 배정 방식: redis-syncer와 p2p-syncer">Session 배정 방식: redis-syncer와 p2p-syncer</a></li>
+            <li><a href="#bounds" title="Session 만료 조건과 저장 한도">Session 만료 조건과 저장 한도</a></li>
+            <li><a href="#review" title="Review: 동기화 비용과 구현 개선">Review: 동기화 비용과 구현 개선</a>
               <ul>
                 <li><a href="#benchmark-of-bytes-per-peer" title="Peer당 전송량 Benchmark">Peer당 전송량</a></li>
-                <li><a href="#sync-costs-and-recording-time" title="동기화 비용과 기록 시점">동기화 비용과 기록 시점</a></li>
+                <li><a href="#sync-costs-and-recording-time" title="동기화 비용과 Shard 갱신 주기">동기화 비용과 Shard 갱신 주기</a></li>
                 <li><a href="#comment-api-and-test-changes" title="주석, API, Test 변경">주석, API, Test 변경</a></li>
               </ul></li>
             <li><a href="#verification" title="검증: Race Test, Lint, Test 경우">검증: Race Test, Lint, Test 경우</a></li>
-            <li><a href="#not-claimed" title="주장하지 않는 것: Routing, Rollout 결과, Wire 비용">주장하지 않는 것: Routing, Rollout 결과, Wire 비용</a></li>
+            <li><a href="#not-claimed" title="검증 한계: Routing 및 Rollout과 실제 전송 비용">검증 한계: Routing 및 Rollout과 실제 전송 비용</a></li>
             <li><a href="#wrapping-up" title="마무리">마무리</a></li>
           </ul>
         </nav>
@@ -122,7 +122,7 @@
         Table을 Screener에 연결하는 것은 후속 PR #5633이고 이 글을 쓸 때 아직 열려 있었습니다.
         이 글은 #5496에서 병합된 것만 다룹니다.</p>
 
-        <h2 id="problem">문제: 새 Revision 때문에 이동하는 진행 중 Session<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="problem">문제: Rollout 중 Session의 Revision 변경<a class="anchor" href="#problem" aria-label="이 절로 가는 Link">#</a></h2>
 
         <p>Issue #5214가 이 경우를 설명합니다.
         Key로 고르는 방식은 상태 없는 Weighted <a href="../notes/hash-checksum.html">Rendezvous Hashing</a>입니다.
@@ -136,7 +136,7 @@
         그 배정이 없는 Replica는 현재 비율로 다시 골라야 합니다.
         그래서 저장된 배정을 Replica 사이에 공유해야 합니다.</p>
 
-        <h2 id="design">설계: Shard 64개로 발행하는 공유 Table<a class="anchor" href="#design" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="design">설계: Shard 64개 기반 공유 Table<a class="anchor" href="#design" aria-label="이 절로 가는 Link">#</a></h2>
 
         <h3 id="local-table-and-shard-ids">Replica별 Table과 Shard ID</h3>
 
@@ -144,7 +144,7 @@
         각 사본은 기존 <code>CrossReplicaSyncer</code>를 통해 고정된 Shard ID 64개로 발행됩니다.
         Key는 Shard <code>key % 64</code>로 갑니다.</p>
 
-        <h3 id="entry-fields-and-merge-order">항목의 Field와 Merge 순서</h3>
+        <h3 id="entry-fields-and-merge-order">Table 항목 구조와 Merge 순서</h3>
 
         <ul>
           <li>Session Key마다 항목 하나
@@ -225,7 +225,7 @@
         규칙과 한도는 병합된 <code>table.go</code>를 따릅니다.
         분홍과 보라는 두 Revision R1과 R2를 나타냅니다.</p>
 
-        <h2 id="coordination">조율: redis-syncer의 GetOrSet과 p2p-syncer의 Merge만 쓰는 방식<a class="anchor" href="#coordination" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="coordination">Session 배정 방식: redis-syncer와 p2p-syncer<a class="anchor" href="#coordination" aria-label="이 절로 가는 Link">#</a></h2>
 
         <p>Merge는 Replica가 같은 항목을 가진 뒤에 의견을 맞춥니다.
         그 전에 두 Replica가 같은 새 Session에 다르게 고르는 것은 막지 못합니다.
@@ -247,7 +247,7 @@
         Commit 8908f3ea7은 대체도 <code>GetOrSet</code>을 거치게 했습니다.
         Commit 9cc74d48d는 실패한 호출을 처리했습니다.</p>
 
-        <h2 id="bounds">한도: Idle TTL, 전파 여유, MaxSessions<a class="anchor" href="#bounds" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="bounds">Session 만료 조건과 저장 한도<a class="anchor" href="#bounds" aria-label="이 절로 가는 Link">#</a></h2>
 
         <ul>
           <li>Idle 만료
@@ -260,7 +260,7 @@
             <ul><li><code>AssignedAt</code>과 <code>UsedAt</code>은 서로 다른 Replica의 Wall-clock 시각</li><li>Package 주석에 Table이 시계 동기화를 전제한다고 적음</li><li>앞서가는 시계는 Peer가 아직 쓰는 배정을 대체할 수 있음</li><li>미래 시각이 찍힌 사용은 항목을 <code>IdleTTL</code>보다 오래 남김</li></ul></li>
         </ul>
 
-        <h2 id="review">Review: 대역폭, 받아들인 항목, 시계, Test 크기<a class="anchor" href="#review" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="review">Review: 동기화 비용과 구현 개선<a class="anchor" href="#review" aria-label="이 절로 가는 Link">#</a></h2>
 
         <h3 id="benchmark-of-bytes-per-peer">Peer당 전송량 Benchmark</h3>
 
@@ -285,7 +285,7 @@
         Refresh가 요청하는 State TTL도 함께 바뀝니다.
         그래서 전체 Refresh가 만든 Byte만 따로 떼어 보여 주지는 않습니다.</p>
 
-        <h3 id="sync-costs-and-recording-time">동기화 비용과 기록 시점</h3>
+        <h3 id="sync-costs-and-recording-time">동기화 비용과 Shard 갱신 주기</h3>
 
         <ul>
           <li>대역폭
@@ -321,7 +321,7 @@
             <ul><li><code>GetOrSet</code>으로 공유되는 첫 배정</li><li>같은 배정을 대체하는 두 Replica의 일치</li><li>다시 고른 배정이 대체한 배정의 늦은 사본보다 우선</li><li>Local 선택이 아직 유효한 상태에서 실패한 <code>GetOrSet</code></li><li>응답을 잃은 상황을 흉내 낸 뒤 일치하는 두 Replica</li><li>한 Key에 대한 동시 요청 8개가 Table 하나에서 일치</li><li>느린 <code>GetOrSet</code>이 같은 Shard의 다른 Session을 막지 않음</li><li>Table이 정확히 <code>MaxSessions</code>개를 갖고 꽉 찬 Shard는 새 Session을 거부</li><li>Refresh 사이에 바뀐 Shard를 보내고 보내지 못한 Shard는 다시 보냄</li></ul></li>
         </ul>
 
-        <h2 id="not-claimed">주장하지 않는 것: Routing, Rollout 결과, Wire 비용<a class="anchor" href="#not-claimed" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="not-claimed">검증 한계: Routing 및 Rollout과 실제 전송 비용<a class="anchor" href="#not-claimed" aria-label="이 절로 가는 Link">#</a></h2>
 
         <ul>
           <li>Routing 변경 없음

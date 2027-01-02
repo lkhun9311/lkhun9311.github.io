@@ -47,14 +47,14 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-history-outlives-schedule"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#initial-design" title="I initially considered deleting both to be consistent">I initially considered deleting both to be consistent</a></li>
-            <li><a href="#deletion-paths" title="There were three deletion paths">There were three deletion paths</a></li>
-            <li><a href="#execution-snapshot" title="I stored the configuration at execution time instead of the current state">I stored the configuration at execution time instead of the current state</a>
+            <li><a href="#initial-design" title="Initial FK cascade deletion design">Initial FK cascade deletion design</a></li>
+            <li><a href="#deletion-paths" title="Three deletion paths for run history">Three deletion paths for run history</a></li>
+            <li><a href="#execution-snapshot" title="Preserving configuration at execution time">Preserving configuration at execution time</a>
               <ul>
                 <li><a href="#configuration-copied-at-the-start" title="Configuration copied at the start">Copied configuration</a></li>
-                <li><a href="#run-record-without-a-second-read" title="Run record without a second read">Self-contained record</a></li>
+                <li><a href="#run-record-without-a-second-read" title="History persistence without rereading Scheduler">History persistence without rereading Scheduler</a></li>
               </ul></li>
-            <li><a href="#authorization" title="Ownership must be checked even without the parent">Ownership must be checked even without the parent</a></li>
+            <li><a href="#authorization" title="Ownership validation after schedule deletion">Ownership validation after schedule deletion</a></li>
             <li><a href="#trade-offs" title="Maintenance costs of JSON denormalization">Maintenance costs of JSON denormalization</a></li>
             <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul></nav>
@@ -88,7 +88,7 @@
 
         <p>As Figure 1 shows deleting a configuration does not change the fact that an execution has already taken place with it.</p>
 
-      <h2 id="initial-design">I initially considered deleting both to be consistent<a class="anchor" href="#initial-design" aria-label="Link to this section">#</a></h2>
+      <h2 id="initial-design">Initial FK cascade deletion design<a class="anchor" href="#initial-design" aria-label="Link to this section">#</a></h2>
       <p>The initial table referenced the Scheduler through <code>schedule_id</code> and used
       <code>ON DELETE CASCADE</code>. The service also called <code>deleteByScheduleId</code> before deletion.
       When storing history the service read the Scheduler again to populate the project and skipped
@@ -99,7 +99,7 @@
       execution had completed. Even if the record was inserted first, the subsequent cascade deleted it.
       Whether an audit record existed depended on which operation acquired the Lock first.</p>
 
-      <h2 id="deletion-paths">There were three deletion paths<a class="anchor" href="#deletion-paths" aria-label="Link to this section">#</a></h2>
+      <h2 id="deletion-paths">Three deletion paths for run history<a class="anchor" href="#deletion-paths" aria-label="Link to this section">#</a></h2>
       <p>Removing the FK seemed sufficient. However the actual code contained three deletion paths:
       the DDL cascade, a direct Repository call from the Scheduler service, and a bulk delete in a separate
       History Service. If any of these remained, the history could still be deleted depending on the
@@ -116,7 +116,7 @@
 
         <p>Figure 2 shows that the data retention policy is set by every deletion path together and cannot be read from one FK option.</p>
 
-      <h2 id="execution-snapshot">I stored the configuration at execution time instead of the current state<a class="anchor" href="#execution-snapshot" aria-label="Link to this section">#</a></h2>
+      <h2 id="execution-snapshot">Preserving configuration at execution time<a class="anchor" href="#execution-snapshot" aria-label="Link to this section">#</a></h2>
       <p>Deleting the parent also removes the information about <em>which configuration was used for execution</em>
       from past records. The Scheduler name, target, interval, and retention count were all stored in the current row.
       Removing only the FK would therefore leave history records containing IDs that could not be interpreted.</p>
@@ -147,14 +147,14 @@ scheduleService.recordRun(run.toBuilder()
     .scheduleSnapshot(capturedScheduleSnapshot)
     .build());</code></pre>
 
-      <h3 id="run-record-without-a-second-read">Run record without a second read</h3>
+      <h3 id="run-record-without-a-second-read">History persistence without rereading Scheduler</h3>
 
       <p>Even after capturing the Snapshot the deletion race would return if the persistence service read
       the Scheduler again. Therefore <code>SnapshotScheduleRunRecord</code> passes both the project and the
       configuration Snapshot. The persistence service appends the received execution record without
       checking whether the current Scheduler still exists.</p>
 
-      <h2 id="authorization">Ownership must be checked even without the parent<a class="anchor" href="#authorization" aria-label="Link to this section">#</a></h2>
+      <h2 id="authorization">Ownership validation after schedule deletion<a class="anchor" href="#authorization" aria-label="Link to this section">#</a></h2>
       <p>Allowing history retrieval after deletion introduced a new problem. Previously the
       <code>project_id</code> of the Scheduler row prevented access from other projects. When the parent
       no longer exists it is easy to restrict access to administrators only or skip the ownership check entirely.</p>

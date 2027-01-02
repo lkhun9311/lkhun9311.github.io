@@ -81,23 +81,23 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="問題: 新しいRevisionによって移動する進行中のSession">問題: 新しいRevisionによって移動する進行中のSession</a></li>
-            <li><a href="#design" title="設計: 64個のShardで発行する共有Table">設計: 64個のShardで発行する共有Table</a>
+            <li><a href="#problem" title="問題: Rollout 中の Session の Revision 変更">問題: Rollout 中の Session の Revision 変更</a></li>
+            <li><a href="#design" title="設計: 64個の Shard による共有 Table">設計: 64個の Shard による共有 Table</a>
               <ul>
                 <li><a href="#local-table-and-shard-ids" title="ReplicaごとのTableとShard ID">TableとShard ID</a></li>
-                <li><a href="#entry-fields-and-merge-order" title="項目のFieldとMergeの順序">項目とMerge順序</a></li>
+                <li><a href="#entry-fields-and-merge-order" title="Table の項目構造と Merge 順序">Table の項目構造と Merge 順序</a></li>
                 <li><a href="#two-replicas-and-two-sessions" title="2つのReplicaと2つのSessionの例">2つのReplicaの例</a></li>
               </ul></li>
-            <li><a href="#coordination" title="調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式</a></li>
-            <li><a href="#bounds" title="上限: Idle TTL、伝播の余裕、MaxSessions">上限: Idle TTL、伝播の余裕、MaxSessions</a></li>
-            <li><a href="#review" title="Review: 帯域、取り込んだ項目、時計、Testの量">Review: 帯域、取り込んだ項目、時計、Testの量</a>
+            <li><a href="#coordination" title="Session 割り当て方式: redis-syncer と p2p-syncer">Session 割り当て方式: redis-syncer と p2p-syncer</a></li>
+            <li><a href="#bounds" title="Session の有効期限と保存上限">Session の有効期限と保存上限</a></li>
+            <li><a href="#review" title="Review: 同期 Cost と実装の改善">Review: 同期 Cost と実装の改善</a>
               <ul>
                 <li><a href="#benchmark-of-bytes-per-peer" title="Peerごとの送信量のBenchmark">Peerごとの送信量</a></li>
-                <li><a href="#sync-costs-and-recording-time" title="同期のCostと記録の時点">同期のCostと記録の時点</a></li>
+                <li><a href="#sync-costs-and-recording-time" title="同期 Cost と Shard の更新間隔">同期 Cost と Shard の更新間隔</a></li>
                 <li><a href="#comment-api-and-test-changes" title="Comment、API、Testの変更">Comment、API、Testの変更</a></li>
               </ul></li>
             <li><a href="#verification" title="検証: Race Test、Lint、TestのCase">検証: Race Test、Lint、TestのCase</a></li>
-            <li><a href="#not-claimed" title="主張しないこと: Routing、Rolloutの結果、WireのCost">主張しないこと: Routing、Rolloutの結果、WireのCost</a></li>
+            <li><a href="#not-claimed" title="検証の限界: Routing と Rollout および実際の通信 Cost">検証の限界: Routing と Rollout および実際の通信 Cost</a></li>
             <li><a href="#wrapping-up" title="まとめ">まとめ</a></li>
           </ul>
         </nav>
@@ -123,7 +123,7 @@
         この記事の執筆時点ではまだOpenでした。
         この記事は#5496でMergeされた内容だけを扱います。</p>
 
-        <h2 id="problem">問題: 新しいRevisionによって移動する進行中のSession<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+        <h2 id="problem">問題: Rollout 中の Session の Revision 変更<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
         <p>Issue #5214がこのCaseを説明しています。
         Keyによる選択は状態を持たないWeighted <a href="../notes/hash-checksum.html">Rendezvous Hashing</a>です。
@@ -137,7 +137,7 @@
         その割り当てを持たないReplicaは現在の比率で選び直すしかありません。
         そのため保存された割り当てをReplica間で共有する必要があります。</p>
 
-        <h2 id="design">設計: 64個のShardで発行する共有Table<a class="anchor" href="#design" aria-label="この節へのLink">#</a></h2>
+        <h2 id="design">設計: 64個の Shard による共有 Table<a class="anchor" href="#design" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="local-table-and-shard-ids">ReplicaごとのTableとShard ID</h3>
 
@@ -145,7 +145,7 @@
         各Copyは既存の<code>CrossReplicaSyncer</code>を通じて固定のShard ID 64個で発行されます。
         KeyはShard <code>key % 64</code>に入ります。</p>
 
-        <h3 id="entry-fields-and-merge-order">項目のFieldとMergeの順序</h3>
+        <h3 id="entry-fields-and-merge-order">Table の項目構造と Merge 順序</h3>
 
         <ul>
           <li>Session Keyごとに1項目
@@ -226,7 +226,7 @@
         規則と上限はMergeされた<code>table.go</code>に従います。
         ピンクと紫は2つのRevision R1とR2を表します。</p>
 
-        <h2 id="coordination">調整: redis-syncerのGetOrSetとp2p-syncerのMergeだけの方式<a class="anchor" href="#coordination" aria-label="この節へのLink">#</a></h2>
+        <h2 id="coordination">Session 割り当て方式: redis-syncer と p2p-syncer<a class="anchor" href="#coordination" aria-label="この節へのLink">#</a></h2>
 
         <p>MergeはReplicaが同じ項目を持った後に結果をそろえます。
         その前に2つのReplicaが同じ新しいSessionについて別々に選ぶことは防げません。
@@ -248,7 +248,7 @@
         Commit 8908f3ea7は置き換えも<code>GetOrSet</code>を通るようにしました。
         Commit 9cc74d48dは失敗した呼び出しを扱いました。</p>
 
-        <h2 id="bounds">上限: Idle TTL、伝播の余裕、MaxSessions<a class="anchor" href="#bounds" aria-label="この節へのLink">#</a></h2>
+        <h2 id="bounds">Session の有効期限と保存上限<a class="anchor" href="#bounds" aria-label="この節へのLink">#</a></h2>
 
         <ul>
           <li>Idleの期限切れ
@@ -261,7 +261,7 @@
             <ul><li><code>AssignedAt</code>と<code>UsedAt</code>は異なるReplicaのWall-clock時刻</li><li>PackageのCommentにTableが時計の同期を前提とすると記載</li><li>進んだ時計はPeerがまだ使っている割り当てを置き換えうる</li><li>未来の時刻が付いた使用は項目を<code>IdleTTL</code>より長く残す</li></ul></li>
         </ul>
 
-        <h2 id="review">Review: 帯域、取り込んだ項目、時計、Testの量<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
+        <h2 id="review">Review: 同期 Cost と実装の改善<a class="anchor" href="#review" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="benchmark-of-bytes-per-peer">Peerごとの送信量のBenchmark</h3>
 
@@ -286,7 +286,7 @@
         Refreshによって要求するState TTLも変わります。
         そのため全体RefreshによるByteだけを切り分けてはいません。</p>
 
-        <h3 id="sync-costs-and-recording-time">同期のCostと記録の時点</h3>
+        <h3 id="sync-costs-and-recording-time">同期 Cost と Shard の更新間隔</h3>
 
         <ul>
           <li>帯域
@@ -322,7 +322,7 @@
             <ul><li><code>GetOrSet</code>で共有される最初の割り当て</li><li>同じ割り当てを置き換える2つのReplicaの一致</li><li>選び直しが置き換えた割り当ての遅いCopyより優先</li><li>Localの選択がまだ有効な状態で失敗した<code>GetOrSet</code></li><li>応答の喪失を模擬した後に一致する2つのReplica</li><li>1つのKeyへの8つの同時Requestが1つのTableで一致</li><li>遅い<code>GetOrSet</code>が同じShardの別のSessionを止めない</li><li>Tableがちょうど<code>MaxSessions</code>個を持ち満杯のShardは新しいSessionを拒否</li><li>Refreshの間に変わったShardを送り送れなかったShardは再送</li></ul></li>
         </ul>
 
-        <h2 id="not-claimed">主張しないこと: Routing、Rolloutの結果、WireのCost<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
+        <h2 id="not-claimed">検証の限界: Routing と Rollout および実際の通信 Cost<a class="anchor" href="#not-claimed" aria-label="この節へのLink">#</a></h2>
 
         <ul>
           <li>Routingの変更なし

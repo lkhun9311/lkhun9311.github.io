@@ -82,20 +82,20 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#problem" title="問題: stdout を読む側がないときに応答を止めた EPP">問題: stdout を読む側がないときに応答を止めた EPP</a></li>
-            <li><a href="#cause" title="原因: 満杯のPipeへの同期Log書き込み">原因: 満杯のPipeへの同期Log書き込み</a>
+            <li><a href="#cause" title="原因: 満杯のPipeへのBlocking Log書き込み">原因: 満杯のPipeへのBlocking Log書き込み</a>
               <ul>
                 <li><a href="#log-calls-waiting-on-one-lock" title="1つの書き込みLockを待つLog呼び出し">書き込みLockの待機</a></li>
                 <li><a href="#reproduction-on-kind-and-one-process" title="kindと単一Processでの再現">2つの環境での再現</a></li>
                 <li><a href="#log-path-before-and-after" title="変更前後のLog書き込み経路">変更前後のLog経路</a></li>
               </ul></li>
-            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer">採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer</a></li>
-            <li><a href="#why-this-change" title="変更の理由: 上限付きのNon-blocking方式の stdout Writer">変更の理由: 上限付きのNon-blocking方式の stdout Writer</a>
+            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: WatchdogとLog位置変更およびzap Buffer">採用しなかった代替案: WatchdogとLog位置変更およびzap Buffer</a></li>
+            <li><a href="#why-this-change" title="修正: Queue上限付きNon-blocking stdout Writer">修正: Queue上限付きNon-blocking stdout Writer</a>
               <ul>
-                <li><a href="#queue-limit-and-drop-count" title="Queueの上限と破棄数の集計">Queue上限と破棄数</a></li>
+                <li><a href="#queue-limit-and-drop-count" title="Queue上限と破棄Logの集計">Queue上限と破棄Logの集計</a></li>
                 <li><a href="#flush-before-exit" title="終了前のFlush">終了前のFlush</a></li>
-                <li><a href="#reason-and-cost" title="選択の理由と代償">選択の理由と代償</a></li>
+                <li><a href="#reason-and-cost" title="Non-blocking Writerの利点とLog欠落Risk">Non-blocking Writerの利点とLog欠落Risk</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="検証: 変更の前後での kind 上の containerd の停止">検証: 変更の前後での kind 上の containerd の停止</a>
+            <li><a href="#verification-and-its-conditions" title="検証: 修正前後のkindでのcontainerd停止Test">検証: 修正前後のkindでのcontainerd停止Test</a>
               <ul>
                 <li><a href="#timeouts-and-dropped-records" title="TimeoutしたRequestと破棄されたLog">Timeoutと破棄Log</a></li>
                 <li><a href="#added-tests-and-mutation-checks" title="追加したTestとMutation確認">TestとMutation</a></li>
@@ -140,7 +140,7 @@
         最も処理負荷の高いPrimaryでは約2,500件のClient<a href="../notes/timeout.html">Timeout</a>が発生しました。
         同じNode上でIdle状態にあったPrimaryは正常にDrainを完了しました。</p>
 
-        <h2 id="cause">原因: 満杯のPipeへの同期Log書き込み<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
+        <h2 id="cause">原因: 満杯のPipeへのBlocking Log書き込み<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="log-calls-waiting-on-one-lock">1つの書き込みLockを待つLog呼び出し</h3>
 
@@ -183,7 +183,7 @@
         <p>図1は2つの設計を比較した図です。
         図中の Timeout の件数はkindでの60秒停止で計測した値で下段の上限値はMergeされた変更で設定した値です。</p>
 
-        <h2 id="alternatives-i-did-not-take">採用しなかった代替案: Healthの判定、Log位置の移動、zap のBuffer<a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">採用しなかった代替案: WatchdogとLog位置変更およびzap Buffer<a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
 
         <p>PRを作成する前にIssueで3つの選択肢を提示しました。</p>
 
@@ -196,9 +196,9 @@
             <ul><li>Bufferが満杯になると<code>Write</code>はmutexを保持したままFlushを実行</li><li>そのためBlockを解消できない</li></ul></li>
         </ul>
 
-        <h2 id="why-this-change">変更の理由: 上限付きのNon-blocking方式の stdout Writer<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
+        <h2 id="why-this-change">修正: Queue上限付きNon-blocking stdout Writer<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="queue-limit-and-drop-count">Queueの上限と破棄数の集計</h3>
+        <h3 id="queue-limit-and-drop-count">Queue上限と破棄Logの集計</h3>
 
         <p>今回の変更では<code>logging.NonBlockingStdout</code>を<code>zap.Opts</code>として追加しました。
         8192件のRecordと4 MiBを上限とするQueueからstdoutにRecordを書き込みます。
@@ -219,14 +219,14 @@
         stdoutのPipeからDataが読み取られない場合は最大2 s待機します。
         zapはpanicまたはfatalによる終了前に<code>Sync</code>を呼び出すため<code>Sync</code>も同じように動作します。</p>
 
-        <h3 id="reason-and-cost">選択の理由と代償</h3>
+        <h3 id="reason-and-cost">Non-blocking Writerの利点とLog欠落Risk</h3>
 
         <p>他の選択肢ではなくこの方式を選んだ理由はRequest処理経路とDrain処理経路のBlockを同時に解消できるためです。
         9003番PortのHandlerのError Logも対象になります。
         PRに記載したCostはstdoutのBlockが続いてQueueの上限を超えるとLog Recordが失われることと最大4 MiBのRecordをQueueに保持することです。
         Reviewerのahg-gは11月24日にPRを承認し同じ日にPRがMergeされました。</p>
 
-        <h2 id="verification-and-its-conditions">検証: 変更の前後での kind 上の containerd の停止<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+        <h2 id="verification-and-its-conditions">検証: 修正前後のkindでのcontainerd停止Test<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="timeouts-and-dropped-records">TimeoutしたRequestと破棄されたLog</h3>
 

@@ -83,26 +83,26 @@
           <ul class="toc-tree">
             <li><a href="#problem" title="問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob">問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob</a>
               <ul>
-                <li><a href="#eviction-with-pending-probe" title="保留中のProbeがあるSliceの退避">保留中のProbeのケース</a></li>
-                <li><a href="#eviction-after-scale-down" title="Idle時の縮小後の退避">Idle縮小後のケース</a></li>
+                <li><a href="#eviction-with-pending-probe" title="待機中のProbeがあるSliceのEviction">待機中のProbeがあるSliceのEviction</a></li>
+                <li><a href="#eviction-after-scale-down" title="Idle時のScale Down後のEviction">Idle時のScale Down後のEviction</a></li>
               </ul></li>
-            <li><a href="#cause" title="原因: Reconcilerに渡された保留中のProbe">原因: Reconcilerに渡された保留中のProbe</a></li>
+            <li><a href="#cause" title="原因: 待機中のProbeに基づくReconcile">原因: 待機中のProbeに基づくReconcile</a></li>
             <li><a href="#what-changed" title="変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動">変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動</a>
               <ul>
-                <li><a href="#mapping-to-admitted-slice" title="Admission済みのSliceへの対応付け">Sliceへの対応付け</a></li>
-                <li><a href="#mapping-conditions" title="対応付けの4つの条件">対応付けの4つの条件</a></li>
-                <li><a href="#start-after-mapping" title="対応付け後の処理経路">対応付け後の処理経路</a></li>
+                <li><a href="#mapping-to-admitted-slice" title="ProbeからAdmission済みSliceへのMapping">ProbeからAdmission済みSliceへのMapping</a></li>
+                <li><a href="#mapping-conditions" title="Slice Mappingの4条件">Slice Mappingの4条件</a></li>
+                <li><a href="#start-after-mapping" title="Slice Mapping後のJob起動">Slice Mapping後のJob起動</a></li>
               </ul></li>
-            <li><a href="#how-the-review-shaped-it" title="Review: v0.21 向けのこの PR を含む3つの PR への分割">Review: v0.21 向けのこの PR を含む3つの PR への分割</a>
+            <li><a href="#how-the-review-shaped-it" title="Review: v0.21対応を含む3件のPRへの分割">Review: v0.21対応を含む3件のPRへの分割</a>
               <ul>
-                <li><a href="#first-revision-split" title="最初のPRの内容の分割">最初のPRの内容の分割</a></li>
+                <li><a href="#first-revision-split" title="Scheduler修正の分離">Scheduler修正の分離</a></li>
                 <li><a href="#requested-test-changes" title="Reviewで求められたTestの変更">求められたTestの変更</a></li>
                 <li><a href="#repro-run-and-merge" title="再現の実行とMerge">再現の実行とMerge</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="検証: Job と SparkApplication の spec">検証: Job と SparkApplication の spec</a></li>
-            <li><a href="#what-this-does-not-claim" title="主張しないこと: #19046 の非Active化の部分と RayJob のTest">主張しないこと: #19046 の非Active化の部分と RayJob のTest</a>
+            <li><a href="#verification-and-its-conditions" title="検証: JobとSparkApplicationのIntegration Spec">検証: JobとSparkApplicationのIntegration Spec</a></li>
+            <li><a href="#what-this-does-not-claim" title="検証範囲外: #19046の非Active化問題とRayJob Test">検証範囲外: #19046の非Active化問題とRayJob Test</a>
               <ul>
-                <li><a href="#cases-this-pr-leaves-open" title="この PR で残るケース">この PR で残るケース</a></li>
+                <li><a href="#cases-this-pr-leaves-open" title="非Active化されたSliceのJob再起動問題">非Active化されたSliceのJob再起動問題</a></li>
                 <li><a href="#follow-up-status" title="後続作業の状況">後続作業の状況</a></li>
                 <li><a href="#scope-of-the-evidence" title="根拠の範囲">根拠の範囲</a></li>
               </ul></li>
@@ -128,13 +128,13 @@
 
         <h2 id="problem">問題: Admission済みのSliceがQuotaを保持したまま一時停止したJob <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
-                <h3 id="eviction-with-pending-probe">保留中のProbeがあるSliceの退避</h3>
+                <h3 id="eviction-with-pending-probe">待機中のProbeがあるSliceのEviction</h3>
 
                 <p>Issue <a href="https://github.com/kubernetes-sigs/kueue/issues/19046">#19046</a> は reruno によって作成されました。
                 部分的にAdmissionされた <a href="../notes/kueue-workload-lifecycle.html">Workload Slice</a>を退避させるとJobが一時停止したまま保留中のProbeがQuotaを保持する問題が報告されています。
                 私はその Issue に対する修正の初版を作成しました。</p>
 
-                <h3 id="eviction-after-scale-down">Idle時の縮小後の退避</h3>
+                <h3 id="eviction-after-scale-down">Idle時のScale Down後のEviction</h3>
 
                 <p>11月24日に reruno は <a href="https://github.com/kubernetes-sigs/kueue/issues/19524">#19524</a> で同じ最終状態に至る別の経路を発見しました。
                 Sliceが退避される時点で保留中のProbeが存在する必要はありません。
@@ -169,7 +169,7 @@
         <p>図1は Reconcilerが保留中のProbeだけを参照する Issue #19524 の経路です。</p>
 
 
-                <h2 id="cause">原因: Reconcilerに渡された保留中のProbe <a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
+                <h2 id="cause">原因: 待機中のProbeに基づくReconcile<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
 
                 <ul>
                   <li>渡された Workload に基づいて判断するJob Reconciler
@@ -182,7 +182,7 @@
 
                 <h2 id="what-changed">変更内容: Probeが置き換えるAdmission済みのSliceでのJobの起動 <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
-                <h3 id="mapping-to-admitted-slice">Admission済みのSliceへの対応付け</h3>
+                <h3 id="mapping-to-admitted-slice">ProbeからAdmission済みSliceへのMapping</h3>
 
                 <p>最終的な差分では <code>reconciler.go</code> に26行が追加されています。
                 <a href="https://github.com/kubernetes-sigs/kueue/blob/e6f33722005a1600dfdda080ba0d25829e6ab661/pkg/controller/jobframework/reconciler.go#L818-L823"><code>reconcileSuspendedJob</code> <span class="em-hot">はまず受け取った Workload をProbeが置き換えるSliceに対応付けます</span>。</a>
@@ -205,7 +205,7 @@ if active != nil &amp;&amp; workload.Key(active) == *key &amp;&amp; workload.IsA
 // それ以外のすべての場合はWorkloadを変更せずに返します。
 return wl, nil</code></pre>
 
-                <h3 id="mapping-conditions">対応付けの4つの条件</h3>
+                <h3 id="mapping-conditions">Slice Mappingの4条件</h3>
 
                 <p>この関数は4つの条件が満たされる場合にのみAdmission済みのSliceを返します。</p>
 
@@ -216,7 +216,7 @@ return wl, nil</code></pre>
                   <li>そのSliceに削除Timestampがない</li>
                 </ul>
 
-                <h3 id="start-after-mapping">対応付け後の処理経路</h3>
+                <h3 id="start-after-mapping">Slice Mapping後のJob起動</h3>
 
                 <p>対応付けの後は <code>reconcileSuspendedJob</code> が従来どおりに動作します。
                 Admission済みの Workload によってJobが起動します。
@@ -236,9 +236,9 @@ return wl, nil</code></pre>
         この関数は一時停止中のJobの処理経路が読み取る Workload だけを変更します。</p>
 
 
-                <h2 id="how-the-review-shaped-it">Review: v0.21 向けのこの PR を含む3つの PR への分割 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
+                <h2 id="how-the-review-shaped-it">Review: v0.21対応を含む3件のPRへの分割<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
 
-                <h3 id="first-revision-split">最初のPRの内容の分割</h3>
+                <h3 id="first-revision-split">Scheduler修正の分離</h3>
 
                 <p>11月20日に #19046 の修正として PR を作成しました。
                 この PR には非Active化されたSliceのProbeをSchedulerがAdmissionしないようにする変更とそのようなProbeを削除する変更も含まれていました。
@@ -313,7 +313,7 @@ return wl, nil</code></pre>
                 この記述に変更したことで reruno は今回の PR を #19709 と #19708 より先にMergeできると述べました。
                 11月27日に mimowo が <code>/lgtm</code> と <code>/approve</code> を付与して同日に PR がMergeされました。</p>
 
-                <h2 id="verification-and-its-conditions">検証: Job と SparkApplication の spec <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+                <h2 id="verification-and-its-conditions">検証: JobとSparkApplicationのIntegration Spec<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
 
                 <div class="table-scroll">
         <p class="table-scroll-hint">横にScrollすると残りが見えます</p>
@@ -343,9 +343,9 @@ return wl, nil</code></pre>
                 reruno から <code>WithinClusterQueue: LowerPriority</code> を設定してもTest Suite全体が通過するか確認されたためその spec だけに設定しました。
                 Suite内の他の spec は元のQueueを使用しており28件すべての spec が通過します。</p>
 
-                <h2 id="what-this-does-not-claim">主張しないこと: #19046 の非Active化の部分と RayJob のTest <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
+                <h2 id="what-this-does-not-claim">検証範囲外: #19046の非Active化問題とRayJob Test<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
-                <h3 id="cases-this-pr-leaves-open">この PR で残るケース</h3>
+                <h3 id="cases-this-pr-leaves-open">非Active化されたSliceのJob再起動問題</h3>
                 <ul>
                   <li>#19046 の非Active化に関する部分は未修正
                     <ul><li>今回の PR だけでは部分的にAdmissionされたSliceが非Active化されたJobはProbe上で再起動します。</li><li><a href="https://github.com/kubernetes-sigs/kueue/pull/19708">#19708</a> と <a href="https://github.com/kubernetes-sigs/kueue/pull/19709">#19709</a> は確認時点でまだOpenでした。</li><li>Issue #19046 もまだOpenでした。</li></ul></li>

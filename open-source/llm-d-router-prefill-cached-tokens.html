@@ -81,27 +81,27 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="Problem: decode's cached-token count returned on the offloading path">Problem: decode's cached-token count returned on the offloading path</a></li>
-            <li><a href="#cause" title="Cause: prompt blocks pulled from prefill counted as cached by decode">Cause: prompt blocks pulled from prefill counted as cached by decode</a></li>
-            <li><a href="#alternatives-i-did-not-take" title="Alternatives not taken: the whole issue and engine-side reporting">Alternatives not taken: the whole issue and engine-side reporting</a>
+            <li><a href="#problem" title="Problem: incorrect cached_tokens reporting in offloading">Problem: incorrect cached_tokens reporting in offloading</a></li>
+            <li><a href="#cause" title="Cause: prefill blocks counted as cache hits">Cause: prefill blocks counted as cache hits</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="Rejected alternatives">Rejected alternatives</a>
               <ul>
-                <li><a href="#scope-of-the-issue" title="Other connectors in the issue">Other connectors</a></li>
+                <li><a href="#scope-of-the-issue" title="Fixing all connectors in the issue">Fixing all connectors in the issue</a></li>
                 <li><a href="#report-from-the-engine" title="Report from the decode engine">Decode engine report</a></li>
-                <li><a href="#rewrite-condition-and-approval" title="Rewrite condition and approval">Rewrite condition</a></li>
+                <li><a href="#rewrite-condition-and-approval" title="Response rewrite conditions by connector">Response rewrite conditions by connector</a></li>
               </ul></li>
-            <li><a href="#why-this-change" title="Why this change: the prefill count written into decode's response">Why this change: the prefill count written into decode's response</a>
+            <li><a href="#why-this-change" title="Change: reporting prefill cache hit counts">Change: reporting prefill cache hit counts</a>
               <ul>
-                <li><a href="#count-kept-from-prefill" title="Count kept from prefill">Count kept from prefill</a></li>
-                <li><a href="#rules-for-the-count" title="Rules for the reported count">Count rules</a></li>
+                <li><a href="#count-kept-from-prefill" title="Storing prefill cache hit counts">Storing prefill cache hit counts</a></li>
+                <li><a href="#rules-for-the-count" title="Rules for the reported count">Rules for the reported count</a></li>
                 <li><a href="#metrics-document-update" title="Metrics document update">Metrics document update</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="Verification: six specs against fake prefill and decode backends">Verification: six specs against fake prefill and decode backends</a>
+            <li><a href="#verification-and-its-conditions" title="Verification: six specs using fake backends">Verification: six specs using fake backends</a>
               <ul>
-                <li><a href="#specs-and-path-coverage" title="Specs and path coverage">Specs and path coverage</a></li>
-                <li><a href="#results-and-deliberate-breakages" title="Test results and deliberate breakages">Results and breakages</a></li>
+                <li><a href="#specs-and-path-coverage" title="HTTP handler test coverage">HTTP handler test coverage</a></li>
+                <li><a href="#results-and-deliberate-breakages" title="Test results and fault injection">Test results and fault injection</a></li>
                 <li><a href="#rewrite-after-conflict" title="Rewrite after a conflict with main">Rewrite after a conflict</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="Not claimed: a cache hit rate or a real model server">Not claimed: a cache hit rate or a real model server</a></li>
+            <li><a href="#what-this-does-not-claim" title="Limits: cache hit rate and real servers">Limits: cache hit rate and real servers</a></li>
             <li><a href="#wrapping-up" title="Wrapping up">Wrapping up</a></li>
           </ul>
         </nav>
@@ -120,7 +120,7 @@
         cluster. This post covers the cause, two designs I did not take, the rewrite that was merged,
         and what those tests do and do not show. The PR changes 4 files, adds 209 lines and removes 8. The new test accounts for 159 of the added lines.</p>
 
-<h2 id="problem">Problem: decode's cached-token count returned on the offloading path<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: incorrect cached_tokens reporting in offloading<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
         <p>The sidecar on the offloading path sent the prefill request, waited for it to finish, and then
         proxied the decode request. The client received decode's response as it was with the usage block included.
@@ -132,7 +132,7 @@
         uses the number to bill or to judge cache hits then sees a value that says nothing about
         the prefill pod's cache.</p>
 
-        <h2 id="cause">Cause: prompt blocks pulled from prefill counted as cached by decode<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: prefill blocks counted as cache hits<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <p>The PR description says decode counts the prompt blocks it pulled from prefill as cached.
         The count of what prefill found in its cache is reported in the prefill pod's own usage block.
@@ -148,9 +148,9 @@
         </figure>
         <p>In Figure 1 only the cached-token count is replaced and only when prefill returned usage.</p>
 
-        <h2 id="alternatives-i-did-not-take">Alternatives not taken: the whole issue and engine-side reporting<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">Rejected alternatives<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="scope-of-the-issue">Other connectors in the issue</h3>
+        <h3 id="scope-of-the-issue">Fixing all connectors in the issue</h3>
 
         <p><strong>All of the issue.</strong> The issue covers cached-token accounting for prefill/decode in
         general. On 16 November I asked on it for a narrow slice (the offloading connector) and said the
@@ -166,16 +166,16 @@
         <code>kv_transfer_params</code> in the prefill response. I did the sidecar-side rewrite that the
         other three paths already do.</p>
 
-        <h3 id="rewrite-condition-and-approval">Rewrite condition and approval</h3>
+        <h3 id="rewrite-condition-and-approval">Response rewrite conditions by connector</h3>
 
         <p>The NIXL paths rewrite only when the prefill response has both a
         usage block and <code>kv_transfer_params</code>. For offloading the coordinator requires the usage block alone. The PR follows the coordinator because offloading returns no <code>kv_transfer_params</code>.</p>
 
         <p>The public thread has no written review comment on these choices. The PR was approved as it stood.</p>
 
-        <h2 id="why-this-change">Why this change: the prefill count written into decode's response<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Change: reporting prefill cache hit counts<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="count-kept-from-prefill">Count kept from prefill</h3>
+        <h3 id="count-kept-from-prefill">Storing prefill cache hit counts</h3>
 
         <p>Two small additions to the sequential leg in <code>pkg/sidecar/proxy/connector_p2p.go</code>.
         <code>completePrefill</code> keeps the prefill pod's cached-token count when prefill succeeded.
@@ -224,9 +224,9 @@ if err := finalize(); err != nil {
         <code>offloading</code> among the connectors that return decode's usage unchanged now lists it with
         <code>nixlv2</code> for the <code>prefill</code> attribution and states the recompute limit.</p>
 
-        <h2 id="verification-and-its-conditions">Verification: six specs against fake prefill and decode backends<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: six specs using fake backends<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="specs-and-path-coverage">Specs and path coverage</h3>
+        <h3 id="specs-and-path-coverage">HTTP handler test coverage</h3>
 
         <p>The new tests are six specs in <code>connector_p2p_test.go</code>. They run the sidecar's real
         HTTP handler against fake prefill and decode backends served from the test process. The counts 7
@@ -246,7 +246,7 @@ if err := finalize(); err != nil {
           <figcaption>Path coverage of the tests</figcaption>
         </figure>
 
-        <h3 id="results-and-deliberate-breakages">Test results and deliberate breakages</h3>
+        <h3 id="results-and-deliberate-breakages">Test results and fault injection</h3>
 
         <p>The JSON, SSE and null-details cases fail on main as the PR states. <code>go test -race ./pkg/sidecar/...</code>
         passes. All <code>make presubmit</code> targets pass except <code>verify-review-playbook</code>. It fails the same way on main because
@@ -263,7 +263,7 @@ if err := finalize(); err != nil {
         <a href="https://github.com/llm-d/llm-d-router/commit/106c393beb1be465ba67b60e1152ab8d25feac61"><code>106c393</code>.</a>
         The approval has no written comment.</p>
 
-        <h2 id="what-this-does-not-claim">Not claimed: a cache hit rate or a real model server<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+        <h2 id="what-this-does-not-claim">Limits: cache hit rate and real servers<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
         <ul>
           <li><strong>No GPU and no real model server were involved.</strong> The tests check which number the sidecar

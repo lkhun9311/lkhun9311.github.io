@@ -82,20 +82,20 @@
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
             <li><a href="#problem" title="Problem: an EPP that stopped answering while nothing read its stdout">Problem: an EPP that stopped answering while nothing read its stdout</a></li>
-            <li><a href="#cause" title="Cause: blocking log writes to a full pipe">Cause: blocking log writes to a full pipe</a>
+            <li><a href="#cause" title="Cause: blocking writes to a full pipe">Cause: blocking writes to a full pipe</a>
               <ul>
                 <li><a href="#log-calls-waiting-on-one-lock" title="Log calls waiting on one write lock">Shared write lock</a></li>
                 <li><a href="#reproduction-on-kind-and-one-process" title="Reproduction on kind and in a single process">Reproduction</a></li>
                 <li><a href="#log-path-before-and-after" title="Log write path before and after">Log path before and after</a></li>
               </ul></li>
-            <li><a href="#alternatives-i-did-not-take" title="Alternatives not taken: health checks, moved logging and zap buffering">Alternatives not taken: health checks, moved logging and zap buffering</a></li>
-            <li><a href="#why-this-change" title="Why this change: a bounded non-blocking stdout writer">Why this change: a bounded non-blocking stdout writer</a>
+            <li><a href="#alternatives-i-did-not-take" title="Rejected: watchdog, relocated logging and zap buffering">Rejected: watchdog, relocated logging and zap buffering</a></li>
+            <li><a href="#why-this-change" title="Non-blocking stdout writer with bounded queue">Non-blocking stdout writer with bounded queue</a>
               <ul>
-                <li><a href="#queue-limit-and-drop-count" title="Queue limit and drop count">Queue limit and drops</a></li>
+                <li><a href="#queue-limit-and-drop-count" title="Queue limits and dropped log counts">Queue limits and dropped log counts</a></li>
                 <li><a href="#flush-before-exit" title="Flush before exit">Flush before exit</a></li>
-                <li><a href="#reason-and-cost" title="Reason for the choice and its cost">Reason and cost</a></li>
+                <li><a href="#reason-and-cost" title="Non-blocking writer benefits and log loss risk">Non-blocking writer benefits and log loss risk</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="Verification: containerd stops on kind with and without the change">Verification: containerd stops on kind with and without the change</a>
+            <li><a href="#verification-and-its-conditions" title="Verification: containerd stop tests before and after">Verification: containerd stop tests before and after</a>
               <ul>
                 <li><a href="#timeouts-and-dropped-records" title="Timed-out requests and dropped records">Timeouts and drops</a></li>
                 <li><a href="#added-tests-and-mutation-checks" title="Added tests and mutation checks">Tests and mutations</a></li>
@@ -139,7 +139,7 @@
         The busiest one had about 2,500 client <a href="../notes/timeout.html">timeouts</a>.
         The idle primaries on the same nodes drained normally.</p>
 
-        <h2 id="cause">Cause: blocking log writes to a full pipe<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+        <h2 id="cause">Cause: blocking writes to a full pipe<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
         <h3 id="log-calls-waiting-on-one-lock">Log calls waiting on one write lock</h3>
 
@@ -179,7 +179,7 @@
         <p>Figure 1 illustrates the two designs.
         Its timeout counts are from the 60 s stops on kind and the limits in the lower row are those of the merged change.</p>
 
-        <h2 id="alternatives-i-did-not-take">Alternatives not taken: health checks, moved logging and zap buffering<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">Rejected: watchdog, relocated logging and zap buffering<a class="anchor" href="#alternatives-i-did-not-take" aria-label="Link to this section">#</a></h2>
 
         <p>I posted three options in the issue before I wrote the PR.</p>
 
@@ -192,9 +192,9 @@
             <ul><li>Its <code>Write</code> flushes under its mutex when the buffer is full</li><li>So it does not remove the block</li></ul></li>
         </ul>
 
-        <h2 id="why-this-change">Why this change: a bounded non-blocking stdout writer<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
+        <h2 id="why-this-change">Non-blocking stdout writer with bounded queue<a class="anchor" href="#why-this-change" aria-label="Link to this section">#</a></h2>
 
-        <h3 id="queue-limit-and-drop-count">Queue limit and drop count</h3>
+        <h3 id="queue-limit-and-drop-count">Queue limits and dropped log counts</h3>
 
         <p>The change adds <code>logging.NonBlockingStdout</code> as a <code>zap.Opts</code>.
         It writes records to stdout from a bounded queue of 8192 records and 4 MiB.
@@ -213,14 +213,14 @@
         Flush writes the queued records and waits at most 2 s for a stdout that is not draining.
         <code>Sync</code> does the same because zap calls it before a panic or fatal exit.</p>
 
-        <h3 id="reason-and-cost">Reason for the choice and its cost</h3>
+        <h3 id="reason-and-cost">Non-blocking writer benefits and log loss risk</h3>
 
         <p>I chose this over the other options because it removes the block on the request path and on the drain path at once.
         It also covers the Error log in the 9003 handler.
         The cost I named in the PR is lost log records while stdout stays blocked past the queue limit and up to 4 MiB of queued records.
         The reviewer ahg-g approved the PR on Nov 24 and it merged the same day.</p>
 
-        <h2 id="verification-and-its-conditions">Verification: containerd stops on kind with and without the change<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
+        <h2 id="verification-and-its-conditions">Verification: containerd stop tests before and after<a class="anchor" href="#verification-and-its-conditions" aria-label="Link to this section">#</a></h2>
 
         <h3 id="timeouts-and-dropped-records">Timed-out requests and dropped records</h3>
 

@@ -81,31 +81,31 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="問題: Preemption後に別のRequestの KV を保持したPage">問題: Preemption後に別のRequestの KV を保持したPage</a>
+            <li><a href="#problem" title="問題: Preemption後の誤ったKV保存">問題: Preemption後の誤ったKV保存</a>
               <ul>
                 <li><a href="#block-reuse-before-gather" title="gather前のBlockの再利用">gather前のBlockの再利用</a></li>
                 <li><a href="#reproduction-on-a10g" title="1基のA10Gでの再現">1基のA10Gでの再現</a></li>
               </ul></li>
-            <li><a href="#cause" title="原因: PreemptionでBlockが解放された後に gather するQueue内の保存">原因: PreemptionでBlockが解放された後に gather するQueue内の保存</a></li>
-            <li><a href="#what-changed" title="変更内容: 保留中の gather を待つ handle_preemptions">変更内容: 保留中の gather を待つ handle_preemptions</a>
+            <li><a href="#cause" title="原因: Block解放後の非同期Gather">原因: Block解放後の非同期Gather</a></li>
+            <li><a href="#what-changed" title="変更: handle_preemptionsによるGather同期">変更: handle_preemptionsによるGather同期</a>
               <ul>
                 <li><a href="#gather-record-per-task" title="保存Taskごとのgather Record">gather Record</a></li>
-                <li><a href="#scope-of-the-host-wait" title="Hostでの待機の範囲">Hostでの待機の範囲</a></li>
+                <li><a href="#scope-of-the-host-wait" title="HostでのCUDA Event同期">HostでのCUDA Event同期</a></li>
                 <li><a href="#handling-of-a-failed-save" title="失敗した保存の処理">失敗した保存の処理</a></li>
               </ul></li>
-            <li><a href="#how-the-review-shaped-it" title="Review: gather だけを待つ待機">Review: gather だけを待つ待機</a>
+            <li><a href="#how-the-review-shaped-it" title="Review: Gather同期設計の改善">Review: Gather同期設計の改善</a>
               <ul>
-                <li><a href="#wait-narrowed-in-review" title="保存全体から絞った待機範囲">保存全体から絞った待機範囲</a></li>
-                <li><a href="#failed-gather-and-approval" title="失敗したgatherの処理と承認">失敗したgatherの処理と承認</a></li>
+                <li><a href="#wait-narrowed-in-review" title="Gather完了のみの待機">Gather完了のみの待機</a></li>
+                <li><a href="#failed-gather-and-approval" title="Gather中の例外処理と承認">Gather中の例外処理と承認</a></li>
                 <li><a href="#test-repair-after-merge" title="mainのMerge後のTest修正">mainのMerge後のTest修正</a></li>
               </ul></li>
             <li><a href="#verification-and-its-conditions" title="検証: A10G 1台で保存されたPageの相対誤差">検証: A10G 1台で保存されたPageの相対誤差</a>
               <ul>
                 <li><a href="#page-errors-before-and-after" title="修正前後のPageの誤差">修正前後のPageの誤差</a></li>
-                <li><a href="#cost-of-the-wait" title="待機によるCost">待機によるCost</a></li>
+                <li><a href="#cost-of-the-wait" title="Gather同期のOverhead">Gather同期のOverhead</a></li>
                 <li><a href="#final-ci-and-a100-run" title="最終CIとA100での実行">最終CIとA100での実行</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正">主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正</a>
+            <li><a href="#what-this-does-not-claim" title="検証範囲と設計上の制約">検証範囲と設計上の制約</a>
               <ul>
                 <li><a href="#test-scope" title="Testの範囲">Testの範囲</a></li>
                 <li><a href="#design-limits" title="設計上の制約">設計上の制約</a></li>
@@ -130,7 +130,7 @@
         この PR のTestでは15 Page中14 Pageで0.7346～1.2084の相対誤差が出力されました。
         修正後は全15 Pageで0.0が出力されました。</p>
 
-        <h2 id="problem">問題: Preemption後に別のRequestの KV を保持したPage <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+        <h2 id="problem">問題: Preemption後の誤ったKV保存<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="block-reuse-before-gather">gather前のBlockの再利用</h3>
 
@@ -186,7 +186,7 @@
         A10G GPU は g5.xlarge の Spot Instance に搭載されていました。</p>
 
 
-        <h2 id="cause">原因: PreemptionでBlockが解放された後に gather するQueue内の保存 <a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
+        <h2 id="cause">原因: Block解放後の非同期Gather<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
 
         <ul>
           <li>Blockを書き込んだStepの後に gather を実行する非同期保存
@@ -201,7 +201,7 @@
         通常の推論処理中にBackgroundの gather が開始される前にRequestのCopy元Blockを保護する必要があると記載されていました。
         この記述が問題を特定する手掛かりになりました。</p>
 
-        <h2 id="what-changed">変更内容: 保留中の gather を待つ handle_preemptions <a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
+        <h2 id="what-changed">変更: handle_preemptionsによるGather同期<a class="anchor" href="#what-changed" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="gather-record-per-task">保存Taskごとのgather Record</h3>
 
@@ -230,7 +230,7 @@
                 # The 3FS write and the metadata confirm are not waited for.
                 gather.cuda_event.synchronize()</code></pre>
 
-        <h3 id="scope-of-the-host-wait">Hostでの待機の範囲</h3>
+        <h3 id="scope-of-the-host-wait">HostでのCUDA Event同期</h3>
 
         <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code> <span class="em-hot">はSignalを待機してからHost上で CUDA Eventを同期します</span>。</a>
         3FS への書き込みとMetadataの確定は待機しません。
@@ -264,9 +264,9 @@
         その後にEngineは停止してまだ読み取られている可能性があるBlockを再利用しません。
         Bufferを早期に返却する処理はこの PR 以前から存在していました。</p>
 
-        <h2 id="how-the-review-shaped-it">Review: gather だけを待つ待機 <a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
+        <h2 id="how-the-review-shaped-it">Review: Gather同期設計の改善<a class="anchor" href="#how-the-review-shaped-it" aria-label="この節へのLink">#</a></h2>
 
-        <h3 id="wait-narrowed-in-review">保存全体から絞った待機範囲</h3>
+        <h3 id="wait-narrowed-in-review">Gather完了のみの待機</h3>
 
         <p>私の最初の修正版はPreemptされた各Requestの保存処理全体の完了を待機していました。
         これには3FS への書き込みとMetadataの確定も含まれていました。</p>
@@ -277,7 +277,7 @@
         当初は現在のStreamに gather Eventを待機させる予定でした。
         読み込み経路を確認したうえで前述の理由からHost上での待機を採用しました。</p>
 
-        <h3 id="failed-gather-and-approval">失敗したgatherの処理と承認</h3>
+        <h3 id="failed-gather-and-approval">Gather中の例外処理と承認</h3>
 
         <p>bzsuni は同じCodeにある2つ目の問題を指摘しました。
         Blockごとの2回目の gather の起動で例外が発生すると <code>cuda_event</code> が <code>None</code> のまま最初の gather が KV を読み取り続けている可能性がありました。
@@ -343,7 +343,7 @@
         PR にはそのことと <code>tests/AGENTS.md</code> がその方法を使用しないよう求めていることを記載しています。
         この実行順序を制御するための public Hookは見つかりませんでした。</p>
 
-        <h3 id="cost-of-the-wait">待機によるCost</h3>
+        <h3 id="cost-of-the-wait">Gather同期のOverhead</h3>
 
         <p>待機によるCostも測定しました。
         負荷条件はMock File Clientを使用した128個の GPU Block上での64 Requestで入力256 Tokenと出力256 Tokenでした。
@@ -373,7 +373,7 @@
         12月8日に kamb-code はこの HEAD を#61248の修正とともに A100 で実行しました。
         Lifecycle、Preemption、Connector、Metadata ServerのTest Suiteで全62件のTestが成功しました。</p>
 
-        <h2 id="what-this-does-not-claim">主張しないこと: 実際の3FS での実行、待機の Timeout、Mergeされた後続の修正 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
+        <h2 id="what-this-does-not-claim">検証範囲と設計上の制約<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
 
         <h3 id="test-scope">Testの範囲</h3>
         <ul>

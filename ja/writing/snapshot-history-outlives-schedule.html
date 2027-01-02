@@ -46,15 +46,15 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-history-outlives-schedule"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#initial-design" title="当初は両方を削除することが整合性のある設計だと考えていた">当初は両方を削除することが整合性のある設計だと考えていた</a></li>
-            <li><a href="#deletion-paths" title="削除経路は3つあった">削除経路は3つあった</a></li>
-            <li><a href="#execution-snapshot" title="現在の状態ではなく実行時の設定を保存した">現在の状態ではなく実行時の設定を保存した</a>
+            <li><a href="#initial-design" title="初期FKの連鎖削除設計">初期FKの連鎖削除設計</a></li>
+            <li><a href="#deletion-paths" title="実行履歴の削除経路3つ">実行履歴の削除経路3つ</a></li>
+            <li><a href="#execution-snapshot" title="実行時点の設定保存">実行時点の設定保存</a>
               <ul>
                 <li><a href="#configuration-copied-at-the-start" title="開始時にCopyした設定">開始時にCopyした設定</a></li>
-                <li><a href="#run-record-without-a-second-read" title="再読み込みしない実行記録">再読み込みしない実行記録</a></li>
+                <li><a href="#run-record-without-a-second-read" title="Schedulerの再取得が不要な履歴保存">Schedulerの再取得が不要な履歴保存</a></li>
               </ul></li>
-            <li><a href="#authorization" title="親Recordがなくても所有権を確認する必要がある">親Recordがなくても所有権を確認する必要がある</a></li>
-            <li><a href="#trade-offs" title="JSONの非正規化に伴う保守Cost">JSONの非正規化に伴う保守Cost</a></li>
+            <li><a href="#authorization" title="Schedule削除後の所有権検証">Schedule削除後の所有権検証</a></li>
+            <li><a href="#trade-offs" title="JSON非正規化の保守Cost">JSON非正規化の保守Cost</a></li>
             <li><a href="#おわりに" title="おわりに">おわりに</a></li>
           </ul></nav>
     <article class="article-body" data-article-type="design">
@@ -87,7 +87,7 @@
 
         <p>図1のとおり設定を削除してもその設定を使用してすでに実行されたという事実は変わりません。</p>
 
-      <h2 id="initial-design">当初は両方を削除することが整合性のある設計だと考えていた<a class="anchor" href="#initial-design" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="initial-design">初期FKの連鎖削除設計<a class="anchor" href="#initial-design" aria-label="このSectionへのLink">#</a></h2>
       <p>当初のTableは<code>schedule_id</code>を通じてSchedulerを参照し
       <code>ON DELETE CASCADE</code>を使用していました。Serviceも削除前に<code>deleteByScheduleId</code>を呼び出していました。
       履歴を保存するときはProjectを設定するためにSchedulerを再取得し
@@ -98,7 +98,7 @@
       履歴は作成されませんでした。先にRecordを挿入してもその後のCascade削除によって履歴は削除されました。
       監査記録が残るかどうかはどちらの処理が先にLockを取得するかに依存していました。</p>
 
-      <h2 id="deletion-paths">削除経路は3つあった<a class="anchor" href="#deletion-paths" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="deletion-paths">実行履歴の削除経路3つ<a class="anchor" href="#deletion-paths" aria-label="このSectionへのLink">#</a></h2>
       <p>FKを削除するだけで十分だと思っていました。しかし実際のCodeには3つの削除経路がありました。
       DDLによるCascade削除、Scheduler ServiceからRepositoryを直接呼ぶ処理、別の
       History Serviceによる一括削除です。これらのいずれかが残っていると
@@ -115,7 +115,7 @@
 
         <p>図2のとおりData保持Policyは単一のFK Optionだけでは決まらずすべての削除経路を合わせて決まります。</p>
 
-      <h2 id="execution-snapshot">現在の状態ではなく実行時の設定を保存した<a class="anchor" href="#execution-snapshot" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="execution-snapshot">実行時点の設定保存<a class="anchor" href="#execution-snapshot" aria-label="このSectionへのLink">#</a></h2>
       <p>親Recordを削除すると過去の記録から<em>どの設定を使用して実行したか</em>という情報も失われます。
       Scheduler名、対象、実行間隔、保持数はすべて現在のRecordに保存されていました。
       そのためFKだけを削除すると意味を特定できないIDが履歴Recordに残ることになります。</p>
@@ -146,14 +146,14 @@ scheduleService.recordRun(run.toBuilder()
     .scheduleSnapshot(capturedScheduleSnapshot)
     .build());</code></pre>
 
-      <h3 id="run-record-without-a-second-read">再読み込みしない実行記録</h3>
+      <h3 id="run-record-without-a-second-read">Schedulerの再取得が不要な履歴保存</h3>
 
       <p>Snapshotを取得しても永続化ServiceがSchedulerを再取得すると
       削除との競合が再び発生します。そのため<code>SnapshotScheduleRunRecord</code>はProjectと
       設定のSnapshotの両方を渡します。永続化Serviceは現在のSchedulerがまだ存在するかを確認せずに
       受け取った実行記録を追記します。</p>
 
-      <h2 id="authorization">親Recordがなくても所有権を確認する必要がある<a class="anchor" href="#authorization" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="authorization">Schedule削除後の所有権検証<a class="anchor" href="#authorization" aria-label="このSectionへのLink">#</a></h2>
       <p>削除後も履歴を取得できるようにすると新たな問題が生じました。従来は
       SchedulerのRecordの<code>project_id</code>によって他のProjectからのAccessを防いでいました。
       親Recordが存在しなくなると管理者だけにAccessを制限したり所有権の確認自体を省略したりしがちです。</p>
@@ -176,7 +176,7 @@ scheduleService.recordRun(run.toBuilder()
 
         <p>図3のとおり親Recordが存在しなくなっても認可の確認を維持する必要があります。</p>
 
-      <h2 id="trade-offs">JSONの非正規化に伴う保守Cost<a class="anchor" href="#trade-offs" aria-label="このSectionへのLink">#</a></h2>
+      <h2 id="trade-offs">JSON非正規化の保守Cost<a class="anchor" href="#trade-offs" aria-label="このSectionへのLink">#</a></h2>
       <ul class="callout">
         <li>利点: 親Recordを削除した後も実行時の設定と所有元のProjectが残ります。</li>
         <li>Cost: 実行ごとに設定をCopyする必要がありJSONのKeyを長期にわたって変更せずに維持する必要があります。</li>

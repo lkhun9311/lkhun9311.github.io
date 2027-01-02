@@ -86,39 +86,39 @@
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#service" title="The setup">The setup</a></li>
-            <li><a href="#assumed" title="I thought the connection pool was already verified">I thought the connection pool was already verified</a>
+            <li><a href="#service" title="GPUaaS gateway architecture">GPUaaS gateway architecture</a></li>
+            <li><a href="#assumed" title="Connection pool validation scope">Connection pool validation scope</a>
               <ul>
-                <li><a href="#evidence-for-the-pool" title="Evidence for the pool effect">Pool effect evidence</a></li>
-                <li><a href="#trace-without-rejections" title="Trace without rejections">Trace without rejections</a></li>
+                <li><a href="#evidence-for-the-pool" title="Previous connection count measurements">Previous connection count measurements</a></li>
+                <li><a href="#trace-without-rejections" title="Trace without HTTP 429 responses">Trace without HTTP 429 responses</a></li>
               </ul></li>
             <li><a href="#result" title="Connections before and after the fix">Connections before and after the fix</a>
               <ul>
                 <li><a href="#connections-per-mode" title="Connections per mode">Connections per mode</a></li>
                 <li><a href="#rejection-trace-conditions" title="Measurement conditions">Measurement conditions</a></li>
-                <li><a href="#origin-of-the-mode-names" title="Modes before the fix">Modes before the fix</a></li>
+                <li><a href="#origin-of-the-mode-names" title="Three modes before the fix">Three modes before the fix</a></li>
               </ul></li>
-            <li><a href="#body" title="A body closed unread does not return its connection to the pool">A body closed unread does not return its connection to the pool</a>
+            <li><a href="#body" title="Response body handling and connection reuse">Response body handling and connection reuse</a>
               <ul>
                 <li><a href="#reuse-condition-in-go" title="Reuse condition in Go HTTP transport">Reuse condition in Go</a></li>
                 <li><a href="#drain-of-non-200-bodies" title="Drain of non-200 bodies">Drain of non-200 bodies</a></li>
                 <li><a href="#change-in-send" title="Code change in Send">Code change in Send</a></li>
-                <li><a href="#handshake-in-reported-latency" title="Handshake cost in reported latency">Handshake in latency</a></li>
+                <li><a href="#handshake-in-reported-latency" title="Handshake cost in reported latency">Handshake cost in reported latency</a></li>
               </ul></li>
-            <li><a href="#main-path" title="Rejection is not the exception but this harness's busiest path">Rejection is not the exception but this harness's busiest path</a></li>
-            <li><a href="#drain-only" title="Why drain-only exists">Why <code>drain-only</code> exists</a></li>
-            <li><a href="#comment" title="I wrote the evidence's scope into the comment">I wrote the evidence's scope into the comment</a>
+            <li><a href="#main-path" title="HTTP 429 as a primary harness path">HTTP 429 as a primary harness path</a></li>
+            <li><a href="#drain-only" title="Experimental purpose of drain-only">Experimental purpose of drain-only</a></li>
+            <li><a href="#comment" title="Documenting measurement scope">Documenting measurement scope</a>
               <ul>
-                <li><a href="#scope-sentence-in-the-comment" title="Scope sentence in drainForReuse">Scope sentence</a></li>
-                <li><a href="#document-without-the-scope" title="Evidence document without the scope">Document without scope</a></li>
+                <li><a href="#scope-sentence-in-the-comment" title="Measurement scope in drainForReuse">Measurement scope in drainForReuse</a></li>
+                <li><a href="#document-without-the-scope" title="Evidence document missing measurement scope">Evidence document missing measurement scope</a></li>
               </ul></li>
-            <li><a href="#same-shape" title="Four defects found that day had the same shape">Four defects found that day had the same shape</a>
+            <li><a href="#same-shape" title="Four defects involving validation gaps">Four defects involving validation gaps</a>
               <ul>
-                <li><a href="#paths-left-uncovered" title="Paths left uncovered by tests">Uncovered paths</a></li>
+                <li><a href="#paths-left-uncovered" title="Paths left uncovered by tests">Paths left uncovered by tests</a></li>
                 <li><a href="#output-of-failed-validation" title="Output of a failed validation">Failed validation output</a></li>
                 <li><a href="#watchstream-without-caller" title="watchstream without a caller">Uncalled watchstream</a></li>
               </ul></li>
-            <li><a href="#limits" title="What this does not claim">What this does not claim</a></li>
+            <li><a href="#limits" title="Measurement limitations">Measurement limitations</a></li>
             <li><a href="#closing" title="Closing">Closing</a></li>
           </ul>
         </nav>
@@ -140,7 +140,7 @@
         new handshakes inflated the latency the harness reports was not measured. The rest of the caveats are gathered under
         "What this does not claim".</p>
 
-<h2 id="service">The setup</h2>
+<h2 id="service">GPUaaS gateway architecture</h2>
         <p>The GPUaaS platform I am building as a personal project has a gateway that takes LLM requests and inside it an admission guard. The guard reads the request body, picks a backend, and stands in front of the proxy to vLLM. The guard
         <strong>protects capacity by rejecting.</strong> A request the guard declines comes back as a 429.</p>
         <p>The benchmark harness replays one request trace identically against the guard switched off, a fixed cap that ignores
@@ -156,14 +156,14 @@
         <p>The latency the harness measures in Figure 1 includes the time spent opening a new connection.
         The connection counts in this post were taken with <code>ConnState</code> on the server the harness connects to and not at the guard.</p>
 
-        <h2 id="assumed">I thought the connection pool was already verified</h2>
-        <h3 id="evidence-for-the-pool">Evidence for the pool effect</h3>
+        <h2 id="assumed">Connection pool validation scope</h2>
+        <h3 id="evidence-for-the-pool">Previous connection count measurements</h3>
 
         <p>The comment in the same file as <code>Send</code> stated the pool's effect as a number: counting accepted connections with
         <code>ConnState</code> on the server side gave 431 before the pool and 6 after. It was measured on 8 August on kind with the harness connected directly to a <a href="../notes/stub.html">stub</a> server without the gateway and replaying an 884-request trace in <code>legacy</code> and
         <code>pooled</code> (<code>hack/m5b-gateway-path-evidence.log</code>). The tests were passing too. There was a number, a method
         and green tests. So I read it as verified.</p>
-        <h3 id="trace-without-rejections">Trace without rejections</h3>
+        <h3 id="trace-without-rejections">Trace without HTTP 429 responses</h3>
 
         <p>I opened the record behind that number and <strong>every arm had zero 429s</strong>. <code>done == total</code>: every request
         sent was completed. <code>431 → 6</code> was measured on a trace with no rejections at all and it had never covered the path
@@ -207,13 +207,13 @@
           </tbody>
         </table>
         <p>That all 884 were rejections comes from the fix commit <code>d450877</code>: its message and the code comment the same commit added describe this trace as "an 884-rejection trace".</p>
-        <h3 id="origin-of-the-mode-names">Modes before the fix</h3>
+        <h3 id="origin-of-the-mode-names">Three modes before the fix</h3>
 
         <p>The mode names predate this fix. The three modes were created on 8 August in commit <code>651140c</code> and the log that
         measured <code>431 → 6</code> already ran under those three names. Before the fix the only place that drained a body was <code>readStream</code>. That reads 200 responses and non-200 responses were returned undrained. So on a rejection-only
         trace <code>drain-only</code> had no response to drain either and came out at the same 884 as <code>legacy</code>.</p>
 
-        <h2 id="body">A body closed unread does not return its connection to the pool</h2>
+        <h2 id="body">Response body handling and connection reuse</h2>
         <h3 id="reuse-condition-in-go">Reuse condition in Go HTTP transport</h3>
 
         <p>Go's HTTP transport cannot reuse that connection if <code>Close()</code> is called before a response body has been read to the end. The next request then starts again from the TCP handshake.</p>
@@ -370,13 +370,13 @@ if resp.StatusCode != http.StatusOK {
         lands inside the latency the harness reports. Even the latency of a request the guard rejected carries the time the instrument
         spent opening a new connection.</p>
 
-        <h2 id="main-path">Rejection is not the exception but this harness's busiest path</h2>
+        <h2 id="main-path">HTTP 429 as a primary harness path</h2>
         <p>In this harness a 429 is not an exceptional case. The admission guard protects capacity by rejecting and <strong>a run that
         actually exercises the guard sends most of its requests down this path.</strong></p>
         <p>So this defect touches more requests the more a run's guard rejects. By contrast the evidence that showed the pool
         working came from a trace in which the guard never rejected anything.</p>
 
-        <h2 id="drain-only">Why <code>drain-only</code> exists</h2>
+        <h2 id="drain-only">Experimental purpose of <code>drain-only</code></h2>
         <p>In the table <code>drain-only</code> is 357. This mode exists to separate the body-draining fix from the pool settings so each one's effect on the connection count can be seen. Writing only "884 → 22" as one lump leaves no record of which side
         removed how much.</p>
         <p>The three modes are defined in <code>SenderConnForMode</code> in <code>internal/bench/httpsender.go</code>. <code>legacy</code>
@@ -387,20 +387,20 @@ if resp.StatusCode != http.StatusOK {
         <p>So <code>drain-only</code> and <code>pooled</code> drain bodies the same way and differ only in the idle connection cap. The
         record does not say what <code>pooled</code>'s cap was on this trace or how many times it was measured. So I do not attribute the gap between 357 and 22 to the cap item by item.</p>
 
-        <h2 id="comment">I wrote the evidence's scope into the comment</h2>
-        <h3 id="scope-sentence-in-the-comment">Scope sentence in drainForReuse</h3>
+        <h2 id="comment">Documenting measurement scope</h2>
+        <h3 id="scope-sentence-in-the-comment">Measurement scope in drainForReuse</h3>
 
         <p>Correcting the number alone lets the same thing happen again because someone may quote <code>431 → 6</code> next time. So I
         put this sentence into the comment on <code>drainForReuse</code> (commit <code>d450877</code>).</p>
         <blockquote><p><code>Read that trace's scope before quoting those numbers: every arm in it recorded ZERO rejections, so they describe the all-200 path only.</code></p></blockquote>
         <p><code>431 → 6</code> was evidence I had written. I did not re-measure that number itself this time. The problem was reading it
         <strong>as evidence for a different path</strong>.</p>
-        <h3 id="document-without-the-scope">Evidence document without the scope</h3>
+        <h3 id="document-without-the-scope">Evidence document missing measurement scope</h3>
 
         <p><code>431 → 6</code> also appears outside the code comment. The evidence document <code>hack/m5b-gateway-path.md</code> committed on 8 August says "431 connections down to 6, a factor of 72". The 15 August fix did not touch that document and it has not changed since. So the only places that state the scope are the code comment and the commit message. The published site
         (<code>lkhun9311.github.io</code>) does not carry this number.</p>
 
-        <h2 id="same-shape">Four defects found that day had the same shape</h2>
+        <h2 id="same-shape">Four defects involving validation gaps</h2>
         <h3 id="paths-left-uncovered">Paths left uncovered by tests</h3>
 
         <p>Lay the four defects found that day side by side and they reduce to one sentence: <strong>the evidence did not cover the path
@@ -430,7 +430,7 @@ if resp.StatusCode != http.StatusOK {
         (<code>startWatchStream</code>). What actually ran was <code>collector.watch</code>. It starts a watch from "now" with no
         baseline List.</p>
 
-        <h2 id="limits">What this does not claim</h2>
+        <h2 id="limits">Measurement limitations</h2>
         <ul>
           <li><strong>How much latency was inflated.</strong> That the handshake lands inside the reported latency is a prediction from
           how the mechanism works and latency before and after the fix was not measured side by side.</li>

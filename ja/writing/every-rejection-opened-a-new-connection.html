@@ -86,11 +86,11 @@
         <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#構成" title="どんな構成ですか">どんな構成ですか</a></li>
-            <li><a href="#思い込み" title="最初は Connection Pool がすでに検証済みだと思っていました">最初は Connection Pool がすでに検証済みだと思っていました</a>
+            <li><a href="#構成" title="GPUaaS Gatewayの構成">GPUaaS Gatewayの構成</a></li>
+            <li><a href="#思い込み" title="Connection Poolの検証範囲">Connection Poolの検証範囲</a>
               <ul>
-                <li><a href="#evidence-for-the-pool" title="Poolの効果の根拠">Poolの効果の根拠</a></li>
-                <li><a href="#trace-without-rejections" title="拒否のないTrace">拒否のないTrace</a></li>
+                <li><a href="#evidence-for-the-pool" title="既存のConnection数測定結果">既存のConnection数測定結果</a></li>
+                <li><a href="#trace-without-rejections" title="429応答のないTrace">429応答のないTrace</a></li>
               </ul></li>
             <li><a href="#結論" title="修正前後のConnection数">修正前後のConnection数</a>
               <ul>
@@ -98,27 +98,27 @@
                 <li><a href="#rejection-trace-conditions" title="測定条件">測定条件</a></li>
                 <li><a href="#origin-of-the-mode-names" title="修正前の3つのMode">修正前の3つのMode</a></li>
               </ul></li>
-            <li><a href="#body" title="Body を読まずに閉じると Connection は Pool に戻りません">Body を読まずに閉じると Connection は Pool に戻りません</a>
+            <li><a href="#body" title="応答Bodyの処理とConnection再利用">応答Bodyの処理とConnection再利用</a>
               <ul>
                 <li><a href="#reuse-condition-in-go" title="Go HTTP Transportの再利用条件">Connectionの再利用条件</a></li>
-                <li><a href="#drain-of-non-200-bodies" title="200以外の応答のBodyの読み切り">Bodyを読み切る修正</a></li>
+                <li><a href="#drain-of-non-200-bodies" title="200以外の応答Bodyの読み切り">200以外の応答Bodyの読み切り</a></li>
                 <li><a href="#change-in-send" title="SendのCode変更">SendのCode変更</a></li>
-                <li><a href="#handshake-in-reported-latency" title="報告する遅延に入るHandshakeのCost">遅延に入る測定側のCost</a></li>
+                <li><a href="#handshake-in-reported-latency" title="測定Latencyに含まれるHandshakeのCost">測定Latencyに含まれるHandshakeのCost</a></li>
               </ul></li>
-            <li><a href="#本経路" title="拒否は例外ではなくこの Harness が最も多く通る経路です">拒否は例外ではなくこの Harness が最も多く通る経路です</a></li>
-            <li><a href="#drain-only" title="drain-only が別にある理由"><code>drain-only</code> が別にある理由</a></li>
-            <li><a href="#コメント" title="Commentに証拠の範囲を書きました">Commentに証拠の範囲を書きました</a>
+            <li><a href="#本経路" title="Harnessの主要な429応答処理経路">Harnessの主要な429応答処理経路</a></li>
+            <li><a href="#drain-only" title="drain-only Modeの実験目的">drain-only Modeの実験目的</a></li>
+            <li><a href="#コメント" title="測定結果の適用範囲の明記">測定結果の適用範囲の明記</a>
               <ul>
-                <li><a href="#scope-sentence-in-the-comment" title="drainForReuseに書いた範囲">drainForReuseに書いた範囲</a></li>
-                <li><a href="#document-without-the-scope" title="範囲が書かれていない証拠文書">範囲が書かれていない証拠文書</a></li>
+                <li><a href="#scope-sentence-in-the-comment" title="drainForReuseのCommentに記載した測定範囲">drainForReuseのCommentに記載した測定範囲</a></li>
+                <li><a href="#document-without-the-scope" title="測定範囲が欠けた証拠文書">測定範囲が欠けた証拠文書</a></li>
               </ul></li>
-            <li><a href="#同じ形" title="同じ日に出た欠陥4件が同じ形でした">同じ日に出た欠陥4件が同じ形でした</a>
+            <li><a href="#同じ形" title="検証範囲が不十分だった4件の欠陥">検証範囲が不十分だった4件の欠陥</a>
               <ul>
-                <li><a href="#paths-left-uncovered" title="Testが覆わなかった経路">Testが覆わなかった経路</a></li>
+                <li><a href="#paths-left-uncovered" title="Testで未検証だった経路">Testで未検証だった経路</a></li>
                 <li><a href="#output-of-failed-validation" title="検証に失敗したRunの出力">検証に失敗したRunの出力</a></li>
                 <li><a href="#watchstream-without-caller" title="呼び出されなかったwatchstream">呼び出しのないwatchstream</a></li>
               </ul></li>
-            <li><a href="#主張しないこと" title="この記事が主張しないこと">この記事が主張しないこと</a></li>
+            <li><a href="#主張しないこと" title="測定結果の限界">測定結果の限界</a></li>
             <li><a href="#おわりに" title="おわりに">おわりに</a></li>
           </ul>
         </nav>
@@ -142,7 +142,7 @@
         Handshake が Harness の報告する遅延をどれだけ膨らませたかは測っていません。残りの留保は「この記事が主張しないこと」に
         まとめました。</p>
 
-<h2 id="構成">どんな構成ですか</h2>
+<h2 id="構成">GPUaaS Gatewayの構成</h2>
         <p>個人Projectとして作っている GPUaaS Platformには LLM の要求を受ける Gateway があります。その中にAdmission Guardが
         あります。Guardは要求の Body を読んで送り先の Backend を決めます。vLLM へProxyする手前に立ちます。Guardは
         <strong>拒否することで容量を守ります。</strong>Guardが受け付けないと決めた要求は 429 で返ります。</p>
@@ -159,15 +159,15 @@
         <p>図1の Harness が測る遅延には Connection を新しく開く時間も含まれます。
         この記事の Connection 数はGuardではなく Harness がつながったServer側で <code>ConnState</code> を使って数えました。</p>
 
-        <h2 id="思い込み">最初は Connection Pool がすでに検証済みだと思っていました</h2>
-        <h3 id="evidence-for-the-pool">Poolの効果の根拠</h3>
+        <h2 id="思い込み">Connection Poolの検証範囲</h2>
+        <h3 id="evidence-for-the-pool">既存のConnection数測定結果</h3>
 
         <p><code>Send</code> と同じFileのCommentは Pool の効果を数字で語っていました。Server側で <code>ConnState</code> を使って
         受け付けた Connection を数えると Pool を入れる前が431本で入れた後が6本だったという記録です。8月8日に kind で Harness を
         Gateway なしで <a href="../notes/stub.html">Stub</a> Serverに直接つないで要求884件のTraceを <code>legacy</code> と <code>pooled</code> で再生して測った値です
         (<code>hack/m5b-gateway-path-evidence.log</code>)。Testも通っていました。数字も方法もあってTestが緑だったので
         検証済みだと読みました。</p>
-        <h3 id="trace-without-rejections">拒否のないTrace</h3>
+        <h3 id="trace-without-rejections">429応答のないTrace</h3>
 
         <p>その数字を出した記録を開いてみると<strong>すべての Arm で 429 が0件</strong>でした。<code>done == total</code> です。つまり送った要求が
         すべて完了していました。<code>431 → 6</code> は拒否が一度もないTraceで測った値です。Reviewが指摘した経路を覆ったことは
@@ -221,7 +221,7 @@
         だけでした。200 以外の応答は読み切らずに返していました。そのため拒否だけが出るTraceでは <code>drain-only</code> も読み切る応答が
         なく <code>legacy</code> と同じ884になりました。</p>
 
-        <h2 id="body">Body を読まずに閉じると Connection は Pool に戻りません</h2>
+        <h2 id="body">応答Bodyの処理とConnection再利用</h2>
         <h3 id="reuse-condition-in-go">Go HTTP Transportの再利用条件</h3>
 
         <p>Go の HTTP Transport は応答の Body を最後まで読まないまま <code>Close()</code> が呼ばれるとその Connection を再利用
@@ -234,7 +234,7 @@
           <figcaption>200 応答と読まれなかった 429 応答</figcaption>
         </figure>
 
-        <h3 id="drain-of-non-200-bodies">200以外の応答のBodyの読み切り</h3>
+        <h3 id="drain-of-non-200-bodies">200以外の応答Bodyの読み切り</h3>
 
         <p>修正は 200 以外の応答でも Body を最後まで読み切ってから閉じるようにしたものです。</p>
 
@@ -374,18 +374,18 @@ if resp.StatusCode != http.StatusOK {
 </code></pre>
         <p><code>drainForReuse</code> は Body を最大 8KB まで読んで捨てます。その範囲で終わりに届かなければその Connection 1本だけが
         再利用をあきらめます。</p>
-        <h3 id="handshake-in-reported-latency">報告する遅延に入るHandshakeのCost</h3>
+        <h3 id="handshake-in-reported-latency">測定Latencyに含まれるHandshakeのCost</h3>
 
         <p>問題はこの Handshake のCostが<strong>測定対象ではなく測定Toolの側で</strong>生じることです。そしてそのCostは Harness が
         報告する遅延の中に入ります。Guardが拒否した要求の遅延にもToolが Connection を新しく開く時間が混ざります。</p>
 
-        <h2 id="本経路">拒否は例外ではなくこの Harness が最も多く通る経路です</h2>
+        <h2 id="本経路">Harnessの主要な429応答処理経路</h2>
         <p>この Harness にとって 429 は例外的な状況ではありません。Admission Guardは拒否することで容量を守ります。<strong>Guardを実際に働かせる
         Runはほとんどがこの経路を通ります。</strong></p>
         <p>そのためこの欠陥はGuardが多く拒否するRunほど多くの要求にかかります。反対に Pool の効果を示した根拠はGuardが
         一度も拒否しなかったTraceから出ていました。</p>
 
-        <h2 id="drain-only"><code>drain-only</code> が別にある理由</h2>
+        <h2 id="drain-only"><code>drain-only</code> Modeの実験目的</h2>
         <p>表で <code>drain-only</code> は357本です。このModeは Body を読み切る修正と Pool の設定を切り離して見るために置いたものです。それぞれが Connection 数を
         どれだけ減らすかを知るためです。ひとまとめに「884 → 22」とだけ書くとどちらがどれだけ減らしたかが
         残りません。</p>
@@ -398,8 +398,8 @@ if resp.StatusCode != http.StatusOK {
         Traceで <code>pooled</code> の上限がいくつだったかも何回測ったかも記録にないので 357と22の差を上限の1つ1つに割り振る
         ことはしません。</p>
 
-        <h2 id="コメント">Commentに証拠の範囲を書きました</h2>
-        <h3 id="scope-sentence-in-the-comment">drainForReuseに書いた範囲</h3>
+        <h2 id="コメント">測定結果の適用範囲の明記</h2>
+        <h3 id="scope-sentence-in-the-comment">drainForReuseのCommentに記載した測定範囲</h3>
 
         <p>数字を直すだけでは同じことが繰り返されます。次に誰かが <code>431 → 6</code> をまた引用するかもしれないからです。そこで
         <code>drainForReuse</code> のCommentにこの文を入れました(Commit <code>d450877</code>)。</p>
@@ -407,15 +407,15 @@ if resp.StatusCode != http.StatusOK {
         <p>(「この数字を引用する前にそのTraceの範囲を読め。その中のすべての Arm が拒否0件だったのでこの数字はすべてが 200 の経路についてしか語らない。」)</p>
         <p><code>431 → 6</code> は私が書いた証拠でした。今回その数字自体を測り直してはいません。問題はその数字を<strong>別の経路の
         根拠として</strong>読んだことにありました。</p>
-        <h3 id="document-without-the-scope">範囲が書かれていない証拠文書</h3>
+        <h3 id="document-without-the-scope">測定範囲が欠けた証拠文書</h3>
 
         <p><code>431 → 6</code> はCode Commentの外にも載っています。8月8日にCommitした証拠文書 <code>hack/m5b-gateway-path.md</code> が
         「431 connections down to 6, a factor of 72」と書いています。8月15日の修正はこの文書に触れておらずその後も変わって
         いないので範囲を書いた場所はCode CommentとCommit Messageだけです。公開した記事(<code>lkhun9311.github.io</code>)
         にはこの数字はありません。</p>
 
-        <h2 id="同じ形">同じ日に出た欠陥4件が同じ形でした</h2>
-        <h3 id="paths-left-uncovered">Testが覆わなかった経路</h3>
+        <h2 id="同じ形">検証範囲が不十分だった4件の欠陥</h2>
+        <h3 id="paths-left-uncovered">Testで未検証だった経路</h3>
 
         <p>その日に見つけた欠陥4件を並べると 1文にまとまります。<strong>証拠が測ろうとした経路を覆っていませんでした。</strong></p>
         <table>
@@ -442,7 +442,7 @@ if resp.StatusCode != http.StatusOK {
         続けるCodeとTestがありました。しかし本番Codeにその関数(<code>startWatchStream</code>)を呼ぶ場所がありませんでした。実際に
         動いていたのは基準の List なしに「今」から watch をかける <code>collector.watch</code> でした。</p>
 
-        <h2 id="主張しないこと">この記事が主張しないこと</h2>
+        <h2 id="主張しないこと">測定結果の限界</h2>
         <ul>
           <li><strong>遅延がどれだけ膨らんだかは測っていません。</strong>Handshake が報告された遅延に入るというのは動作原理からの予測です。
           修正前後の遅延を並べて測ってはいません。</li>

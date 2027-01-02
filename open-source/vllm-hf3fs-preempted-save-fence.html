@@ -81,31 +81,31 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="Problem: pages that held another request's KV after preemption">Problem: pages that held another request's KV after preemption</a>
+            <li><a href="#problem" title="Problem: incorrect KV storage after preemption">Problem: incorrect KV storage after preemption</a>
               <ul>
                 <li><a href="#block-reuse-before-gather" title="Block reuse before the gather">Reuse before the gather</a></li>
                 <li><a href="#reproduction-on-a10g" title="Reproduction on one A10G">Reproduction on one A10G</a></li>
               </ul></li>
-            <li><a href="#cause" title="Cause: a queued save that gathers after preemption frees its blocks">Cause: a queued save that gathers after preemption frees its blocks</a></li>
-            <li><a href="#what-changed" title="What changed: handle_preemptions that waits for pending gathers">What changed: handle_preemptions that waits for pending gathers</a>
+            <li><a href="#cause" title="Cause: asynchronous gather after block release">Cause: asynchronous gather after block release</a></li>
+            <li><a href="#what-changed" title="Fix: gather synchronization via handle_preemptions">Fix: gather synchronization via handle_preemptions</a>
               <ul>
                 <li><a href="#gather-record-per-task" title="Gather record per save task">Gather record per save task</a></li>
-                <li><a href="#scope-of-the-host-wait" title="Scope of the host wait">Scope of the host wait</a></li>
+                <li><a href="#scope-of-the-host-wait" title="Host synchronization of CUDA events">Host synchronization of CUDA events</a></li>
                 <li><a href="#handling-of-a-failed-save" title="Handling of a failed save">Handling of a failed save</a></li>
               </ul></li>
-            <li><a href="#how-the-review-shaped-it" title="Review: a wait for the gather only">Review: a wait for the gather only</a>
+            <li><a href="#how-the-review-shaped-it" title="Review: gather synchronization refinements">Review: gather synchronization refinements</a>
               <ul>
-                <li><a href="#wait-narrowed-in-review" title="Wait narrowed from the whole save">Narrowed wait</a></li>
-                <li><a href="#failed-gather-and-approval" title="Failed gather fix and approval">Failed gather fix</a></li>
+                <li><a href="#wait-narrowed-in-review" title="Waiting only for gather completion">Waiting only for gather completion</a></li>
+                <li><a href="#failed-gather-and-approval" title="Gather exception handling and approval">Gather exception handling and approval</a></li>
                 <li><a href="#test-repair-after-merge" title="Test repair after merging main">Test repair</a></li>
               </ul></li>
             <li><a href="#verification-and-its-conditions" title="Verification: relative error of the stored pages on one A10G">Verification: relative error of the stored pages on one A10G</a>
               <ul>
                 <li><a href="#page-errors-before-and-after" title="Page errors before and after the fix">Errors before and after</a></li>
-                <li><a href="#cost-of-the-wait" title="Cost of the wait">Cost of the wait</a></li>
+                <li><a href="#cost-of-the-wait" title="Gather synchronization overhead">Gather synchronization overhead</a></li>
                 <li><a href="#final-ci-and-a100-run" title="Final CI and A100 run">Final CI and A100 run</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="Not claimed: a real 3FS run, a wait timeout or merged follow-ups">Not claimed: a real 3FS run, a wait timeout or merged follow-ups</a>
+            <li><a href="#what-this-does-not-claim" title="Verification scope and design limitations">Verification scope and design limitations</a>
               <ul>
                 <li><a href="#test-scope" title="Test scope">Test scope</a></li>
                 <li><a href="#design-limits" title="Design limits">Design limits</a></li>
@@ -130,7 +130,7 @@ In PR #69271 I made the connector wait for those copies before the step runs.</p
 The test in this PR printed a relative error of 0.7346 to 1.2084 on 14 of 15 pages.
 After the fix all 15 pages printed 0.0.</p>
 
-<h2 id="problem">Problem: pages that held another request's KV after preemption<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
+<h2 id="problem">Problem: incorrect KV storage after preemption<a class="anchor" href="#problem" aria-label="Link to this section">#</a></h2>
 
 <h3 id="block-reuse-before-gather">Block reuse before the gather</h3>
 
@@ -181,7 +181,7 @@ The other request was given blocks 33 to 46 while the save was held.</p>
         The A10G GPU was on a g5.xlarge Spot instance.</p>
 
 
-<h2 id="cause">Cause: a queued save that gathers after preemption frees its blocks<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
+<h2 id="cause">Cause: asynchronous gather after block release<a class="anchor" href="#cause" aria-label="Link to this section">#</a></h2>
 
 <ul>
   <li>An asynchronous save that gathers after the step that wrote the blocks
@@ -196,7 +196,7 @@ The other request was given blocks 33 to 46 while the save was held.</p>
 It said to protect request source blocks during normal serving before a background gather begins.
 That sentence pointed me to the problem.</p>
 
-<h2 id="what-changed">What changed: handle_preemptions that waits for pending gathers<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
+<h2 id="what-changed">Fix: gather synchronization via handle_preemptions<a class="anchor" href="#what-changed" aria-label="Link to this section">#</a></h2>
 
 <h3 id="gather-record-per-task">Gather record per save task</h3>
 
@@ -225,7 +225,7 @@ A task that ends without a gather sets the <code>Event</code> too.</p>
                 # The 3FS write and the metadata confirm are not waited for.
                 gather.cuda_event.synchronize()</code></pre>
 
-<h3 id="scope-of-the-host-wait">Scope of the host wait</h3>
+<h3 id="scope-of-the-host-wait">Host synchronization of CUDA events</h3>
 
 <p><a href="https://github.com/vllm-project/vllm/blob/26b69837e5a0b0b21d89ea036f596d2276e897c2/vllm/distributed/kv_transfer/kv_connector/v1/hf3fs/hf3fs_connector.py#L278-L297"><code>wait_for_gathers</code> waits for the signal and then synchronizes the CUDA event on the host.</a>
 It does not wait for the 3FS write or the metadata confirm.
@@ -256,9 +256,9 @@ The error is recorded and <code>wait_for_gathers</code> and the completion poll 
 The engine then stops and does not reuse blocks that may still be read.
 Returning the buffers early predates this PR.</p>
 
-<h2 id="how-the-review-shaped-it">Review: a wait for the gather only<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
+<h2 id="how-the-review-shaped-it">Review: gather synchronization refinements<a class="anchor" href="#how-the-review-shaped-it" aria-label="Link to this section">#</a></h2>
 
-<h3 id="wait-narrowed-in-review">Wait narrowed from the whole save</h3>
+<h3 id="wait-narrowed-in-review">Waiting only for gather completion</h3>
 
 <p>My first revision waited for the whole save of each preempted request.
 That included the 3FS write and the metadata confirm.</p>
@@ -269,7 +269,7 @@ I agreed and changed the wait in <code>23884c5e</code>.
 My first plan was to make the current stream wait on the gather event.
 I checked the load path and used a host wait instead for the reason above.</p>
 
-<h3 id="failed-gather-and-approval">Failed gather fix and approval</h3>
+<h3 id="failed-gather-and-approval">Gather exception handling and approval</h3>
 
 <p>bzsuni pointed out a second hole in the same code.
 If the second per-block gather launch raised, the first could still be reading KV while <code>cuda_event</code> was <code>None</code>.
@@ -334,7 +334,7 @@ Both tests patch private methods to force the order.
 The PR says so and says <code>tests/AGENTS.md</code> asks not to do that.
 I found no public hook for this ordering.</p>
 
-<h3 id="cost-of-the-wait">Cost of the wait</h3>
+<h3 id="cost-of-the-wait">Gather synchronization overhead</h3>
 
 <p>I also measured the cost of the wait.
 The load was 64 requests of 256 tokens in and 256 out on 128 GPU blocks with the mock file client.
@@ -364,7 +364,7 @@ These numbers say nothing about real 3FS.</p>
 On Dec 8 kamb-code ran this head together with the #61248 fix on an A100.
 All 62 tests passed in the lifecycle, preemption, connector and metadata-server suites.</p>
 
-<h2 id="what-this-does-not-claim">Not claimed: a real 3FS run, a wait timeout or merged follow-ups<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
+<h2 id="what-this-does-not-claim">Verification scope and design limitations<a class="anchor" href="#what-this-does-not-claim" aria-label="Link to this section">#</a></h2>
 
 <h3 id="test-scope">Test scope</h3>
 <ul>

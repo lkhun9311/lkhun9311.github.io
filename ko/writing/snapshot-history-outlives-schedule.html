@@ -47,15 +47,15 @@
     </details>
     <aside class="article-aside" data-aside="writing" data-slug="snapshot-history-outlives-schedule"></aside>
     <nav class="article-toc" aria-label="Contents"><p class="toc-label">Contents</p><ul class="toc-tree">
-            <li><a href="#처음-설계" title="처음에는 함께 지우는 것이 정합성이라고 생각했습니다">처음에는 함께 지우는 것이 정합성이라고 생각했습니다</a></li>
-            <li><a href="#삭제-경로" title="삭제 경로는 세 겹이었습니다">삭제 경로는 세 겹이었습니다</a></li>
-            <li><a href="#실행-시점-Snapshot" title="현재 상태 대신 실행 시점 설정을 저장했습니다">현재 상태 대신 실행 시점 설정을 저장했습니다</a>
+            <li><a href="#처음-설계" title="초기 FK의 연쇄 삭제 설계">초기 FK의 연쇄 삭제 설계</a></li>
+            <li><a href="#삭제-경로" title="실행 이력의 삭제 경로 3개">실행 이력의 삭제 경로 3개</a></li>
+            <li><a href="#실행-시점-Snapshot" title="실행 시점의 설정 보존">실행 시점의 설정 보존</a>
               <ul>
                 <li><a href="#configuration-copied-at-the-start" title="시작할 때 복사한 설정">시작할 때 복사한 설정</a></li>
-                <li><a href="#run-record-without-a-second-read" title="다시 조회하지 않는 실행 기록">다시 조회하지 않는 실행 기록</a></li>
+                <li><a href="#run-record-without-a-second-read" title="Scheduler 재조회 없는 이력 저장">Scheduler 재조회 없는 이력 저장</a></li>
               </ul></li>
-            <li><a href="#권한" title="부모가 없어도 소유권을 검사해야 합니다">부모가 없어도 소유권을 검사해야 합니다</a></li>
-            <li><a href="#트레이드오프" title="JSON 비정규화가 남긴 유지 부담">JSON 비정규화가 남긴 유지 부담</a></li>
+            <li><a href="#권한" title="Schedule 삭제 후 소유권 검증">Schedule 삭제 후 소유권 검증</a></li>
+            <li><a href="#트레이드오프" title="JSON 비정규화의 유지보수 비용">JSON 비정규화의 유지보수 비용</a></li>
             <li><a href="#마치며" title="마치며">마치며</a></li>
           </ul></nav>
     <article class="article-body" data-article-type="design">
@@ -86,7 +86,7 @@
 
         <p>그림 1처럼 설정은 없어져도 그 설정으로 이미 실행한 사실은 없어지지 않습니다.</p>
 
-      <h2 id="처음-설계">처음에는 함께 지우는 것이 정합성이라고 생각했습니다<a class="anchor" href="#처음-설계" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="처음-설계">초기 FK의 연쇄 삭제 설계<a class="anchor" href="#처음-설계" aria-label="이 절로 가는 Link">#</a></h2>
       <p>초기 Table은 <code>schedule_id</code>로 Scheduler를 참조하고 <code>ON DELETE CASCADE</code>를
       걸었습니다. Service도 삭제 전에 <code>deleteByScheduleId</code>를 호출했습니다. 이력 저장 시에는
       Scheduler를 다시 읽어 Project를 채우고 이미 삭제되었으면 기록을 건너뛰었습니다.</p>
@@ -95,7 +95,7 @@
       먼저 보이면 실행은 끝났어도 이력이 생기지 않습니다. 기록이 먼저 들어가도 뒤의 cascade가 지웁니다.
       어느 쪽이 먼저 잠금을 잡았는지가 감사 기록의 존재를 결정했습니다.</p>
 
-      <h2 id="삭제-경로">삭제 경로는 세 겹이었습니다<a class="anchor" href="#삭제-경로" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="삭제-경로">실행 이력의 삭제 경로 3개<a class="anchor" href="#삭제-경로" aria-label="이 절로 가는 Link">#</a></h2>
       <p>FK만 제거하면 끝날 것 같았지만 실제 Code에는 세 겹의 삭제가 있었습니다. DDL의 cascade,
       Scheduler Service의 Repository 직접 호출, 별도 History Service의 bulk delete였습니다. 하나라도 남으면
       환경이나 호출 경로에 따라 이력이 다시 사라집니다.</p>
@@ -111,7 +111,7 @@
 
         <p>그림 2처럼 Data 수명 정책은 한 줄의 FK Option만으로 정해지지 않고 모든 삭제 경로를 합쳐서 정해집니다.</p>
 
-      <h2 id="실행-시점-Snapshot">현재 상태 대신 실행 시점 설정을 저장했습니다<a class="anchor" href="#실행-시점-Snapshot" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="실행-시점-Snapshot">실행 시점의 설정 보존<a class="anchor" href="#실행-시점-Snapshot" aria-label="이 절로 가는 Link">#</a></h2>
       <p>부모를 없애면 과거 실행이 <em>어떤 설정으로 돌았는지</em>도 잃습니다. Scheduler 이름, 대상, 주기,
       보관 개수는 모두 현재 행에 있었습니다. 따라서 FK만 끊으면 이력은 남아도 해석할 수 없는 ID 모음이 됩니다.</p>
 
@@ -140,13 +140,13 @@ scheduleService.recordRun(run.toBuilder()
     .scheduleSnapshot(capturedScheduleSnapshot)
     .build());</code></pre>
 
-      <h3 id="run-record-without-a-second-read">다시 조회하지 않는 실행 기록</h3>
+      <h3 id="run-record-without-a-second-read">Scheduler 재조회 없는 이력 저장</h3>
 
       <p>Snapshot을 Capture해 놓고도 저장 Service가 Scheduler를 다시 읽으면 삭제 경합이 돌아옵니다. 그래서
       <code>SnapshotScheduleRunRecord</code>가 Project와 설정 Snapshot을 함께 전달합니다. 저장 Service는
       현재 Scheduler 존재 여부를 묻지 않고 받은 실행 사실을 append합니다.</p>
 
-      <h2 id="권한">부모가 없어도 소유권을 검사해야 합니다<a class="anchor" href="#권한" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="권한">Schedule 삭제 후 소유권 검증<a class="anchor" href="#권한" aria-label="이 절로 가는 Link">#</a></h2>
       <p>삭제 후 조회를 허용하면서 새 문제가 생겼습니다. 예전에는 Scheduler 행의 <code>project_id</code>로
       다른 Project 접근을 막았습니다. 부모가 사라지면 단순히 관리자만 허용하거나 반대로 소유권 검사를
       건너뛰기 쉽습니다.</p>
@@ -167,7 +167,7 @@ scheduleService.recordRun(run.toBuilder()
 
         <p>그림 3처럼 부모가 없다는 이유로 권한 확인까지 없어져서는 안 됩니다.</p>
 
-      <h2 id="트레이드오프">JSON 비정규화가 남긴 유지 부담<a class="anchor" href="#트레이드오프" aria-label="이 절로 가는 Link">#</a></h2>
+      <h2 id="트레이드오프">JSON 비정규화의 유지보수 비용<a class="anchor" href="#트레이드오프" aria-label="이 절로 가는 Link">#</a></h2>
       <ul class="callout">
         <li>얻은 것: 부모가 삭제되어도 실행 당시 설정과 소유 Project가 남습니다.</li>
         <li>지불한 것: 실행마다 설정을 복사하고 JSON key를 장기적으로 안정되게 유지해야 합니다.</li>

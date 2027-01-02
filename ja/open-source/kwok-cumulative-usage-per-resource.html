@@ -81,22 +81,22 @@
               <nav class="article-toc" aria-label="Contents">
           <p class="toc-label">Contents</p>
           <ul class="toc-tree">
-            <li><a href="#problem" title="問題: CPU の速度で増えるNodeの GPU Counter">問題: CPU の速度で増えるNodeの GPU Counter</a>
+            <li><a href="#problem" title="問題: CPUの増加率に従うGPU Counter">問題: CPUの増加率に従うGPU Counter</a>
               <ul>
                 <li><a href="#reproduction-with-kwokctl" title="kwokctl での再現">kwokctl での再現</a></li>
                 <li><a href="#increase-between-two-scrapes" title="2回のScrape間の増加量">2回のScrape間の増加量</a></li>
                 <li><a href="#effect-on-the-default-setup" title="既定の設定への影響">既定の設定への影響</a></li>
               </ul></li>
-            <li><a href="#cause" title="原因: Node名だけを Key にしたNodeの累積値">原因: Node名だけを Key にしたNodeの累積値</a></li>
-            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: 文字列の Key とより大きな整理">採用しなかった代替案: 文字列の Key とより大きな整理</a></li>
-            <li><a href="#why-this-change" title="変更の理由: 別々の Map と Lock を持つ型付きの Key">変更の理由: 別々の Map と Lock を持つ型付きの Key</a></li>
-            <li><a href="#verification-and-its-conditions" title="検証: 開始時刻を巻き戻す Resource ごとの単体Test">検証: 開始時刻を巻き戻す Resource ごとの単体Test</a>
+            <li><a href="#cause" title="原因: Node名だけを使う累積使用量Key">原因: Node名だけを使う累積使用量Key</a></li>
+            <li><a href="#alternatives-i-did-not-take" title="採用しなかった代替案: String Keyと広範なRefactoring">採用しなかった代替案: String Keyと広範なRefactoring</a></li>
+            <li><a href="#why-this-change" title="修正: Typed Keyと個別のMapおよびLock">修正: Typed Keyと個別のMapおよびLock</a></li>
+            <li><a href="#verification-and-its-conditions" title="検証: 開始時刻を過去に設定したUnit Test">検証: 開始時刻を過去に設定したUnit Test</a>
               <ul>
                 <li><a href="#expected-range-per-resource" title="Resource ごとの期待範囲">Resource ごとの期待範囲</a></li>
                 <li><a href="#coverage-of-each-check" title="検査ごとの確認範囲">検査ごとの確認範囲</a></li>
                 <li><a href="#review-and-merge" title="Review とMerge">Review とMerge</a></li>
               </ul></li>
-            <li><a href="#what-this-does-not-claim" title="主張しないこと: 実際の GPU と Merge された Key での Endpoint 実行">主張しないこと: 実際の GPU と Merge された Key での Endpoint 実行</a></li>
+            <li><a href="#what-this-does-not-claim" title="未検証: 実GPUと修正後のEndpoint実行">未検証: 実GPUと修正後のEndpoint実行</a></li>
             <li><a href="#wrapping-up" title="おわりに">おわりに </a></li>
           </ul>
         </nav>
@@ -115,7 +115,7 @@
                 Reviewで変わったこととTestで確認できることやできないことも説明します。
                 PR では3 Fileにわたって155行を追加し13行を削除しています。
                 追加した行のうち125行は新しいTestです。</p>
-<h2 id="problem">問題: CPU の速度で増えるNodeの GPU Counter <a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
+<h2 id="problem">問題: CPUの増加率に従うGPU Counter<a class="anchor" href="#problem" aria-label="この節へのLink">#</a></h2>
                 <p>1つの <code>Metric</code> から同じNode上の2つの Resource に対して <code>node.CumulativeUsage</code> を呼び出すと両方の呼び出しが同じ累積値に加算します。
                 各時系列の最終的な値は評価順序によって変わります。
                 私の実行では2番目の Resource が1番目の Resource の値に従いました。</p>
@@ -169,7 +169,7 @@
                 そのため Default 設定は影響を受けません。
                 Node単位で2番目の Resource を追加するとすぐに不具合が現れます。</p>
 
-                <h2 id="cause">原因: Node名だけを Key にしたNodeの累積値 <a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
+                <h2 id="cause">原因: Node名だけを使う累積使用量Key<a class="anchor" href="#cause" aria-label="この節へのLink">#</a></h2>
                 <p><code>nodeResourceCumulativeUsage</code> は Server 上の Map に累積値を保持します。
                 既存の Entry がある場合は呼び出しのたびに <code>elapsed seconds * current usage</code> を加算します。
                 Container 単位の Key は <code>resource/namespace/pod/container</code> でした。
@@ -262,7 +262,7 @@ if ok {
                   <ol class="fp-steps"><li><span>両方の行で node-0 について cpu と nvidia.com/gpu で node.CumulativeUsage を呼び出します。</span></li><li><span>変更前は2つの呼び出しが node-0 を Key とする1つの Entry を指します。<br>変更後は Resource ごとに Resource と node-0 を Key とする別の Entry があります。</span></li></ol>
                   <figcaption>変更前後のNodeの累積値</figcaption>
                 </figure>
-                <h2 id="alternatives-i-did-not-take">採用しなかった代替案: 文字列の Key とより大きな整理 <a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
+                <h2 id="alternatives-i-did-not-take">採用しなかった代替案: String Keyと広範なRefactoring<a class="anchor" href="#alternatives-i-did-not-take" aria-label="この節へのLink">#</a></h2>
                 <p><strong>書式指定で生成する String Key。</strong>
                 Issue では <code>fmt.Sprintf("%s/%s", resourceName, nodeName)</code> を提案して PR を作成すると申し出ました。
                 wzshiming は不具合であり PR を歓迎すると回答し代わりに <code>struct {resource, node string}</code> の Key を提案しました。
@@ -276,7 +276,7 @@ if ok {
                 もう1つは Key が UID ではなく名前を使うため同じ名前で再作成した Pod が以前の累積値を引き継ぐことです。
                 どちらも今回の修正範囲外であり PR では変更していません。</p>
 
-                <h2 id="why-this-change">変更の理由: 別々の Map と Lock を持つ型付きの Key <a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
+                <h2 id="why-this-change">修正: Typed Keyと個別のMapおよびLock<a class="anchor" href="#why-this-change" aria-label="この節へのLink">#</a></h2>
                 <p>Reviewで wzshiming は Container の Key にも「同じ Refactoring を行うべき」と指摘しました。
                 また「両方の Lock を分離すべき」と指摘しました。
                 <code>6795efd</code> で両方を反映しました。
@@ -303,7 +303,7 @@ type nodeCumulativeKey struct {
                 <p>3番目のCommit（<code>c2370b9</code>）ではTestに <code>go fix</code> を適用しています。
                 GitHub は Merge 時に3つのCommitを1つに Squash しました。</p>
 
-                <h2 id="verification-and-its-conditions">検証: 開始時刻を巻き戻す Resource ごとの単体Test <a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
+                <h2 id="verification-and-its-conditions">検証: 開始時刻を過去に設定したUnit Test<a class="anchor" href="#verification-and-its-conditions" aria-label="この節へのLink">#</a></h2>
                 <h3 id="expected-range-per-resource">Resource ごとの期待範囲</h3>
 
                 <p><a href="../notes/regression-test.html">回帰Test</a>は <code>TestNodeResourceCumulativeUsagePerResource</code> です。
@@ -339,7 +339,7 @@ type nodeCumulativeKey struct {
                 私は <code>/retest</code> を2回実行しました。
                 <a href="https://github.com/kubernetes-sigs/kwok/commit/00884199a588d5dee530cc456312a63fc5780f53">wzshiming が <code>/approve</code> と <code>/lgtm</code> をCommentして Merge Bot が UTC 09:16に PR を <code>0088419</code> <span class="em-hot">として Merge しました</span>。</a>
                 PR Pageに掲載された23件の Check はすべて成功しました。</p>
-                <h2 id="what-this-does-not-claim">主張しないこと: 実際の GPU と Merge された Key での Endpoint 実行 <a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
+                <h2 id="what-this-does-not-claim">未検証: 実GPUと修正後のEndpoint実行<a class="anchor" href="#what-this-does-not-claim" aria-label="この節へのLink">#</a></h2>
                 <ul>
                   <li><strong>GPU は使用していません。</strong> GPU は模擬Nodeの Capacity と <code>ClusterResourceUsage</code> に設定された数値です。KWOK は実際の使用率を Sampling していません。今回の変更で模擬 Counter が何かを測定するようになるわけでもありません。Counter が各 Resource に設定した値を反映するようにする変更です。</li>
                   <li>修正前の Endpoint の数値は1台の Machine で Scrape を2回行った1回の実行結果であり公開 Issue から転載したものです。影響の大きさを示すものであり分布を示すものではありません。</li>

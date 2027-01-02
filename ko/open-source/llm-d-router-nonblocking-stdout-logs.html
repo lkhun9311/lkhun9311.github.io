@@ -88,14 +88,14 @@
                 <li><a href="#reproduction-on-kind-and-one-process" title="kind와 단일 Process에서의 재현">두 환경에서의 재현</a></li>
                 <li><a href="#log-path-before-and-after" title="변경 전후의 Log 쓰기 경로">변경 전후 Log 경로</a></li>
               </ul></li>
-            <li><a href="#alternatives-i-did-not-take" title="채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer">채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer</a></li>
-            <li><a href="#why-this-change" title="변경 이유: 크기를 제한한 Non-blocking stdout Writer">변경 이유: 크기를 제한한 Non-blocking stdout Writer</a>
+            <li><a href="#alternatives-i-did-not-take" title="채택하지 않은 대안: Watchdog과 Log 위치 변경 및 zap Buffer">채택하지 않은 대안: Watchdog과 Log 위치 변경 및 zap Buffer</a></li>
+            <li><a href="#why-this-change" title="수정: Queue 상한을 둔 Non-blocking stdout Writer">수정: Queue 상한을 둔 Non-blocking stdout Writer</a>
               <ul>
-                <li><a href="#queue-limit-and-drop-count" title="Queue 한도와 버린 Log 집계">Queue 한도와 집계</a></li>
+                <li><a href="#queue-limit-and-drop-count" title="Queue 상한과 유실 Log 집계">Queue 상한과 유실 Log 집계</a></li>
                 <li><a href="#flush-before-exit" title="종료 전 Flush">종료 전 Flush</a></li>
-                <li><a href="#reason-and-cost" title="선택 이유와 비용">선택 이유와 비용</a></li>
+                <li><a href="#reason-and-cost" title="Non-blocking Writer의 장점과 Log 유실 위험">Non-blocking Writer의 장점과 Log 유실 위험</a></li>
               </ul></li>
-            <li><a href="#verification-and-its-conditions" title="검증: 변경 전후 kind에서의 containerd 중단">검증: 변경 전후 kind에서의 containerd 중단</a>
+            <li><a href="#verification-and-its-conditions" title="검증: 수정 전후 kind의 containerd 중단 Test">검증: 수정 전후 kind의 containerd 중단 Test</a>
               <ul>
                 <li><a href="#timeouts-and-dropped-records" title="Timeout된 요청과 버린 Log">Timeout과 버린 Log</a></li>
                 <li><a href="#added-tests-and-mutation-checks" title="추가한 Test와 Mutation 확인">Test와 Mutation</a></li>
@@ -181,7 +181,7 @@
         <p>그림 1은 두 설계를 비교한 그림입니다.
         그림의 Timeout 수는 kind에서 60초 중단으로 측정한 값이고 아래 줄의 상한은 병합된 변경의 값입니다.</p>
 
-        <h2 id="alternatives-i-did-not-take">채택하지 않은 대안: Health 신호, Log 위치 이동, zap Buffer<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="alternatives-i-did-not-take">채택하지 않은 대안: Watchdog과 Log 위치 변경 및 zap Buffer<a class="anchor" href="#alternatives-i-did-not-take" aria-label="이 절로 가는 Link">#</a></h2>
 
         <p>PR을 쓰기 전에 Issue에 세 가지 안을 올렸습니다.</p>
 
@@ -194,9 +194,9 @@
             <ul><li>Buffer가 차면 <code>Write</code>가 Mutex를 쥔 채 Flush함</li><li>그래서 막힘이 없어지지 않음</li></ul></li>
         </ul>
 
-        <h2 id="why-this-change">변경 이유: 크기를 제한한 Non-blocking stdout Writer<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="why-this-change">수정: Queue 상한을 둔 Non-blocking stdout Writer<a class="anchor" href="#why-this-change" aria-label="이 절로 가는 Link">#</a></h2>
 
-        <h3 id="queue-limit-and-drop-count">Queue 한도와 버린 Log 집계</h3>
+        <h3 id="queue-limit-and-drop-count">Queue 상한과 유실 Log 집계</h3>
 
         <p>이 변경은 <code>logging.NonBlockingStdout</code>을 <code>zap.Opts</code>로 추가합니다.
         Log Record는 8192개와 4 MiB로 묶은 Queue를 거쳐 stdout에 씁니다.
@@ -215,7 +215,7 @@
         Flush는 Queue에 남은 Record를 쓰고 stdout Pipe가 비워지지 않으면 최대 2 s까지 기다립니다.
         zap이 Panic이나 Fatal 종료 전에 <code>Sync</code>를 부르므로 <code>Sync</code>도 똑같이 동작합니다.</p>
 
-        <h3 id="reason-and-cost">선택 이유와 비용</h3>
+        <h3 id="reason-and-cost">Non-blocking Writer의 장점과 Log 유실 위험</h3>
 
         <p>이 방식을 고른 까닭은 요청 처리 경로와 Drain 경로의 막힘을 한 번에 없애기 때문입니다.
         9003 Port Handler의 Error Log도 같이 덮습니다.
@@ -223,7 +223,7 @@
         stdout이 오래 막혀 Queue 상한을 넘기면 Log Record를 잃고 Queue에 Record를 최대 4 MiB까지 쌓아 둡니다.
         Reviewer ahg-g가 11월 24일에 PR을 승인했고 PR은 같은 날 병합됐습니다.</p>
 
-        <h2 id="verification-and-its-conditions">검증: 변경 전후 kind에서의 containerd 중단<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 Link">#</a></h2>
+        <h2 id="verification-and-its-conditions">검증: 수정 전후 kind의 containerd 중단 Test<a class="anchor" href="#verification-and-its-conditions" aria-label="이 절로 가는 Link">#</a></h2>
 
         <h3 id="timeouts-and-dropped-records">Timeout된 요청과 버린 Log</h3>
 
